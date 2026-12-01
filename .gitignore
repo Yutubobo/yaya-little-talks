@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.local
+*.log
+.DS_Store
+coverage/
+.wrangler/
+test-results/
+playwright-report/
+tests/*.png
+tests/screenshots/
+*.qoder.site
+
+# Local Netlify folder
+.netlify

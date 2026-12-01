@@ -1,0 +1,284 @@
+import 'dotenv/config';
+import express from 'express';
+import { rateLimit } from 'express-rate-limit';
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import selfsigned from 'selfsigned';
+import { adminOverview, createAdminHandler } from '../functions/admin.mjs';
+import { createVoiceHandler } from '../functions/voice.mjs';
+import {
+  buildVisionRequest,
+  extractMessageContent,
+  normalizeIdentification,
+  SUPPORTED_VOICES,
+  validateImageInput,
+} from './validation.mjs';
+
+const REALTIME_MODEL = 'qwen3.8-omni-flash-realtime';
+const VISION_MODEL = 'qwen3.8-omni-flash';
+const TTS_MODEL = 'qwen3-tts-flash';
+const REGIONS = {
+  'cn-beijing': {
+    dashscope: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
+  },
+  'ap-southeast-1': {
+    dashscope: 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
+  },
+};
+
+const region = process.env.DASHSCOPE_REGION || 'cn-beijing';
+if (!Object.hasOwn(REGIONS, region)) throw new Error('DASHSCOPE_REGION 仅支持 cn-beijing 或 ap-southeast-1。');
+const apiKey = process.env.DASHSCOPE_API_KEY?.trim() || '';
+const workspaceId = process.env.DASHSCOPE_WORKSPACE_ID?.trim() || '';
+if (workspaceId && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(workspaceId)) {
+  throw new Error('DASHSCOPE_WORKSPACE_ID 格式不正确。');
+}
+const configured = Boolean(apiKey && workspaceId);
+const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
+const useHttps = process.argv.includes('--https') || Boolean(process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE);
+const port = Number(process.env.PORT || 5173);
+if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT 必须是有效端口号。');
+
+const app = express();
+const adminHandler = createAdminHandler((name) => process.env[name], () => adminOverview({
+  apiKey,
+  workspaceId,
+  region,
+  configured,
+  configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
+}, {
+  regions: Object.keys(REGIONS),
+  realtimeModel: REALTIME_MODEL,
+  visionModel: VISION_MODEL,
+  ttsModel: TTS_MODEL,
+}), createVoiceHandler((name) => process.env[name]));
+app.disable('x-powered-by');
+if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
+  if (production) {
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' https: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+  }
+  next();
+});
+app.use('/api', (req, res, next) => {
+  const origin = req.get('origin');
+  if (!origin) return next();
+  try {
+    if (new URL(origin).host !== req.get('host')) return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
+  } catch {
+    return res.status(403).json({ error: '请求来源不正确。' });
+  }
+  next();
+});
+app.use('/api/realtime/offer', express.text({ type: ['application/sdp', 'text/plain'], limit: '64kb' }));
+app.use('/api/admin/voice', express.json({ limit: '15mb' }));
+app.use('/api', express.json({ limit: '3mb' }));
+app.use('/api/admin', async (req, res, next) => {
+  try {
+    const headers = new Headers();
+    for (const name of ['content-type', 'cookie', 'origin', 'x-forwarded-proto']) {
+      const value = req.get(name);
+      if (value) headers.set(name, value);
+    }
+    if (req.ip) headers.set('x-nf-client-connection-ip', req.ip);
+    const method = req.method.toUpperCase();
+    const request = new Request(new URL(req.originalUrl, `${req.protocol}://${req.get('host')}`), {
+      method,
+      headers,
+      body: ['GET', 'HEAD'].includes(method) ? undefined : JSON.stringify(req.body ?? {}),
+    });
+    const response = await adminHandler(request);
+    for (const [name, value] of response.headers) {
+      if (name.toLowerCase() !== 'set-cookie') res.setHeader(name, value);
+    }
+    const cookie = response.headers.get('set-cookie');
+    if (cookie) res.setHeader('Set-Cookie', cookie);
+    res.status(response.status).send(await response.text());
+  } catch (error) {
+    next(error);
+  }
+});
+
+const aiLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: 40,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。' },
+});
+
+app.get('/api/config', (req, res) => {
+  res.json({
+    configured,
+    region,
+    realtimeModel: REALTIME_MODEL,
+    visionModel: VISION_MODEL,
+    ttsModel: TTS_MODEL,
+    configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
+  });
+});
+
+function requireConfiguration(res) {
+  if (configured) return true;
+  res.status(503).json({ error: '还没有配置百炼 API Key 和业务空间 ID，现在可以先体验演示。' });
+  return false;
+}
+
+async function upstreamError(response, fallback) {
+  const data = await response.json().catch(() => null);
+  const raw = data?.error?.message || data?.message || data?.error || `${fallback}（HTTP ${response.status}）`;
+  return String(raw).replace(/sk-[a-zA-Z0-9_-]+/g, '[已隐藏密钥]').slice(0, 350);
+}
+
+app.post('/api/realtime/offer', aiLimiter, async (req, res) => {
+  if (!requireConfiguration(res)) return;
+  if (typeof req.body !== 'string' || !req.body.trimStart().startsWith('v=0')) {
+    return res.status(400).json({ error: '实时连接描述不正确，请刷新后重试。' });
+  }
+  try {
+    const response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/api/v1/webrtc/realtime?model=${REALTIME_MODEL}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/sdp',
+      },
+      body: req.body,
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '百炼实时连接失败') });
+    res.type('application/sdp').send(await response.text());
+  } catch (error) {
+    const message = error?.name === 'TimeoutError' ? '百炼实时连接超时，请检查网络。' : '无法连接百炼实时服务，请检查网络与地域配置。';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/identify', aiLimiter, async (req, res) => {
+  if (!requireConfiguration(res)) return;
+  let input;
+  try {
+    input = validateImageInput(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  try {
+    const response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildVisionRequest(input)),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '识物请求失败') });
+    const data = await response.json();
+    const result = normalizeIdentification(extractMessageContent(data));
+    res.json(result);
+  } catch (error) {
+    const message = error?.name === 'TimeoutError'
+      ? '芽芽看得有点久，这次超时了，请再试一次。'
+      : error instanceof Error && !['TypeError', 'SyntaxError'].includes(error.name)
+        ? error.message
+        : '识物服务暂时不可用，请检查网络后重试。';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/speak', aiLimiter, async (req, res) => {
+  if (!requireConfiguration(res)) return;
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+  const voice = req.body?.voice;
+  if (!text || text.length > 500) return res.status(400).json({ error: '点读内容为空或太长。' });
+  if (!SUPPORTED_VOICES.includes(voice)) return res.status(400).json({ error: '这个音色暂不支持，请重新选择。' });
+  try {
+    const response = await fetch(REGIONS[region].dashscope, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: TTS_MODEL, input: { text, voice, language_type: 'Auto' } }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '语音合成失败') });
+    const data = await response.json();
+    const rawUrl = data?.output?.audio?.url;
+    if (typeof rawUrl !== 'string') return res.status(502).json({ error: '语音服务没有返回音频，请再试一次。' });
+    const audioUrl = new URL(rawUrl);
+    if (!audioUrl.hostname.endsWith('.aliyuncs.com')) throw new Error('unexpected audio host');
+    audioUrl.protocol = 'https:';
+    res.json({ audioUrl: audioUrl.toString() });
+  } catch (error) {
+    const message = error?.name === 'TimeoutError' ? '语音合成超时，请再试一次。' : '语音服务暂时不可用，请稍后重试。';
+    res.status(502).json({ error: message });
+  }
+});
+
+app.use('/api', (req, res) => res.status(404).json({ error: '接口不存在。' }));
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: '上传的画面太大，请重新拍摄。' });
+  if (error instanceof SyntaxError) return res.status(400).json({ error: '请求格式不正确。' });
+  console.error('Request failed:', error?.message || 'unknown error');
+  res.status(500).json({ error: '服务暂时开小差了，请再试一次。' });
+});
+
+let vite;
+if (!production) {
+  app.use((req, res, next) => {
+    if (vite) return vite.middlewares(req, res, next);
+    next();
+  });
+} else {
+  const dist = resolve('dist');
+  if (!existsSync(dist)) throw new Error('没有找到 dist，请先运行 npm run build。');
+  app.use(express.static(dist, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
+      else if (filePath.includes(`${resolve('dist', 'assets')}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  }));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET') return next();
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(resolve(dist, 'index.html'));
+  });
+}
+
+let server;
+if (useHttps) {
+  let key;
+  let cert;
+  if (process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE) {
+    key = readFileSync(resolve(process.env.HTTPS_KEY_FILE));
+    cert = readFileSync(resolve(process.env.HTTPS_CERT_FILE));
+  } else {
+    const pems = selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
+      days: 30,
+      keySize: 2048,
+      extensions: [{ name: 'subjectAltName', altNames: [{ type: 2, value: 'localhost' }, { type: 7, ip: '127.0.0.1' }] }],
+    });
+    key = pems.private;
+    cert = pems.cert;
+  }
+  server = createHttpsServer({ key, cert }, app);
+} else {
+  server = createHttpServer(app);
+}
+
+if (!production) {
+  const { createServer: createViteServer } = await import('vite');
+  vite = await createViteServer({
+    server: { middlewareMode: true, hmr: { server } },
+    appType: 'spa',
+  });
+}
+
+server.listen(port, '0.0.0.0', () => {
+  const protocol = useHttps ? 'https' : 'http';
+  console.log(`\n芽芽已启动：${protocol}://localhost:${port}`);
+  console.log(configured ? `百炼 ${region}：已配置，可开始实时学习。` : '百炼：未配置密钥，当前开放明确标注的体验演示。');
+  if (!useHttps) console.log('iPhone / iPad 真机使用摄像头前，请部署受信任的 HTTPS 证书。\n');
+});
