@@ -7,31 +7,20 @@ import { SettingsSheet } from './components/SettingsSheet';
 import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
-import { DEFAULT_SETTINGS, DEMO_OBJECTS, INITIAL_MESSAGE, SPEEDS, VOICES, type DemoObject } from './lib/data';
+import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
 import { apiUrl } from './lib/api';
 import { captureVisibleFrame } from './lib/media';
+import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { containsPraise, parseWordCard } from './lib/tutor';
 import { clearLearningProfile, learningSummary, loadLearningProfile, lookupLearningObject, recentLearningCards, recordIdentification, recordPractice, saveLearningProfile, startLearningSession } from './lib/learning';
 import { objectKnowledgeResult } from './lib/objectLibrary';
 import type { AppConfig, BoundingBox, ChatMessage, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SpeechSpeed, TutorSettings, VoiceId, WordCard } from './lib/types';
 import './styles.css';
 
-function loadSettings(): TutorSettings {
-  try {
-    const value = JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}') as Partial<TutorSettings>;
-    return {
-      voice: VOICES.some((voice) => voice.id === value.voice) ? value.voice as VoiceId : DEFAULT_SETTINGS.voice,
-      speed: SPEEDS.some((speed) => speed.id === value.speed) ? value.speed as SpeechSpeed : DEFAULT_SETTINGS.speed,
-    };
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-}
-
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
-  const [settings, setSettings] = useState<TutorSettings>(loadSettings);
+  const [settings, setSettings] = useState<TutorSettings>(loadTutorSettings);
   const [learningProfile, setLearningProfile] = useState<LearningProfile>(loadLearningProfile);
   const learningProfileRef = useRef(learningProfile);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -41,7 +30,9 @@ export default function App() {
   const [bbox, setBbox] = useState<BoundingBox | null>(null);
   const [identifying, setIdentifying] = useState(false);
   const identifyingRef = useRef(false);
-  const identifySequenceRef = useRef(0);
+  const activeIdentifyRequestRef = useRef<string | null>(null);
+  const identifyAbortRef = useRef<AbortController | null>(null);
+  const knowledgeCacheRef = useRef(new Map<string, Record<string, unknown>>());
   const [celebrating, setCelebrating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const micBeforeSpeechRef = useRef(false);
@@ -74,10 +65,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    localStorage.setItem('yaya-settings-v1', JSON.stringify(settings));
+    saveTutorSettings(settings);
   }, [settings]);
 
   const commitLearningProfile = useCallback((next: LearningProfile) => {
+    knowledgeCacheRef.current.clear();
     learningProfileRef.current = next;
     setLearningProfile(next);
   }, []);
@@ -121,8 +113,20 @@ export default function App() {
       });
       celebrateIfPraised(parsed.cleanText);
     },
-    onIdentifyRequest: (trigger) => identifyLiveObject(trigger),
-    onLookupObject: (query) => objectKnowledgeResult(lookupLearningObject(learningProfileRef.current, query)),
+    onChildSpeechStart: () => stopSpeech(),
+    onIdentifyRequest: (trigger, requestId) => identifyLiveObject(trigger, requestId),
+    onLookupObject: (query) => {
+      const key = query.trim().toLowerCase();
+      const cached = knowledgeCacheRef.current.get(key);
+      if (cached) return cached;
+      const result = objectKnowledgeResult(lookupLearningObject(learningProfileRef.current, query));
+      if (knowledgeCacheRef.current.size >= 40) {
+        const oldest = knowledgeCacheRef.current.keys().next().value;
+        if (oldest !== undefined) knowledgeCacheRef.current.delete(oldest);
+      }
+      knowledgeCacheRef.current.set(key, result);
+      return result;
+    },
     onError: showToast,
     onPlaybackBlocked: () => showToast('请点一下“听一听”开启声音，或检查设备静音开关。'),
   });
@@ -131,6 +135,7 @@ export default function App() {
   useEffect(() => () => {
     if (celebrationTimerRef.current) window.clearTimeout(celebrationTimerRef.current);
     if (bboxTimerRef.current) window.clearTimeout(bboxTimerRef.current);
+    identifyAbortRef.current?.abort();
   }, []);
 
   const playbackChange = useCallback((playing: boolean) => {
@@ -144,15 +149,18 @@ export default function App() {
   }, [realtime.active, realtime.muted, realtime.setMicrophoneMuted]);
 
   const speakText = useCallback(async (text: string) => {
+    if (realtime.active && realtime.narrate(text)) return;
     try {
       await speak({ text, voice: settings.voice, speed: settings.speed, configured: Boolean(config?.configured), onPlaybackChange: playbackChange });
     } catch (error) {
       showToast(error instanceof Error ? error.message : '语音暂时没有播放成功，请再试一次。');
     }
-  }, [config?.configured, playbackChange, settings, showToast, speak]);
+  }, [config?.configured, playbackChange, realtime.active, realtime.narrate, settings, showToast, speak]);
 
   const cancelPendingIdentification = useCallback(() => {
-    identifySequenceRef.current += 1;
+    activeIdentifyRequestRef.current = null;
+    identifyAbortRef.current?.abort();
+    identifyAbortRef.current = null;
     identifyingRef.current = false;
     setIdentifying(false);
   }, []);
@@ -177,7 +185,7 @@ export default function App() {
     stopSpeech();
     setBbox(null);
     setPoint(null);
-    setMessages([{ id: `welcome-${Date.now()}`, role: 'assistant', text: '芽芽来啦！让我看见你指的东西，然后直接问我“这是什么？”' }]);
+    setMessages([{ id: `welcome-${Date.now()}`, role: 'assistant', text: settings.persona.opening }]);
     setWord(null);
     try {
       const nextProfile = startLearningSession(learningProfileRef.current);
@@ -193,42 +201,43 @@ export default function App() {
     void speakText(`这是${word.chinese}，${word.english}。${word.example}。${word.exampleChinese}。轮到你了，${word.english}！`);
   };
 
-  async function identifyLiveObject(trigger: IdentificationTrigger = 'manual'): Promise<IdentificationToolResult> {
+  async function identifyLiveObject(trigger: IdentificationTrigger, requestId: string): Promise<IdentificationToolResult> {
     const video = realtime.videoRef.current;
-    if (!video || !realtime.active) return { status: 'error', message: '请先开始实时对话并开启摄像头。' };
-    if (identifyingRef.current) return { status: 'unclear', message: '我正在仔细看，请等我一下。' };
-    const requestId = ++identifySequenceRef.current;
+    if (!video || !realtime.active) return { status: 'error', requestId, message: '请先开始实时对话并开启摄像头。' };
+    if (identifyingRef.current) return { status: 'error', requestId, cancelled: true };
+    const controller = new AbortController();
+    activeIdentifyRequestRef.current = requestId;
+    identifyAbortRef.current = controller;
     identifyingRef.current = true;
-    stopSpeech();
     setIdentifying(true);
     setBbox(null);
+    if (trigger === 'manual') {
+      setMessages((current) => [...current, { id: `point-child-${requestId}`, role: 'child', text: '这是什么？' }]);
+    }
     const profile = learningProfileRef.current;
     const excludeEnglish = trigger === 'automatic_timeout'
       ? recentLearningCards(profile).map((card) => card.english).slice(0, 8)
       : [];
+    const cancelled = (): IdentificationToolResult => ({ status: 'error', requestId, cancelled: true });
     try {
       const image = captureVisibleFrame(video);
       const response = await fetch(apiUrl('/identify'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ image, point: trigger === 'manual' ? point : null, excludeEnglish }),
+        signal: controller.signal,
       });
       const result = await response.json() as Identification & { error?: string };
-      if (requestId !== identifySequenceRef.current) return { status: 'error', message: '这次识别已结束。' };
+      if (activeIdentifyRequestRef.current !== requestId || controller.signal.aborted) return cancelled();
       if (!response.ok) throw new Error(result.error || '这次没有看清楚，请再试一次。');
       if (result.status !== 'ok') {
-        const message = result.message || '我还看不清，请让小手稳一稳，再靠近一点。';
-        if (trigger === 'manual') {
-          setMessages((current) => [...current, { id: `unclear-${Date.now()}`, role: 'assistant', text: message }]);
-          showToast(message);
-        }
-        return { status: 'unclear', message };
+        return { status: 'unclear', requestId, message: result.message || '我还看不清，请让小手稳一稳，再靠近一点。' };
       }
       if (excludeEnglish.some((english) => english.toLowerCase() === result.english.toLowerCase())) {
-        return { status: 'unclear', message: '我还是只看到刚才的物品，请换一个物品再让我看看。' };
+        return { status: 'unclear', requestId, message: '我还是只看到刚才的物品，请换一个物品再让我看看。' };
       }
       const recorded = recordIdentification(learningProfileRef.current, result);
-      if (!recorded.card) return { status: 'unclear', message: '这次还没有看清楚，请再试一次。' };
+      if (!recorded.card) return { status: 'unclear', requestId, message: '这次还没有看清楚，请再试一次。' };
       commitLearningProfile(recorded.profile);
       setWord(recorded.card);
       setBbox(result.bbox || null);
@@ -236,19 +245,16 @@ export default function App() {
       if (bboxTimerRef.current) window.clearTimeout(bboxTimerRef.current);
       bboxTimerRef.current = window.setTimeout(() => setBbox(null), 6000);
       const answer = `这是${result.chinese}，${result.english}。${result.example} ${result.exampleChinese} 轮到你了，${result.english}！`;
-      if (trigger === 'manual') {
-        setMessages((current) => [...current,
-          { id: `point-child-${Date.now()}`, role: 'child', text: '这是什么？' },
-          { id: `point-assistant-${Date.now()}`, role: 'assistant', text: answer },
-        ]);
-      }
-      return { status: 'ok', card: recorded.card, answer };
+      return { status: 'ok', requestId, card: recorded.card, answer };
     } catch (error) {
+      if (activeIdentifyRequestRef.current !== requestId || controller.signal.aborted || (error instanceof DOMException && error.name === 'AbortError')) return cancelled();
       const message = error instanceof Error ? error.message : '识物失败，请再试一次。';
-      if (trigger === 'manual' && requestId === identifySequenceRef.current) showToast(message);
-      return { status: 'error', message };
+      if (trigger === 'manual') showToast(message);
+      return { status: 'error', requestId, message };
     } finally {
-      if (requestId === identifySequenceRef.current) {
+      if (activeIdentifyRequestRef.current === requestId) {
+        activeIdentifyRequestRef.current = null;
+        identifyAbortRef.current = null;
         identifyingRef.current = false;
         setIdentifying(false);
       }
@@ -257,9 +263,7 @@ export default function App() {
 
   const identify = () => {
     if (mode === 'live') {
-      void identifyLiveObject('manual').then((result) => {
-        if (result.status === 'ok' && result.answer) return speakText(result.answer);
-      });
+      realtime.requestIdentification('manual');
       return;
     }
     const demo = DEMO_OBJECTS.find((object) => object.english === word?.english) || DEMO_OBJECTS[0];

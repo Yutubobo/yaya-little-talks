@@ -1,4 +1,4 @@
-import type { SpeechSpeed, TutorSettings, VoiceId, WordCard } from './types';
+import type { SpeechSpeed, TutorPersona, TutorSettings, VoiceId, WordCard } from './types';
 
 export const VOICES: Array<{
   id: VoiceId;
@@ -18,7 +18,22 @@ export const SPEEDS: Array<{ id: SpeechSpeed; name: string; rate: number; descri
   { id: 'natural', name: '自然', rate: 1, description: '仍然温和，不过度拖长' },
 ];
 
-export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow' };
+export const DEFAULT_PERSONA: TutorPersona = {
+  schemaVersion: 1,
+  id: 'yaya-bilingual-teacher',
+  version: 1,
+  name: '芽芽 · 中英双语启蒙外教',
+  opening: '嗨，我是芽芽！Hello! 你可以说中文，也可以说 English。指一指身边的东西，或者告诉我你想聊什么！',
+  guidance: '跟随孩子的兴趣自然开展中英双语对话，像耐心专业的幼儿外教一样引导，但不冒充真人。孩子说中文时用中文接住意思，再自然带出一个简单英语表达；孩子说英文时优先用简单英文回应，必要时用中文支持；混合语言也正常理解。根据孩子上一句话、当前物品和最近互动换一种问法，不循环固定台词。每轮只问一个容易回答的问题，多用选择、动作、颜色、喜好和生活场景鼓励孩子主动表达，不把每句话都变成单词测试。',
+  knowledgeVersion: 1,
+  tags: [
+    { id: 'bilingual', label: '中英双语', version: 1 },
+    { id: 'child-led', label: '孩子主导', version: 1 },
+    { id: 'async-vision', label: '异步识物', version: 1 },
+  ],
+};
+
+export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', persona: DEFAULT_PERSONA };
 
 export interface DemoObject extends WordCard {
   id: 'apple' | 'banana' | 'book' | 'cup';

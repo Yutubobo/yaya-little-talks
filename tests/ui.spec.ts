@@ -1,4 +1,14 @@
 import { test, expect } from '@playwright/test';
+import { completeResponse, emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
+
+function hasIdentificationTeaching(events: Array<Record<string, unknown>>, english: string) {
+  return events.some((event) => {
+    if (event.type !== 'conversation.item.create') return false;
+    const item = event.item as { type?: string; content?: Array<{ text?: string }> } | undefined;
+    const text = item?.content?.map((part) => part.text || '').join('') || '';
+    return item?.type === 'message' && text.includes('[系统识物完成事件：') && text.includes(`"english":"${english}"`);
+  });
+}
 
 test('all demo objects teach the matching word and a simple example', async ({ page }) => {
   await page.addInitScript(() => {
@@ -78,147 +88,115 @@ test('iPad and iPhone layouts keep controls usable without horizontal overflow',
 
 test('realtime tool events create cards, query the library, and change objects after two minutes', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-11-30T08:00:00.000Z') });
-  const identifyRequests: Array<{ excludeEnglish?: string[] }> = [];
-  let realtimeOffers = 0;
-  await page.route('**/api/config', (route) => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash' }),
-  }));
-  await page.route('**/api/realtime/offer', async (route) => {
-    realtimeOffers += 1;
-    await route.fulfill({ status: 200, contentType: 'application/sdp', body: 'v=0\r\n' });
-  });
-  await page.route('**/api/identify', async (route) => {
-    const request = route.request().postDataJSON();
-    identifyRequests.push(request);
-    const apple = identifyRequests.length === 1;
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify(apple
-        ? { status: 'ok', chinese: '苹果', english: 'apple', example: 'I eat an apple.', exampleChinese: '我吃一个苹果。' }
-        : { status: 'ok', chinese: '香蕉', english: 'banana', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' }),
-    });
-  });
-  await page.addInitScript(() => {
-    Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 });
-    Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 480 });
-    HTMLMediaElement.prototype.play = async () => undefined;
-    CanvasRenderingContext2D.prototype.drawImage = (() => undefined) as typeof CanvasRenderingContext2D.prototype.drawImage;
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: {
-        getUserMedia: async () => {
-          const canvas = document.createElement('canvas');
-          canvas.width = 640;
-          canvas.height = 480;
-          return canvas.captureStream(1);
-        },
-      },
-    });
-    const testWindow = window as unknown as {
-      sentRealtimeEvents: Array<Record<string, unknown>>;
-      realtimeTransceivers: string[];
-      fakeChannel: { onmessage?: (event: { data: string }) => void };
-    };
-    testWindow.sentRealtimeEvents = [];
-    testWindow.realtimeTransceivers = [];
-    class FakePeerConnection {
-      connectionState = 'connected';
-      iceGatheringState = 'complete';
-      localDescription: { sdp: string } | null = null;
-      channel: Record<string, unknown> | null = null;
-      onconnectionstatechange: (() => void) | null = null;
-      ondatachannel: ((event: unknown) => void) | null = null;
-      ontrack: ((event: unknown) => void) | null = null;
-      addTransceiver(kind: string) {
-        testWindow.realtimeTransceivers.push(kind);
-        return { sender: { track: null, replaceTrack: async () => undefined } };
-      }
-      createDataChannel() {
-        const channel = {
-          readyState: 'open',
-          onopen: null,
-          onclose: null,
-          onmessage: null,
-          send: (payload: string) => testWindow.sentRealtimeEvents.push(JSON.parse(payload)),
-          close: () => undefined,
-        };
-        this.channel = channel as unknown as Record<string, unknown>;
-        testWindow.fakeChannel = channel as unknown as { onmessage?: (event: { data: string }) => void };
-        return channel;
-      }
-      async createOffer() { return { type: 'offer', sdp: 'v=0\r\n' }; }
-      async setLocalDescription(offer: { sdp: string }) { this.localDescription = offer; }
-      async setRemoteDescription() { return undefined; }
-      getSenders() { return []; }
-      close() { this.connectionState = 'closed'; }
-    }
-    Object.defineProperty(window, 'RTCPeerConnection', { configurable: true, value: FakePeerConnection });
-    (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime = (message) => {
-      testWindow.fakeChannel.onmessage?.({ data: JSON.stringify(message) });
-    };
-  });
-  await page.goto('/');
-  await page.getByRole('button', { name: '实时', exact: true }).click();
-  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
-  await expect.poll(() => realtimeOffers).toBe(1);
-  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
-  await page.evaluate(() => (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime({ type: 'session.created' }));
-  await expect.poll(() => page.evaluate(() => {
-    const events = (window as unknown as { sentRealtimeEvents: Array<Record<string, unknown>> }).sentRealtimeEvents;
-    return events.some((event) => event.type === 'session.update');
-  })).toBe(true);
+  const { identifyRequests, getOfferCount } = await installRealtimeHarness(page, undefined, 100);
+  await startRealtime(page);
+  expect(getOfferCount()).toBe(1);
   expect(await page.evaluate(() => (window as unknown as { realtimeTransceivers: string[] }).realtimeTransceivers)).toEqual(['audio']);
-  const sessionContract = await page.evaluate(() => JSON.stringify((window as unknown as { sentRealtimeEvents: Array<Record<string, unknown>> }).sentRealtimeEvents));
+  const sessionContract = JSON.stringify(await realtimeEvents(page));
   expect(sessionContract).not.toContain('representation_compact');
   expect(sessionContract).toContain('幼儿英语启蒙专家');
   expect(sessionContract).toContain('本机学习记忆');
   expect(sessionContract).toContain('request_object_identification');
   expect(sessionContract).toContain('普通对话和跟读练习不要调用');
-  await page.evaluate(() => (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime({ type: 'session.updated' }));
-  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
 
-  await page.evaluate(() => (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime({
-    type: 'conversation.item.input_audio_transcription.completed', transcript: '这是什么？',
-  }));
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '这是什么？' });
   await expect(page.locator('.message-child')).toContainText('这是什么？');
   expect(identifyRequests).toHaveLength(0);
-  await page.evaluate(() => (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime({
+  await completeResponse(page, 'identify-apple-call');
+  await emitRealtime(page, {
     type: 'response.function_call_arguments.done', call_id: 'identify-apple', name: 'request_object_identification',
     arguments: JSON.stringify({ reason: '这是什么？' }),
-  }));
+  });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
+    const item = event.item as { call_id?: string; output?: string } | undefined;
+    return item?.call_id === 'identify-apple' && JSON.parse(item.output || '{}').status === 'pending';
+  })).toBe(true);
+  await completeResponse(page, 'waiting-for-apple', ['我来看看。']);
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toContainText('I eat an apple.');
   await expect(page.getByRole('region', { name: '本机物品库' })).toContainText('苹果 · apple');
   expect(identifyRequests).toHaveLength(1);
   expect(identifyRequests[0].excludeEnglish).toEqual([]);
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  await completeResponse(page, 'apple-taught', ['这是苹果，apple。']);
 
-  await page.evaluate(() => (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime({
+  await completeResponse(page, 'lookup-apple-call');
+  await emitRealtime(page, {
     type: 'response.function_call_arguments.done', call_id: 'lookup-apple', name: 'lookup_object', arguments: JSON.stringify({ query: '苹果' }),
-  }));
-  await expect.poll(() => page.evaluate(() => {
-    const events = (window as unknown as { sentRealtimeEvents: Array<Record<string, unknown>> }).sentRealtimeEvents;
-    return events.some((event) => {
-      const item = event.item as { type?: string; call_id?: string; output?: string } | undefined;
-      return item?.type === 'function_call_output' && item.call_id === 'lookup-apple' && JSON.parse(item.output || '{}').found === true;
-    });
+  });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
+    const item = event.item as { type?: string; call_id?: string; output?: string } | undefined;
+    return item?.type === 'function_call_output' && item.call_id === 'lookup-apple' && JSON.parse(item.output || '{}').found === true;
   })).toBe(true);
+  await completeResponse(page, 'lookup-answer', ['Apples can be red.']);
 
-  await page.evaluate(() => (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime({
-    type: 'response.done', response: { id: 'apple-taught' },
-  }));
   await page.clock.fastForward(120_000);
   await expect(page.getByRole('region', { name: '当前单词 banana' })).toContainText('I like this banana.');
   await expect(page.getByRole('region', { name: '本机物品库' })).toContainText('香蕉 · banana');
   expect(identifyRequests).toHaveLength(2);
   expect(identifyRequests[1].excludeEnglish).toContain('apple');
-  const automaticEvent = await page.evaluate(() => {
-    const events = (window as unknown as { sentRealtimeEvents: Array<Record<string, unknown>> }).sentRealtimeEvents;
-    return events.some((event) => JSON.stringify(event).includes('孩子已经两分钟没有开口') && JSON.stringify(event).includes('banana'));
-  });
+  const automaticEvent = (await realtimeEvents(page)).some((event) => JSON.stringify(event).includes('孩子已经两分钟没有开口') && JSON.stringify(event).includes('banana'));
   expect(automaticEvent).toBe(true);
   await page.clock.fastForward(2_000);
   expect(identifyRequests).toHaveLength(2);
   await page.getByRole('button', { name: '结束学习' }).click();
+});
+
+test('slow identification stays asynchronous, deduplicates tool output, and ignores stale cancellation', async ({ page }) => {
+  let releaseFirst: () => void = () => undefined;
+  let speakRequests = 0;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, _request, index) => {
+    if (index === 1) await new Promise<void>((resolve) => { releaseFirst = resolve; });
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(index === 1
+        ? { status: 'ok', chinese: '苹果', english: 'apple', example: 'I eat an apple.', exampleChinese: '我吃一个苹果。' }
+        : { status: 'ok', chinese: '香蕉', english: 'banana', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' }),
+    });
+  });
+  await page.route('**/api/speak', async (route) => {
+    speakRequests += 1;
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ audioUrl: 'https://example.com/unused.mp3' }) });
+  });
+  await startRealtime(page);
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '这是什么？' });
+  await completeResponse(page, 'chinese-tool-call');
+  const toolCall = {
+    type: 'response.function_call_arguments.done', call_id: 'same-identify-call', name: 'request_object_identification',
+    arguments: JSON.stringify({ reason: '这是什么？' }),
+  };
+  await emitRealtime(page, toolCall);
+  await emitRealtime(page, toolCall);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => {
+    const item = event.item as { call_id?: string; output?: string } | undefined;
+    return item?.call_id === 'same-identify-call' && JSON.parse(item.output || '{}').status === 'pending';
+  })).toHaveLength(1);
+  await emitRealtime(page, { type: 'response.created', response: { id: 'waiting-response' } });
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  releaseFirst();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
+
+  await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
+  await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'I like red. What about you?' });
+  await emitRealtime(page, { type: 'response.created', response: { id: 'english-new-response' } });
+  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'Red is nice! ' });
+  await emitRealtime(page, { type: 'response.cancelled', response: { id: 'waiting-response' } });
+  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'I like blue too.' });
+  expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
+  await emitRealtime(page, { type: 'response.done', response: { id: 'english-new-response' } });
+  await expect(page.locator('.message-assistant').filter({ hasText: 'Red is nice! I like blue too.' })).toBeVisible();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  await completeResponse(page, 'apple-open-teaching', ['这是苹果，apple。What color is your apple?']);
+  await expect(page.locator('.message-assistant').last()).toContainText('What color is your apple?');
+
+  await page.getByRole('button', { name: '点选识物' }).click();
+  await completeResponse(page, 'manual-start', ['我来看看。']);
+  await expect(page.getByRole('region', { name: '当前单词 banana' })).toBeVisible();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'banana')).toBe(true);
+  await completeResponse(page, 'banana-open-teaching', ['这是香蕉，banana。Do you like bananas?']);
+  expect(speakRequests).toBe(0);
+  expect(identifyRequests).toHaveLength(2);
 });
 
 test('camera permission denial stops startup and explains how to recover', async ({ page }) => {
@@ -237,6 +215,47 @@ test('camera permission denial stops startup and explains how to recover', async
   await expect(page.locator('.toast')).toContainText('请允许使用摄像头和麦克风');
   await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeEnabled();
   await expect(page.getByRole('button', { name: '结束学习' })).toHaveCount(0);
+});
+
+test('rapid repeated and out-of-order TTS requests keep only the newest audio', async ({ page }) => {
+  const requests: string[] = [];
+  await page.route('**/api/config', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash' }),
+  }));
+  await page.route('**/api/speak', async (route) => {
+    const text = String(route.request().postDataJSON().text || '');
+    requests.push(text);
+    await new Promise((resolve) => setTimeout(resolve, text.includes('苹果') ? 180 : 30));
+    const name = text.includes('苹果') ? 'apple' : 'banana';
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ audioUrl: `https://example.com/${name}.mp3` }) }).catch(() => undefined);
+  });
+  await page.addInitScript(() => {
+    (window as unknown as { playedAudio: string[] }).playedAudio = [];
+    class FakeAudio {
+      onplay: (() => void) | null = null;
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      playbackRate = 1;
+      preload = '';
+      constructor(public src: string) {}
+      async play() {
+        (window as unknown as { playedAudio: string[] }).playedAudio.push(this.src);
+        this.onplay?.();
+      }
+      pause() { this.onplay = null; }
+    }
+    Object.defineProperty(window, 'Audio', { configurable: true, value: FakeAudio });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '演示', exact: true }).click();
+  await page.getByRole('button', { name: '学习苹果 apple' }).click();
+  await expect.poll(() => requests.length).toBe(1);
+  await page.getByRole('button', { name: '学习香蕉 banana' }).click();
+  await page.getByRole('button', { name: '学习香蕉 banana' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { playedAudio: string[] }).playedAudio)).toEqual(['https://example.com/banana.mp3']);
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toContain('香蕉');
 });
 
 test('unconfigured APIs stay in honest demo mode and expose no secret', async ({ request }) => {
@@ -271,6 +290,65 @@ test('admin requires a valid password and never exposes configuration values', a
   const cookies = await page.context().cookies();
   expect(cookies.find((cookie) => cookie.name === 'yaya_admin_session')?.httpOnly).toBe(true);
   expect(cookies.find((cookie) => cookie.name === 'yaya_admin_session')?.sameSite).toBe('Strict');
+});
+
+test('persona studio saves, regresses, activates, and restores local versions on iPhone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/admin');
+  await page.getByLabel('管理员密码').fill('playwright-admin-password');
+  await page.getByRole('button', { name: '登录调试台' }).click();
+  await expect(page.getByRole('heading', { name: '中英双语启蒙角色方案' })).toBeVisible();
+  await page.getByLabel('方案名称').fill('芽芽开放式双语回归方案');
+  await page.getByLabel('第一次开场白').fill('Hello！我是芽芽。你可以说中文，也可以说 English。今天想聊什么？');
+  await page.getByLabel('实时音色').selectOption('Serena');
+  await page.getByRole('button', { name: '添加标签' }).click();
+  await page.getByLabel('标签 4 名称').fill('低延迟沟通');
+  await page.getByLabel('标签 4 版本').fill('2');
+  await page.getByRole('button', { name: '保存新草稿' }).click();
+  await expect(page.locator('.admin-persona-notice')).toContainText('角色 v2');
+  await page.getByRole('button', { name: '运行本地回归' }).click();
+  await expect(page.locator('.admin-check-list li')).toHaveCount(6);
+  await expect(page.locator('.admin-check-list li.ok')).toHaveCount(6);
+  await page.getByRole('button', { name: '应用到本机儿童端' }).click();
+  await expect(page.locator('.admin-persona-notice')).toContainText('没有发布网站');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}'));
+  expect(saved.voice).toBe('Serena');
+  expect(saved.persona.version).toBe(2);
+  expect(saved.persona.tags[3].label).toBe('低延迟沟通');
+  await page.reload();
+  await expect(page.getByLabel('方案名称')).toHaveValue('芽芽开放式双语回归方案');
+  await page.getByRole('button', { name: /v2 · 芽芽开放式双语回归方案/ }).click();
+  await expect(page.getByLabel('实时音色')).toHaveValue('Serena');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('admin bilingual trial streams Chinese, English, and mixed-language protocol responses', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.goto('/admin');
+  await page.getByLabel('管理员密码').fill('playwright-admin-password');
+  await page.getByRole('button', { name: '登录调试台' }).click();
+  await page.getByRole('button', { name: '真实模型中英试打' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
+  await emitRealtime(page, { type: 'session.created' });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'session.update')).toBe(true);
+  const contract = JSON.stringify(await realtimeEvents(page));
+  expect(contract).toContain('中英双语启蒙外教');
+  expect(contract).toContain('semantic_vad');
+  expect(contract).toContain('request_object_identification');
+  await emitRealtime(page, { type: 'session.updated' });
+  const replies = [
+    '你好！我们可以聊你的玩具。Toy，玩具。你想聊什么？',
+    'I like green apples too! What color do you like?',
+    'Sure! What color is your ball? 你的球是什么颜色？',
+  ];
+  for (let index = 0; index < replies.length; index += 1) {
+    await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(index + 1);
+    await completeResponse(page, `trial-${index}`, [replies[index]]);
+  }
+  await expect(page.locator('.admin-trial-results article')).toHaveCount(3);
+  await expect(page.locator('.admin-trial-results article.ok')).toHaveCount(3);
+  await expect(page.locator('.admin-result-list li').first()).toContainText('真实模型完成 3 轮中英试打');
+  await expect(page.locator('.admin-result-list li').first()).toContainText('不等于儿童语音或苹果真机验收');
 });
 
 test('voice lab exposes current models, compatible voices, and guarded cloning controls on iPhone', async ({ page }) => {

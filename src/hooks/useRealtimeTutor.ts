@@ -3,13 +3,14 @@ import { buildTutorInstructions, TUTOR_TOOLS } from '../lib/tutor';
 import { apiUrl } from '../lib/api';
 import { shouldAutoIdentify } from '../lib/teaching';
 import { assertSecureMediaContext, cameraErrorMessage } from '../lib/media';
-import type { IdentificationToolResult, SessionPhase, TutorSettings } from '../lib/types';
+import type { IdentificationToolResult, IdentificationTrigger, SessionPhase, TutorSettings } from '../lib/types';
 
 interface RealtimeCallbacks {
   onChildTranscript: (text: string) => void;
+  onChildSpeechStart: () => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string) => void;
-  onIdentifyRequest: (trigger: 'child_request' | 'automatic_timeout') => Promise<IdentificationToolResult>;
+  onIdentifyRequest: (trigger: IdentificationTrigger, requestId: string) => Promise<IdentificationToolResult>;
   onLookupObject: (query: string) => Record<string, unknown>;
   onError: (message: string) => void;
   onPlaybackBlocked: () => void;
@@ -18,6 +19,18 @@ interface RealtimeCallbacks {
 interface ResponseDraft {
   audio: string;
   text: string;
+}
+
+interface PendingTeaching {
+  requestId: string;
+  trigger: IdentificationTrigger;
+  result: IdentificationToolResult;
+  generation: number;
+}
+
+interface RealtimeRuntime {
+  requestIdentification: (trigger: IdentificationTrigger, callId?: string) => void;
+  narrate: (text: string) => void;
 }
 
 function waitForIceGathering(pc: RTCPeerConnection): Promise<void> {
@@ -56,12 +69,19 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
   const mediaStartedRef = useRef(false);
   const activeRef = useRef(false);
   const identifyingRef = useRef(false);
+  const activeIdentificationRef = useRef<{ requestId: string; generation: number } | null>(null);
+  const identificationSequenceRef = useRef(0);
+  const handledToolCallsRef = useRef(new Set<string>());
+  const pendingTeachingRef = useRef<PendingTeaching | null>(null);
+  const childSpeakingRef = useRef(false);
+  const activeResponseRef = useRef<string | null>(null);
   const generationRef = useRef(0);
   const phaseRef = useRef<SessionPhase>('idle');
   const lastChildSpeechRef = useRef(0);
   const inactivityTimerRef = useRef<number | null>(null);
   const callbacksRef = useRef(callbacks);
   const draftsRef = useRef(new Map<string, ResponseDraft>());
+  const runtimeRef = useRef<RealtimeRuntime | null>(null);
   const mutedRef = useRef(false);
   const cameraEnabledRef = useRef(true);
   const [phase, setPhase] = useState<SessionPhase>('idle');
@@ -73,14 +93,21 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
     callbacksRef.current = callbacks;
   }, [callbacks]);
 
-  useEffect(() => {
-    phaseRef.current = phase;
-  }, [phase]);
+  const updatePhase = useCallback((next: SessionPhase) => {
+    phaseRef.current = next;
+    setPhase(next);
+  }, []);
 
   const stop = useCallback(() => {
     generationRef.current += 1;
     activeRef.current = false;
     identifyingRef.current = false;
+    activeIdentificationRef.current = null;
+    handledToolCallsRef.current.clear();
+    pendingTeachingRef.current = null;
+    childSpeakingRef.current = false;
+    activeResponseRef.current = null;
+    runtimeRef.current = null;
     if (sessionTimerRef.current) window.clearTimeout(sessionTimerRef.current);
     if (inactivityTimerRef.current) window.clearInterval(inactivityTimerRef.current);
     sessionTimerRef.current = null;
@@ -106,8 +133,8 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
     setMuted(false);
     setCameraEnabled(true);
     setActive(false);
-    setPhase('idle');
-  }, []);
+    updatePhase('idle');
+  }, [updatePhase]);
 
   useEffect(() => stop, [stop]);
 
@@ -133,9 +160,20 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
     });
   }, []);
 
+  const requestIdentification = useCallback((trigger: IdentificationTrigger) => {
+    if (!activeRef.current) return;
+    runtimeRef.current?.requestIdentification(trigger);
+  }, []);
+
+  const narrate = useCallback((text: string) => {
+    if (!activeRef.current || !runtimeRef.current || !text.trim()) return false;
+    runtimeRef.current.narrate(text.trim());
+    return true;
+  }, []);
+
   const start = useCallback(async (settings: TutorSettings, memorySummary = '') => {
     stop();
-    setPhase('requesting');
+    updatePhase('requesting');
     try {
       assertSecureMediaContext();
       const localStream = await navigator.mediaDevices.getUserMedia({
@@ -178,7 +216,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
                 output: { voice: settings.voice, format: { type: 'pcm', sample_rate: 24000 } },
               },
               input_audio_transcription: { model: 'qwen3-asr-flash-realtime' },
-              instructions: buildTutorInstructions(settings.speed, memorySummary),
+              instructions: buildTutorInstructions(settings, memorySummary),
               tools: TUTOR_TOOLS,
               tool_choice: 'auto',
               turn_detection: {
@@ -209,44 +247,139 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         sendEvent({ type: 'response.create' });
       };
 
-      async function identifyAndRespond(callId: string | null) {
-        if (identifyingRef.current) {
-          if (callId) sendToolResult(callId, { status: 'unclear', message: '我正在仔细看另一个物品，请等我说完。' });
+      const cancelActiveResponse = () => {
+        const responseId = activeResponseRef.current;
+        if (!responseId) return;
+        activeResponseRef.current = null;
+        draftsRef.current.delete(responseId);
+        try {
+          sendEvent({ type: 'response.cancel' });
+        } catch {
           return;
         }
+      };
+
+      const flushTeaching = () => {
+        const pending = pendingTeachingRef.current;
+        if (!pending || pending.generation !== generationRef.current || !activeRef.current || childSpeakingRef.current || activeResponseRef.current || phaseRef.current !== 'listening') return;
+        pendingTeachingRef.current = null;
+        const source = pending.trigger === 'automatic_timeout'
+          ? '孩子已经两分钟没有开口，应用尝试识别另一个物品'
+          : pending.trigger === 'manual' ? '孩子或家长点击了点选识物' : '孩子刚才提出了识物需求';
+        try {
+          updatePhase('thinking');
+          activeResponseRef.current = `teaching_${pending.requestId}`;
+          sendEvent({
+            type: 'conversation.item.create',
+            item: {
+              type: 'message',
+              role: 'user',
+              content: [{
+                type: 'input_text',
+                text: `[系统识物完成事件：${source}；requestId=${pending.requestId}。这不是孩子的新话，也不是 function_call_output。]\n识别结果：${JSON.stringify({ ...pending.result, requestId: pending.requestId })}\n如果 status 为 ok，请根据孩子最近的一句话和当前卡片，自然教孩子中文、英文和一个生活化例句，再邀请跟读或回答一个简单开放问题；不要逐字复制固定模板。如果不是 ok，只诚实给出一条简短引导，不要重复旧卡片。识别结果之外不要编造物品事实。`,
+              }],
+            },
+          });
+          sendEvent({ type: 'response.create' });
+        } catch {
+          activeResponseRef.current = null;
+          updatePhase('listening');
+          callbacksRef.current.onError('识物结果暂时没有送回对话，请再试一次。');
+        }
+      };
+
+      function narrate(text: string) {
+        if (!activeRef.current) return;
+        pendingTeachingRef.current = null;
+        cancelActiveResponse();
+        try {
+          updatePhase('thinking');
+          activeResponseRef.current = `narrate_${Date.now()}`;
+          sendEvent({
+            type: 'conversation.item.create',
+            item: {
+              type: 'message',
+              role: 'user',
+              content: [{ type: 'input_text', text: `[系统点读事件]\n请用当前音色和设定语速只朗读下面这段教学内容，不要增加第二种声音，不要追加讲解：\n${text.slice(0, 1000)}` }],
+            },
+          });
+          sendEvent({ type: 'response.create' });
+        } catch {
+          activeResponseRef.current = null;
+          updatePhase('listening');
+          callbacksRef.current.onError('实时点读暂时没有开始，请再试一次。');
+        }
+      }
+
+      function requestIdentification(trigger: IdentificationTrigger, callId?: string) {
+        if (!activeRef.current) return;
+        if (activeIdentificationRef.current) {
+          if (callId) {
+            sendToolResult(callId, {
+              status: 'pending',
+              requestId: activeIdentificationRef.current.requestId,
+              message: '同一次识物仍在后台进行，请继续和孩子交流，不要重复调用工具；结果会通过系统识物完成事件返回。',
+            });
+          }
+          return;
+        }
+
         const generation = generationRef.current;
+        const requestId = `identify_${generation}_${++identificationSequenceRef.current}`;
+        if (mutedRef.current || !cameraEnabledRef.current) {
+          const result = { status: 'error' as const, requestId, message: '摄像头或麦克风没有开启，请家长帮助检查。' };
+          if (callId) sendToolResult(callId, result);
+          else {
+            pendingTeachingRef.current = { requestId, trigger, result, generation };
+            flushTeaching();
+          }
+          return;
+        }
+
+        activeIdentificationRef.current = { requestId, generation };
         identifyingRef.current = true;
         lastChildSpeechRef.current = Date.now();
-        setPhase('thinking');
-        let result: IdentificationToolResult;
-        try {
-          result = activeRef.current && !mutedRef.current && cameraEnabledRef.current
-            ? await callbacksRef.current.onIdentifyRequest(callId ? 'child_request' : 'automatic_timeout')
-            : { status: 'error', message: '摄像头或麦克风没有开启，请家长帮助检查。' };
-        } catch {
-          result = { status: 'error', message: '这次没有识别成功，请再指一次。' };
-        }
-        if (generation !== generationRef.current || !activeRef.current) return;
-        try {
-          if (callId) {
-            sendToolResult(callId, result);
-          } else {
+        if (callId) {
+          sendToolResult(callId, {
+            status: 'pending',
+            requestId,
+            message: '识物已在后台执行。现在只需简短告诉孩子正在看，然后继续自然交流；不要等待、重复调用或猜测。实际结果稍后通过系统识物完成事件返回。',
+          });
+        } else if (trigger === 'manual') {
+          try {
+            cancelActiveResponse();
+            updatePhase('thinking');
+            activeResponseRef.current = `identify_start_${requestId}`;
             sendEvent({
               type: 'conversation.item.create',
               item: {
                 type: 'message',
                 role: 'user',
-                content: [{
-                  type: 'input_text',
-                  text: `[系统教学事件：孩子已经两分钟没有开口，应用已尝试识别另一个物品。]\n识别结果：${JSON.stringify(result)}\n如果 status 为 ok，请立即用卡片教孩子中文、英文和一个生活化例句，再邀请跟读；如果不是 ok，只诚实给出一条简短引导，不要重复旧卡片。`,
-                }],
+                content: [{ type: 'input_text', text: `[系统识物开始事件：孩子或家长点击了点选识物；requestId=${requestId}。]\n请只用一句短话告诉孩子你正在看，不要猜物品，也不要重复调用工具。识物在后台执行，之后仍可响应孩子的新话。` }],
               },
             });
             sendEvent({ type: 'response.create' });
+          } catch {
+            activeResponseRef.current = null;
+            updatePhase('listening');
           }
-        } finally {
-          if (generation === generationRef.current) identifyingRef.current = false;
         }
+
+        void (async () => {
+          let result: IdentificationToolResult;
+          try {
+            result = await callbacksRef.current.onIdentifyRequest(trigger, requestId);
+          } catch {
+            result = { status: 'error', requestId, message: '这次没有识别成功，请再指一次。' };
+          }
+          if (generation !== generationRef.current || !activeRef.current || activeIdentificationRef.current?.requestId !== requestId) return;
+          activeIdentificationRef.current = null;
+          identifyingRef.current = false;
+          lastChildSpeechRef.current = Date.now();
+          if (result.cancelled) return;
+          pendingTeachingRef.current = { requestId, trigger, result: { ...result, requestId }, generation };
+          flushTeaching();
+        })();
       }
 
       function startInactivityWatch() {
@@ -264,7 +397,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             now,
           })) return;
           lastChildSpeechRef.current = now;
-          void identifyAndRespond(null).catch(() => callbacksRef.current.onError('自动换物暂时没有成功，请再指一个物品。'));
+          requestIdentification('automatic_timeout');
         }, 2_000);
       }
 
@@ -297,10 +430,18 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           sessionTimerRef.current = null;
           activeRef.current = true;
           setActive(true);
-          setPhase('listening');
+          updatePhase('listening');
           startInactivityWatch();
+          activeResponseRef.current = `hello_${Date.now()}`;
           channel.send(JSON.stringify({ event_id: `hello_${Date.now()}`, type: 'response.create' }));
         } else if (type === 'input_audio_buffer.speech_started') {
+          childSpeakingRef.current = true;
+          lastChildSpeechRef.current = Date.now();
+          callbacksRef.current.onChildSpeechStart();
+          cancelActiveResponse();
+          updatePhase('listening');
+        } else if (type === 'input_audio_buffer.speech_stopped') {
+          childSpeakingRef.current = false;
           lastChildSpeechRef.current = Date.now();
         } else if (type === 'conversation.item.input_audio_transcription.completed') {
           const transcript = String(message.transcript || '').trim();
@@ -309,7 +450,8 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         } else if (type === 'response.function_call_arguments.done') {
           const callId = String(message.call_id || '');
           const name = String(message.name || '');
-          if (!callId) return;
+          if (!callId || handledToolCallsRef.current.has(callId)) return;
+          handledToolCallsRef.current.add(callId);
           let args: Record<string, unknown> = {};
           try {
             args = JSON.parse(String(message.arguments || '{}')) as Record<string, unknown>;
@@ -318,7 +460,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             return;
           }
           if (name === 'request_object_identification') {
-            await identifyAndRespond(callId);
+            requestIdentification('child_request', callId);
           } else if (name === 'lookup_object') {
             const query = String(args.query || '').trim().slice(0, 80);
             const result = query ? callbacksRef.current.onLookupObject(query) : { found: false, message: '请提供要查询的物品。' };
@@ -327,11 +469,14 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             sendToolResult(callId, { status: 'error', message: '不支持这个工具。' });
           }
         } else if (type === 'response.created') {
-          setPhase('thinking');
           const response = message.response as { id?: string } | undefined;
-          if (response?.id) draftsRef.current.set(response.id, { audio: '', text: '' });
+          const responseId = String(response?.id || message.response_id || 'current');
+          activeResponseRef.current = responseId;
+          draftsRef.current.set(responseId, { audio: '', text: '' });
+          updatePhase('thinking');
         } else if (type === 'response.audio_transcript.delta' || type === 'response.output_audio_transcript.delta' || type === 'response.text.delta') {
           const responseId = String(message.response_id || 'current');
+          if (activeResponseRef.current !== responseId) return;
           const draft = draftsRef.current.get(responseId) || { audio: '', text: '' };
           const delta = String(message.delta || '');
           if (type === 'response.text.delta') draft.text += delta;
@@ -340,6 +485,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           callbacksRef.current.onAssistantDelta(responseId, draft.audio || draft.text);
         } else if (type === 'response.audio_transcript.done' || type === 'response.output_audio_transcript.done' || type === 'response.text.done') {
           const responseId = String(message.response_id || 'current');
+          if (activeResponseRef.current !== responseId) return;
           const draft = draftsRef.current.get(responseId) || { audio: '', text: '' };
           const transcript = String(message.transcript || message.text || '');
           if (type === 'response.text.done') draft.text = transcript || draft.text;
@@ -347,25 +493,46 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           draftsRef.current.set(responseId, draft);
           callbacksRef.current.onAssistantDelta(responseId, draft.audio || draft.text);
         } else if (type === 'response.audio.started' || type === 'response.output_audio.started') {
-          setPhase('speaking');
+          updatePhase('speaking');
         } else if (type === 'response.done') {
           const response = message.response as { id?: string } | undefined;
           const responseId = String(response?.id || message.response_id || 'current');
+          if (activeResponseRef.current !== responseId) {
+            draftsRef.current.delete(responseId);
+            if (!activeResponseRef.current && !childSpeakingRef.current) flushTeaching();
+            return;
+          }
           const draft = draftsRef.current.get(responseId);
           const text = (draft?.audio || draft?.text || '').trim();
           if (text) callbacksRef.current.onAssistantDone(responseId, text);
           draftsRef.current.delete(responseId);
+          activeResponseRef.current = null;
           lastChildSpeechRef.current = Date.now();
-          setPhase('listening');
+          updatePhase('listening');
+          flushTeaching();
         } else if (type === 'response.cancelled') {
+          const response = message.response as { id?: string } | undefined;
+          const responseId = String(response?.id || message.response_id || '');
+          if (responseId && activeResponseRef.current !== responseId) {
+            draftsRef.current.delete(responseId);
+            if (!activeResponseRef.current && !childSpeakingRef.current) flushTeaching();
+            return;
+          }
+          if (activeResponseRef.current) draftsRef.current.delete(activeResponseRef.current);
+          activeResponseRef.current = null;
           lastChildSpeechRef.current = Date.now();
-          setPhase('listening');
+          updatePhase('listening');
+          flushTeaching();
         } else if (type === 'error' || type === 'session.error') {
           const error = message.error as { message?: string } | undefined;
+          activeResponseRef.current = null;
+          if (activeRef.current) updatePhase('listening');
           callbacksRef.current.onError(error?.message || '芽芽暂时没有连上，请重新开始。');
+          flushTeaching();
         }
       }
 
+      runtimeRef.current = { requestIdentification, narrate };
       const bindDataChannel = (channel: RTCDataChannel) => {
         channelsRef.current.add(channel);
         channel.onopen = tryInitializeModel;
@@ -396,7 +563,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         }
       };
 
-      setPhase('connecting');
+      updatePhase('connecting');
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       await waitForIceGathering(pc);
@@ -419,7 +586,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
       stop();
       throw new Error(error instanceof DOMException ? cameraErrorMessage(error) : error instanceof Error ? error.message : '启动失败，请重试。');
     }
-  }, [stop]);
+  }, [stop, updatePhase]);
 
   return {
     videoRef,
@@ -432,5 +599,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
     stop,
     setMicrophoneMuted,
     toggleCamera,
+    requestIdentification,
+    narrate,
   };
 }

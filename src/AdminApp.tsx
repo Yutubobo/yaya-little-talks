@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { Activity, ArrowLeft, CheckCircle2, CircleAlert, FlaskConical, Image as ImageIcon, LoaderCircle, LockKeyhole, LogOut, RefreshCw, ShieldCheck, Volume2, Wifi } from 'lucide-react';
 import { apiUrl } from './lib/api';
 import { VoiceLab } from './components/VoiceLab';
+import { PersonaStudio } from './components/PersonaStudio';
 import { VOICES } from './lib/data';
-import type { VoiceId } from './lib/types';
+import { loadTutorSettings } from './lib/persona';
+import { openRealtimeProbe } from './lib/realtimeProbe';
+import type { PersonaTrialResult, TutorSettings, VoiceId } from './lib/types';
 import './admin.css';
 
 type Session = {
@@ -27,11 +30,11 @@ type Overview = {
   serverTime: string;
 };
 
-type TestKind = 'identify' | 'speak' | 'realtime' | 'voice';
+type TestKind = 'identify' | 'speak' | 'realtime' | 'dialogue' | 'voice';
 type TestOutcome = { ok: boolean; status: number; message: string };
 type TestEntry = TestOutcome & { id: number; kind: TestKind; duration: number; time: string };
 
-const testNames: Record<TestKind, string> = { identify: '识物', speak: 'TTS', realtime: '实时连接', voice: '音色调试' };
+const testNames: Record<TestKind, string> = { identify: '识物', speak: 'TTS', realtime: '实时连接', dialogue: '中英试打', voice: '音色调试' };
 
 async function responseData(response: Response): Promise<Record<string, unknown>> {
   return await response.json().catch(() => ({})) as Record<string, unknown>;
@@ -39,27 +42,6 @@ async function responseData(response: Response): Promise<Record<string, unknown>
 
 function responseError(data: Record<string, unknown>, fallback: string): string {
   return typeof data.error === 'string' ? data.error : fallback;
-}
-
-function waitForIceGathering(peer: RTCPeerConnection): Promise<void> {
-  if (peer.iceGatheringState === 'complete') return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const timer = window.setTimeout(() => finish(new Error('ICE 收集超时，请检查网络。')), 15_000);
-    const check = () => {
-      if (peer.iceGatheringState === 'complete') finish();
-    };
-    const finish = (error?: Error) => {
-      window.clearTimeout(timer);
-      peer.removeEventListener('icegatheringstatechange', check);
-      if (error) reject(error);
-      else resolve();
-    };
-    peer.addEventListener('icegatheringstatechange', check);
-  });
-}
-
-function normalizeAnswerSdp(sdp: string): string {
-  return `${sdp.trim().replace(/\r?\n/g, '\r\n')}\r\n`;
 }
 
 async function imageForTest(file: File): Promise<string> {
@@ -98,6 +80,8 @@ export default function AdminApp() {
   const [entries, setEntries] = useState<TestEntry[]>([]);
   const [text, setText] = useState('apple，苹果。跟着芽芽慢慢读。');
   const [voice, setVoice] = useState<VoiceId>('Momo');
+  const [personaSettings, setPersonaSettings] = useState<TutorSettings>(loadTutorSettings);
+  const [trials, setTrials] = useState<PersonaTrialResult[]>([]);
   const [audioUrl, setAudioUrl] = useState('');
   const [image, setImage] = useState('');
   const [imageBusy, setImageBusy] = useState(false);
@@ -182,24 +166,25 @@ export default function AdminApp() {
       const outcome = await operation();
       setEntries((current) => [{ ...outcome, id: Date.now(), kind, duration: Math.round(performance.now() - started), time: new Date().toLocaleTimeString('zh-CN') }, ...current].slice(0, 10));
     } catch (error) {
-      setEntries((current) => [{ ok: false, status: 0, message: error instanceof Error ? error.message : '测试请求失败。', id: Date.now(), kind, duration: Math.round(performance.now() - started), time: new Date().toLocaleTimeString('zh-CN') }, ...current].slice(0, 10));
+      const status = error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : 0;
+      setEntries((current) => [{ ok: false, status, message: error instanceof Error ? error.message : '测试请求失败。', id: Date.now(), kind, duration: Math.round(performance.now() - started), time: new Date().toLocaleTimeString('zh-CN') }, ...current].slice(0, 10));
     } finally {
       setRunning(null);
     }
   }
 
-  async function testSpeak() {
+  async function testSpeak(textValue = text, selectedVoice = voice) {
     await execute('speak', async () => {
       const response = await fetch(apiUrl('/speak'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, voice }),
+        body: JSON.stringify({ text: textValue, voice: selectedVoice }),
       });
       const data = await responseData(response);
       if (!response.ok) return { ok: false, status: response.status, message: responseError(data, '语音合成失败。') };
       if (typeof data.audioUrl !== 'string') return { ok: false, status: 502, message: '接口未返回音频地址。' };
       setAudioUrl(data.audioUrl);
-      return { ok: true, status: response.status, message: `${voice} 合成成功，已获得 HTTPS 音频。` };
+      return { ok: true, status: response.status, message: `${selectedVoice} 合成成功，已获得 HTTPS 音频。` };
     });
   }
 
@@ -233,95 +218,97 @@ export default function AdminApp() {
 
   async function testRealtime() {
     await execute('realtime', async () => {
-      const peer = new RTCPeerConnection({ iceServers: [] });
-      const channels = new Set<RTCDataChannel>();
-      let eventChannel: RTCDataChannel | null = null;
-      let sessionCreated = false;
-      let updateSent = false;
-      let readyTimer = 0;
-      let finishReady: (result: { ok: boolean; message: string }) => void = () => undefined;
-      const ready = new Promise<{ ok: boolean; message: string }>((resolve) => {
-        finishReady = resolve;
+      const probe = await openRealtimeProbe(personaSettings, () => undefined);
+      probe.close();
+      return { ok: true, status: 200, message: `角色 v${personaSettings.persona.version} · ${personaSettings.voice}：SDP 和 session.updated 成功；未开启摄像头或麦克风。` };
+    });
+  }
+
+  async function testDialogue() {
+    setTrials([]);
+    await execute('dialogue', async () => {
+      const scenarios = [
+        { id: 'chinese', label: '中文输入', input: '你好，芽芽。我们今天可以聊什么？' },
+        { id: 'english', label: '英文输入', input: 'Hello, Yaya! I like red apples. What about you?' },
+        { id: 'mixed', label: '中英混合输入', input: '我想玩 ball，你可以问我一个 English 问题吗？' },
+      ];
+      let activeTurn: {
+        responseId: string;
+        text: string;
+        resolve: (text: string) => void;
+        reject: (error: Error) => void;
+        timer: number;
+      } | null = null;
+      const probe = await openRealtimeProbe(personaSettings, (message) => {
+        const type = String(message.type || '');
+        if ((type === 'error' || type === 'session.error') && activeTurn) {
+          const error = message.error as { message?: string } | undefined;
+          activeTurn.reject(new Error(error?.message || '真实模型试打失败。'));
+          return;
+        }
+        if (!activeTurn) return;
+        if (type === 'response.created') {
+          const response = message.response as { id?: string } | undefined;
+          activeTurn.responseId = String(response?.id || message.response_id || 'current');
+          return;
+        }
+        if (type === 'response.output_audio_transcript.delta' || type === 'response.audio_transcript.delta' || type === 'response.text.delta') {
+          const responseId = String(message.response_id || 'current');
+          if (activeTurn.responseId && activeTurn.responseId !== responseId) return;
+          activeTurn.responseId = responseId;
+          activeTurn.text += String(message.delta || '');
+          return;
+        }
+        if (type === 'response.done') {
+          const response = message.response as { id?: string; output?: Array<{ content?: Array<{ transcript?: string; text?: string }> }> } | undefined;
+          const responseId = String(response?.id || message.response_id || 'current');
+          if (activeTurn.responseId && activeTurn.responseId !== responseId) return;
+          const output = response?.output?.flatMap((item) => item.content || []).map((item) => item.transcript || item.text || '').join(' ') || '';
+          window.clearTimeout(activeTurn.timer);
+          activeTurn.resolve((activeTurn.text || output).trim());
+        }
       });
-      const tryInitialize = () => {
-        if (updateSent || !sessionCreated || peer.connectionState !== 'connected' || eventChannel?.readyState !== 'open') return;
-        updateSent = true;
-        eventChannel.send(JSON.stringify({
-          event_id: `admin_${Date.now()}`,
-          type: 'session.update',
-          session: {
-            modalities: ['text', 'audio'],
-            audio: {
-              input: { format: { type: 'pcm', sample_rate: 16000 } },
-              output: { voice: 'Momo', format: { type: 'pcm', sample_rate: 24000 } },
-            },
-            turn_detection: {
-              type: 'semantic_vad',
-              threshold: 0.1,
-              prefix_padding_ms: 500,
-              silence_duration_ms: 1100,
-            },
-          },
-        }));
-      };
-      const bindChannel = (channel: RTCDataChannel) => {
-        channels.add(channel);
-        channel.onopen = tryInitialize;
-        channel.onmessage = (event) => {
-          let message: Record<string, unknown>;
-          try {
-            message = JSON.parse(event.data) as Record<string, unknown>;
-          } catch {
-            return;
-          }
-          if (message.type === 'session.created') {
-            eventChannel = channel;
-            sessionCreated = true;
-            tryInitialize();
-          } else if (message.type === 'session.updated' && updateSent) {
-            finishReady({ ok: true, message: 'SDP 握手和 session.updated 均成功；未开启摄像头或麦克风。' });
-          } else if (message.type === 'error' || message.type === 'session.error') {
-            const error = message.error as { message?: string } | undefined;
-            finishReady({ ok: false, message: `SDP 成功，但会话初始化失败：${error?.message || '未知模型错误'}` });
-          }
-        };
-      };
-      peer.ondatachannel = (event) => bindChannel(event.channel);
-      peer.onconnectionstatechange = () => {
-        if (peer.connectionState === 'connected') tryInitialize();
-        if (peer.connectionState === 'failed' || peer.connectionState === 'disconnected') {
-          finishReady({ ok: false, message: 'SDP 成功，但 WebRTC 媒体连接未建立。' });
-        }
-      };
       try {
-        peer.addTransceiver('audio', { direction: 'sendrecv' });
-        bindChannel(peer.createDataChannel('oai-events'));
-        await peer.setLocalDescription(await peer.createOffer());
-        await waitForIceGathering(peer);
-        const sdp = peer.localDescription?.sdp;
-        if (!sdp) return { ok: false, status: 0, message: '浏览器没有生成 SDP。' };
-        const response = await fetch(apiUrl('/realtime/offer'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/sdp' },
-          body: sdp,
-        });
-        if (!response.ok) {
-          const data = await responseData(response);
-          return { ok: false, status: response.status, message: responseError(data, '实时连接失败。') };
+        const results: PersonaTrialResult[] = [];
+        for (const scenario of scenarios) {
+          const output = await new Promise<string>((resolve, reject) => {
+            const timer = window.setTimeout(() => reject(new Error(`${scenario.label}等待回复超时。`)), 45_000);
+            activeTurn = { responseId: '', text: '', resolve, reject, timer };
+            try {
+              probe.send({
+                type: 'conversation.item.create',
+                item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: scenario.input }] },
+              });
+              probe.send({ type: 'response.create' });
+            } catch (error) {
+              window.clearTimeout(timer);
+              reject(error instanceof Error ? error : new Error('试打事件发送失败。'));
+            }
+          });
+          activeTurn = null;
+          const hasChinese = /\p{Script=Han}/u.test(output);
+          const hasEnglish = /[A-Za-z]/.test(output);
+          const passed = scenario.id === 'chinese'
+            ? hasChinese && hasEnglish
+            : scenario.id === 'english' ? hasEnglish : hasEnglish && /ball/i.test(output);
+          const result = {
+            ...scenario,
+            output,
+            passed,
+            detail: scenario.id === 'chinese'
+              ? '基础文本检查：中文回应并带出相关英文；实际语义和语音仍需人工复核。'
+              : scenario.id === 'english'
+                ? '基础文本检查：检测到英文回应；实际语义、语速和发音仍需人工复核。'
+                : '基础文本检查：混合输入后围绕 ball 给出英文回应；实际语义仍需人工复核。',
+          };
+          results.push(result);
+          setTrials([...results]);
         }
-        const answer = normalizeAnswerSdp(await response.text());
-        await peer.setRemoteDescription({ type: 'answer', sdp: answer });
-        const result = await Promise.race([
-          ready,
-          new Promise<{ ok: boolean; message: string }>((resolve) => {
-            readyTimer = window.setTimeout(() => resolve({ ok: false, message: 'SDP 成功，但等待 session.updated 超时。' }), 20_000);
-          }),
-        ]);
-        return { ok: result.ok, status: response.status, message: result.message };
+        const passed = results.every((result) => result.passed);
+        return { ok: passed, status: 200, message: `真实模型完成 ${results.length} 轮中英试打，基础文本检查 ${results.filter((result) => result.passed).length}/${results.length}；不等于儿童语音或苹果真机验收。` };
       } finally {
-        if (readyTimer) window.clearTimeout(readyTimer);
-        channels.forEach((channel) => channel.close());
-        peer.close();
+        activeTurn = null;
+        probe.close();
       }
     });
   }
@@ -388,6 +375,20 @@ export default function AdminApp() {
           ) : <p className="admin-muted">正在读取配置…</p>}
         </section>
 
+        <PersonaStudio
+          settings={personaSettings}
+          busy={running !== null}
+          trialing={running === 'dialogue'}
+          trials={trials}
+          onChange={setPersonaSettings}
+          onPreview={(next) => {
+            setVoice(next.voice);
+            setText(next.persona.opening);
+            void testSpeak(next.persona.opening, next.voice);
+          }}
+          onTrial={() => void testDialogue()}
+        />
+
         <VoiceLab busy={running !== null} working={running === 'voice'} execute={(operation) => execute('voice', operation)} />
 
         <div className="admin-test-grid">
@@ -395,7 +396,7 @@ export default function AdminApp() {
             <div className="admin-test-title"><Volume2 size={22} /><div><h2>TTS 点读测试</h2><p>测试文字转语音与音色。</p></div></div>
             <label>测试文字<textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={500} rows={3} /></label>
             <label>音色<select value={voice} onChange={(event) => setVoice(event.target.value as VoiceId)}>{VOICES.map((item) => <option key={item.id} value={item.id}>{item.name} · {item.tone}</option>)}</select></label>
-            <button type="button" className="admin-primary-button" onClick={testSpeak} disabled={running !== null || !text.trim()}>{running === 'speak' ? <LoaderCircle className="spin" size={17} /> : <Volume2 size={17} />}开始 TTS 测试</button>
+            <button type="button" className="admin-primary-button" onClick={() => void testSpeak()} disabled={running !== null || !text.trim()}>{running === 'speak' ? <LoaderCircle className="spin" size={17} /> : <Volume2 size={17} />}开始 TTS 测试</button>
             {audioUrl && <audio className="admin-audio" controls src={audioUrl}>当前浏览器不支持音频播放。</audio>}
           </section>
 

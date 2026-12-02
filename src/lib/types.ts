@@ -2,9 +2,55 @@ export type VoiceId = 'Serena' | 'Momo' | 'Jennifer' | 'Aiden';
 export type SpeechSpeed = 'very-slow' | 'slow' | 'natural';
 export type SessionPhase = 'idle' | 'requesting' | 'connecting' | 'listening' | 'thinking' | 'speaking';
 
+export interface VersionedTag {
+  id: string;
+  label: string;
+  version: number;
+}
+
+export interface TutorPersona {
+  schemaVersion: 1;
+  id: string;
+  version: number;
+  name: string;
+  opening: string;
+  guidance: string;
+  knowledgeVersion: number;
+  tags: VersionedTag[];
+}
+
 export interface TutorSettings {
   voice: VoiceId;
   speed: SpeechSpeed;
+  persona: TutorPersona;
+}
+
+export interface PersonaRegressionCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface PersonaVersion {
+  id: string;
+  version: number;
+  savedAt: string;
+  status: 'draft' | 'tested' | 'active';
+  settings: TutorSettings;
+  regression: {
+    checkedAt: string;
+    checks: PersonaRegressionCheck[];
+  } | null;
+}
+
+export interface PersonaTrialResult {
+  id: string;
+  label: string;
+  input: string;
+  output: string;
+  passed: boolean;
+  detail: string;
 }
 
 export interface WordCard {
@@ -60,6 +106,8 @@ export interface IdentificationToolResult {
   message?: string;
   answer?: string;
   card?: LearningCard;
+  requestId?: string;
+  cancelled?: boolean;
 }
 
 export interface ChatMessage {
