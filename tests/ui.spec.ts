@@ -919,6 +919,8 @@ test('voice lab compares identical teaching text and keeps model-specific speed 
   await expect(lab.locator('.admin-ab-table tbody tr')).toHaveCount(7);
   await lab.getByLabel('A 甜美度').selectOption('5');
   await lab.getByLabel('B 甜美度').selectOption('4');
+  await expect(lab.getByLabel('A 甜美度')).toHaveValue('5');
+  await expect(lab.getByLabel('B 甜美度')).toHaveValue('4');
   await expect(lab.locator('.admin-ab-table tbody tr').last()).toContainText('延迟');
   await expect(lab.locator('.admin-ab-table tbody tr').last()).toContainText('ms');
   expect(previews).toHaveLength(2);
@@ -976,11 +978,11 @@ test('local object memory survives reload and clearing requires confirmation', a
   page.once('dialog', (dialog) => dialog.dismiss());
   await clear.click();
   await expect(clear).toBeEnabled();
-  await expect.poll(async () => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length).toBe(1);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length)).toBe(1);
   page.once('dialog', (dialog) => dialog.accept());
   await clear.click();
   await expect(clear).toBeDisabled();
-  await expect.poll(async () => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length).toBe(0);
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length)).toBe(0);
   await page.getByRole('button', { name: '完成' }).click();
   await expect(library).toContainText('识别成功后自动生成卡片，只保存在这台设备。');
 });
