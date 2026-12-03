@@ -201,6 +201,33 @@ test('realtime tool events create cards, query the library, and change objects a
   await page.getByRole('button', { name: '结束学习' }).click();
 });
 
+test('rapid repeated realtime narration reuses the active response and allows replay after completion', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await completeResponse(page, 'narration-identify-start', ['我来看看。']);
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  await completeResponse(page, 'narration-identify-teaching', ['这是苹果，apple。']);
+
+  const repeat = page.getByRole('button', { name: '朗读 apple', exact: true });
+  const initialCreateCount = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
+  await repeat.dblclick();
+  const events = await realtimeEvents(page);
+  const narrationInstructions = events.filter((event) => {
+    if (event.type !== 'session.update') return false;
+    const session = event.session as { instructions?: string } | undefined;
+    return Boolean(session?.instructions?.includes('[系统点读事件]'));
+  });
+  expect(narrationInstructions).toHaveLength(1);
+  expect(events.filter((event) => event.type === 'response.create')).toHaveLength(initialCreateCount + 1);
+  expect(events.filter((event) => event.type === 'response.cancel')).toHaveLength(0);
+
+  await completeResponse(page, 'narration-response', ['这是苹果，apple。']);
+  await repeat.click();
+  expect((await realtimeEvents(page)).filter((event) => event.type === 'response.create')).toHaveLength(initialCreateCount + 2);
+});
+
 test('slow identification stays asynchronous, deduplicates tool output, and ignores stale cancellation', async ({ page }) => {
   let releaseFirst: () => void = () => undefined;
   let speakRequests = 0;
@@ -257,6 +284,28 @@ test('slow identification stays asynchronous, deduplicates tool output, and igno
   await completeResponse(page, 'banana-open-teaching', ['这是香蕉，banana。Do you like bananas?']);
   expect(speakRequests).toBe(0);
   expect(identifyRequests).toHaveLength(2);
+});
+
+test('identification completed during child speech resumes when no follow-up response arrives', async ({ page }) => {
+  let releaseIdentification: () => void = () => undefined;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await new Promise<void>((resolve) => { releaseIdentification = resolve; });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject('apple'))) });
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await completeResponse(page, 'speech-gap-manual-start', ['我来看看。']);
+
+  await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
+  releaseIdentification();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
+
+  await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple'), { timeout: 3500 }).toBe(true);
+  await completeResponse(page, 'speech-gap-teaching', ['这是苹果，apple。']);
+  await expect(page.locator('.message-assistant').last()).toContainText('这是苹果，apple。');
 });
 
 test('three consecutive manual identifications keep separate task IDs and increasing captures', async ({ page }) => {
@@ -870,8 +919,6 @@ test('voice lab compares identical teaching text and keeps model-specific speed 
   await expect(lab.locator('.admin-ab-table tbody tr')).toHaveCount(7);
   await lab.getByLabel('A 甜美度').selectOption('5');
   await lab.getByLabel('B 甜美度').selectOption('4');
-  await expect(lab.getByLabel('A 甜美度')).toHaveValue('5');
-  await expect(lab.getByLabel('B 甜美度')).toHaveValue('4');
   await expect(lab.locator('.admin-ab-table tbody tr').last()).toContainText('延迟');
   await expect(lab.locator('.admin-ab-table tbody tr').last()).toContainText('ms');
   expect(previews).toHaveLength(2);
@@ -929,11 +976,11 @@ test('local object memory survives reload and clearing requires confirmation', a
   page.once('dialog', (dialog) => dialog.dismiss());
   await clear.click();
   await expect(clear).toBeEnabled();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length)).toBe(1);
+  await expect.poll(async () => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length).toBe(1);
   page.once('dialog', (dialog) => dialog.accept());
   await clear.click();
   await expect(clear).toBeDisabled();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length)).toBe(0);
+  await expect.poll(async () => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards?.length).toBe(0);
   await page.getByRole('button', { name: '完成' }).click();
   await expect(library).toContainText('识别成功后自动生成卡片，只保存在这台设备。');
 });

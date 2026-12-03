@@ -317,6 +317,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
 
       const guidedResponseIds = new Set<string>();
       let guidedResponsePending = false;
+      let activeNarrationText: string | null = null;
       const sendGuidedResponse = (instruction: string) => {
         guidedResponsePending = true;
         try {
@@ -353,6 +354,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
       };
 
       const cancelActiveResponse = () => {
+        activeNarrationText = null;
         const responseId = activeResponseRef.current;
         if (!responseId) return;
         activeResponseRef.current = null;
@@ -398,13 +400,16 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
 
       function narrate(text: string) {
         if (!isCurrentSession() || !activeRef.current) return;
+        if (activeResponseRef.current && activeNarrationText === text) return;
         pendingTeachingRef.current = null;
         cancelActiveResponse();
+        activeNarrationText = text;
         try {
           updatePhase('thinking');
           activeResponseRef.current = `narrate_${Date.now()}`;
           sendGuidedResponse(`[系统点读事件]\n请用当前音色和设定语速只朗读下面这段教学内容，不要增加第二种声音，不要追加讲解：\n${text.slice(0, 1000)}`);
         } catch {
+          activeNarrationText = null;
           activeResponseRef.current = null;
           updatePhase('listening');
           callbacksRef.current.onError('实时点读暂时没有开始，请再试一次。');
@@ -551,6 +556,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           childSpeakingRef.current = false;
           lastChildSpeechRef.current = Date.now();
           speechStoppedAt = activeResponseRef.current ? null : performance.now();
+          if (pendingTeachingRef.current) window.setTimeout(flushTeaching, 1500);
         } else if (type === 'conversation.item.input_audio_transcription.completed') {
           const transcript = String(message.transcript || '').trim();
           lastChildSpeechRef.current = Date.now();
@@ -631,6 +637,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           const text = (draft?.audio || draft?.text || '').trim();
           if (text) callbacksRef.current.onAssistantDone(responseId, text);
           draftsRef.current.delete(responseId);
+          activeNarrationText = null;
           activeResponseRef.current = null;
           responseTiming = null;
           lastChildSpeechRef.current = Date.now();
@@ -646,6 +653,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             return;
           }
           if (activeResponseRef.current) draftsRef.current.delete(activeResponseRef.current);
+          activeNarrationText = null;
           activeResponseRef.current = null;
           responseTiming = null;
           lastChildSpeechRef.current = Date.now();
@@ -660,6 +668,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           }
           responseTiming = null;
           pendingResponseStartedAt = null;
+          activeNarrationText = null;
           activeResponseRef.current = null;
           if (activeRef.current) updatePhase('listening');
           callbacksRef.current.onError(error?.message || '芽芽暂时没有连上，请重新开始。');
