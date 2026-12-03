@@ -6,6 +6,7 @@ import { PersonaStudio } from './components/PersonaStudio';
 import { VOICES } from './lib/data';
 import { loadTutorSettings } from './lib/persona';
 import { openRealtimeProbe } from './lib/realtimeProbe';
+import { clearPerformanceRecords, getPerformanceRecords, PERFORMANCE_METRICS, summarizePerformance, type PerformanceMetric, type PerformanceRecord } from './lib/performance';
 import type { PersonaTrialResult, TutorSettings, VoiceId } from './lib/types';
 import './admin.css';
 
@@ -35,6 +36,27 @@ type TestOutcome = { ok: boolean; status: number; message: string };
 type TestEntry = TestOutcome & { id: number; kind: TestKind; duration: number; time: string };
 
 const testNames: Record<TestKind, string> = { identify: '识物', speak: 'TTS', realtime: '实时连接', dialogue: '中英试打', voice: '音色调试' };
+const performanceNames: Record<PerformanceMetric, string> = {
+  'media.permission': '摄像头/麦克风授权',
+  'media.get_user_media': 'getUserMedia',
+  'realtime.peer_connection': 'PC 建连总耗时',
+  'realtime.ice_gathering': 'ICE gathering',
+  'realtime.sdp': 'SDP 请求',
+  'realtime.session_updated': '等待 session.updated',
+  'realtime.first_text': '首个文本增量',
+  'realtime.first_audio_event': '首个模型音频事件',
+  'realtime.first_audio_playback': '首次实际播放事件',
+  'vision.capture': '截图与 JPEG 编码',
+  'vision.identify': '视觉识物端到端',
+  'tts.synthesis': 'TTS 合成到 URL',
+  'tts.playback': 'TTS 播放启动',
+};
+
+function formatDuration(value: number | null): string {
+  if (value === null) return '—';
+  if (value >= 1000) return `${(value / 1000).toFixed(2)} s`;
+  return `${value < 10 ? value.toFixed(1) : Math.round(value)} ms`;
+}
 
 async function responseData(response: Response): Promise<Record<string, unknown>> {
   return await response.json().catch(() => ({})) as Record<string, unknown>;
@@ -86,6 +108,17 @@ export default function AdminApp() {
   const [image, setImage] = useState('');
   const [imageBusy, setImageBusy] = useState(false);
   const [identification, setIdentification] = useState<Record<string, unknown> | null>(null);
+  const [performanceRecords, setPerformanceRecords] = useState<PerformanceRecord[]>([]);
+
+  const refreshPerformance = useCallback(() => {
+    setPerformanceRecords(getPerformanceRecords());
+  }, []);
+
+  const clearPerformance = () => {
+    if (!window.confirm('确定清空这台设备上的性能样本吗？此操作无法撤销。')) return;
+    clearPerformanceRecords();
+    setPerformanceRecords([]);
+  };
 
   const loadOverview = useCallback(async () => {
     const response = await fetch(apiUrl('/admin/overview'));
@@ -114,6 +147,10 @@ export default function AdminApp() {
     })();
     return () => { cancelled = true; };
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (session?.authenticated) refreshPerformance();
+  }, [refreshPerformance, session?.authenticated]);
 
   async function login(event: React.FormEvent) {
     event.preventDefault();
@@ -313,6 +350,8 @@ export default function AdminApp() {
     });
   }
 
+  const performanceSummary = summarizePerformance(performanceRecords);
+
   if (!session) {
     return <main className="admin-loading"><LoaderCircle className="spin" size={28} /><p>{pageError || '正在读取后台状态…'}</p></main>;
   }
@@ -373,6 +412,36 @@ export default function AdminApp() {
               </div>
             </div>
           ) : <p className="admin-muted">正在读取配置…</p>}
+        </section>
+
+        <section className="admin-panel" aria-labelledby="performance-title">
+          <div className="admin-panel-heading">
+            <div><span className="admin-eyebrow">LOCAL PERFORMANCE</span><h2 id="performance-title">本机性能样本</h2></div>
+            <div className="admin-performance-actions">
+              <button type="button" className="admin-secondary-button" onClick={refreshPerformance}><RefreshCw size={15} />刷新样本</button>
+              <button type="button" className="admin-secondary-button" onClick={clearPerformance} disabled={!performanceRecords.length}>清空样本</button>
+            </div>
+          </div>
+          <div className="admin-realtime-info"><Activity size={18} /><span>仅保留本机最近 240 条固定指标、耗时、通用错误码及关联 ID；不保存密钥、原始音视频、图片或完整对话。数据不上传，也不代表云端多实例的全局 P95。</span></div>
+          {performanceRecords.length === 0 ? <p className="admin-muted">还没有性能样本。请先在儿童端完成一次实时连接、识物或 TTS 点读，再回来刷新。</p> : (
+            <div className="admin-performance-table-wrap">
+              <table className="admin-performance-table">
+                <caption>首响从 speech_stopped 或 response.create 起算；文本、模型音频事件和播放事件分别统计。PC 总耗时到远端 SDP 就绪，包含 ICE 与 SDP 子阶段。云端列为单次请求 Server-Timing 的本机汇总。</caption>
+                <thead><tr><th scope="col">阶段</th><th scope="col">样本</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">失败</th><th scope="col">错误率</th></tr></thead>
+                <tbody>{PERFORMANCE_METRICS.map((metric) => {
+                  const summary = performanceSummary[metric];
+                  return <tr key={metric}>
+                    <th scope="row">{performanceNames[metric]}{summary.serverSamples > 0 && <small>云端 P50 {formatDuration(summary.serverP50Ms)} · P95 {formatDuration(summary.serverP95Ms)}</small>}</th>
+                    <td>{summary.samples}</td>
+                    <td>{formatDuration(summary.p50Ms)}</td>
+                    <td>{formatDuration(summary.p95Ms)}</td>
+                    <td className={summary.failures ? 'bad' : ''}>{summary.failures}</td>
+                    <td>{summary.samples ? `${summary.errorRate.toFixed(1)}%` : '—'}</td>
+                  </tr>;
+                })}</tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <PersonaStudio

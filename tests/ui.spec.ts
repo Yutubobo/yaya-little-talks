@@ -1,13 +1,29 @@
 import { test, expect } from '@playwright/test';
-import { completeResponse, emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
+import { completeIceGathering, completeResponse, emitRealtime, identifyResponse, installRealtimeHarness, releaseMedia, releaseRemoteDescription, realtimeDiagnostics, realtimeEvents, startRealtime } from './realtimeHarness';
 
 function hasIdentificationTeaching(events: Array<Record<string, unknown>>, english: string) {
   return events.some((event) => {
-    if (event.type !== 'conversation.item.create') return false;
-    const item = event.item as { type?: string; content?: Array<{ text?: string }> } | undefined;
-    const text = item?.content?.map((part) => part.text || '').join('') || '';
-    return item?.type === 'message' && text.includes('[系统识物完成事件：') && text.includes(`"english":"${english}"`);
+    if (event.type !== 'session.update') return false;
+    const session = event.session as { instructions?: string } | undefined;
+    return Boolean(session?.instructions?.includes('[系统识物完成事件：') && session.instructions.includes(`"english":"${english}"`));
   });
+}
+
+function identificationInstructions(events: Array<Record<string, unknown>>) {
+  return events.flatMap((event) => {
+    if (event.type !== 'session.update') return [];
+    const instructions = (event.session as { instructions?: string } | undefined)?.instructions || '';
+    return instructions.includes('[系统识物完成事件：') ? [instructions] : [];
+  });
+}
+
+function visionObject(english: string) {
+  const objects: Record<string, { chinese: string; example: string; exampleChinese: string }> = {
+    apple: { chinese: '苹果', example: 'I eat an apple.', exampleChinese: '我吃一个苹果。' },
+    banana: { chinese: '香蕉', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' },
+    book: { chinese: '书', example: 'I read a book.', exampleChinese: '我读一本书。' },
+  };
+  return { status: 'ok', english, ...objects[english] };
 }
 
 test('all demo objects teach the matching word and a simple example', async ({ page }) => {
@@ -15,6 +31,7 @@ test('all demo objects teach the matching word and a simple example', async ({ p
     const synthesis = window.speechSynthesis;
     synthesis.speak = (utterance) => {
       (window as unknown as { lastUtterance: string }).lastUtterance = utterance.text;
+      (window as unknown as { lastUtterancePitch: number }).lastUtterancePitch = utterance.pitch;
       utterance.onstart?.(new SpeechSynthesisEvent('start'));
       window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end')), 20);
     };
@@ -32,22 +49,58 @@ test('all demo objects teach the matching word and a simple example', async ({ p
     await expect(page.locator('.message-assistant').last()).toContainText(english);
     const utterance = await page.evaluate(() => (window as unknown as { lastUtterance: string }).lastUtterance);
     expect(utterance).toContain(english);
+    expect(await page.evaluate(() => (window as unknown as { lastUtterancePitch: number }).lastUtterancePitch)).toBe(1);
   }
   await expect(page.locator('.toast')).toHaveCount(0);
 });
 
-test('voice and speed settings persist after reload', async ({ page }) => {
+test('voice, speed, and age settings persist after reload', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: '家长设置' }).click();
   await expect(page.getByRole('button', { name: /茉兔.*甜美俏皮/ })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /苏瑶.*温柔小姐姐/ }).click();
   await page.getByRole('button', { name: /很慢.*一词一顿/ }).click();
+  await page.getByRole('button', { name: /2–3 岁.*极短词汇/ }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').voice)).toBe('Serena');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').ageBand)).toBe('2-3');
   await page.getByRole('button', { name: '完成' }).click();
   await page.reload();
   await page.getByRole('button', { name: '家长设置' }).click();
   await expect(page.getByRole('button', { name: /苏瑶.*温柔小姐姐/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /很慢.*一词一顿/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /2–3 岁.*极短词汇/ })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('realtime applies age, voice, and speed, and explains restart for active changes', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await page.getByRole('button', { name: /苏瑶.*温柔小姐姐/ }).click();
+  await page.getByRole('button', { name: /很慢.*一词一顿/ }).click();
+  await page.getByRole('button', { name: /2–3 岁.*极短词汇/ }).click();
+  await page.getByRole('button', { name: '完成' }).click();
+  await startRealtime(page);
+
+  const initial = (await realtimeEvents(page)).find((event) => event.type === 'session.update' && Boolean((event.session as { audio?: unknown } | undefined)?.audio));
+  const session = initial?.session as { audio?: { output?: { voice?: string; format?: { sample_rate?: number } } }; instructions?: string } | undefined;
+  expect(session?.audio?.output?.voice).toBe('Serena');
+  expect(session?.audio?.output?.format?.sample_rate).toBe(24000);
+  expect(session?.instructions).toContain('家长选择：2–3 岁');
+  expect(session?.instructions).toContain('多示范、少提问');
+  expect(session?.instructions).toContain('根据本机学习记录中的见过、练习与成功次数');
+  expect(session?.instructions).toContain('不要每次都要求孩子回答或跟读');
+  expect(session?.instructions).toContain('不批评、不催促');
+  expect(session?.instructions).toContain('英文必须非常慢');
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await page.getByRole('button', { name: /4–6 岁.*短句表达/ }).click();
+  await expect(page.locator('.toast')).toContainText('请结束并重新开始实时学习后生效');
+  await page.getByRole('button', { name: /茉兔.*甜美俏皮/ }).click();
+  await expect(page.locator('.toast')).toContainText('实时音色需要重新建立连接');
+  await page.getByRole('button', { name: /自然.*仍然温和/ }).click();
+  await expect(page.locator('.toast')).toContainText('当前实时会话会在结束并重新开始后更新教学节奏');
+  await page.getByRole('button', { name: '完成' }).click();
+  await page.getByRole('button', { name: '结束学习' }).click();
 });
 
 test('child and admin pages provide two-way navigation', async ({ page }) => {
@@ -117,7 +170,14 @@ test('realtime tool events create cards, query the library, and change objects a
   expect(identifyRequests).toHaveLength(1);
   expect(identifyRequests[0].excludeEnglish).toEqual([]);
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  const guidedInstructions = identificationInstructions(await realtimeEvents(page)).at(-1);
+  expect(guidedInstructions).toContain('请按当前年龄段、孩子最近的一句话和实际表现');
+  expect(guidedInstructions).toContain('也可以只示范后自然停下，不要求孩子必须回应');
+  expect(guidedInstructions).toContain('沉默时不批评、不催促');
   await completeResponse(page, 'apple-taught', ['这是苹果，apple。']);
+  const restoredInstructions = (await realtimeEvents(page)).at(-1)?.session as { instructions?: string } | undefined;
+  expect(restoredInstructions?.instructions).toContain('幼儿英语启蒙专家');
+  expect(restoredInstructions?.instructions).not.toContain('一次性应用指令');
 
   await completeResponse(page, 'lookup-apple-call');
   await emitRealtime(page, {
@@ -144,13 +204,13 @@ test('realtime tool events create cards, query the library, and change objects a
 test('slow identification stays asynchronous, deduplicates tool output, and ignores stale cancellation', async ({ page }) => {
   let releaseFirst: () => void = () => undefined;
   let speakRequests = 0;
-  const { identifyRequests } = await installRealtimeHarness(page, async (route, _request, index) => {
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request, index) => {
     if (index === 1) await new Promise<void>((resolve) => { releaseFirst = resolve; });
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(index === 1
+      body: JSON.stringify(identifyResponse(request, index === 1
         ? { status: 'ok', chinese: '苹果', english: 'apple', example: 'I eat an apple.', exampleChinese: '我吃一个苹果。' }
-        : { status: 'ok', chinese: '香蕉', english: 'banana', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' }),
+        : { status: 'ok', chinese: '香蕉', english: 'banana', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' })),
     });
   });
   await page.route('**/api/speak', async (route) => {
@@ -199,12 +259,259 @@ test('slow identification stays asynchronous, deduplicates tool output, and igno
   expect(identifyRequests).toHaveLength(2);
 });
 
+test('three consecutive manual identifications keep separate task IDs and increasing captures', async ({ page }) => {
+  const words = ['apple', 'banana', 'book'];
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request, index) => {
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject(words[index - 1]))) });
+  });
+  await startRealtime(page);
+  for (let index = 0; index < words.length; index += 1) {
+    await page.locator('.identify-button').click();
+    await expect.poll(() => identifyRequests.length).toBe(index + 1);
+    await completeResponse(page, `manual-start-${index}`, ['我来看看。']);
+    await expect(page.getByRole('region', { name: `当前单词 ${words[index]}` })).toBeVisible();
+    await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), words[index])).toBe(true);
+    await completeResponse(page, `manual-taught-${index}`, ['一起说一说。']);
+  }
+  expect(identifyRequests.map((request) => request.captureSeq)).toEqual([1, 2, 3]);
+  expect(new Set(identifyRequests.map((request) => request.taskId)).size).toBe(3);
+  expect(new Set(identifyRequests.map((request) => request.sessionId)).size).toBe(1);
+  const events = await realtimeEvents(page);
+  expect(events.some((event) => event.type === 'conversation.item.create' && (event.item as { type?: string })?.type === 'message')).toBe(false);
+  const lastUpdate = events.filter((event) => event.type === 'session.update').at(-1);
+  expect((lastUpdate?.session as { instructions?: string } | undefined)?.instructions).not.toContain('【一次性应用指令');
+  await expect(page.locator('.message-child')).toHaveCount(0);
+});
+
+test('when the first of three captures returns last, only the newest target updates teaching', async ({ page }) => {
+  const releases: Array<() => void> = [];
+  const words = ['apple', 'banana', 'book'];
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request, index) => {
+    await new Promise<void>((resolve) => { releases[index - 1] = resolve; });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject(words[index - 1]))) }).catch(() => undefined);
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(2);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(3);
+  releases[2]();
+  await expect(page.getByRole('region', { name: '当前单词 book' })).toBeVisible();
+  releases[0]();
+  releases[1]();
+  await completeResponse(page, 'manual-start-newest', ['我来看看。']);
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'book')).toBe(true);
+  const events = await realtimeEvents(page);
+  expect(hasIdentificationTeaching(events, 'apple')).toBe(false);
+  expect(hasIdentificationTeaching(events, 'banana')).toBe(false);
+  await expect(page.getByRole('region', { name: '当前单词 book' })).toBeVisible();
+});
+
+test('ending a session during identification aborts it and ignores its late result', async ({ page }) => {
+  let release = () => undefined;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await new Promise<void>((resolve) => { release = resolve; });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject('apple'))) }).catch(() => undefined);
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await page.getByRole('button', { name: '结束学习' }).click();
+  release();
+  await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
+  expect(identificationInstructions(await realtimeEvents(page))).toHaveLength(0);
+  expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('closed');
+  await expect(page.locator('.toast')).toHaveCount(0);
+});
+
+test('switching learning mode during identification cancels only the vision task', async ({ page }) => {
+  let release = () => undefined;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await new Promise<void>((resolve) => { release = resolve; });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject('apple'))) }).catch(() => undefined);
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await page.getByRole('button', { name: '演示', exact: true }).click();
+  release();
+  await expect(page.getByRole('heading', { name: '小小世界，一起说' })).toBeVisible();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
+  expect(identificationInstructions(await realtimeEvents(page))).toHaveLength(0);
+  expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('closed');
+  await expect(page.locator('.toast')).toHaveCount(0);
+});
+
+test('vision timeout returns an explicit failure without ending realtime audio', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-03T08:00:00.000Z') });
+  await installRealtimeHarness(page);
+  await startRealtime(page);
+  await page.evaluate(() => {
+    const nativeFetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url, window.location.origin);
+      if (url.pathname !== '/api/identify') return nativeFetch(input, init);
+      return new Promise<Response>((_resolve, reject) => {
+        (window as unknown as { visionSignal?: AbortSignal | null }).visionSignal = init?.signal;
+        if (init?.signal?.aborted) reject(init.signal.reason);
+        else init?.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+      });
+    };
+  });
+  await page.locator('.identify-button').click();
+  await expect(page.getByRole('button', { name: '重新识物' })).toBeVisible();
+  await page.clock.runFor(50_000);
+  await expect(page.locator('.toast')).toContainText('超时');
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await completeResponse(page, 'manual-timeout-start', ['我来看看。']);
+  await expect.poll(async () => identificationInstructions(await realtimeEvents(page)).some((text) => (
+    text.includes('"taskStatus":"failed"') && text.includes('capture_seq=1') && text.includes('超时')
+  ))).toBe(true);
+  expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('connected');
+});
+
+test('an HTTP vision failure stays separate from speech and produces no word card', async ({ page }) => {
+  const { identifyRequests } = await installRealtimeHarness(page, async (route) => {
+    await route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ error: '识物服务暂时不可用，请检查网络后重试。' }) });
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await expect(page.locator('.toast')).toContainText('识物服务暂时不可用');
+  await completeResponse(page, 'manual-failure-start', ['我来看看。']);
+  await expect.poll(async () => identificationInstructions(await realtimeEvents(page)).some((text) => (
+    text.includes('"status":"error"') && text.includes('"taskStatus":"failed"') && text.includes(identifyRequests[0].taskId)
+  ))).toBe(true);
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+});
+
+test('a result from an ended session cannot affect the replacement session', async ({ page }) => {
+  let releaseFirst = () => undefined;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request, index) => {
+    if (index === 1) await new Promise<void>((resolve) => { releaseFirst = resolve; });
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(identifyResponse(request, visionObject(index === 1 ? 'apple' : 'banana'))),
+    }).catch(() => undefined);
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).peers.length).toBe(2);
+  await emitRealtime(page, { type: 'session.created' }, 1);
+  await emitRealtime(page, { type: 'session.updated' }, 1);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await completeResponse(page, 'replacement-opening');
+  releaseFirst();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(2);
+  expect(identifyRequests[1].sessionId).not.toBe(identifyRequests[0].sessionId);
+  expect(identifyRequests[1].captureSeq).toBe(1);
+  await completeResponse(page, 'replacement-manual-start', ['我来看看。']);
+  await expect(page.getByRole('region', { name: '当前单词 banana' })).toBeVisible();
+  const events = await realtimeEvents(page);
+  expect(hasIdentificationTeaching(events, 'apple')).toBe(false);
+  expect(hasIdentificationTeaching(events, 'banana')).toBe(true);
+  expect((await realtimeDiagnostics(page)).peers.map((peer) => peer.connectionState)).toEqual(['closed', 'connected']);
+});
+
+test('automatic object change waits for current speech and never injects a user message', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-03T08:00:00.000Z') });
+  let release = () => undefined;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await new Promise<void>((resolve) => { release = resolve; });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject('apple'))) });
+  });
+  await startRealtime(page);
+  await page.clock.fastForward(120_000);
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await emitRealtime(page, { type: 'response.created', response: { id: 'normal-speech' } });
+  await emitRealtime(page, { type: 'response.output_audio.started', response_id: 'normal-speech' });
+  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'normal-speech', delta: 'We can keep talking.' });
+  release();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
+  expect((await realtimeEvents(page)).filter((event) => event.type === 'response.cancel')).toHaveLength(0);
+  await emitRealtime(page, { type: 'response.done', response: { id: 'normal-speech' } });
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  const events = await realtimeEvents(page);
+  const automatic = events.find((event) => JSON.stringify(event).includes('孩子已经两分钟没有开口'));
+  expect(automatic?.type).toBe('session.update');
+  expect(events.some((event) => event.type === 'conversation.item.create' && (event.item as { type?: string })?.type === 'message')).toBe(false);
+  expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('connected');
+  await completeResponse(page, 'automatic-taught', ['This is an apple.']);
+  const lastUpdate = (await realtimeEvents(page)).filter((event) => event.type === 'session.update').at(-1);
+  expect((lastUpdate?.session as { instructions?: string } | undefined)?.instructions).not.toContain('【一次性应用指令');
+});
+
+test('unclear recognition completes honestly without inventing an object or child speech', async ({ page }) => {
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(identifyResponse(request, { status: 'unclear', message: '我还看不清，请再指一指。' })),
+    });
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await completeResponse(page, 'manual-unclear-start', ['我来看看。']);
+  await expect.poll(async () => identificationInstructions(await realtimeEvents(page)).some((text) => (
+    text.includes('"status":"unclear"') && text.includes('"taskStatus":"completed"')
+  ))).toBe(true);
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
+  await expect(page.locator('.message-child')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+});
+
+test('parent consent gates media access and revocation stops the active session', async ({ page }) => {
+  const { getOfferCount } = await installRealtimeHarness(page);
+  await page.addInitScript(() => localStorage.removeItem('yaya-parent-consent-v1'));
+  await page.goto('/');
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  const consent = page.getByRole('checkbox', { name: /我是家长或监护人/ });
+  await expect(consent).toBeVisible();
+  await expect(consent).not.toBeChecked();
+  await expect(page.getByText('原始媒体会发送给阿里云百炼处理')).toBeVisible();
+  await expect(page.getByText(/不承诺“数据绝不留存”/)).toBeVisible();
+  expect((await realtimeDiagnostics(page)).mediaTracks).toHaveLength(0);
+  expect(getOfferCount()).toBe(0);
+
+  await consent.check();
+  await page.getByRole('button', { name: '完成' }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
+  await emitRealtime(page, { type: 'session.created' });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'session.update')).toBe(true);
+  await emitRealtime(page, { type: 'session.updated' });
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await completeResponse(page, 'consented-opening');
+  expect(getOfferCount()).toBe(1);
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await consent.uncheck();
+  const diagnostics = await realtimeDiagnostics(page);
+  expect(diagnostics.mediaTracks.flat().every((track) => track.readyState === 'ended')).toBe(true);
+  expect(diagnostics.peers.every((peer) => peer.connectionState === 'closed')).toBe(true);
+  await page.getByRole('button', { name: '完成' }).click();
+  await expect(page.getByRole('button', { name: '点一个物品开始吧' })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('yaya-parent-consent-v1'))).toBeNull();
+  await expect(page.locator('.toast')).toContainText('已撤销实时学习授权');
+});
+
 test('camera permission denial stops startup and explains how to recover', async ({ page }) => {
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash' }),
   }));
   await page.addInitScript(() => {
+    localStorage.setItem('yaya-parent-consent-v1', JSON.stringify({ version: 1, acceptedAt: '2026-01-01T00:00:00.000Z' }));
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: { getUserMedia: async () => { throw new DOMException('Denied for test', 'NotAllowedError'); } },
@@ -217,28 +524,171 @@ test('camera permission denial stops startup and explains how to recover', async
   await expect(page.getByRole('button', { name: '结束学习' })).toHaveCount(0);
 });
 
+test('pending permission, repeated start, and repeated stop clean up only their own media and peer', async ({ page }) => {
+  await installRealtimeHarness(page, undefined, 0, { holdMedia: true });
+  await page.goto('/');
+  const start = page.getByRole('button', { name: '开始和芽芽对话' });
+  await start.click();
+  await expect(page.getByRole('button', { name: '结束学习' })).toBeVisible();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).pendingMedia).toBe(1);
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await expect(start).toBeVisible();
+  await start.click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).pendingMedia).toBe(2);
+
+  await releaseMedia(page);
+  await expect.poll(async () => (await realtimeDiagnostics(page)).mediaTracks.length).toBe(1);
+  expect((await realtimeDiagnostics(page)).mediaTracks[0].every((track) => track.readyState === 'ended')).toBe(true);
+  expect((await realtimeDiagnostics(page)).peers).toHaveLength(0);
+  await releaseMedia(page);
+  await expect.poll(async () => (await realtimeDiagnostics(page)).peers.length).toBe(1);
+  await emitRealtime(page, { type: 'session.created' });
+  await emitRealtime(page, { type: 'session.updated' });
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  let diagnostics = await realtimeDiagnostics(page);
+  expect(diagnostics.mediaTracks[1].map((track) => track.kind).sort()).toEqual(['audio', 'video']);
+  expect(diagnostics.mediaTracks[1].every((track) => track.readyState === 'live')).toBe(true);
+  expect(diagnostics.peers[0].audioTrackState).toBe('live');
+
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await page.getByRole('button', { name: '演示', exact: true }).click();
+  diagnostics = await realtimeDiagnostics(page);
+  expect(diagnostics.peers[0].connectionState).toBe('closed');
+  expect(diagnostics.mediaTracks.flat().every((track) => track.readyState === 'ended')).toBe(true);
+  await expect(page.locator('.toast')).toHaveCount(0);
+});
+
+test('stopping an SDP request aborts it without tearing down the next session', async ({ page }) => {
+  let offers = 0;
+  let releaseFirst = () => undefined;
+  const failedOffers: string[] = [];
+  page.on('requestfailed', (request) => {
+    if (request.url().includes('/api/realtime/offer')) failedOffers.push(request.failure()?.errorText || '');
+  });
+  await installRealtimeHarness(page);
+  await page.unroute('**/api/realtime/offer');
+  await page.route('**/api/realtime/offer', async (route) => {
+    offers += 1;
+    if (offers === 1) await new Promise<void>((resolve) => { releaseFirst = resolve; });
+    await route.fulfill({ status: 200, contentType: 'application/sdp', body: 'v=0\r\n' }).catch(() => undefined);
+  });
+  await page.goto('/');
+  const start = page.getByRole('button', { name: '开始和芽芽对话' });
+  await start.click();
+  await expect.poll(() => offers).toBe(1);
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await start.click();
+  await expect.poll(() => offers).toBe(2);
+  await expect.poll(async () => (await realtimeDiagnostics(page)).peers.length).toBe(2);
+  releaseFirst();
+  await expect.poll(() => failedOffers.length).toBe(1);
+  expect(failedOffers[0]).toContain('ERR_ABORTED');
+  await emitRealtime(page, { type: 'session.created' }, 1);
+  await emitRealtime(page, { type: 'session.updated' }, 1);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await expect(page.locator('.toast')).toHaveCount(0);
+  expect((await realtimeDiagnostics(page)).peers.map((peer) => peer.connectionState)).toEqual(['closed', 'connected']);
+});
+
+test('ICE gathering timeout releases resources and allows a clean restart', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-02T08:00:00.000Z') });
+  const { getOfferCount } = await installRealtimeHarness(page, undefined, 0, { holdIceGathering: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).iceListeners).toBe(1);
+  await page.clock.fastForward(15_000);
+  await expect(page.locator('.toast')).toContainText('实时连接等待超时');
+  await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeVisible();
+  let diagnostics = await realtimeDiagnostics(page);
+  expect(diagnostics.iceListeners).toBe(0);
+  expect(diagnostics.peers[0].connectionState).toBe('closed');
+  expect(diagnostics.mediaTracks[0].every((track) => track.readyState === 'ended')).toBe(true);
+  expect(getOfferCount()).toBe(0);
+
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).iceListeners).toBe(1);
+  await completeIceGathering(page);
+  await expect.poll(() => getOfferCount()).toBe(1);
+  await emitRealtime(page, { type: 'session.created' }, 1);
+  await emitRealtime(page, { type: 'session.updated' }, 1);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  diagnostics = await realtimeDiagnostics(page);
+  expect(diagnostics.peers[1].audioTrackState).toBe('live');
+  expect(diagnostics.mediaTracks[1].every((track) => track.readyState === 'live')).toBe(true);
+});
+
+test('session establishment timeout does not leak into a later start', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-02T08:00:00.000Z') });
+  await installRealtimeHarness(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).peers.length).toBe(1);
+  await page.clock.fastForward(20_000);
+  await expect(page.locator('.toast')).toContainText('百炼会话建立超时');
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).peers.length).toBe(2);
+  await emitRealtime(page, { type: 'session.created' }, 1);
+  await emitRealtime(page, { type: 'session.updated' }, 1);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await page.clock.fastForward(20_000);
+  await expect(page.locator('.toast')).toHaveCount(0);
+  expect((await realtimeDiagnostics(page)).peers.map((peer) => peer.connectionState)).toEqual(['closed', 'connected']);
+});
+
+test('late SDP answers and old channel events cannot activate a replacement session early', async ({ page }) => {
+  await installRealtimeHarness(page, undefined, 0, { holdRemoteDescription: true });
+  await page.goto('/');
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).pendingRemoteDescriptions).toBe(1);
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(async () => (await realtimeDiagnostics(page)).pendingRemoteDescriptions).toBe(2);
+  await emitRealtime(page, { type: 'session.created' }, 1);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'session.update')).toHaveLength(1);
+  await emitRealtime(page, { type: 'session.updated' }, 0);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toHaveCount(0);
+  await releaseRemoteDescription(page);
+  await releaseRemoteDescription(page);
+  await emitRealtime(page, { type: 'session.updated' }, 1);
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  const diagnostics = await realtimeDiagnostics(page);
+  expect(diagnostics.peers.map((peer) => peer.connectionState)).toEqual(['closed', 'connected']);
+  expect(diagnostics.peers[1].audioTrackState).toBe('live');
+  await expect(page.locator('.toast')).toHaveCount(0);
+});
+
 test('rapid repeated and out-of-order TTS requests keep only the newest audio', async ({ page }) => {
   const requests: string[] = [];
+  const requestBodies: Array<Record<string, unknown>> = [];
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash' }),
   }));
   await page.route('**/api/speak', async (route) => {
-    const text = String(route.request().postDataJSON().text || '');
+    const body = route.request().postDataJSON() as Record<string, unknown>;
+    const text = String(body.text || '');
     requests.push(text);
+    requestBodies.push(body);
     await new Promise((resolve) => setTimeout(resolve, text.includes('苹果') ? 180 : 30));
     const name = text.includes('苹果') ? 'apple' : 'banana';
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ audioUrl: `https://example.com/${name}.mp3` }) }).catch(() => undefined);
   });
   await page.addInitScript(() => {
     (window as unknown as { playedAudio: string[] }).playedAudio = [];
+    (window as unknown as { audioInstances: FakeAudio[] }).audioInstances = [];
     class FakeAudio {
       onplay: (() => void) | null = null;
       onended: (() => void) | null = null;
       onerror: (() => void) | null = null;
+      defaultPlaybackRate = 1;
       playbackRate = 1;
+      preservesPitch = false;
+      webkitPreservesPitch = false;
       preload = '';
-      constructor(public src: string) {}
+      constructor(public src: string) {
+        (window as unknown as { audioInstances: FakeAudio[] }).audioInstances.push(this);
+      }
       async play() {
         (window as unknown as { playedAudio: string[] }).playedAudio.push(this.src);
         this.onplay?.();
@@ -256,6 +706,12 @@ test('rapid repeated and out-of-order TTS requests keep only the newest audio', 
   await expect.poll(() => page.evaluate(() => (window as unknown as { playedAudio: string[] }).playedAudio)).toEqual(['https://example.com/banana.mp3']);
   expect(requests).toHaveLength(2);
   expect(requests[1]).toContain('香蕉');
+  expect(requestBodies[1]).toEqual({ text: requests[1], voice: 'Momo' });
+  const playback = await page.evaluate(() => {
+    const audio = (window as unknown as { audioInstances: Array<{ defaultPlaybackRate: number; playbackRate: number; preservesPitch: boolean; webkitPreservesPitch: boolean }> }).audioInstances[0];
+    return { defaultRate: audio.defaultPlaybackRate, rate: audio.playbackRate, preservesPitch: audio.preservesPitch, webkitPreservesPitch: audio.webkitPreservesPitch };
+  });
+  expect(playback).toEqual({ defaultRate: 0.82, rate: 0.82, preservesPitch: true, webkitPreservesPitch: true });
 });
 
 test('unconfigured APIs stay in honest demo mode and expose no secret', async ({ request }) => {
@@ -301,18 +757,20 @@ test('persona studio saves, regresses, activates, and restores local versions on
   await page.getByLabel('方案名称').fill('芽芽开放式双语回归方案');
   await page.getByLabel('第一次开场白').fill('Hello！我是芽芽。你可以说中文，也可以说 English。今天想聊什么？');
   await page.getByLabel('实时音色').selectOption('Serena');
+  await page.getByLabel('孩子年龄段').selectOption('4-6');
   await page.getByRole('button', { name: '添加标签' }).click();
   await page.getByLabel('标签 4 名称').fill('低延迟沟通');
   await page.getByLabel('标签 4 版本').fill('2');
   await page.getByRole('button', { name: '保存新草稿' }).click();
   await expect(page.locator('.admin-persona-notice')).toContainText('角色 v2');
   await page.getByRole('button', { name: '运行本地回归' }).click();
-  await expect(page.locator('.admin-check-list li')).toHaveCount(6);
-  await expect(page.locator('.admin-check-list li.ok')).toHaveCount(6);
+  await expect(page.locator('.admin-check-list li')).toHaveCount(8);
+  await expect(page.locator('.admin-check-list li.ok')).toHaveCount(8);
   await page.getByRole('button', { name: '应用到本机儿童端' }).click();
   await expect(page.locator('.admin-persona-notice')).toContainText('没有发布网站');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}'));
   expect(saved.voice).toBe('Serena');
+  expect(saved.ageBand).toBe('4-6');
   expect(saved.persona.version).toBe(2);
   expect(saved.persona.tags[3].label).toBe('低延迟沟通');
   await page.reload();
@@ -387,6 +845,59 @@ test('voice lab exposes current models, compatible voices, and guarded cloning c
   await preview.scrollIntoViewIfNeeded();
   await expect(preview).toBeInViewport();
   await lab.screenshot({ path: 'tests/screenshots/admin-voice-iphone.png' });
+});
+
+test('voice lab compares identical teaching text and keeps model-specific speed parameters', async ({ page }) => {
+  const previews: Array<Record<string, unknown>> = [];
+  await page.route('**/api/admin/voice/preview', async (route) => {
+    previews.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ audioUrl: 'data:audio/wav;base64,UklGRg==' }) });
+  });
+  await page.goto('/admin');
+  await page.getByLabel('管理员密码').fill('playwright-admin-password');
+  await page.getByRole('button', { name: '登录调试台' }).click();
+  const lab = page.locator('.admin-voice-lab');
+  await expect(lab.getByRole('heading', { name: '顶级音色设计与教学试听' })).toBeVisible();
+  await lab.getByLabel('幼儿教学试听内容').fill('这是苹果，apple。I eat an apple. 再听一遍，apple。');
+  await lab.getByLabel('教学朗读指令').fill('温柔清晰，英文放慢，允许只听不答。');
+  await lab.getByLabel('Qwen-Audio 原生语速').selectOption('0.68');
+  await lab.getByLabel('B 系统音色').selectOption('longanlingxin_v3.1');
+  await expect(lab.getByRole('button', { name: '开始同文本 A/B 对比' })).toBeDisabled();
+  await expect(lab.getByText('A 与 B 当前是同一音色，请为 B 选择另一音色。')).toBeVisible();
+  await lab.getByLabel('B 系统音色').selectOption('longanhuan_v3.1');
+  await lab.getByRole('button', { name: '开始同文本 A/B 对比' }).click();
+  await expect(lab.locator('.admin-ab-audio-grid audio')).toHaveCount(2);
+  await expect(lab.locator('.admin-ab-table tbody tr')).toHaveCount(7);
+  await lab.getByLabel('A 甜美度').selectOption('5');
+  await lab.getByLabel('B 甜美度').selectOption('4');
+  await expect(lab.getByLabel('A 甜美度')).toHaveValue('5');
+  await expect(lab.getByLabel('B 甜美度')).toHaveValue('4');
+  await expect(lab.locator('.admin-ab-table tbody tr').last()).toContainText('延迟');
+  await expect(lab.locator('.admin-ab-table tbody tr').last()).toContainText('ms');
+  expect(previews).toHaveLength(2);
+  expect(previews.map((body) => body.voice)).toEqual(['longanlingxin_v3.1', 'longanhuan_v3.1']);
+  for (const body of previews) {
+    expect(body.model).toBe('qwen-audio-3.1-tts-plus');
+    expect(body.text).toBe('这是苹果，apple。I eat an apple. 再听一遍，apple。');
+    expect(body.instruction).toBe('温柔清晰，英文放慢，允许只听不答。');
+    expect(body.rate).toBe(0.68);
+    expect(body).not.toHaveProperty('pitch');
+  }
+
+  await lab.getByLabel('调试模型').selectOption('qwen3-tts-flash');
+  await expect(lab.getByLabel('Qwen-Audio 原生语速')).toBeDisabled();
+  await expect(lab.getByLabel('教学朗读指令')).toBeDisabled();
+  await lab.getByRole('button', { name: '开始同文本 A/B 对比' }).click();
+  await expect(lab.locator('.admin-ab-audio-grid audio')).toHaveCount(2);
+  expect(previews).toHaveLength(4);
+  expect(previews.slice(2).map((body) => body.voice)).toEqual(['Momo', 'Serena']);
+  for (const body of previews.slice(2)) {
+    expect(body.model).toBe('qwen3-tts-flash');
+    expect(body.text).toBe(previews[0].text);
+    expect(body).not.toHaveProperty('rate');
+    expect(body).not.toHaveProperty('instruction');
+    expect(body).not.toHaveProperty('pitch');
+  }
 });
 
 test('local object memory survives reload and clearing requires confirmation', async ({ page }) => {

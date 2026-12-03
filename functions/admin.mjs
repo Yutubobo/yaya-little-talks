@@ -1,3 +1,5 @@
+import { isSameOriginRequest as sameOrigin } from './security.mjs';
+
 const COOKIE_NAME = 'yaya_admin_session';
 const SESSION_SECONDS = 2 * 60 * 60;
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
@@ -23,16 +25,6 @@ function adminPassword(getEnv) {
 
 function passwordConfigured(password) {
   return password.length >= 12 && password.length <= 256;
-}
-
-function sameOrigin(request) {
-  const origin = request.headers.get('origin');
-  if (!origin) return true;
-  try {
-    return new URL(origin).host === new URL(request.url).host;
-  } catch {
-    return false;
-  }
 }
 
 function clientKey(request) {

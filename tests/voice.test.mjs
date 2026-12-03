@@ -141,6 +141,19 @@ test('voice cloning accepts a confirmed sample and submits it to voice enrollmen
   assert.equal(submissions[0].target_model, designBody.model);
 });
 
+test('voice requests reject bodies over 15 MiB before JSON parsing or upstream calls', async () => {
+  let called = false;
+  const handler = createVoiceHandler(getEnv, async () => { called = true; return analysisResponse(); });
+  const response = await handler(new Request('https://example.com/functions/v1/app/admin/voice/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: `{"audio":"${'A'.repeat(15 * 1024 * 1024)}"}`,
+  }), 'voice/create');
+  assert.equal(response.status, 413);
+  assert.match((await response.json()).error, /太大/);
+  assert.equal(called, false);
+});
+
 test('overlong design preview text is rejected instead of silently truncated', async () => {
   let called = false;
   const handler = createVoiceHandler(getEnv, async () => { called = true; return analysisResponse(); });
@@ -202,6 +215,7 @@ test('ready custom voices synthesize teaching text and force an Alibaba HTTPS au
   assert.equal(synthesis.model, designBody.model);
   assert.equal(synthesis.input.instruction, '英文放慢，清楚停顿。');
   assert.equal(synthesis.input.voice, 'custom-test');
+  assert.equal(synthesis.input.rate, undefined);
   assert.equal(data.audioUrl, 'https://audio.example.aliyuncs.com/test.wav');
   const untrusted = createVoiceHandler(getEnv, async (_url, options) => {
     const body = JSON.parse(options.body);
@@ -212,6 +226,43 @@ test('ready custom voices synthesize teaching text and force an Alibaba HTTPS au
     model: designBody.model, voice: 'custom-test', custom: true, text: '这是苹果，apple。',
   }), 'voice/preview');
   assert.equal(rejected.status, 502);
+});
+
+test('native rate is validated for Qwen-Audio and never forwarded to Qwen3-TTS', async () => {
+  const submissions = [];
+  const handler = createVoiceHandler(getEnv, async (_url, options) => {
+    submissions.push(JSON.parse(options.body));
+    return Response.json({ output: { audio: { url: 'https://audio.example.aliyuncs.com/test.wav' } } });
+  });
+  const native = await handler(voiceRequest('voice/preview', {
+    model: designBody.model, voice: 'longanlingxin_v3.1', custom: false,
+    text: '这是苹果，apple。', instruction: '温柔清楚，英文放慢。', rate: 0.82,
+  }), 'voice/preview');
+  assert.equal(native.status, 200);
+  assert.equal(submissions[0].input.rate, 0.82);
+  assert.equal(submissions[0].input.instruction, '温柔清楚，英文放慢。');
+  assert.equal(submissions[0].input.pitch, undefined);
+
+  for (const rate of ['0.82', null, 0.49, 2.01]) {
+    const invalid = await handler(voiceRequest('voice/preview', {
+      model: designBody.model, voice: 'longanlingxin_v3.1', custom: false, text: '这是苹果，apple。', rate,
+    }), 'voice/preview');
+    assert.equal(invalid.status, 400);
+  }
+  const unsupported = await handler(voiceRequest('voice/preview', {
+    model: 'qwen3-tts-flash', voice: 'Momo', custom: false, text: '这是苹果，apple。', rate: 0.82,
+  }), 'voice/preview');
+  assert.equal(unsupported.status, 400);
+  assert.equal(submissions.length, 1);
+
+  const pointRead = await handler(voiceRequest('voice/preview', {
+    model: 'qwen3-tts-flash', voice: 'Momo', custom: false,
+    text: '这是苹果，apple。', instruction: '不应透传。', pitch: 0.8,
+  }), 'voice/preview');
+  assert.equal(pointRead.status, 200);
+  assert.equal(submissions[1].input.rate, undefined);
+  assert.equal(submissions[1].input.instruction, undefined);
+  assert.equal(submissions[1].input.pitch, undefined);
 });
 
 test('upstream errors redact API keys, workspace IDs, and encoded configuration values', async () => {

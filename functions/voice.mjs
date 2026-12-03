@@ -1,7 +1,9 @@
+import { normalizeAliyunAudioUrl, readBody, redactSecrets } from './security.mjs';
+
 const CUSTOMIZATION_PATH = '/api/v1/services/audio/tts/customization';
 const SYNTHESIS_PATH = '/api/v1/services/audio/tts/SpeechSynthesizer';
 const ANALYSIS_MODEL = 'qwen3.8-omni-flash';
-const DEFAULT_PREVIEW_TEXT = '你好呀，我是芽芽。这是苹果，apple。I eat an apple. 我吃一个苹果。轮到你了，跟着芽芽慢慢读，apple！';
+const DEFAULT_PREVIEW_TEXT = '你好呀，我是芽芽。这是苹果，apple。I eat an apple. 我吃一个苹果。再听一遍，apple。';
 
 export const VOICE_MODELS = [
   {
@@ -37,6 +39,16 @@ function json(data, status = 200) {
   });
 }
 
+async function readJsonBody(request) {
+  const { body, error } = await readBody(request, 15 * 1024 * 1024);
+  if (error) return { error };
+  try {
+    return { data: JSON.parse(body) };
+  } catch {
+    return { error: json({ error: '请求格式不正确。' }, 400) };
+  }
+}
+
 function configuration(getEnv) {
   const apiKey = getEnv('DASHSCOPE_API_KEY')?.trim() || '';
   const workspaceId = getEnv('DASHSCOPE_WORKSPACE_ID')?.trim() || '';
@@ -50,15 +62,6 @@ function modelById(id) {
 
 function upstreamUrl(config, path) {
   return `https://${config.workspaceId}.${config.region}.maas.aliyuncs.com${path}`;
-}
-
-function redactSecrets(value, config) {
-  let text = String(value);
-  for (const secret of [config.apiKey, config.workspaceId]) {
-    if (!secret) continue;
-    text = text.split(secret).join('[已隐藏配置]').split(encodeURIComponent(secret)).join('[已隐藏配置]');
-  }
-  return text.replace(/sk-[a-zA-Z0-9_-]+/g, '[已隐藏密钥]').slice(0, 350);
 }
 
 async function upstream(config, path, body, fetchImpl, timeout = 60_000) {
@@ -108,7 +111,7 @@ async function analyzePrompt(prompt, config, fetchImpl) {
     messages: [
       {
         role: 'system',
-        content: '你是幼儿双语启蒙产品的音色设计助手。把用户要求整理成可提交的声学特征和教学朗读指令。只描述音高、音色、节奏、情绪、亲和力和清晰度，不模仿或冒充具体真人，不承诺与名人相同。voicePrompt 用中文，不超过 450 字；instruction 用中文，要求中文亲切、英文放慢、句子短、停顿清楚、鼓励幼儿跟读。只输出 JSON：{"voicePrompt":"...","instruction":"..."}。',
+        content: '你是幼儿双语启蒙产品的音色设计助手。把用户要求整理成可提交的声学特征和教学朗读指令。只描述音高、音色、节奏、情绪、亲和力和清晰度，不模仿或冒充具体真人，不承诺与名人相同。voicePrompt 用中文，不超过 450 字；instruction 用中文，要求中文亲切、英文放慢、句子短、停顿清楚，允许孩子安静聆听或自愿跟读，不要求每次回应。只输出 JSON：{"voicePrompt":"...","instruction":"..."}。',
       },
       { role: 'user', content: prompt },
     ],
@@ -155,7 +158,8 @@ function previewAudio(output) {
 }
 
 async function createVoice(request, config, fetchImpl) {
-  const body = await request.json();
+  const { data: body, error } = await readJsonBody(request);
+  if (error) return error;
   const mode = body?.mode === 'clone' ? 'clone' : body?.mode === 'design' ? 'design' : '';
   const model = modelById(body?.model);
   if (!model) return json({ error: '请选择后台支持的语音模型。' }, 400);
@@ -214,13 +218,21 @@ async function createVoice(request, config, fetchImpl) {
 }
 
 async function previewVoice(request, config, fetchImpl) {
-  const body = await request.json();
+  const { data: body, error } = await readJsonBody(request);
+  if (error) return error;
   const model = modelById(body?.model);
   const text = cleanText(body?.text, 500);
   const voice = cleanText(body?.voice, 200);
   const instruction = cleanText(body?.instruction, 400);
   if (!model) return json({ error: '请选择后台支持的语音模型。' }, 400);
   if (!text || text.length < 2) return json({ error: '请输入用于试听的幼儿教学对话。' }, 400);
+  const supportsNativeRate = model.id.startsWith('qwen-audio-');
+  if (body?.rate !== undefined) {
+    if (!supportsNativeRate) return json({ error: 'Qwen3-TTS 当前接口不支持数值语速，请勿传入 rate。' }, 400);
+    if (typeof body.rate !== 'number' || !Number.isFinite(body.rate) || body.rate < 0.5 || body.rate > 2) {
+      return json({ error: 'Qwen-Audio 原生语速必须是 0.5–2.0 之间的有限数值。' }, 400);
+    }
+  }
   if (!/^[A-Za-z0-9_.:-]+$/.test(voice)) return json({ error: '音色 ID 格式不正确。' }, 400);
   const custom = body?.custom === true;
   if (!custom && !model.voices.includes(voice)) return json({ error: '这个系统音色不属于当前模型，请重新选择。' }, 400);
@@ -230,19 +242,19 @@ async function previewVoice(request, config, fetchImpl) {
     if (state.status !== 'OK') return json({ error: `音色当前状态为 ${state.status}，状态为 OK 后才能试听。` }, 409);
   }
   const input = { text, voice, format: 'wav', sample_rate: 24000 };
-  if (model.id.startsWith('qwen-audio-') && instruction) input.instruction = instruction;
+  if (supportsNativeRate && body?.rate !== undefined) input.rate = body.rate;
+  if (supportsNativeRate && instruction) input.instruction = instruction;
   const data = await upstream(config, SYNTHESIS_PATH, { model: model.id, input }, fetchImpl, 60_000);
   const rawUrl = data?.output?.audio?.url;
   if (typeof rawUrl !== 'string') throw new Error('语音服务没有返回音频，请再试一次。');
   let audioUrl;
   try {
-    audioUrl = new URL(rawUrl);
+    audioUrl = normalizeAliyunAudioUrl(rawUrl);
   } catch {
     throw new Error('语音服务返回的音频地址不正确。');
   }
-  if (!audioUrl.hostname.endsWith('.aliyuncs.com')) throw new Error('语音服务返回了不可信的音频地址。');
-  audioUrl.protocol = 'https:';
-  return json({ audioUrl: audioUrl.toString(), model: model.id, voice });
+  if (!audioUrl) throw new Error('语音服务返回了不可信的音频地址。');
+  return json({ audioUrl, model: model.id, voice });
 }
 
 export function createVoiceHandler(getEnv, fetchImpl = fetch) {
@@ -254,7 +266,8 @@ export function createVoiceHandler(getEnv, fetchImpl = fetch) {
     try {
       if (route === 'voice/create') return await createVoice(request, config, fetchImpl);
       if (route === 'voice/status') {
-        const body = await request.json();
+        const { data: body, error } = await readJsonBody(request);
+        if (error) return error;
         const voiceId = cleanText(body?.voiceId, 200);
         if (!/^[A-Za-z0-9_.:-]+$/.test(voiceId)) return json({ error: '音色 ID 格式不正确。' }, 400);
         return json(await queryVoice(voiceId, config, fetchImpl));

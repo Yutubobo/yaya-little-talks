@@ -118,5 +118,11 @@ test('learning summaries preserve context without raw child media or conversatio
   const summary = learningSummary(recorded);
   assert.match(summary, /当前正在学习：苹果\/apple/);
   assert.match(summary, /见过1次/);
+  assert.match(summary, /练习0次，成功0次/);
+  assert.match(summary, /先以听、看和温和示范为主/);
+  const practiced = recordPractice(recordPractice(recorded, 'apple', true, now), 'apple', true, now);
+  assert.match(learningSummary(practiced), /可以在已会单词上尝试增加一个短句/);
+  const struggling = recordPractice(recordPractice(recorded, 'apple', false, now), 'apple', false, now);
+  assert.match(learningSummary(struggling), /先降回单词或极短短语，多示范，不催促/);
   assert.doesNotMatch(summary, /原始对话|raw transcript|audio data/i);
 });

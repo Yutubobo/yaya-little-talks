@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Check, Database, Globe2, LockKeyhole, Plus, Share, ShieldCheck, Speaker, Trash2, X } from 'lucide-react';
-import { SPEEDS, VOICES } from '../lib/data';
-import type { AppConfig, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
+import { AGE_BANDS, SPEEDS, VOICES } from '../lib/data';
+import type { AgeBand, AppConfig, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
 
 interface SettingsSheetProps {
   open: boolean;
@@ -10,14 +10,17 @@ interface SettingsSheetProps {
   secure: boolean;
   speaking: boolean;
   learningCardCount: number;
+  parentConsent: boolean;
+  onParentConsent: (accepted: boolean) => void;
   onClearLearning: () => void;
   onClose: () => void;
+  onAgeBand: (ageBand: AgeBand) => void;
   onVoice: (voice: VoiceId) => void;
   onSpeed: (speed: SpeechSpeed) => void;
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, onClearLearning, onClose, onVoice, onSpeed, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onAgeBand, onVoice, onSpeed, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -41,7 +44,18 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </header>
 
         <section className="settings-section">
-          <div className="setting-title-row"><div><h3>芽芽的声音</h3><p>实时对话与点读使用同一音色</p></div>
+          <div className="setting-title-row"><div><h3>孩子当前年龄段</h3><p>先选学习起点，芽芽再按实际开口表现调整</p></div></div>
+          <div className="speed-options age-options">
+            {AGE_BANDS.map((age) => (
+              <button type="button" key={age.id} className={settings.ageBand === age.id ? 'selected' : ''} onClick={() => onAgeBand(age.id)} aria-pressed={settings.ageBand === age.id}>
+                <strong>{age.name}</strong><small>{age.description}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>芽芽的声音</h3><p>仅列当前实时模型与点读模型共同支持的系统音色</p></div>
             <button type="button" className="preview-button" onClick={onPreview} disabled={speaking}><Speaker size={17} />{speaking ? '正在试听' : '试听声音'}</button>
           </div>
           <div className="voice-grid">
@@ -56,7 +70,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section">
-          <div className="setting-title-row"><div><h3>英语示范语速</h3><p>点读同步降速；实时对话由芽芽控制节奏</p></div></div>
+          <div className="setting-title-row"><div><h3>英语示范语速</h3><p>实时由教学指令控速；普通点读用播放器降速并尽可能保持音高</p></div></div>
           <div className="speed-options">
             {SPEEDS.map((speed) => (
               <button type="button" key={speed.id} className={settings.speed === speed.id ? 'selected' : ''} onClick={() => onSpeed(speed.id)} aria-pressed={settings.speed === speed.id}>
@@ -67,10 +81,15 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section settings-info-section">
-          <h3>设备与隐私</h3>
-          <div className="info-row"><ShieldCheck size={20} /><div><strong>{secure ? '当前是安全连接' : '当前未启用 HTTPS'}</strong><p>{secure ? '摄像头与麦克风仅在你主动开始后使用，结束即停止。' : 'iPhone / iPad 真机需要 HTTPS 才能开启摄像头和麦克风。'}</p></div></div>
-          <div className="info-row"><LockKeyhole size={20} /><div><strong>不在浏览器保存音视频</strong><p>实时画面和声音经服务端安全转发至阿里云百炼；API Key 不会发送到浏览器。</p></div></div>
-          <div className="info-row"><Database size={20} /><div><strong>学习记忆仅在这台设备</strong><p>保存 {learningCardCount} 张物品卡和练习次数，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
+          <h3>家长授权与隐私</h3>
+          <label className="consent-row">
+            <input type="checkbox" checked={parentConsent} onChange={(event) => onParentConsent(event.target.checked)} />
+            <span><strong>我是家长或监护人，同意为孩子开启实时学习</strong><p>摄像头用于拍摄孩子主动展示的物品，麦克风用于实时对话和跟读。未勾选时不会请求这些设备权限；撤销授权会结束当前实时学习。</p></span>
+          </label>
+          <div className="info-row"><ShieldCheck size={20} /><div><strong>{secure ? '当前是安全连接' : '当前未启用 HTTPS'}</strong><p>{secure ? '结束学习会停止本设备的摄像头、麦克风采集和实时发送。' : 'iPhone / iPad 真机需要 HTTPS 才能开启摄像头和麦克风。'}</p></div></div>
+          <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理。本应用不主动把儿童原始音视频保存到自有数据库；百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
+          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、练习次数和学习状态；当前有 {learningCardCount} 张，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
+          <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>
           <div className="info-row"><Plus size={20} /><div><strong>添加到 iPhone / iPad 主屏幕</strong><p className="inline-help">在 Safari 点 <Share size={15} /> 分享，再选“添加到主屏幕”。横屏、竖屏都可以使用。</p></div></div>
         </section>
 

@@ -2,11 +2,24 @@ import { expect, type Page, type Route } from '@playwright/test';
 
 export interface IdentifyRequest {
   excludeEnglish?: string[];
+  taskId: string;
+  sessionId: string;
+  captureSeq: number;
 }
 
 type IdentifyHandler = (route: Route, request: IdentifyRequest, index: number) => Promise<void> | void;
 
-export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHandler, identifyDelayMs = 0) {
+export function identifyResponse(request: IdentifyRequest, result: Record<string, unknown>) {
+  return { ...result, taskId: request.taskId, sessionId: request.sessionId, captureSeq: request.captureSeq };
+}
+
+export interface RealtimeHarnessOptions {
+  holdMedia?: boolean;
+  holdIceGathering?: boolean;
+  holdRemoteDescription?: boolean;
+}
+
+export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHandler, identifyDelayMs = 0, options: RealtimeHarnessOptions = {}) {
   const identifyRequests: IdentifyRequest[] = [];
   let realtimeOffers = 0;
   await page.route('**/api/config', (route) => route.fulfill({
@@ -28,75 +41,181 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
     if (identifyDelayMs) await new Promise((resolve) => setTimeout(resolve, identifyDelayMs));
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(apple
+      body: JSON.stringify(identifyResponse(request, apple
         ? { status: 'ok', chinese: '苹果', english: 'apple', example: 'I eat an apple.', exampleChinese: '我吃一个苹果。' }
-        : { status: 'ok', chinese: '香蕉', english: 'banana', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' }),
+        : { status: 'ok', chinese: '香蕉', english: 'banana', example: 'I like this banana.', exampleChinese: '我喜欢这根香蕉。' })),
     });
   });
-  await page.addInitScript(() => {
+  await page.addInitScript((harnessOptions) => {
+    localStorage.setItem('yaya-parent-consent-v1', JSON.stringify({ version: 1, acceptedAt: '2026-01-01T00:00:00.000Z' }));
     Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => 640 });
     Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => 480 });
     HTMLMediaElement.prototype.play = async () => undefined;
     CanvasRenderingContext2D.prototype.drawImage = (() => undefined) as typeof CanvasRenderingContext2D.prototype.drawImage;
-    Object.defineProperty(navigator, 'mediaDevices', {
-      configurable: true,
-      value: {
-        getUserMedia: async () => {
-          const canvas = document.createElement('canvas');
-          canvas.width = 640;
-          canvas.height = 480;
-          return canvas.captureStream(1);
-        },
-      },
-    });
+    type TestChannel = {
+      readyState: string;
+      onopen: (() => void) | null;
+      onclose: (() => void) | null;
+      onmessage: ((event: { data: string }) => void) | null;
+      send: (payload: string) => void;
+      close: () => void;
+    };
     const testWindow = window as unknown as {
       sentRealtimeEvents: Array<Record<string, unknown>>;
       realtimeTransceivers: string[];
-      fakeChannel: { onmessage?: (event: { data: string }) => void };
+      fakeChannel: TestChannel;
+      fakeChannels: TestChannel[];
+      mediaStreams: MediaStream[];
+      pendingMedia: Array<() => void>;
+      pendingRemoteDescriptions: Array<() => void>;
+      realtimeIceListeners: number;
+      realtimePeers: Array<{
+        connectionState: string;
+        iceGatheringState: string;
+        audioTrack: MediaStreamTrack | null;
+        completeIceGathering: () => void;
+      }>;
     };
     testWindow.sentRealtimeEvents = [];
     testWindow.realtimeTransceivers = [];
+    testWindow.fakeChannels = [];
+    testWindow.mediaStreams = [];
+    testWindow.pendingMedia = [];
+    testWindow.pendingRemoteDescriptions = [];
+    testWindow.realtimeIceListeners = 0;
+    testWindow.realtimePeers = [];
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia: () => new Promise<MediaStream>((resolve) => {
+          const grant = () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = 640;
+            canvas.height = 480;
+            const stream = canvas.captureStream(1);
+            const audioContext = new AudioContext();
+            stream.addTrack(audioContext.createMediaStreamDestination().stream.getAudioTracks()[0]);
+            testWindow.mediaStreams.push(stream);
+            resolve(stream);
+          };
+          if (harnessOptions.holdMedia) testWindow.pendingMedia.push(grant);
+          else grant();
+        }),
+      },
+    });
     class FakePeerConnection {
       connectionState = 'connected';
-      iceGatheringState = 'complete';
+      iceGatheringState = harnessOptions.holdIceGathering ? 'gathering' : 'complete';
       localDescription: { sdp: string } | null = null;
+      audioTrack: MediaStreamTrack | null = null;
+      iceListeners = new Set<() => void>();
       onconnectionstatechange: (() => void) | null = null;
       ondatachannel: ((event: unknown) => void) | null = null;
       ontrack: ((event: unknown) => void) | null = null;
+      constructor() {
+        testWindow.realtimePeers.push(this);
+      }
       addTransceiver(kind: string) {
         testWindow.realtimeTransceivers.push(kind);
-        return { sender: { track: null, replaceTrack: async () => undefined } };
+        return { sender: { track: null, replaceTrack: async (track: MediaStreamTrack) => { this.audioTrack = track; } } };
       }
       createDataChannel() {
-        const channel = {
+        const channel: TestChannel = {
           readyState: 'open',
           onopen: null,
           onclose: null,
           onmessage: null,
           send: (payload: string) => testWindow.sentRealtimeEvents.push(JSON.parse(payload)),
-          close: () => undefined,
+          close: () => {
+            if (channel.readyState === 'closed') return;
+            channel.readyState = 'closed';
+            channel.onclose?.();
+          },
         };
-        testWindow.fakeChannel = channel as unknown as { onmessage?: (event: { data: string }) => void };
+        testWindow.fakeChannels.push(channel);
+        testWindow.fakeChannel = channel;
         return channel;
+      }
+      addEventListener(type: string, listener: () => void) {
+        if (type !== 'icegatheringstatechange' || this.iceListeners.has(listener)) return;
+        this.iceListeners.add(listener);
+        testWindow.realtimeIceListeners += 1;
+      }
+      removeEventListener(type: string, listener: () => void) {
+        if (type !== 'icegatheringstatechange' || !this.iceListeners.delete(listener)) return;
+        testWindow.realtimeIceListeners -= 1;
+      }
+      completeIceGathering() {
+        this.iceGatheringState = 'complete';
+        [...this.iceListeners].forEach((listener) => listener());
       }
       async createOffer() { return { type: 'offer', sdp: 'v=0\r\n' }; }
       async setLocalDescription(offer: { sdp: string }) { this.localDescription = offer; }
-      async setRemoteDescription() { return undefined; }
+      async setRemoteDescription() {
+        if (harnessOptions.holdRemoteDescription) {
+          await new Promise<void>((resolve) => testWindow.pendingRemoteDescriptions.push(resolve));
+        }
+      }
       getSenders() { return []; }
       close() { this.connectionState = 'closed'; }
     }
     Object.defineProperty(window, 'RTCPeerConnection', { configurable: true, value: FakePeerConnection });
-    (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime = (message) => {
-      testWindow.fakeChannel.onmessage?.({ data: JSON.stringify(message) });
+    (window as unknown as { emitRealtime: (message: Record<string, unknown>, channelIndex?: number) => void }).emitRealtime = (message, channelIndex) => {
+      const channel = channelIndex === undefined ? testWindow.fakeChannel : testWindow.fakeChannels[channelIndex];
+      channel?.onmessage?.({ data: JSON.stringify(message) });
     };
-  });
+  }, options);
   return { identifyRequests, getOfferCount: () => realtimeOffers };
 }
 
-export async function emitRealtime(page: Page, message: Record<string, unknown>) {
-  await page.evaluate((value) => {
-    (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime(value);
-  }, message);
+export async function emitRealtime(page: Page, message: Record<string, unknown>, channelIndex?: number) {
+  await page.evaluate(({ value, index }) => {
+    (window as unknown as { emitRealtime: (message: Record<string, unknown>, channelIndex?: number) => void }).emitRealtime(value, index);
+  }, { value: message, index: channelIndex });
+}
+
+export async function releaseMedia(page: Page) {
+  await page.evaluate(() => {
+    const pending = (window as unknown as { pendingMedia: Array<() => void> }).pendingMedia;
+    const release = pending.shift();
+    if (!release) throw new Error('没有等待授权的媒体请求');
+    release();
+  });
+}
+
+export async function completeIceGathering(page: Page) {
+  await page.evaluate(() => {
+    const peers = (window as unknown as { realtimePeers: Array<{ completeIceGathering: () => void }> }).realtimePeers;
+    peers.forEach((peer) => peer.completeIceGathering());
+  });
+}
+
+export async function releaseRemoteDescription(page: Page) {
+  await page.evaluate(() => {
+    const pending = (window as unknown as { pendingRemoteDescriptions: Array<() => void> }).pendingRemoteDescriptions;
+    const release = pending.shift();
+    if (!release) throw new Error('没有等待完成的 SDP 应答');
+    release();
+  });
+}
+
+export async function realtimeDiagnostics(page: Page) {
+  return await page.evaluate(() => {
+    const state = window as unknown as {
+      mediaStreams: MediaStream[];
+      pendingMedia: Array<() => void>;
+      pendingRemoteDescriptions: Array<() => void>;
+      realtimeIceListeners: number;
+      realtimePeers: Array<{ connectionState: string; audioTrack: MediaStreamTrack | null }>;
+    };
+    return {
+      mediaTracks: state.mediaStreams.map((stream) => stream.getTracks().map((track) => ({ kind: track.kind, readyState: track.readyState, enabled: track.enabled }))),
+      pendingMedia: state.pendingMedia.length,
+      pendingRemoteDescriptions: state.pendingRemoteDescriptions.length,
+      iceListeners: state.realtimeIceListeners,
+      peers: state.realtimePeers.map((peer) => ({ connectionState: peer.connectionState, audioTrackState: peer.audioTrack?.readyState || null })),
+    };
+  });
 }
 
 export async function realtimeEvents(page: Page) {

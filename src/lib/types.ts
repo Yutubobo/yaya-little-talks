@@ -1,5 +1,6 @@
 export type VoiceId = 'Serena' | 'Momo' | 'Jennifer' | 'Aiden';
 export type SpeechSpeed = 'very-slow' | 'slow' | 'natural';
+export type AgeBand = '2-3' | '3-4' | '4-6';
 export type SessionPhase = 'idle' | 'requesting' | 'connecting' | 'listening' | 'thinking' | 'speaking';
 
 export interface VersionedTag {
@@ -22,6 +23,7 @@ export interface TutorPersona {
 export interface TutorSettings {
   voice: VoiceId;
   speed: SpeechSpeed;
+  ageBand: AgeBand;
   persona: TutorPersona;
 }
 
@@ -100,13 +102,21 @@ export interface LearningProfile {
 }
 
 export type IdentificationTrigger = 'manual' | 'child_request' | 'automatic_timeout';
+export type VisionTaskStatus = 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'expired';
 
-export interface IdentificationToolResult {
+export interface VisionTaskIdentity {
+  taskId: string;
+  sessionId: string;
+  captureSeq: number;
+}
+
+export interface IdentificationToolResult extends VisionTaskIdentity {
   status: 'ok' | 'unclear' | 'error';
+  taskStatus: VisionTaskStatus;
   message?: string;
   answer?: string;
   card?: LearningCard;
-  requestId?: string;
+  requestId: string;
   cancelled?: boolean;
 }
 

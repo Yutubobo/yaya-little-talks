@@ -6,5 +6,27 @@
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS"
-  }
+  },
+  "ratelimits": [
+    {
+      "name": "YAYA_REALTIME_LIMITER",
+      "namespace_id": "91472101",
+      "simple": { "limit": 6, "period": 60 }
+    },
+    {
+      "name": "YAYA_IDENTIFY_LIMITER",
+      "namespace_id": "91472102",
+      "simple": { "limit": 12, "period": 60 }
+    },
+    {
+      "name": "YAYA_SPEAK_LIMITER",
+      "namespace_id": "91472103",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    {
+      "name": "YAYA_ADMIN_LOGIN_LIMITER",
+      "namespace_id": "91472104",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ]
 }

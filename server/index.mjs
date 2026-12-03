@@ -7,7 +7,9 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import selfsigned from 'selfsigned';
 import { adminOverview, createAdminHandler } from '../functions/admin.mjs';
+import { CONTENT_SECURITY_POLICY, normalizeAliyunAudioUrl, redactSecrets } from '../functions/security.mjs';
 import { createVoiceHandler } from '../functions/voice.mjs';
+import { attachExpressPerformance } from '../functions/performance.mjs';
 import {
   buildVisionRequest,
   extractMessageContent,
@@ -58,26 +60,33 @@ app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
   if (req.path.startsWith('/api/')) res.setHeader('Cache-Control', 'no-store');
   if (production) {
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: https:; connect-src 'self' https: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'");
+    res.setHeader('Content-Security-Policy', CONTENT_SECURITY_POLICY);
   }
   next();
 });
 app.use('/api', (req, res, next) => {
+  attachExpressPerformance(req, res);
+  if (req.get('sec-fetch-site')?.toLowerCase() === 'cross-site') return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
   const origin = req.get('origin');
   if (!origin) return next();
   try {
-    if (new URL(origin).host !== req.get('host')) return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
+    if (new URL(origin).origin !== `${req.protocol}://${req.get('host')}`) return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
   } catch {
     return res.status(403).json({ error: '请求来源不正确。' });
   }
   next();
 });
-app.use('/api/realtime/offer', express.text({ type: ['application/sdp', 'text/plain'], limit: '64kb' }));
+app.use('/api/realtime/offer', express.text({ type: () => true, limit: '64kb' }));
 app.use('/api/admin/voice', express.json({ limit: '15mb' }));
+app.use('/api/admin/login', express.json({ limit: '4kb' }));
+app.use('/api/admin/logout', express.json({ limit: '4kb' }));
+app.use('/api/speak', express.json({ limit: '16kb' }));
+app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
   try {
@@ -105,13 +114,19 @@ app.use('/api/admin', async (req, res, next) => {
   }
 });
 
-const aiLimiter = rateLimit({
-  windowMs: 5 * 60 * 1000,
-  limit: 40,
-  standardHeaders: 'draft-8',
-  legacyHeaders: false,
-  message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。' },
-});
+function aiLimiter(limit) {
+  return rateLimit({
+    windowMs: 60_000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。' },
+  });
+}
+
+const realtimeLimiter = aiLimiter(6);
+const identifyLimiter = aiLimiter(12);
+const speakLimiter = aiLimiter(30);
 
 app.get('/api/config', (req, res) => {
   res.json({
@@ -133,10 +148,10 @@ function requireConfiguration(res) {
 async function upstreamError(response, fallback) {
   const data = await response.json().catch(() => null);
   const raw = data?.error?.message || data?.message || data?.error || `${fallback}（HTTP ${response.status}）`;
-  return String(raw).replace(/sk-[a-zA-Z0-9_-]+/g, '[已隐藏密钥]').slice(0, 350);
+  return redactSecrets(raw, { apiKey, workspaceId });
 }
 
-app.post('/api/realtime/offer', aiLimiter, async (req, res) => {
+app.post('/api/realtime/offer', realtimeLimiter, async (req, res) => {
   if (!requireConfiguration(res)) return;
   if (typeof req.body !== 'string' || !req.body.trimStart().startsWith('v=0')) {
     return res.status(400).json({ error: '实时连接描述不正确，请刷新后重试。' });
@@ -159,7 +174,7 @@ app.post('/api/realtime/offer', aiLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/identify', aiLimiter, async (req, res) => {
+app.post('/api/identify', identifyLimiter, async (req, res) => {
   if (!requireConfiguration(res)) return;
   let input;
   try {
@@ -177,18 +192,16 @@ app.post('/api/identify', aiLimiter, async (req, res) => {
     if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '识物请求失败') });
     const data = await response.json();
     const result = normalizeIdentification(extractMessageContent(data));
-    res.json(result);
+    res.json({ ...result, ...(input.task || {}) });
   } catch (error) {
     const message = error?.name === 'TimeoutError'
       ? '芽芽看得有点久，这次超时了，请再试一次。'
-      : error instanceof Error && !['TypeError', 'SyntaxError'].includes(error.name)
-        ? error.message
-        : '识物服务暂时不可用，请检查网络后重试。';
+      : '识物服务暂时不可用，请检查网络后重试。';
     res.status(502).json({ error: message });
   }
 });
 
-app.post('/api/speak', aiLimiter, async (req, res) => {
+app.post('/api/speak', speakLimiter, async (req, res) => {
   if (!requireConfiguration(res)) return;
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   const voice = req.body?.voice;
@@ -205,10 +218,9 @@ app.post('/api/speak', aiLimiter, async (req, res) => {
     const data = await response.json();
     const rawUrl = data?.output?.audio?.url;
     if (typeof rawUrl !== 'string') return res.status(502).json({ error: '语音服务没有返回音频，请再试一次。' });
-    const audioUrl = new URL(rawUrl);
-    if (!audioUrl.hostname.endsWith('.aliyuncs.com')) throw new Error('unexpected audio host');
-    audioUrl.protocol = 'https:';
-    res.json({ audioUrl: audioUrl.toString() });
+    const audioUrl = normalizeAliyunAudioUrl(rawUrl);
+    if (!audioUrl) throw new Error('unexpected audio host');
+    res.json({ audioUrl });
   } catch (error) {
     const message = error?.name === 'TimeoutError' ? '语音合成超时，请再试一次。' : '语音服务暂时不可用，请稍后重试。';
     res.status(502).json({ error: message });
@@ -220,7 +232,7 @@ app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error?.type === 'entity.too.large') return res.status(413).json({ error: '上传的画面太大，请重新拍摄。' });
   if (error instanceof SyntaxError) return res.status(400).json({ error: '请求格式不正确。' });
-  console.error('Request failed:', error?.message || 'unknown error');
+  console.error('Request failed:', redactSecrets(error?.message || 'unknown error', { apiKey, workspaceId }));
   res.status(500).json({ error: '服务暂时开小差了，请再试一次。' });
 });
 

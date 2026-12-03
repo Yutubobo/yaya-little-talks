@@ -12,6 +12,7 @@ const pixel = 'data:image/jpeg;base64,/9j/2Q==';
 test('accepts a JPEG frame and a normalized point', () => {
   const input = validateImageInput({ image: pixel, point: { x: 0.25, y: 0.75 } });
   assert.deepEqual(input.point, { x: 0.25, y: 0.75 });
+  assert.equal(input.task, undefined);
   const request = buildVisionRequest(input);
   assert.equal(request.model, 'qwen3.8-omni-flash');
   assert.equal(request.reasoning_effort, 'none');
@@ -19,6 +20,16 @@ test('accepts a JPEG frame and a normalized point', () => {
   assert.equal(request.response_format.type, 'json_object');
   assert.match(request.messages[1].content[0].text, /0.250, 0.750/);
   assert.equal(request.messages[1].content[1].image_url.url, pixel);
+});
+
+test('validates optional task identity without adding it to the vision prompt', () => {
+  const task = { taskId: 'identify_session-a_1', sessionId: 'session-a', captureSeq: 1 };
+  const input = validateImageInput({ image: pixel, point: null, ...task });
+  assert.deepEqual(input.task, task);
+  assert.doesNotMatch(JSON.stringify(buildVisionRequest(input)), /identify_session-a_1/);
+  assert.throws(() => validateImageInput({ image: pixel, taskId: 'task-only' }), /任务标识/);
+  assert.throws(() => validateImageInput({ image: pixel, ...task, captureSeq: 0 }), /任务标识/);
+  assert.throws(() => validateImageInput({ image: pixel, ...task, sessionId: 'bad session' }), /任务标识/);
 });
 
 test('rejects invalid images and out-of-range points', () => {

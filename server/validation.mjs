@@ -1,5 +1,15 @@
 export const SUPPORTED_VOICES = ['Serena', 'Momo', 'Jennifer', 'Aiden'];
 
+function validateTaskIdentity(body) {
+  if (body.taskId === undefined && body.sessionId === undefined && body.captureSeq === undefined) return null;
+  if (
+    typeof body.taskId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.taskId)
+    || typeof body.sessionId !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(body.sessionId)
+    || !Number.isSafeInteger(body.captureSeq) || body.captureSeq < 1
+  ) throw new Error('识物任务标识不正确。');
+  return { taskId: body.taskId, sessionId: body.sessionId, captureSeq: body.captureSeq };
+}
+
 export function validateImageInput(body) {
   if (!body || typeof body.image !== 'string') throw new Error('请提供需要识别的画面。');
   if (!/^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=\r\n]+$/.test(body.image)) {
@@ -18,7 +28,8 @@ export function validateImageInput(body) {
     throw new Error('排除物品格式不正确。');
   }
   const excludeEnglish = [...new Set(excludeInput.map((word) => word.trim().toLowerCase()))];
-  return { image: body.image, point: body.point || null, excludeEnglish };
+  const task = validateTaskIdentity(body);
+  return { image: body.image, point: body.point || null, excludeEnglish, ...(task ? { task } : {}) };
 }
 
 export function extractMessageContent(data) {
@@ -81,7 +92,7 @@ export function buildVisionRequest({ image, point, excludeEnglish = [] }) {
     messages: [
       {
         role: 'system',
-        content: `你是幼儿双语指物识别助手。只根据图片中实际可见的物品作答，绝不猜测。优先识别点选位置或孩子指尖目标的单个物品，不要把手指当物品，不要泛泛描述整张图片。看不清、遮挡严重或目标不明确时返回 unclear。example 必须是4至7个英文单词、适合3至6岁孩子、贴近日常生活的完整短句。bbox 是该目标物品在整张输入图片中的归一化框 [x1,y1,x2,y2]，数值范围0到1，原点在左上角。只输出 JSON，不要 Markdown：{"status":"ok","chinese":"苹果","english":"apple","example":"I eat an apple.","exampleChinese":"我吃一个苹果。","bbox":[0.1,0.2,0.5,0.8]}；不确定时输出 {"status":"unclear","message":"我还看不清，请再指一指。"}。`,
+        content: `你是幼儿双语指物识别助手。只根据图片中实际可见的物品作答，绝不猜测。优先识别点选位置或孩子指尖目标的单个物品，不要把手指当物品，不要泛泛描述整张图片。看不清、遮挡严重或目标不明确时返回 unclear。example 必须是4至7个英文单词、适合2至6岁孩子、贴近日常生活的完整短句。bbox 是该目标物品在整张输入图片中的归一化框 [x1,y1,x2,y2]，数值范围0到1，原点在左上角。只输出 JSON，不要 Markdown：{"status":"ok","chinese":"苹果","english":"apple","example":"I eat an apple.","exampleChinese":"我吃一个苹果。","bbox":[0.1,0.2,0.5,0.8]}；不确定时输出 {"status":"unclear","message":"我还看不清，请再指一指。"}。`,
       },
       {
         role: 'user',

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SpeechSpeed, VoiceId } from '../lib/types';
 import { SPEEDS } from '../lib/data';
 import { apiUrl } from '../lib/api';
+import { createPerformanceRequestId, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from '../lib/performance';
 
 interface SpeakOptions {
   text: string;
@@ -69,7 +70,7 @@ export function useSpeech() {
     utteranceRef.current = utterance;
     utterance.lang = 'zh-CN';
     utterance.rate = SPEEDS.find((item) => item.id === speed)?.rate ?? 0.82;
-    utterance.pitch = 1.04;
+    utterance.pitch = 1;
     const chineseVoice = window.speechSynthesis.getVoices().find((voice) => voice.lang.startsWith('zh'));
     if (chineseVoice) utterance.voice = chineseVoice;
     utterance.onstart = () => {
@@ -113,24 +114,39 @@ export function useSpeech() {
 
     const controller = new AbortController();
     abortRef.current = controller;
+    const requestId = createPerformanceRequestId();
+    const synthesisStartedAt = performance.now();
+    let synthesisRecorded = false;
+    let playbackStartedAt: number | null = null;
+    let serverMs: number | undefined;
     const promise = (async () => {
       try {
         const response = await fetch(apiUrl('/speak'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId },
           body: JSON.stringify({ text, voice }),
           signal: controller.signal,
         });
+        serverMs = serverTimingDuration(response);
         if (generation !== generationRef.current) return;
         if (!response.ok) {
           const data = await response.json().catch(() => null) as { error?: string } | null;
+          recordPerformance({ metric: 'tts.synthesis', durationMs: performance.now() - synthesisStartedAt, status: 'error', errorCode: httpPerformanceErrorCode(response.status), requestId, ...(serverMs === undefined ? {} : { serverMs }) });
+          synthesisRecorded = true;
           throw new Error(data?.error || '点读语音暂时没有准备好。');
         }
         const data = await response.json() as { audioUrl: string };
         if (generation !== generationRef.current) return;
+        recordPerformance({ metric: 'tts.synthesis', durationMs: performance.now() - synthesisStartedAt, status: 'ok', requestId, ...(serverMs === undefined ? {} : { serverMs }) });
+        synthesisRecorded = true;
         const audio = new Audio(data.audioUrl);
         audioRef.current = audio;
-        audio.playbackRate = SPEEDS.find((item) => item.id === speed)?.rate ?? 0.82;
+        const playbackRate = SPEEDS.find((item) => item.id === speed)?.rate ?? 0.82;
+        audio.defaultPlaybackRate = playbackRate;
+        audio.playbackRate = playbackRate;
+        if ('preservesPitch' in audio) audio.preservesPitch = true;
+        const safariAudio = audio as HTMLAudioElement & { webkitPreservesPitch?: boolean };
+        if ('webkitPreservesPitch' in safariAudio) safariAudio.webkitPreservesPitch = true;
         audio.preload = 'auto';
         audio.onplay = () => {
           if (generation !== generationRef.current || audioRef.current !== audio) return;
@@ -143,9 +159,19 @@ export function useSpeech() {
           finish(generation);
         };
         if (generation !== generationRef.current || audioRef.current !== audio) return;
+        playbackStartedAt = performance.now();
         await audio.play();
+        if (generation === generationRef.current) {
+          recordPerformance({ metric: 'tts.playback', durationMs: performance.now() - playbackStartedAt, status: 'ok', requestId });
+        }
       } catch (error) {
         if (generation !== generationRef.current || (error instanceof DOMException && error.name === 'AbortError')) return;
+        if (!synthesisRecorded && playbackStartedAt === null) {
+          recordPerformance({ metric: 'tts.synthesis', durationMs: performance.now() - synthesisStartedAt, status: 'error', errorCode: performanceErrorCode(error), requestId, ...(serverMs === undefined ? {} : { serverMs }) });
+        }
+        if (playbackStartedAt !== null) {
+          recordPerformance({ metric: 'tts.playback', durationMs: performance.now() - playbackStartedAt, status: 'error', errorCode: error instanceof DOMException && error.name === 'NotAllowedError' ? 'playback_blocked' : performanceErrorCode(error), requestId });
+        }
         if (error instanceof DOMException && error.name === 'NotAllowedError') {
           finish(generation);
           throw error;

@@ -1,4 +1,4 @@
-import type { SpeechSpeed, TutorPersona, TutorSettings, VoiceId, WordCard } from './types';
+import type { AgeBand, SpeechSpeed, TutorPersona, TutorSettings, VoiceId, WordCard } from './types';
 
 export const VOICES: Array<{
   id: VoiceId;
@@ -18,13 +18,28 @@ export const SPEEDS: Array<{ id: SpeechSpeed; name: string; rate: number; descri
   { id: 'natural', name: '自然', rate: 1, description: '仍然温和，不过度拖长' },
 ];
 
+export const AGE_BANDS: Array<{ id: AgeBand; name: string; description: string; instruction: string }> = [
+  {
+    id: '2-3', name: '2–3 岁', description: '极短词汇 · 听觉启蒙 · 多听少问',
+    instruction: '每次聚焦一个高频词或不超过两三个词的极短短语，以听、看、指和动作回应为主。多示范、少提问，不要求说完整句子，给孩子充足的安静聆听时间。',
+  },
+  {
+    id: '3-4', name: '3–4 岁', description: '简单词汇 · 模仿表达 · 短问答',
+    instruction: '每次一个简单词或短词组，用重复和模仿鼓励开口；合适时最多给一个简单选择或短问答，孩子只想听时就继续温和示范。',
+  },
+  {
+    id: '4-6', name: '4–6 岁', description: '短句表达 · 简单互动 · 生活对话',
+    instruction: '在孩子已经理解的词汇上扩展短句和生活化表达，可以聊颜色、喜好、动作和场景；邀请而不强迫孩子说一句话或回答一个问题。',
+  },
+];
+
 export const DEFAULT_PERSONA: TutorPersona = {
   schemaVersion: 1,
   id: 'yaya-bilingual-teacher',
   version: 1,
   name: '芽芽 · 中英双语启蒙外教',
   opening: '嗨，我是芽芽！Hello! 你可以说中文，也可以说 English。指一指身边的东西，或者告诉我你想聊什么！',
-  guidance: '跟随孩子的兴趣自然开展中英双语对话，像耐心专业的幼儿外教一样引导，但不冒充真人。孩子说中文时用中文接住意思，再自然带出一个简单英语表达；孩子说英文时优先用简单英文回应，必要时用中文支持；混合语言也正常理解。根据孩子上一句话、当前物品和最近互动换一种问法，不循环固定台词。每轮只问一个容易回答的问题，多用选择、动作、颜色、喜好和生活场景鼓励孩子主动表达，不把每句话都变成单词测试。',
+  guidance: '跟随孩子的兴趣自然开展中英双语对话，像耐心专业的幼儿外教一样引导，但不冒充真人。孩子说中文时用中文接住意思，再自然带出一个简单英语表达；孩子说英文时优先用简单英文回应，必要时用中文支持；混合语言也正常理解。根据年龄段、孩子上一句话、当前物品和实际表现调整内容与节奏，不循环固定台词。可以示范、描述、唱儿歌或回答，不必每次都提问或邀请跟读；孩子愿意开口时，再用选择、动作、颜色、喜好和生活场景鼓励主动表达。',
   knowledgeVersion: 1,
   tags: [
     { id: 'bilingual', label: '中英双语', version: 1 },
@@ -33,7 +48,7 @@ export const DEFAULT_PERSONA: TutorPersona = {
   ],
 };
 
-export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', persona: DEFAULT_PERSONA };
+export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', ageBand: '3-4', persona: DEFAULT_PERSONA };
 
 export interface DemoObject extends WordCard {
   id: 'apple' | 'banana' | 'book' | 'cup';

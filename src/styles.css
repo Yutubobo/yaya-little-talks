@@ -312,6 +312,11 @@ svg { flex-shrink: 0; }
 .speed-bars i:nth-child(3) { height: 16px; }
 .speed-options button:first-child .speed-bars i:nth-child(n+2), .speed-options button:nth-child(2) .speed-bars i:nth-child(3) { opacity: .2; }
 .settings-info-section { border-top: 1px solid #e9e9df; padding-top: 19px; }
+.consent-row { display: flex; align-items: flex-start; gap: 11px; margin-top: 13px; padding: 13px; border: 1px solid #dce7d8; border-radius: 13px; background: #f6faf2; cursor: pointer; }
+.consent-row input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--green); }
+.consent-row strong { display: block; color: #425e50; font-size: 11px; line-height: 1.5; }
+.consent-row p, .consent-note { margin: 4px 0 0; color: #77877b; font-size: 9px; line-height: 1.65; }
+.consent-note { margin-top: 12px; padding-left: 31px; }
 .info-row { display: flex; align-items: flex-start; gap: 11px; margin-top: 14px; color: #78916d; }
 .info-row > div { flex: 1; }
 .info-row strong { display: block; color: #536a5b; font-size: 11px; }

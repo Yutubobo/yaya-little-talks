@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AudioLines, CircleAlert, FileAudio, LoaderCircle, RefreshCw, Sparkles, Volume2, WandSparkles } from 'lucide-react';
 import { apiUrl } from '../lib/api';
+import { SPEEDS } from '../lib/data';
 
 type TestOutcome = { ok: boolean; status: number; message: string };
 type VoiceModel = {
@@ -12,6 +13,28 @@ type VoiceModel = {
 };
 
 type VoiceAnalysis = { voicePrompt: string; instruction: string };
+type PreviewOutcome = TestOutcome & { preview?: VoicePreview };
+type VoicePreview = {
+  audioUrl: string;
+  voice: string;
+  latencyMs: number;
+  scores: Record<ScoreMetric, number>;
+};
+type Comparison = { a: VoicePreview; b: VoicePreview | null };
+type ScoreMetric = typeof SCORE_METRICS[number]['id'];
+
+const SCORE_METRICS = [
+  { id: 'sweetness', label: '甜美度' },
+  { id: 'warmth', label: '亲和力' },
+  { id: 'clarity', label: '清晰度' },
+  { id: 'english', label: '英语发音' },
+  { id: 'comfort', label: '舒适度' },
+  { id: 'childFit', label: '儿童适配度' },
+] as const;
+
+function emptyScores(): Record<ScoreMetric, number> {
+  return Object.fromEntries(SCORE_METRICS.map((metric) => [metric.id, 0])) as Record<ScoreMetric, number>;
+}
 
 const MODELS: VoiceModel[] = [
   {
@@ -43,8 +66,8 @@ const MODELS: VoiceModel[] = [
   },
 ];
 
-const DEFAULT_TEXT = '你好呀，我是芽芽。这是苹果，apple。I eat an apple. 我吃一个苹果。轮到你了，跟着芽芽慢慢读，apple！';
-const DEFAULT_INSTRUCTION = '用亲切温柔的幼儿双语教学语气朗读。中文自然清晰，英文放慢，句子短，词与词之间停顿清楚，最后留时间让孩子跟读。';
+const DEFAULT_TEXT = '你好呀，我是芽芽。这是苹果，apple。I eat an apple. 我吃一个苹果。再听一遍，apple。';
+const DEFAULT_INSTRUCTION = '用温柔甜美、自然亲切的成年女性教学语气朗读。中文清晰自然，英文发音标准并放慢，句子短，停顿清楚，不尖锐、不夹嗓、不做作，留时间让孩子安静聆听或自愿跟读。';
 
 async function dataOf(response: Response) {
   return await response.json().catch(() => ({})) as Record<string, unknown>;
@@ -70,7 +93,7 @@ function readAudio(file: File): Promise<string> {
 export function VoiceLab({ busy, working, execute }: { busy: boolean; working: boolean; execute: (operation: () => Promise<TestOutcome>) => Promise<void> }) {
   const [modelId, setModelId] = useState(MODELS[0].id);
   const [mode, setMode] = useState<'design' | 'clone'>('design');
-  const [prompt, setPrompt] = useState('甜美、温柔、清晰的成年女声，亲切但不幼稚，中文舒缓自然，英文发音清楚并放慢，适合 3–6 岁幼儿双语启蒙。');
+  const [prompt, setPrompt] = useState('甜美、温柔、清晰的成年女声，亲切但不幼稚，中文舒缓自然，英文发音清楚并放慢，适合 2–6 岁幼儿双语启蒙。');
   const [text, setText] = useState(DEFAULT_TEXT);
   const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
   const [analysis, setAnalysis] = useState<VoiceAnalysis | null>(null);
@@ -81,16 +104,25 @@ export function VoiceLab({ busy, working, execute }: { busy: boolean; working: b
   const [targetModel, setTargetModel] = useState('');
   const [source, setSource] = useState<'system' | 'custom'>('system');
   const [systemVoice, setSystemVoice] = useState(MODELS[0].voices[0].id);
+  const [comparisonVoice, setComparisonVoice] = useState(MODELS[0].voices[1].id);
+  const [rate, setRate] = useState(0.82);
   const [audioUrl, setAudioUrl] = useState('');
+  const [comparison, setComparison] = useState<Comparison | null>(null);
   const [formError, setFormError] = useState('');
   const model = MODELS.find((item) => item.id === modelId) || MODELS[0];
+  const supportsNativeRate = model.id.startsWith('qwen-audio-');
+  const invalidRate = supportsNativeRate && (!Number.isFinite(rate) || rate < 0.5 || rate > 2);
+  const sameVoice = source === 'system' && systemVoice === comparisonVoice;
+  const comparisonB = comparison?.b || null;
 
   function changeModel(nextId: string) {
     const next = MODELS.find((item) => item.id === nextId) || MODELS[0];
     setModelId(next.id);
     setSystemVoice(next.voices[0].id);
+    setComparisonVoice(next.voices[1]?.id || next.voices[0].id);
     setSource('system');
     setAudioUrl('');
+    setComparison(null);
     setTargetModel('');
   }
 
@@ -127,6 +159,7 @@ export function VoiceLab({ busy, working, execute }: { busy: boolean; working: b
       }
       if (typeof data.previewAudioUrl === 'string') setAudioUrl(data.previewAudioUrl);
       else setAudioUrl('');
+      setComparison(null);
       setSource('custom');
       return { ok: true, status: response.status, message: `${typeof data.message === 'string' ? data.message : '音色已提交。'} 音色 ID：${nextVoiceId}` };
     });
@@ -148,20 +181,54 @@ export function VoiceLab({ busy, working, execute }: { busy: boolean; working: b
     });
   }
 
+  async function synthesize(voice: string, custom: boolean): Promise<PreviewOutcome> {
+    const started = performance.now();
+    const payload: Record<string, unknown> = { model: model.id, voice, custom, text };
+    if (supportsNativeRate) {
+      payload.instruction = instruction;
+      payload.rate = rate;
+    }
+    const response = await fetch(apiUrl('/admin/voice/preview'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const data = await dataOf(response);
+    const latencyMs = Math.round(performance.now() - started);
+    if (!response.ok) return { ok: false, status: response.status, message: errorOf(data, '试听合成失败。') };
+    if (typeof data.audioUrl !== 'string') return { ok: false, status: 502, message: '接口未返回音频地址。' };
+    return { ok: true, status: response.status, message: '试听合成成功。', preview: { audioUrl: data.audioUrl, voice, latencyMs, scores: emptyScores() } };
+  }
+
   async function previewVoice() {
     await execute(async () => {
-      const custom = source === 'custom';
-      const voice = custom ? voiceId : systemVoice;
-      const response = await fetch(apiUrl('/admin/voice/preview'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: model.id, voice, custom, text, instruction }),
-      });
-      const data = await dataOf(response);
-      if (!response.ok) return { ok: false, status: response.status, message: errorOf(data, '试听合成失败。') };
-      if (typeof data.audioUrl !== 'string') return { ok: false, status: 502, message: '接口未返回音频地址。' };
-      setAudioUrl(data.audioUrl);
-      return { ok: true, status: response.status, message: `${model.label} 已合成教学对话，请播放并检查中文亲和力、英文速度与停顿。` };
+      const { preview, ...outcome } = await synthesize(source === 'custom' ? voiceId : systemVoice, source === 'custom');
+      if (!preview) return outcome;
+      setAudioUrl(preview.audioUrl);
+      setComparison(null);
+      return { ...outcome, message: `${model.label} 已合成教学对话，请播放并检查中文亲和力、英文速度与停顿。` };
+    });
+  }
+
+  async function compareVoices() {
+    await execute(async () => {
+      setAudioUrl('');
+      setComparison(null);
+      const first = await synthesize(source === 'custom' ? voiceId : systemVoice, source === 'custom');
+      if (!first.preview) return { ok: first.ok, status: first.status, message: first.message };
+      setComparison({ a: first.preview, b: null });
+      const second = await synthesize(comparisonVoice, false);
+      if (!second.preview) return { ok: second.ok, status: second.status, message: second.message };
+      setComparison({ a: first.preview, b: second.preview });
+      return { ok: true, status: second.status, message: `${supportsNativeRate ? 'A/B 已使用相同文本、模型、朗读指令和原生语速完成合成' : 'A/B 已使用相同文本与模型完成合成，未发送 Qwen3-TTS 不支持的数值语速或朗读指令'}；接口耗时分别为 ${first.preview.latencyMs} ms 与 ${second.preview.latencyMs} ms。` };
+    });
+  }
+
+  function updateScore(side: 'a' | 'b', metric: ScoreMetric, value: string) {
+    setComparison((current) => {
+      const preview = current?.[side];
+      if (!current || !preview) return current;
+      return { ...current, [side]: { ...preview, scores: { ...preview.scores, [metric]: Number(value) } } };
     });
   }
 
@@ -199,6 +266,8 @@ export function VoiceLab({ busy, working, execute }: { busy: boolean; working: b
           <label>幼儿教学试听内容<textarea value={text} onChange={(event) => setText(event.target.value)} maxLength={200} rows={5} disabled={busy} /></label>
           <p className="admin-field-help">生成设计音色时使用 15–200 字，系统与自定义音色试听沿用同一段内容。</p>
           <label>教学朗读指令<textarea value={instruction} onChange={(event) => setInstruction(event.target.value)} maxLength={400} rows={3} disabled={busy || model.id === 'qwen3-tts-flash'} /></label>
+          <label>Qwen-Audio 原生语速<select value={rate} onChange={(event) => setRate(Number(event.target.value))} disabled={busy || !supportsNativeRate}>{SPEEDS.map((speed) => <option key={speed.id} value={speed.rate}>{speed.name} · {speed.rate}×</option>)}</select></label>
+          <p className="admin-field-help">{supportsNativeRate ? '使用模型官方 input.rate 原生调速，不用播放器粗暴变速或调整音高。' : 'Qwen3-TTS 官方 HTTP 输入未列出数值语速，本试听不发送 rate 或教学 instruction；儿童端点读由播放器降速并尽可能保持音高。'}</p>
           <div className="admin-segmented" aria-label="试听音色来源">
             <button type="button" className={source === 'system' ? 'selected' : ''} onClick={() => setSource('system')} aria-pressed={source === 'system'} disabled={busy}>系统音色</button>
             <button type="button" className={source === 'custom' ? 'selected' : ''} onClick={() => setSource('custom')} aria-pressed={source === 'custom'} disabled={busy || !model.supportsCustomization}>自定义音色</button>
@@ -210,12 +279,39 @@ export function VoiceLab({ busy, working, execute }: { busy: boolean; working: b
           )}
           {voiceId && <div className="admin-voice-state"><div><span>状态</span><strong className={voiceStatus === 'OK' ? 'ok' : ''}>{voiceStatus || '待查询'}</strong></div>{targetModel && <small>绑定模型：{targetModel}</small>}<button type="button" className="admin-secondary-button" onClick={queryStatus} disabled={busy || !voiceId}><RefreshCw size={14} />查询状态</button></div>}
           {source === 'custom' && <p className="admin-field-help">试听前会查询音色，只有状态 OK 且 target_model 与当前模型一致才允许合成。</p>}
-          <button type="button" className="admin-primary-button" onClick={previewVoice} disabled={busy || !text.trim() || (source === 'custom' && !voiceId)}><Volume2 size={17} />合成当前教学对话</button>
+          <button type="button" className="admin-primary-button" onClick={previewVoice} disabled={busy || invalidRate || !text.trim() || (source === 'custom' && !voiceId)}><Volume2 size={17} />合成当前教学对话</button>
           {audioUrl && <audio className="admin-audio" controls src={audioUrl}>当前浏览器不支持音频播放。</audio>}
+          <div className="admin-voice-ab">
+            <div><strong>同文本 A/B 音色对比</strong><small>A 使用上方当前音色，B 使用同模型另一系统音色。</small></div>
+            <label>B 系统音色<select value={comparisonVoice} onChange={(event) => setComparisonVoice(event.target.value)} disabled={busy}>{model.voices.map((voice) => <option key={voice.id} value={voice.id}>{voice.name}</option>)}</select></label>
+            <button type="button" className="admin-secondary-button" onClick={compareVoices} disabled={busy || invalidRate || sameVoice || !text.trim() || (source === 'custom' && !voiceId)}><AudioLines size={16} />开始同文本 A/B 对比</button>
+            {sameVoice && <p className="admin-field-help">A 与 B 当前是同一音色，请为 B 选择另一音色。</p>}
+            {comparison && (
+              <div className="admin-ab-results">
+                <div className="admin-ab-audio-grid">
+                  <article><strong>A · {model.voices.find((voice) => voice.id === comparison.a.voice)?.name || '自定义音色'}</strong><small>{comparison.a.voice}</small><audio className="admin-audio" controls src={comparison.a.audioUrl}>当前浏览器不支持音频播放。</audio></article>
+                  {comparisonB && <article><strong>B · {model.voices.find((voice) => voice.id === comparisonB.voice)?.name || comparisonB.voice}</strong><small>{comparisonB.voice}</small><audio className="admin-audio" controls src={comparisonB.audioUrl}>当前浏览器不支持音频播放。</audio></article>}
+                </div>
+                {comparisonB && (
+                  <div className="admin-ab-table-wrap">
+                    <table className="admin-ab-table">
+                      <caption>家长听感评分：1 分较低，5 分较好；未评分不会自动推断。</caption>
+                      <thead><tr><th scope="col">对比项</th><th scope="col">A</th><th scope="col">B</th></tr></thead>
+                      <tbody>
+                        {SCORE_METRICS.map((metric) => <tr key={metric.id}><th scope="row">{metric.label}</th>{(['a', 'b'] as const).map((side) => { const preview = comparison[side]; return <td key={side}><select aria-label={`${side.toUpperCase()} ${metric.label}`} value={preview?.scores[metric.id] || 0} onChange={(event) => updateScore(side, metric.id, event.target.value)}><option value={0}>待评分</option>{[1, 2, 3, 4, 5].map((score) => <option key={score} value={score}>{score} 分</option>)}</select></td>; })}</tr>)}
+                        <tr><th scope="row">延迟</th><td>{comparison.a.latencyMs} ms</td><td>{comparisonB.latencyMs} ms</td></tr>
+                      </tbody>
+                    </table>
+                    <p className="admin-field-help">延迟是请求发出到接口返回音频 URL 的耗时，不含音频下载、解码和播放，不等于端到端延迟。</p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
           {voiceStatus && voiceStatus !== 'OK' && <div className="admin-realtime-info"><CircleAlert size={17} /><span>DEPLOYING 表示处理中或审核中；UNDEPLOYED 表示审核未通过。请查询状态，不要把已提交当作可试听。</span></div>}
         </div>
       </div>
-      <p className="admin-muted">测试图片、音频样本和试听记录不写入云端历史；生成的自定义音色 ID 会占用你的百炼账号音色配额，并与目标模型绑定。</p>
+      <p className="admin-muted">测试图片、音频样本、A/B 评分和延迟仅保留在当前页面，不写入云端历史；生成的自定义音色 ID 会占用你的百炼账号音色配额，并与目标模型绑定。</p>
       {working && <span className="admin-voice-working"><LoaderCircle className="spin" size={14} />正在等待百炼响应，请勿重复提交。</span>}
     </section>
   );

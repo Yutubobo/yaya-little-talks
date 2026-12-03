@@ -1,4 +1,4 @@
-import { DEFAULT_PERSONA, DEFAULT_SETTINGS, SPEEDS, VOICES } from './data.ts';
+import { AGE_BANDS, DEFAULT_PERSONA, DEFAULT_SETTINGS, SPEEDS, VOICES } from './data.ts';
 import { buildTutorInstructions } from './tutor.ts';
 import type { PersonaRegressionCheck, PersonaVersion, TutorPersona, TutorSettings, VersionedTag } from './types.ts';
 
@@ -53,6 +53,7 @@ function sanitizeSettings(value: unknown, version?: number): TutorSettings {
   return {
     voice: VOICES.some((voice) => voice.id === raw.voice) ? raw.voice as TutorSettings['voice'] : DEFAULT_SETTINGS.voice,
     speed: SPEEDS.some((speed) => speed.id === raw.speed) ? raw.speed as TutorSettings['speed'] : DEFAULT_SETTINGS.speed,
+    ageBand: AGE_BANDS.some((age) => age.id === raw.ageBand) ? raw.ageBand as TutorSettings['ageBand'] : DEFAULT_SETTINGS.ageBand,
     persona: sanitizePersona(raw.persona, version),
   };
 }
@@ -168,7 +169,9 @@ export function runPersonaRegression(settings: TutorSettings): PersonaRegression
   return [
     check('chinese', '中文交互', /中文/.test(instructions) && /普通话/.test(instructions), '中文提问应被直接理解，并用幼儿能懂的普通话回应。'),
     check('english', '英文交互', /英文/.test(instructions) && /English/.test(instructions), '英文输入、慢速示范和跟读规则均已写入方案。'),
-    check('child-led', '混合语言与开放引导', /混合语言/.test(instructions) && /每轮只问一个/.test(instructions), '允许中英混合表达，并限制为每轮一个开放问题。'),
+    check('child-led', '混合语言与适量开放引导', /混合语言/.test(instructions) && /每轮最多问一个/.test(instructions), '允许中英混合表达，需要提问时每轮最多一个，不把提问当成固定动作。'),
+    check('age-adaptation', '年龄段与实际表现适配', AGE_BANDS.some((age) => age.id === settings.ageBand && instructions.includes(age.instruction)) && /实际表现/.test(instructions) && /降低或提高一步难度/.test(instructions), '年龄提供学习起点，回答还要随当前开口、模仿和本机练习表现动态调整。'),
+    check('gentle-silence', '可选回答与温和沉默处理', /不要每次都要求孩子回答或跟读/.test(instructions) && /不批评、不催促/.test(instructions), '允许只听不答；沉默时不批评、不催促，也不要求反复练习。'),
     check('knowledge-gate', '寒暄与知识调用边界', /普通寒暄/.test(instructions) && /不要调用任何工具/.test(instructions), '普通寒暄直接回答，复杂物品拓展才查询本机知识。'),
     check('async-identify', '异步识物协议', /pending/.test(instructions) && /系统识物完成事件/.test(instructions), '慢识物先返回 pending，实际结果只从完成事件读取。'),
     check('versions', '开场白、知识、音色与标签版本', settings.persona.opening.length >= 8 && settings.persona.knowledgeVersion > 0 && settings.persona.tags.every((tag) => tag.version > 0) && VOICES.some((voice) => voice.id === settings.voice), `角色 v${settings.persona.version} · 知识 v${settings.persona.knowledgeVersion} · ${settings.voice} · ${settings.persona.tags.length} 个标签。`),

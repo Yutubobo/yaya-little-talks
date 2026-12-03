@@ -1,5 +1,7 @@
 import { adminOverview, createAdminHandler } from './admin.mjs';
+import { isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
+import { performanceRequestId, withPerformanceHeaders } from './performance.mjs';
 import {
   buildVisionRequest,
   extractMessageContent,
@@ -20,8 +22,6 @@ const REGIONS = {
   },
 };
 
-let aiRequestTimes = [];
-
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
     status,
@@ -34,26 +34,10 @@ function json(value, status = 200) {
   });
 }
 
-async function readBody(request, limit) {
-  const declaredLength = Number(request.headers.get('content-length') || 0);
-  if (declaredLength > limit) return { error: json({ error: '上传的内容太大，请重新拍摄。' }, 413) };
-  const body = await request.text();
-  if (body.length > limit) return { error: json({ error: '上传的内容太大，请重新拍摄。' }, 413) };
-  return { body };
-}
-
-async function upstreamError(response, fallback) {
+async function upstreamError(response, fallback, config) {
   const data = await response.json().catch(() => null);
   const raw = data?.error?.message || data?.message || data?.error || `${fallback}（HTTP ${response.status}）`;
-  return String(raw).replace(/sk-[a-zA-Z0-9_-]+/g, '[已隐藏密钥]').slice(0, 350);
-}
-
-function allowAiRequest() {
-  const now = Date.now();
-  aiRequestTimes = aiRequestTimes.filter((time) => now - time < 5 * 60 * 1000);
-  if (aiRequestTimes.length >= 40) return false;
-  aiRequestTimes.push(now);
-  return true;
+  return redactSecrets(raw, config);
 }
 
 export function createHandler(getEnv, fetchImpl = fetch) {
@@ -82,7 +66,7 @@ export function createHandler(getEnv, fetchImpl = fetch) {
     ttsModel: TTS_MODEL,
   }), createVoiceHandler(getEnv, fetchImpl));
 
-  return async function handler(request) {
+  async function handleRequest(request) {
     const pathname = new URL(request.url).pathname;
     if (pathname.includes('/admin/')) return adminHandler(request);
     const route = pathname.split('/').filter(Boolean).at(-1) || '';
@@ -102,12 +86,13 @@ export function createHandler(getEnv, fetchImpl = fetch) {
 
     if (!['realtime', 'identify', 'speak'].includes(route)) {
       if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {
+        if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
         return handleRealtime(request, config);
       }
       return json({ error: '接口不存在。' }, 404);
     }
     if (route === 'realtime') return json({ error: '接口不存在。' }, 404);
-    if (!allowAiRequest()) return json({ error: '操作有点频繁，请陪宝贝休息一分钟再试。' }, 429);
+    if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
     const missing = requireConfiguration(config);
     if (missing) return missing;
     if (!Object.hasOwn(REGIONS, config.region)) return json({ error: '百炼地域配置不正确。' }, 500);
@@ -118,7 +103,6 @@ export function createHandler(getEnv, fetchImpl = fetch) {
 
     async function handleRealtime(realtimeRequest, realtimeConfig) {
       if (realtimeRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
-      if (!allowAiRequest()) return json({ error: '操作有点频繁，请陪宝贝休息一分钟再试。' }, 429);
       const missingConfiguration = requireConfiguration(realtimeConfig);
       if (missingConfiguration) return missingConfiguration;
       if (!Object.hasOwn(REGIONS, realtimeConfig.region)) return json({ error: '百炼地域配置不正确。' }, 500);
@@ -135,7 +119,7 @@ export function createHandler(getEnv, fetchImpl = fetch) {
           body,
           signal: AbortSignal.timeout(20_000),
         });
-        if (!response.ok) return json({ error: await upstreamError(response, '百炼实时连接失败') }, response.status);
+        if (!response.ok) return json({ error: await upstreamError(response, '百炼实时连接失败', realtimeConfig) }, response.status);
         return new Response(await response.text(), {
           status: 200,
           headers: { 'Content-Type': 'application/sdp', 'Cache-Control': 'no-store' },
@@ -163,15 +147,13 @@ export function createHandler(getEnv, fetchImpl = fetch) {
           body: JSON.stringify(buildVisionRequest(input)),
           signal: AbortSignal.timeout(45_000),
         });
-        if (!response.ok) return json({ error: await upstreamError(response, '识物请求失败') }, response.status);
+        if (!response.ok) return json({ error: await upstreamError(response, '识物请求失败', identifyConfig) }, response.status);
         const data = await response.json();
-        return json(normalizeIdentification(extractMessageContent(data)));
+        return json({ ...normalizeIdentification(extractMessageContent(data)), ...(input.task || {}) });
       } catch (cause) {
         const message = cause?.name === 'TimeoutError'
           ? '芽芽看得有点久，这次超时了，请再试一次。'
-          : cause instanceof Error && !['TypeError', 'SyntaxError'].includes(cause.name)
-            ? cause.message
-            : '识物服务暂时不可用，请检查网络后重试。';
+          : '识物服务暂时不可用，请检查网络后重试。';
         return json({ error: message }, 502);
       }
     }
@@ -196,18 +178,24 @@ export function createHandler(getEnv, fetchImpl = fetch) {
           body: JSON.stringify({ model: TTS_MODEL, input: { text, voice: data.voice, language_type: 'Auto' } }),
           signal: AbortSignal.timeout(45_000),
         });
-        if (!response.ok) return json({ error: await upstreamError(response, '语音合成失败') }, response.status);
+        if (!response.ok) return json({ error: await upstreamError(response, '语音合成失败', speakConfig) }, response.status);
         const result = await response.json();
         const rawUrl = result?.output?.audio?.url;
         if (typeof rawUrl !== 'string') return json({ error: '语音服务没有返回音频，请再试一次。' }, 502);
-        const audioUrl = new URL(rawUrl);
-        if (!audioUrl.hostname.endsWith('.aliyuncs.com')) return json({ error: '语音服务暂时不可用，请稍后重试。' }, 502);
-        audioUrl.protocol = 'https:';
-        return json({ audioUrl: audioUrl.toString() });
+        const audioUrl = normalizeAliyunAudioUrl(rawUrl);
+        if (!audioUrl) return json({ error: '语音服务暂时不可用，请稍后重试。' }, 502);
+        return json({ audioUrl });
       } catch (cause) {
         const message = cause?.name === 'TimeoutError' ? '语音合成超时，请再试一次。' : '语音服务暂时不可用，请稍后重试。';
         return json({ error: message }, 502);
       }
     }
+  }
+
+  return async function handler(request) {
+    const startedAt = performance.now();
+    const requestId = performanceRequestId(request);
+    const response = await handleRequest(request);
+    return withSecurityHeaders(withPerformanceHeaders(response, requestId, startedAt));
   };
 }
