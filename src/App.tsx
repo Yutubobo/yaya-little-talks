@@ -274,6 +274,8 @@ export default function App() {
       task.controller.abort(new DOMException('芽芽看得有点久，这次超时了，请再试一次。', 'TimeoutError'));
     }, 50_000);
     setIdentifying(true);
+    if (bboxTimerRef.current) window.clearTimeout(bboxTimerRef.current);
+    bboxTimerRef.current = null;
     setBbox(null);
     const profile = learningProfileRef.current;
     const excludeEnglish = trigger === 'automatic_timeout'
@@ -358,6 +360,16 @@ export default function App() {
     const demo = DEMO_OBJECTS.find((object) => object.english === word?.english) || DEMO_OBJECTS[0];
     selectDemoObject(demo);
   };
+
+  const identifyStablePoint = useCallback(() => {
+    realtime.requestIdentification('manual');
+  }, [realtime.requestIdentification]);
+
+  const toggleCamera = useCallback(() => {
+    setPoint(null);
+    setBbox(null);
+    realtime.toggleCamera();
+  }, [realtime.toggleCamera]);
 
   const changeMode = (next: 'live' | 'demo') => {
     if (next === mode) return;
@@ -467,8 +479,9 @@ export default function App() {
             point={point}
             bbox={bbox}
             recognizedLabel={word ? `${word.chinese} · ${word.english}` : ''}
-            onToggleCamera={realtime.toggleCamera}
+            onToggleCamera={toggleCamera}
             onPoint={setPoint}
+            onStablePoint={identifyStablePoint}
             onDemoSelect={selectDemoObject}
           />
           <div className="learning-controls">
@@ -485,7 +498,7 @@ export default function App() {
               <button type="button" className="stop-button" onClick={() => { flushAssistantMessages(); cancelPendingIdentification(); realtime.stop(); stopSpeech(); }} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
             )}
           </div>
-          <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '语音识别中请保持物品在镜头内；看不清时芽芽会请你再指一次。'}</p>
+          <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
         </section>
 
         <aside className="learning-sidebar">

@@ -48,6 +48,9 @@ const performanceNames: Record<PerformanceMetric, string> = {
   'realtime.first_audio_playback': '首次实际播放事件',
   'vision.capture': '截图与 JPEG 编码',
   'vision.identify': '视觉识物端到端',
+  'vision.teaching_dispatch': '识物结果到教学响应发出',
+  'vision.result_to_audio': '识物结果到首个模型音频',
+  'vision.result_to_playback': '识物结果到实际播放',
   'tts.synthesis': 'TTS 合成到 URL',
   'tts.playback': 'TTS 播放启动',
 };

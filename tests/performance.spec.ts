@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { emitRealtime, installRealtimeHarness, startRealtime } from './realtimeHarness';
+import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
 
 type BrowserPerformanceRecord = {
   metric: string;
@@ -27,10 +27,17 @@ test('realtime and vision metrics share request and session IDs without storing 
   await emitRealtime(page, { type: 'response.done', response: { id: 'response-measured' } });
   await page.getByRole('button', { name: '点选识物' }).click();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
+    const instructions = (event.session as { instructions?: string } | undefined)?.instructions;
+    return event.type === 'session.update' && instructions?.includes('系统识物完成事件');
+  })).toBe(true);
+  await emitRealtime(page, { type: 'response.created', response: { id: 'vision-teaching-measured' } });
+  await emitRealtime(page, { type: 'response.output_audio.started', response_id: 'vision-teaching-measured' });
+  await emitRealtime(page, { type: 'response.done', response: { id: 'vision-teaching-measured' } });
 
   const records = await browserPerformanceRecords(page);
   const metrics = records.map((record) => record.metric);
-  for (const metric of ['media.permission', 'media.get_user_media', 'realtime.peer_connection', 'realtime.ice_gathering', 'realtime.sdp', 'realtime.session_updated', 'realtime.first_text', 'realtime.first_audio_event', 'vision.capture', 'vision.identify']) {
+  for (const metric of ['media.permission', 'media.get_user_media', 'realtime.peer_connection', 'realtime.ice_gathering', 'realtime.sdp', 'realtime.session_updated', 'realtime.first_text', 'realtime.first_audio_event', 'vision.capture', 'vision.identify', 'vision.teaching_dispatch', 'vision.result_to_audio']) {
     expect(metrics).toContain(metric);
   }
   expect(metrics).not.toContain('realtime.first_audio_playback');

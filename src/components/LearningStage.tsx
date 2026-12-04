@@ -1,9 +1,9 @@
-import type { PointerEvent, RefObject } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from 'react';
 import { Camera, CameraOff, Hand, LoaderCircle, ScanLine, Sparkles } from 'lucide-react';
 import { DemoScene } from './DemoScene';
 import type { DemoObject } from '../lib/data';
 import type { BoundingBox, Point } from '../lib/types';
-import { eventToNormalizedPoint } from '../lib/media';
+import { captureFocusSample, eventToNormalizedPoint, FOCUS_SAMPLE_MS, FOCUS_STABLE_MS, isStableFocusSample, pointFocusBox } from '../lib/media';
 
 interface LearningStageProps {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -15,6 +15,7 @@ interface LearningStageProps {
   recognizedLabel: string;
   onToggleCamera: () => void;
   onPoint: (point: Point) => void;
+  onStablePoint: () => void;
   onDemoSelect: (object: DemoObject) => void;
 }
 
@@ -28,10 +29,70 @@ export function LearningStage({
   recognizedLabel,
   onToggleCamera,
   onPoint,
+  onStablePoint,
   onDemoSelect,
 }: LearningStageProps) {
+  const [focusProgress, setFocusProgress] = useState(0);
+  const [focusMoving, setFocusMoving] = useState(false);
+  const consumedPointRef = useRef<Point | null>(null);
+
+  useEffect(() => {
+    consumedPointRef.current = null;
+    setFocusProgress(0);
+    setFocusMoving(false);
+  }, [point]);
+
+  useEffect(() => {
+    if (!point || !liveActive || !cameraEnabled) return;
+    if (identifying) {
+      consumedPointRef.current = point;
+      return;
+    }
+    if (consumedPointRef.current === point) return;
+    let previous: Uint8ClampedArray | null = null;
+    let stableSince = 0;
+    let stopped = false;
+    let timer: number | null = null;
+    const sample = () => {
+      if (stopped || !videoRef.current) return;
+      const now = performance.now();
+      let current: Uint8ClampedArray;
+      try {
+        current = captureFocusSample(videoRef.current, point);
+      } catch {
+        previous = null;
+        stableSince = 0;
+        setFocusProgress(0);
+        return;
+      }
+      if (!previous) {
+        previous = current;
+        stableSince = now;
+        return;
+      }
+      const stable = isStableFocusSample(previous, current);
+      previous = current;
+      if (!stable) stableSince = now;
+      setFocusMoving(!stable);
+      const elapsed = stable ? now - stableSince : 0;
+      setFocusProgress(Math.min(1, elapsed / FOCUS_STABLE_MS));
+      if (elapsed < FOCUS_STABLE_MS) return;
+      stopped = true;
+      consumedPointRef.current = point;
+      if (timer !== null) window.clearInterval(timer);
+      onStablePoint();
+    };
+    sample();
+    timer = window.setInterval(sample, FOCUS_SAMPLE_MS);
+    return () => {
+      stopped = true;
+      if (timer !== null) window.clearInterval(timer);
+    };
+  }, [cameraEnabled, identifying, liveActive, onStablePoint, point, videoRef]);
+
+  const focusBox = point ? pointFocusBox(point) : null;
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (!liveActive || identifying || (event.target as HTMLElement).closest('button')) return;
+    if (!liveActive || !cameraEnabled || identifying || (event.target as HTMLElement).closest('button')) return;
     onPoint(eventToNormalizedPoint(event));
   };
 
@@ -59,8 +120,16 @@ export function LearningStage({
         )}
       </div>
 
-      {point && liveActive && (
-        <span className="point-marker" style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }} aria-hidden="true"><i /></span>
+      {focusBox && liveActive && cameraEnabled && (
+        <div
+          className={`focus-box ${focusMoving ? 'is-moving' : ''} ${identifying ? 'is-identifying' : ''}`}
+          style={{ left: `${focusBox.x * 100}%`, top: `${focusBox.y * 100}%`, width: `${focusBox.width * 100}%`, height: `${focusBox.height * 100}%` }}
+          role="status"
+          aria-label="点选取景框"
+        >
+          <span>{identifying ? '正在识别这个区域' : focusMoving ? '物品移动了，重新稳住' : '稳住物品，约 1 秒自动识别'}</span>
+          {!identifying && <b aria-hidden="true"><i style={{ width: `${focusProgress * 100}%` }} /></b>}
+        </div>
       )}
       {bbox && liveActive && (
         <div
@@ -78,7 +147,7 @@ export function LearningStage({
       )}
       <div className="stage-guide">
         <Hand size={18} />
-        <span>{liveActive ? '指一指，或点一下物品，再按“识物”' : '小手指一指，新单词就出现啦'}</span>
+        <span>{liveActive ? '点一下物品，稳住约 1 秒自动识别' : '小手指一指，新单词就出现啦'}</span>
       </div>
     </div>
   );

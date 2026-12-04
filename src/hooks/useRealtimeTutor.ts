@@ -28,6 +28,7 @@ interface PendingTeaching {
   trigger: IdentificationTrigger;
   result: IdentificationToolResult;
   generation: number;
+  resultReadyAt: number;
 }
 
 interface RealtimeRuntime {
@@ -305,14 +306,23 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         textRecorded: boolean;
         audioEventRecorded: boolean;
         playbackRecorded: boolean;
+        visionResultReadyAt: number | null;
       } | null = null;
+      let teachingResultReadyAt: number | null = null;
       const recordResponseMilestone = (metric: 'realtime.first_text' | 'realtime.first_audio_event' | 'realtime.first_audio_playback') => {
         if (!responseTiming) return;
         if (metric === 'realtime.first_audio_playback' && !responseTiming.audioEventRecorded) return;
         const flag = metric === 'realtime.first_text' ? 'textRecorded' : metric === 'realtime.first_audio_event' ? 'audioEventRecorded' : 'playbackRecorded';
         if (responseTiming[flag]) return;
         responseTiming[flag] = true;
-        recordPerformance({ metric, durationMs: performance.now() - responseTiming.startedAt, status: 'ok', requestId: responseTiming.requestId, sessionId });
+        const now = performance.now();
+        recordPerformance({ metric, durationMs: now - responseTiming.startedAt, status: 'ok', requestId: responseTiming.requestId, sessionId });
+        if (responseTiming.visionResultReadyAt === null) return;
+        if (metric === 'realtime.first_audio_event') {
+          recordPerformance({ metric: 'vision.result_to_audio', durationMs: now - responseTiming.visionResultReadyAt, status: 'ok', requestId: responseTiming.requestId, sessionId });
+        } else if (metric === 'realtime.first_audio_playback') {
+          recordPerformance({ metric: 'vision.result_to_playback', durationMs: now - responseTiming.visionResultReadyAt, status: 'ok', requestId: responseTiming.requestId, sessionId });
+        }
       };
 
       const guidedResponseIds = new Set<string>();
@@ -344,11 +354,12 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         }
       };
 
-      const sendToolResult = (callId: string, result: Record<string, unknown> | IdentificationToolResult) => {
+      const sendToolResult = (callId: string, result: Record<string, unknown> | IdentificationToolResult, followUp = true) => {
         sendEvent({
           type: 'conversation.item.create',
           item: { type: 'function_call_output', call_id: callId, output: JSON.stringify(result) },
         });
+        if (!followUp) return;
         pendingResponseStartedAt = performance.now();
         sendEvent({ type: 'response.create' });
       };
@@ -359,6 +370,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         if (!responseId) return;
         activeResponseRef.current = null;
         responseTiming = null;
+        teachingResultReadyAt = null;
         pendingResponseStartedAt = null;
         speechStoppedAt = null;
         draftsRef.current.delete(responseId);
@@ -390,9 +402,12 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         try {
           updatePhase('thinking');
           activeResponseRef.current = `teaching_${requestId}`;
-          sendGuidedResponse(`[系统识物完成事件：${source}；requestId=${requestId}；task_id=${pending.task.taskId}；session_id=${pending.task.sessionId}；capture_seq=${pending.task.captureSeq}。]\n识别结果：${JSON.stringify(pending.result)}\n如果 status 为 ok，请按当前年龄段、孩子最近的一句话和实际表现，自然教中文、英文及适量生活化内容。孩子愿意时可以邀请跟读或回答最多一个简单问题，也可以只示范后自然停下，不要求孩子必须回应。沉默时不批评、不催促。如果不是 ok，只诚实给出一条简短引导，不要重复旧卡片。识别结果之外不要编造物品事实。`);
+          teachingResultReadyAt = pending.resultReadyAt;
+          recordPerformance({ metric: 'vision.teaching_dispatch', durationMs: performance.now() - pending.resultReadyAt, status: 'ok', requestId, sessionId });
+          sendGuidedResponse(`[系统识物完成事件：${source}；requestId=${requestId}；task_id=${pending.task.taskId}；session_id=${pending.task.sessionId}；capture_seq=${pending.task.captureSeq}。]\n识别结果：${JSON.stringify(pending.result)}\n如果 status 为 ok，请立即开始教学，严格按这个顺序输出：第一句直接说出物品中文和英文，例如“这是苹果，apple”，不要先说“我来看看”、描述等待或解释识别过程；第二句使用结果中的 example 和 exampleChinese，按当前年龄段给一个易懂的生活化例子；最后把核心英文单词慢慢示范两遍，再温柔邀请孩子愿意时跟读一遍。孩子不回应时不批评、不催促，也不要无限重复。孩子插话时遵守取消与最新发言。如果不是 ok，只诚实给出一条简短引导，不要重复旧卡片。识别结果之外不要编造物品事实。`);
         } catch {
           activeResponseRef.current = null;
+          teachingResultReadyAt = null;
           updatePhase('listening');
           callbacksRef.current.onError('识物结果暂时没有送回对话，请再试一次。');
         }
@@ -433,7 +448,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           };
           if (callId) sendToolResult(callId, result);
           else {
-            pendingTeachingRef.current = { task, trigger, result, generation };
+            pendingTeachingRef.current = { task, trigger, result, generation, resultReadyAt: performance.now() };
             flushTeaching();
           }
           return;
@@ -447,18 +462,11 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             status: 'pending',
             requestId,
             ...task,
-            message: '识物已在后台执行。现在只需简短告诉孩子正在看，然后继续自然交流；不要等待、重复调用或猜测。实际结果稍后通过系统识物完成事件返回。',
-          });
+            message: '识物已在后台执行，界面会显示识别状态。孩子继续说话时正常回应；不要重复调用或猜测。实际结果稍后通过系统识物完成事件返回。',
+          }, false);
         } else if (trigger === 'manual') {
-          try {
-            cancelActiveResponse();
-            updatePhase('thinking');
-            activeResponseRef.current = `identify_start_${requestId}`;
-            sendGuidedResponse(`[系统识物开始事件：孩子或家长点击了点选识物；requestId=${requestId}。]\n请只用一句短话告诉孩子你正在看，不要猜物品，也不要重复调用工具。识物在后台执行，之后仍可响应孩子的新话。`);
-          } catch {
-            activeResponseRef.current = null;
-            updatePhase('listening');
-          }
+          cancelActiveResponse();
+          updatePhase('listening');
         }
 
         void (async () => {
@@ -481,7 +489,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           identifyingRef.current = false;
           lastChildSpeechRef.current = Date.now();
           if (result.cancelled || result.taskStatus === 'cancelled' || result.taskStatus === 'expired') return;
-          pendingTeachingRef.current = { task, trigger, result, generation };
+          pendingTeachingRef.current = { task, trigger, result, generation, resultReadyAt: performance.now() };
           flushTeaching();
         })();
       }
@@ -601,7 +609,9 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             textRecorded: false,
             audioEventRecorded: false,
             playbackRecorded: false,
+            visionResultReadyAt: teachingResultReadyAt,
           };
+          teachingResultReadyAt = null;
           pendingResponseStartedAt = null;
           speechStoppedAt = null;
           draftsRef.current.set(responseId, { audio: '', text: '' });
@@ -672,6 +682,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
             if (!responseTiming.audioEventRecorded) recordPerformance({ metric: 'realtime.first_audio_event', durationMs, status: 'error', errorCode: 'model_error', requestId: responseTiming.requestId, sessionId });
           }
           responseTiming = null;
+          teachingResultReadyAt = null;
           pendingResponseStartedAt = null;
           activeNarrationText = null;
           activeResponseRef.current = null;

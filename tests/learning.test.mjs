@@ -18,6 +18,7 @@ import {
   startLearningSession,
 } from '../src/lib/learning.ts';
 import { findObjectKnowledge, objectKnowledgeResult } from '../src/lib/objectLibrary.ts';
+import { isStableFocusSample, pointFocusBox } from '../src/lib/media.ts';
 
 const apple = {
   status: 'ok', english: 'apple', chinese: '苹果',
@@ -52,6 +53,23 @@ test('automatic identification starts only after two minutes of eligible silence
   assert.equal(shouldAutoIdentify({ ...base, now: 121_000, identifying: true }), false);
   assert.equal(shouldAutoIdentify({ ...base, now: 121_000, phase: 'speaking' }), false);
   assert.equal(shouldAutoIdentify({ ...base, now: 121_000, lastChildSpeechAt: 0 }), false);
+});
+
+test('point focus boxes stay in frame and stability rejects moving pixels', () => {
+  assert.deepEqual(pointFocusBox({ x: 0.5, y: 0.5 }), { x: 0.32, y: 0.32, width: 0.36, height: 0.36 });
+  assert.deepEqual(pointFocusBox({ x: 0.01, y: 0.99 }), { x: 0, y: 0.64, width: 0.36, height: 0.36 });
+  const previous = new Uint8ClampedArray(16);
+  const stable = previous.slice();
+  stable[0] = 8;
+  stable[1] = 8;
+  stable[2] = 8;
+  const moving = previous.slice();
+  moving[0] = 200;
+  moving[1] = 200;
+  moving[2] = 200;
+  assert.equal(isStableFocusSample(previous, stable), true);
+  assert.equal(isStableFocusSample(previous, moving), false);
+  assert.equal(isStableFocusSample(previous, new Uint8ClampedArray(4)), false);
 });
 
 test('object aliases find trusted teaching material without inventing unknown objects', () => {

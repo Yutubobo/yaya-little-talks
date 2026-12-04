@@ -119,6 +119,91 @@ test('realtime opening puts explicit instructions on the first response without 
   })).toBe(false);
 });
 
+test('manual identification dispatches result teaching without an interim waiting response', async ({ page }) => {
+  let release = () => undefined;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await new Promise<void>((resolve) => { release = resolve; });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, { ...visionObject('apple'), bbox: { x: 0.12, y: 0.18, width: 0.3, height: 0.4 } })) });
+  });
+  await startRealtime(page);
+  const openingResponseCount = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
+  await page.locator('.identify-button').click();
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  let events = await realtimeEvents(page);
+  expect(events.filter((event) => event.type === 'response.create')).toHaveLength(openingResponseCount);
+  expect(JSON.stringify(events)).not.toContain('系统识物开始事件');
+
+  release();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  await expect(page.locator('.recognition-box')).toBeVisible();
+  await expect(page.locator('.recognition-box')).toHaveAttribute('style', 'left: 12%; top: 18%; width: 30%; height: 40%;');
+  await expect(page.locator('.recognition-box')).toContainText('苹果 · apple');
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  events = await realtimeEvents(page);
+  expect(events.filter((event) => event.type === 'response.create')).toHaveLength(openingResponseCount + 1);
+  expect(events.filter((event) => event.type === 'response.cancel')).toHaveLength(0);
+  const instruction = identificationInstructions(events).at(-1) || '';
+  expect(instruction.lastIndexOf('第一句直接说出物品中文和英文')).toBeLessThan(instruction.lastIndexOf('example 和 exampleChinese'));
+  expect(instruction.lastIndexOf('example 和 exampleChinese')).toBeLessThan(instruction.lastIndexOf('慢慢示范两遍'));
+  await completeResponse(page, 'immediate-apple-teaching', ['这是苹果，apple。']);
+});
+
+test('a point focus waits for one stable second and identifies only once', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-04T08:00:00.000Z') });
+  const { identifyRequests } = await installRealtimeHarness(page);
+  await startRealtime(page);
+  await page.locator('.learning-stage').click({ position: { x: 180, y: 160 } });
+  await expect(page.getByRole('status', { name: '点选取景框' })).toBeVisible();
+  await page.clock.runFor(900);
+  expect(identifyRequests).toHaveLength(0);
+  await page.clock.runFor(350);
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  expect(identifyRequests[0]).toMatchObject({ captureSeq: 1 });
+  expect((identifyRequests[0] as unknown as { point?: { x: number; y: number } }).point).not.toBeNull();
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  await completeResponse(page, 'stable-apple-teaching', ['这是苹果，apple。']);
+  await page.clock.runFor(3_000);
+  expect(identifyRequests).toHaveLength(1);
+});
+
+test('focus movement restarts stability and closing the camera prevents capture', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-04T09:00:00.000Z') });
+  await page.addInitScript(() => {
+    const state = window as unknown as { focusPixel: number };
+    state.focusPixel = 0;
+    const original = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function (...args) {
+      const image = original.apply(this, args);
+      for (let index = 0; index < image.data.length; index += 4) {
+        image.data[index] = state.focusPixel;
+        image.data[index + 1] = state.focusPixel;
+        image.data[index + 2] = state.focusPixel;
+      }
+      return image;
+    };
+  });
+  const { identifyRequests } = await installRealtimeHarness(page);
+  await startRealtime(page);
+  await page.locator('.learning-stage').click({ position: { x: 180, y: 160 } });
+  await page.clock.runFor(500);
+  await page.evaluate(() => { (window as unknown as { focusPixel: number }).focusPixel = 255; });
+  await page.clock.runFor(200);
+  await page.clock.runFor(700);
+  expect(identifyRequests).toHaveLength(0);
+  await page.clock.runFor(350);
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  await completeResponse(page, 'movement-apple-teaching', ['这是苹果，apple。']);
+
+  await page.locator('.learning-stage').click({ position: { x: 210, y: 180 } });
+  await page.clock.runFor(400);
+  await page.getByRole('button', { name: '关闭摄像头' }).click();
+  await page.clock.runFor(1_500);
+  expect(identifyRequests).toHaveLength(1);
+  await expect(page.getByText('摄像头已关闭')).toBeVisible();
+});
+
 test('child and admin pages provide two-way navigation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: '打开调试后台' }).click();
@@ -180,16 +265,17 @@ test('realtime tool events create cards, query the library, and change objects a
     const item = event.item as { call_id?: string; output?: string } | undefined;
     return item?.call_id === 'identify-apple' && JSON.parse(item.output || '{}').status === 'pending';
   })).toBe(true);
-  await completeResponse(page, 'waiting-for-apple', ['我来看看。']);
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toContainText('I eat an apple.');
   await expect(page.getByRole('region', { name: '本机物品库' })).toContainText('苹果 · apple');
   expect(identifyRequests).toHaveLength(1);
   expect(identifyRequests[0].excludeEnglish).toEqual([]);
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
   const guidedInstructions = identificationInstructions(await realtimeEvents(page)).at(-1);
-  expect(guidedInstructions).toContain('请按当前年龄段、孩子最近的一句话和实际表现');
-  expect(guidedInstructions).toContain('也可以只示范后自然停下，不要求孩子必须回应');
-  expect(guidedInstructions).toContain('沉默时不批评、不催促');
+  expect(guidedInstructions).toContain('第一句直接说出物品中文和英文');
+  expect(guidedInstructions).toContain('example 和 exampleChinese');
+  expect(guidedInstructions).toContain('慢慢示范两遍');
+  expect(guidedInstructions).toContain('愿意时跟读一遍');
+  expect(guidedInstructions).toContain('不批评、不催促');
   await completeResponse(page, 'apple-taught', ['这是苹果，apple。']);
   const restoredInstructions = (await realtimeEvents(page)).at(-1)?.session as { instructions?: string } | undefined;
   expect(restoredInstructions?.instructions).toContain('幼儿英语启蒙专家');

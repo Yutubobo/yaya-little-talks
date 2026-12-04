@@ -1,4 +1,7 @@
-import type { Point } from './types';
+import type { BoundingBox, Point } from './types';
+
+export const FOCUS_STABLE_MS = 1_000;
+export const FOCUS_SAMPLE_MS = 140;
 
 export function cameraErrorMessage(error: unknown): string {
   if (!(error instanceof DOMException)) return '摄像头或麦克风暂时没有准备好，请再试一次。';
@@ -21,18 +24,16 @@ export function assertSecureMediaContext(): void {
   }
 }
 
-export function captureVisibleFrame(video: HTMLVideoElement): string {
+function visibleVideoCrop(video: HTMLVideoElement) {
   if (!video.videoWidth || !video.videoHeight) throw new Error('画面还没有准备好，请等一等再试。');
   const container = video.parentElement;
-  if (!container) throw new Error('画面还没有准备好，请等一等再试。');
-
+  if (!container || !container.clientWidth || !container.clientHeight) throw new Error('画面还没有准备好，请等一等再试。');
   const displayRatio = container.clientWidth / container.clientHeight;
   const videoRatio = video.videoWidth / video.videoHeight;
   let sourceX = 0;
   let sourceY = 0;
   let sourceWidth = video.videoWidth;
   let sourceHeight = video.videoHeight;
-
   if (videoRatio > displayRatio) {
     sourceWidth = video.videoHeight * displayRatio;
     sourceX = (video.videoWidth - sourceWidth) / 2;
@@ -40,15 +41,66 @@ export function captureVisibleFrame(video: HTMLVideoElement): string {
     sourceHeight = video.videoWidth / displayRatio;
     sourceY = (video.videoHeight - sourceHeight) / 2;
   }
+  return { displayRatio, sourceX, sourceY, sourceWidth, sourceHeight };
+}
 
+export function captureVisibleFrame(video: HTMLVideoElement): string {
+  const crop = visibleVideoCrop(video);
   const canvas = document.createElement('canvas');
   const maxWidth = 1024;
-  canvas.width = Math.min(maxWidth, Math.round(sourceWidth));
-  canvas.height = Math.round(canvas.width / displayRatio);
+  canvas.width = Math.min(maxWidth, Math.round(crop.sourceWidth));
+  canvas.height = Math.round(canvas.width / crop.displayRatio);
   const context = canvas.getContext('2d');
   if (!context) throw new Error('无法读取当前画面，请再试一次。');
-  context.drawImage(video, sourceX, sourceY, sourceWidth, sourceHeight, 0, 0, canvas.width, canvas.height);
+  context.drawImage(video, crop.sourceX, crop.sourceY, crop.sourceWidth, crop.sourceHeight, 0, 0, canvas.width, canvas.height);
   return canvas.toDataURL('image/jpeg', 0.84);
+}
+
+export function pointFocusBox(point: Point): BoundingBox {
+  const size = 0.36;
+  return {
+    x: Math.min(1 - size, Math.max(0, point.x - size / 2)),
+    y: Math.min(1 - size, Math.max(0, point.y - size / 2)),
+    width: size,
+    height: size,
+  };
+}
+
+export function captureFocusSample(video: HTMLVideoElement, point: Point, size = 24): Uint8ClampedArray {
+  const crop = visibleVideoCrop(video);
+  const box = pointFocusBox(point);
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d', { willReadFrequently: true });
+  if (!context) throw new Error('无法读取当前画面，请再试一次。');
+  context.drawImage(
+    video,
+    crop.sourceX + box.x * crop.sourceWidth,
+    crop.sourceY + box.y * crop.sourceHeight,
+    box.width * crop.sourceWidth,
+    box.height * crop.sourceHeight,
+    0,
+    0,
+    size,
+    size,
+  );
+  return context.getImageData(0, 0, size, size).data;
+}
+
+export function isStableFocusSample(previous: Uint8ClampedArray, current: Uint8ClampedArray): boolean {
+  if (!previous.length || previous.length !== current.length || previous.length % 4 !== 0) return false;
+  let totalDifference = 0;
+  let changedPixels = 0;
+  const pixelCount = previous.length / 4;
+  for (let index = 0; index < previous.length; index += 4) {
+    const difference = (Math.abs(previous[index] - current[index])
+      + Math.abs(previous[index + 1] - current[index + 1])
+      + Math.abs(previous[index + 2] - current[index + 2])) / 3;
+    totalDifference += difference;
+    if (difference > 28) changedPixels += 1;
+  }
+  return totalDifference / pixelCount <= 10 && changedPixels / pixelCount <= 0.12;
 }
 
 export function eventToNormalizedPoint(event: React.PointerEvent<HTMLElement>): Point {

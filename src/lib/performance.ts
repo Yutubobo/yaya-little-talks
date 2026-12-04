@@ -10,6 +10,9 @@ export const PERFORMANCE_METRICS = [
   'realtime.first_audio_playback',
   'vision.capture',
   'vision.identify',
+  'vision.teaching_dispatch',
+  'vision.result_to_audio',
+  'vision.result_to_playback',
   'tts.synthesis',
   'tts.playback',
 ] as const;
