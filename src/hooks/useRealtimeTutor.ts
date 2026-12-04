@@ -545,7 +545,12 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
           startInactivityWatch();
           activeResponseRef.current = `hello_${Date.now()}`;
           pendingResponseStartedAt = performance.now();
-          channel.send(JSON.stringify({ event_id: `hello_${Date.now()}`, type: 'response.create' }));
+          sendEvent({
+            type: 'response.create',
+            response: {
+              instructions: '[系统开场事件]\n请使用当前角色方案中已经配置的开场白，只完成这一段简短开场，不要追加第二段，不要调用工具。',
+            },
+          });
         } else if (type === 'input_audio_buffer.speech_started') {
           childSpeakingRef.current = true;
           lastChildSpeechRef.current = Date.now();

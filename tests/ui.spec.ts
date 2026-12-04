@@ -103,6 +103,22 @@ test('realtime applies age, voice, and speed, and explains restart for active ch
   await page.getByRole('button', { name: '结束学习' }).click();
 });
 
+test('realtime opening puts explicit instructions on the first response without user input', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await startRealtime(page);
+
+  const events = await realtimeEvents(page);
+  const opening = events.find((event) => event.type === 'response.create');
+  const response = opening?.response as { instructions?: string } | undefined;
+  expect(response?.instructions).toContain('[系统开场事件]');
+  expect(response?.instructions).toContain('当前角色方案中已经配置的开场白');
+  expect(events.some((event) => event.type === 'conversation.item.create')).toBe(false);
+  expect(events.some((event) => {
+    const session = event.session as { instructions?: string } | undefined;
+    return event.type === 'session.update' && session?.instructions?.includes('[系统开场事件]');
+  })).toBe(false);
+});
+
 test('child and admin pages provide two-way navigation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: '打开调试后台' }).click();
