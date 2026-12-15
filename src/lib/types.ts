@@ -125,6 +125,28 @@ export interface IdentificationToolResult extends VisionTaskIdentity {
   cancelled?: boolean;
 }
 
+export interface GuideCandidate {
+  id: string;
+  text: string;
+  zhAnchor: string | null;
+  score: number;
+}
+
+export type GuideQuestionType = 'naming' | 'comparing' | 'action' | 'imagination' | 'feeling';
+
+export interface DialogueScaffoldState {
+  level: number;
+  consecutiveNoResponse: number;
+  consecutiveEnglishResponses: number;
+  effectiveLevel: number;
+  questionType: GuideQuestionType | null;
+  degraded: boolean;
+}
+
+export type DialogueEvent =
+  | { type: 'child_output'; text: string }
+  | { type: 'no_response' };
+
 export interface ChatMessage {
   id: string;
   role: 'assistant' | 'child' | 'system';

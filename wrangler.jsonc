@@ -37,6 +37,11 @@
       "name": "YAYA_ADMIN_LOGIN_LIMITER",
       "namespace_id": "91472104",
       "simple": { "limit": 10, "period": 60 }
+    },
+    {
+      "name": "YAYA_GUIDES_LIMITER",
+      "namespace_id": "91472107",
+      "simple": { "limit": 30, "period": 60 }
     }
   ]
 }

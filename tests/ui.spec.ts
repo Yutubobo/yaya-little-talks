@@ -164,6 +164,142 @@ test('manual identification dispatches result teaching without an interim waitin
   await completeResponse(page, 'immediate-apple-teaching', ['这是苹果，apple。']);
 });
 
+test('manual identification appends the top RAG guide candidate to the spoken answer', async ({ page }) => {
+  await installRealtimeHarness(page);
+  const guideRequests: Array<Record<string, unknown>> = [];
+  await page.route('**/api/guides', async (route) => {
+    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        entries: [
+          { id: 'apple-low', text: 'Too low.', zh_anchor: null },
+          { id: 'apple-naming-1', text: 'Is this an apple?', zh_anchor: '这是苹果吗？' },
+        ],
+        scores: [0.2, 0.82],
+      }),
+    });
+  });
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  expect(guideRequests).toHaveLength(1);
+  expect(guideRequests[0]).toEqual({
+    object_label: 'apple',
+    level: 2,
+    recent_child_output: null,
+    top_k: 3,
+    scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
+    dialogue_events: [],
+  });
+  const events = await realtimeEvents(page);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。 Is this an apple?');
+  await completeResponse(page, 'rag-apple-teaching', ['这是苹果，apple。']);
+});
+
+test('guide query forwards child events and appends the zh_anchor when the scaffold degrades', async ({ page }) => {
+  await installRealtimeHarness(page);
+  const guideRequests: Array<Record<string, unknown>> = [];
+  await page.route('**/api/talk', async (route) => {
+    const request = route.request().postDataJSON() as { childUtterance?: string; state: string };
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(request.childUtterance
+        ? { en: 'Yes, apple.', zh: '是的，苹果。', state: request.state }
+        : { en: 'Opening.', zh: '开场。', state: request.state }),
+    });
+  });
+  await page.route('**/api/guides', async (route) => {
+    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        entries: [{ id: 'apple-naming-1', text: 'Is this an apple?', zh_anchor: '这是苹果吗？', object_category: 'object', level: 1, question_type: 'naming', tags: [] }],
+        scores: [0.82],
+        scaffold: {
+          level: 2,
+          consecutive_no_response: 2,
+          consecutive_english_responses: 0,
+          effective_level: 1,
+          question_type: 'naming',
+          degraded: true,
+        },
+      }),
+    });
+  });
+  await startRealtime(page);
+  for (const responseId of ['first-child-turn', 'second-child-turn']) {
+    const responseCreates = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
+    await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
+    await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
+    await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '苹果' });
+    await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(responseCreates + 1);
+    await completeResponse(page, responseId, ['Yes, apple.']);
+    await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  }
+  await page.locator('.identify-button').click();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  expect(guideRequests).toHaveLength(1);
+  expect(guideRequests[0]).toMatchObject({
+    object_label: 'apple',
+    level: 2,
+    scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
+    dialogue_events: [
+      { type: 'child_output', text: '苹果' },
+      { type: 'child_output', text: '苹果' },
+    ],
+  });
+  const events = await realtimeEvents(page);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。 Is this an apple?，这是苹果吗？');
+  await completeResponse(page, 'rag-degraded-apple-teaching', ['这是苹果，apple。']);
+});
+
+test('a silent timeout queues a no_response event for the next guide query', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-15T08:00:00.000Z') });
+  await page.clock.pauseAt(new Date('2026-12-15T08:00:00.000Z'));
+  await installRealtimeHarness(page);
+  const talkRequests: Array<{ state: string }> = [];
+  const guideRequests: Array<Record<string, unknown>> = [];
+  await page.route('**/api/talk', async (route) => {
+    const request = route.request().postDataJSON() as { state: string };
+    talkRequests.push(request);
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ en: 'Hello there.', zh: '你好。', state: request.state }) });
+  });
+  await page.route('**/api/guides', async (route) => {
+    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ entries: [], scores: [] }) });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '实时', exact: true }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
+  await emitRealtime(page, { type: 'session.created' });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'session.update')).toBe(true);
+  await emitRealtime(page, { type: 'session.updated' });
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await expect.poll(() => talkRequests.length).toBe(1);
+  await completeResponse(page, 'opening-silence', ['Hello there.']);
+  await page.clock.fastForward(4_000);
+  await expect.poll(() => talkRequests.length).toBe(2);
+  expect(talkRequests[1].state).toBe('recast');
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
+  await completeResponse(page, 'recast-silence', ['Hello there.']);
+  await page.locator('.identify-button').click();
+  await expect.poll(() => guideRequests.length).toBe(1);
+  expect(guideRequests[0]).toMatchObject({ dialogue_events: [{ type: 'no_response' }] });
+});
+
+test('manual identification falls back to the base answer when RAG retrieval fails', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.route('**/api/guides', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) }));
+  await startRealtime(page);
+  await page.locator('.identify-button').click();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
+  const events = await realtimeEvents(page);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。');
+  await completeResponse(page, 'rag-fallback-apple-teaching', ['这是苹果，apple。']);
+});
+
 test('a point focus waits for one stable second and identifies only once', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-04T08:00:00.000Z') });
   const { identifyRequests } = await installRealtimeHarness(page);

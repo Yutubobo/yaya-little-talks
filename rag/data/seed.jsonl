@@ -1,0 +1,36 @@
+{"id":"animal-dog-naming-1","object_category":"animal","level":1,"question_type":"naming","text":"What is this?","zh_anchor":"这是什么？","tags":["pet","dog","small"]}
+{"id":"animal-cat-naming-1","object_category":"animal","level":1,"question_type":"naming","text":"What animal is this?","zh_anchor":"这是什么动物？","tags":["pet","cat","small"]}
+{"id":"animal-duck-naming-1","object_category":"animal","level":2,"question_type":"naming","text":"Can you name this animal?","zh_anchor":"你能说出这只动物的名字吗？","tags":["duck","outdoor","animal"]}
+{"id":"animal-dog-comparing-1","object_category":"animal","level":2,"question_type":"comparing","text":"Is the dog bigger than the cat?","zh_anchor":"小狗比小猫大吗？","tags":["pet","dog","cat","comparison"]}
+{"id":"animal-cat-comparing-1","object_category":"animal","level":2,"question_type":"comparing","text":"Which animal is smaller, the cat or the dog?","zh_anchor":"小猫和小狗，哪个更小？","tags":["pet","cat","dog","comparison"]}
+{"id":"animal-bird-comparing-1","object_category":"animal","level":3,"question_type":"comparing","text":"How is this bird different from a duck?","zh_anchor":"这只鸟和鸭子有什么不同？","tags":["bird","duck","outdoor","comparison"]}
+{"id":"animal-dog-action-1","object_category":"animal","level":1,"question_type":"action","text":"What does a dog say?","zh_anchor":"小狗怎么叫？","tags":["pet","dog","sound"]}
+{"id":"animal-cat-action-1","object_category":"animal","level":2,"question_type":"action","text":"What is the cat doing?","zh_anchor":"小猫在做什么？","tags":["pet","cat","action"]}
+{"id":"animal-rabbit-action-1","object_category":"animal","level":2,"question_type":"action","text":"How does a rabbit move?","zh_anchor":"小兔子怎么走路？","tags":["rabbit","pet","action"]}
+{"id":"animal-dog-imagination-1","object_category":"animal","level":3,"question_type":"imagination","text":"What would the dog like to play?","zh_anchor":"小狗想玩什么？","tags":["pet","dog","play"]}
+{"id":"animal-cat-feeling-1","object_category":"animal","level":2,"question_type":"feeling","text":"How do you think the cat feels?","zh_anchor":"你觉得小猫感觉怎么样？","tags":["pet","cat","feeling"]}
+{"id":"plant-tree-naming-1","object_category":"plant","level":1,"question_type":"naming","text":"What is this plant?","zh_anchor":"这是什么植物？","tags":["tree","outdoor","nature"]}
+{"id":"plant-flower-naming-1","object_category":"plant","level":1,"question_type":"naming","text":"What color is the flower?","zh_anchor":"这朵花是什么颜色？","tags":["flower","garden","color"]}
+{"id":"plant-flower-comparing-1","object_category":"plant","level":2,"question_type":"comparing","text":"Which flower is taller?","zh_anchor":"哪一朵花更高？","tags":["flower","garden","comparison"]}
+{"id":"plant-leaf-comparing-1","object_category":"plant","level":2,"question_type":"comparing","text":"Are these two leaves the same shape?","zh_anchor":"这两片叶子形状一样吗？","tags":["leaf","tree","shape","comparison"]}
+{"id":"plant-seed-action-1","object_category":"plant","level":2,"question_type":"action","text":"What does a plant need to grow?","zh_anchor":"植物长大需要什么？","tags":["seed","garden","growth"]}
+{"id":"plant-tree-imagination-1","object_category":"plant","level":3,"question_type":"imagination","text":"What might live near this tree?","zh_anchor":"这棵树旁边可能住着什么？","tags":["tree","outdoor","imagination"]}
+{"id":"nature-rock-naming-1","object_category":"nature","level":1,"question_type":"naming","text":"What do you see?","zh_anchor":"你看到了什么？","tags":["rock","outdoor","nature"]}
+{"id":"nature-leaf-naming-1","object_category":"nature","level":2,"question_type":"naming","text":"What color is the leaf?","zh_anchor":"这片叶子是什么颜色？","tags":["leaf","outdoor","color"]}
+{"id":"nature-cloud-naming-1","object_category":"nature","level":2,"question_type":"naming","text":"What does the cloud look like?","zh_anchor":"这朵云看起来像什么？","tags":["cloud","sky","outdoor"]}
+{"id":"nature-rock-imagination-1","object_category":"nature","level":2,"question_type":"imagination","text":"What could this rock be?","zh_anchor":"这块石头可能是什么？","tags":["rock","outdoor","imagination"]}
+{"id":"nature-cloud-imagination-1","object_category":"nature","level":3,"question_type":"imagination","text":"If you could touch the cloud, what would it feel like?","zh_anchor":"如果你能摸摸云，它会是什么感觉？","tags":["cloud","sky","imagination","feeling"]}
+{"id":"nature-rock-comparing-1","object_category":"nature","level":2,"question_type":"comparing","text":"Which rock is smoother?","zh_anchor":"哪块石头更光滑？","tags":["rock","outdoor","touch","comparison"]}
+{"id":"nature-rock-action-1","object_category":"nature","level":1,"question_type":"action","text":"Can you tap the rock gently?","zh_anchor":"你能轻轻敲一下石头吗？","tags":["rock","outdoor","action"]}
+{"id":"object-ball-naming-1","object_category":"object","level":1,"question_type":"naming","text":"What is this?","zh_anchor":"这是什么？","tags":["ball","toy","play"]}
+{"id":"object-book-action-1","object_category":"object","level":2,"question_type":"action","text":"What do we do with a book?","zh_anchor":"我们可以用书做什么？","tags":["book","reading","routine"]}
+{"id":"object-cup-comparing-1","object_category":"object","level":2,"question_type":"comparing","text":"Which cup is bigger?","zh_anchor":"哪个杯子更大？","tags":["cup","kitchen","comparison"]}
+{"id":"object-chair-feeling-1","object_category":"object","level":3,"question_type":"feeling","text":"How would you feel sitting on this chair?","zh_anchor":"坐在这把椅子上你会有什么感觉？","tags":["chair","home","feeling"]}
+{"id":"weather-sun-naming-1","object_category":"weather","level":1,"question_type":"naming","text":"What is the weather like?","zh_anchor":"今天天气怎么样？","tags":["sun","sky","outdoor","weather"]}
+{"id":"weather-rain-action-1","object_category":"weather","level":2,"question_type":"action","text":"What do we wear when it rains?","zh_anchor":"下雨时我们穿什么？","tags":["rain","outdoor","clothing"]}
+{"id":"body-hand-naming-1","object_category":"body","level":1,"question_type":"naming","text":"What is this part of your body?","zh_anchor":"这是身体的哪个部位？","tags":["hand","body","self"]}
+{"id":"body-foot-action-1","object_category":"body","level":2,"question_type":"action","text":"What can your feet do?","zh_anchor":"你的小脚能做什么？","tags":["foot","body","action"]}
+{"id":"animal-dog-feeling-1","object_category":"animal","level":1,"question_type":"feeling","text":"Is the dog happy?","zh_anchor":"小狗开心吗？","tags":["pet","dog","feeling"]}
+{"id":"animal-cat-imagination-1","object_category":"animal","level":2,"question_type":"imagination","text":"Where might the cat hide?","zh_anchor":"小猫可能藏在哪里？","tags":["pet","cat","imagination"]}
+{"id":"plant-flower-feeling-1","object_category":"plant","level":1,"question_type":"feeling","text":"Do you like the flower?","zh_anchor":"你喜欢这朵花吗？","tags":["flower","garden","feeling"]}
+{"id":"nature-leaf-action-1","object_category":"nature","level":1,"question_type":"action","text":"Can you find another leaf?","zh_anchor":"你能再找一片叶子吗？","tags":["leaf","outdoor","action"]}

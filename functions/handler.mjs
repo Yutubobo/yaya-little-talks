@@ -21,6 +21,7 @@ import {
   SUPPORTED_VOICES,
   validateImageInput,
 } from './validation.mjs';
+import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
 
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -40,7 +41,11 @@ async function upstreamError(response, fallback, config) {
   return redactSecrets(raw, config);
 }
 
-export function createHandler(getEnv, fetchImpl = fetch) {
+export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
+  const queryGuides = typeof options.queryGuides === 'function'
+    ? options.queryGuides
+    : async () => emptyGuideResult();
+
   function configuration() {
     const apiKey = getEnv('DASHSCOPE_API_KEY')?.trim() || '';
     const workspaceId = getEnv('DASHSCOPE_WORKSPACE_ID')?.trim() || '';
@@ -98,13 +103,14 @@ export function createHandler(getEnv, fetchImpl = fetch) {
     const accessDenied = await requireAppPassphrase(request, config);
     if (accessDenied) return accessDenied;
 
-    if (!['realtime', 'identify', 'speak', 'plan', 'talk'].includes(route)) {
+    if (!['realtime', 'identify', 'speak', 'plan', 'talk', 'guides'].includes(route)) {
       if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {
         return handleRealtime(request, config);
       }
       return json({ error: '接口不存在。' }, 404);
     }
     if (route === 'realtime') return json({ error: '接口不存在。' }, 404);
+    if (route === 'guides') return handleGuides(request);
     const missing = requireConfiguration(config);
     if (missing) return missing;
     if (!Object.hasOwn(REGIONS, config.region)) return json({ error: '百炼地域配置不正确。' }, 500);
@@ -114,6 +120,23 @@ export function createHandler(getEnv, fetchImpl = fetch) {
     if (route === 'talk') return handleTalk(request, config);
     if (route === 'speak') return handleSpeak(request, config);
     return json({ error: '接口不存在。' }, 404);
+
+    async function handleGuides(guideRequest) {
+      if (guideRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
+      const { body, error } = await readBody(guideRequest, 16_384);
+      if (error) return error;
+      let input;
+      try {
+        input = validateGuideQueryInput(JSON.parse(body));
+      } catch (cause) {
+        return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
+      }
+      try {
+        return json(normalizeGuideResult(await queryGuides(input)));
+      } catch {
+        return json(emptyGuideResult());
+      }
+    }
 
     async function handleRealtime(realtimeRequest, realtimeConfig) {
       if (realtimeRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);

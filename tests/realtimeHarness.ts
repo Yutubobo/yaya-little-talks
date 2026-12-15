@@ -50,6 +50,10 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
     contentType: 'application/json',
     body: JSON.stringify({ en: 'I like apples.', zh: '我喜欢苹果。', state: 'recast' }),
   }));
+  await page.route('**/api/guides', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ entries: [], scores: [] }),
+  }));
   await page.route('**/api/realtime/offer', async (route) => {
     realtimeOffers += 1;
     await route.fulfill({ status: 200, contentType: 'application/sdp', body: 'v=0\r\n' });

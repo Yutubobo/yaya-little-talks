@@ -31,6 +31,7 @@ interface SpeechPlaybackOptions {
 
 interface RealtimeCallbacks {
   onChildTranscript: (text: string) => void;
+  onChildNoResponse: () => void;
   onChildSpeechStart: () => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string, playback: AssistantPlayback) => void;
@@ -422,6 +423,9 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         clearLoopWait();
         const action = transition.action;
         if (!action) return;
+        if (event.type === 'waitElapsed' && action.type === 'talk' && (action.state === 'recast' || action.state === 'next')) {
+          callbacksRef.current.onChildNoResponse();
+        }
         if (action.type === 'wait') {
           loopWaitTimerRef.current = window.setTimeout(() => {
             dispatchLoop({ type: 'waitElapsed', now: Date.now() });

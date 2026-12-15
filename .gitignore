@@ -16,3 +16,11 @@ tests/screenshots/
 
 # Local Netlify folder
 .netlify
+
+# Python RAG local runtime
+.venv/
+__pycache__/
+*.pyc
+rag/chroma_db/
+.cache/
+

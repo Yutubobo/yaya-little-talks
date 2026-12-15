@@ -28,12 +28,13 @@ import { httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serv
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
 import { parseWordCard } from './lib/tutor';
+import { applyGuideCandidate, DEFAULT_DIALOGUE_LEVEL, extractObjectLabel, fetchGuideCandidates } from './lib/rag';
 import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, saveLearningProfile, startLearningSession } from './lib/learning';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
 import { VisionTaskManager } from './lib/visionTasks';
-import type { AppConfig, BoundingBox, ChatMessage, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
+import type { AppConfig, BoundingBox, ChatMessage, DialogueEvent, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
 import './styles.css';
 
 function practiceInvitation(english: string) {
@@ -59,7 +60,28 @@ export default function App() {
   const sessionStartedAtRef = useRef<number | null>(null);
   const sessionTurnsRef = useRef(0);
   const sessionChildUtterancesRef = useRef(0);
+  const recentChildOutputRef = useRef<string | null>(null);
+  const dialogueScaffoldRef = useRef<DialogueScaffoldState | null>(null);
+  const pendingDialogueEventsRef = useRef<Array<DialogueEvent & { seq: number }>>([]);
+  const dialogueEventSeqRef = useRef(0);
+  const appliedDialogueEventSeqRef = useRef(0);
+  const dialogueEpochRef = useRef(0);
   const learningProfileRef = useRef(learningProfile);
+
+  function resetDialogueScaffold() {
+    dialogueEpochRef.current += 1;
+    dialogueScaffoldRef.current = null;
+    pendingDialogueEventsRef.current = [];
+    dialogueEventSeqRef.current = 0;
+    appliedDialogueEventSeqRef.current = 0;
+  }
+
+  function queueDialogueEvent(event: DialogueEvent) {
+    const queued = { ...event, seq: ++dialogueEventSeqRef.current } as DialogueEvent & { seq: number };
+    const queue = pendingDialogueEventsRef.current;
+    queue.push(queued);
+    if (queue.length > 20) queue.splice(0, queue.length - 20);
+  }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: 'welcome', role: 'assistant', text: INITIAL_MESSAGE }]);
   const pendingAssistantMessagesRef = useRef(new Map<string, { text: string; translation?: string; pending: boolean }>());
@@ -198,8 +220,13 @@ export default function App() {
   const realtime = useRealtimeTutor({
     onChildTranscript: (text) => {
       sessionChildUtterancesRef.current += 1;
+      recentChildOutputRef.current = text;
+      queueDialogueEvent({ type: 'child_output', text });
       setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
       commitCurriculum(recordChildUtterance(curriculumRef.current, text, new Date()));
+    },
+    onChildNoResponse: () => {
+      queueDialogueEvent({ type: 'no_response' });
     },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });
@@ -227,7 +254,10 @@ export default function App() {
     },
     onChildSpeechStart: () => stopSpeech(),
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
-    onVisionSessionEnd: cancelPendingIdentification,
+    onVisionSessionEnd: (sessionId) => {
+      cancelPendingIdentification(sessionId);
+      resetDialogueScaffold();
+    },
     onDailyPlanChange: setDailyPlan,
     onSessionEnd: () => {
       flushAssistantMessages();
@@ -345,6 +375,8 @@ export default function App() {
     setWord(null);
     sessionTurnsRef.current = 0;
     sessionChildUtterancesRef.current = 0;
+    recentChildOutputRef.current = null;
+    resetDialogueScaffold();
     try {
       const nextProfile = startLearningSession(learningProfileRef.current);
       commitLearningProfile(nextProfile);
@@ -468,7 +500,33 @@ export default function App() {
       setPoint(null);
       if (bboxTimerRef.current) window.clearTimeout(bboxTimerRef.current);
       bboxTimerRef.current = window.setTimeout(() => setBbox(null), 6000);
-      const answer = `这是${result.chinese}，${result.english}。${result.example} ${result.exampleChinese} ${practiceInvitation(result.english)}`;
+      const guideEpoch = dialogueEpochRef.current;
+      const savedScaffold = dialogueScaffoldRef.current;
+      const scaffoldSnapshot = {
+        level: savedScaffold?.level ?? DEFAULT_DIALOGUE_LEVEL,
+        consecutiveNoResponse: savedScaffold?.consecutiveNoResponse ?? 0,
+        consecutiveEnglishResponses: savedScaffold?.consecutiveEnglishResponses ?? 0,
+      };
+      const sentEvents: DialogueEvent[] = pendingDialogueEventsRef.current.map((event) => (
+        event.type === 'child_output' ? { type: 'child_output', text: event.text } : { type: 'no_response' }
+      ));
+      const sentMaxSeq = pendingDialogueEventsRef.current.at(-1)?.seq ?? 0;
+      const guide = await fetchGuideCandidates({
+        objectLabel: extractObjectLabel(result),
+        level: scaffoldSnapshot.level,
+        recentChildOutput: recentChildOutputRef.current,
+        scaffold: scaffoldSnapshot,
+        dialogueEvents: sentEvents,
+      });
+      let includeZhAnchor = scaffoldSnapshot.consecutiveNoResponse >= 2;
+      if (guide.scaffold) includeZhAnchor = guide.scaffold.degraded;
+      if (dialogueEpochRef.current === guideEpoch && guide.scaffold && sentMaxSeq >= appliedDialogueEventSeqRef.current) {
+        dialogueScaffoldRef.current = guide.scaffold;
+        appliedDialogueEventSeqRef.current = sentMaxSeq;
+        pendingDialogueEventsRef.current = pendingDialogueEventsRef.current.filter((event) => event.seq > sentMaxSeq);
+      }
+      const baseAnswer = `这是${result.chinese}，${result.english}。${result.example} ${result.exampleChinese} ${practiceInvitation(result.english)}`;
+      const answer = applyGuideCandidate(baseAnswer, guide.candidates, { includeZhAnchor });
       return { status: 'ok', taskStatus: 'completed', ...identity, requestId, card: recorded.card, answer };
     } catch (error) {
       const taskStatus = manager.getStatus(task.taskId);

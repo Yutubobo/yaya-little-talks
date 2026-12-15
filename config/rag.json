@@ -1,0 +1,9 @@
+{
+  "chroma_path": "./rag/chroma_db",
+  "collection_name": "yaya_guides",
+  "seed_path": "./rag/data/seed.jsonl",
+  "embedding_model_default": "BAAI/bge-m3",
+  "score_threshold": 0.35,
+  "slow_query_ms": 500,
+  "query_timeout_ms": 1500
+}

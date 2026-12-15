@@ -29,6 +29,8 @@ import {
   SUPPORTED_VOICES,
   validateImageInput,
 } from './validation.mjs';
+import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
+import { createGuideQueryService } from '../functions/guideBridge.mjs';
 
 const region = process.env.DASHSCOPE_REGION || 'cn-beijing';
 if (!Object.hasOwn(REGIONS, region)) throw new Error('DASHSCOPE_REGION 仅支持 cn-beijing 或 ap-southeast-1。');
@@ -45,6 +47,7 @@ const port = Number(process.env.PORT || 5173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT 必须是有效端口号。');
 
 const app = express();
+const guideService = createGuideQueryService((name) => process.env[name]);
 const adminHandler = createAdminHandler((name) => process.env[name], () => adminOverview({
   apiKey,
   workspaceId,
@@ -99,6 +102,7 @@ app.use('/api/admin/logout', express.json({ limit: '4kb' }));
 app.use('/api/speak', express.json({ limit: '16kb' }));
 app.use('/api/plan', express.json({ limit: '64kb' }));
 app.use('/api/talk', express.json({ limit: '128kb' }));
+app.use('/api/guides', express.json({ limit: '16kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
@@ -139,6 +143,7 @@ function aiLimiter(limit) {
 
 const realtimeLimiter = aiLimiter(6);
 const identifyLimiter = aiLimiter(12);
+const guideLimiter = aiLimiter(30);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const speakLimiter = aiLimiter(30);
@@ -214,6 +219,20 @@ app.post('/api/identify', identifyLimiter, async (req, res) => {
       ? '芽芽看得有点久，这次超时了，请再试一次。'
       : '识物服务暂时不可用，请检查网络后重试。';
     res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/guides', guideLimiter, async (req, res) => {
+  let input;
+  try {
+    input = validateGuideQueryInput(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  try {
+    res.json(normalizeGuideResult(await guideService.query(input)));
+  } catch {
+    res.json(emptyGuideResult());
   }
 });
 
@@ -356,6 +375,8 @@ if (!production) {
   });
 }
 
+server.on('close', () => guideService.dispose());
+process.once('exit', () => guideService.dispose());
 server.listen(port, '0.0.0.0', () => {
   const protocol = useHttps ? 'https' : 'http';
   console.log(`\n芽芽已启动：${protocol}://localhost:${port}`);
