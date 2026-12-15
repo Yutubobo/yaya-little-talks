@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { AGE_LABEL } from '../lib/ageProfile';
 import { AudioLines, CircleAlert, FileAudio, LoaderCircle, RefreshCw, Sparkles, Volume2, WandSparkles } from 'lucide-react';
 import { apiUrl } from '../lib/api';
 import { SPEEDS } from '../lib/data';
@@ -93,7 +94,7 @@ function readAudio(file: File): Promise<string> {
 export function VoiceLab({ busy, working, execute }: { busy: boolean; working: boolean; execute: (operation: () => Promise<TestOutcome>) => Promise<void> }) {
   const [modelId, setModelId] = useState(MODELS[0].id);
   const [mode, setMode] = useState<'design' | 'clone'>('design');
-  const [prompt, setPrompt] = useState('甜美、温柔、清晰的成年女声，亲切但不幼稚，中文舒缓自然，英文发音清楚并放慢，适合 2–6 岁幼儿双语启蒙。');
+  const [prompt, setPrompt] = useState(`甜美、温柔、清晰的成年女声，亲切但不幼稚，中文舒缓自然，英文发音清楚并放慢，适合 ${AGE_LABEL} 幼儿双语启蒙。`);
   const [text, setText] = useState(DEFAULT_TEXT);
   const [instruction, setInstruction] = useState(DEFAULT_INSTRUCTION);
   const [analysis, setAnalysis] = useState<VoiceAnalysis | null>(null);

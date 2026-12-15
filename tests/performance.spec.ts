@@ -1,5 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
+
+async function beginNextSpeech(page: Page, responseId: string) {
+  const previousCount = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '继续' });
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(previousCount + 1);
+  await emitRealtime(page, { type: 'response.created', response: { id: responseId } });
+}
 
 type BrowserPerformanceRecord = {
   metric: string;
@@ -21,16 +28,14 @@ test('realtime and vision metrics share request and session IDs without storing 
   await installRealtimeHarness(page);
   await startRealtime(page);
   await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
-  await emitRealtime(page, { type: 'response.created', response: { id: 'response-measured' } });
+  await beginNextSpeech(page, 'response-measured');
   await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'response-measured', delta: 'Apple.' });
   await emitRealtime(page, { type: 'response.output_audio.started', response_id: 'response-measured' });
   await emitRealtime(page, { type: 'response.done', response: { id: 'response-measured' } });
+  const responseCount = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
   await page.getByRole('button', { name: '点选识物' }).click();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
-  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
-    const instructions = (event.session as { instructions?: string } | undefined)?.instructions;
-    return event.type === 'session.update' && instructions?.includes('系统识物完成事件');
-  })).toBe(true);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(responseCount + 1);
   await emitRealtime(page, { type: 'response.created', response: { id: 'vision-teaching-measured' } });
   await emitRealtime(page, { type: 'response.output_audio.started', response_id: 'vision-teaching-measured' });
   await emitRealtime(page, { type: 'response.done', response: { id: 'vision-teaching-measured' } });
@@ -66,6 +71,7 @@ test('120 realtime deltas cause no synchronous storage writes and persist in one
     };
   });
   await startRealtime(page);
+  await beginNextSpeech(page, 'response-batch');
   await page.evaluate(async () => {
     const performanceModule = await import('/src/lib/performance.ts');
     performanceModule.flushPerformanceRecords();
@@ -73,7 +79,6 @@ test('120 realtime deltas cause no synchronous storage writes and persist in one
   });
   await page.evaluate(() => {
     const emitter = (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime;
-    emitter({ type: 'response.created', response: { id: 'response-batch' } });
     for (let index = 0; index < 120; index += 1) {
       emitter({ type: 'response.output_audio_transcript.delta', response_id: 'response-batch', delta: `word${index} ` });
     }
@@ -87,12 +92,12 @@ test('120 realtime deltas cause no synchronous storage writes and persist in one
 test('independent deltas are frame-batched and reset cancels stale pending text', async ({ page }) => {
   await installRealtimeHarness(page);
   await startRealtime(page);
+  await beginNextSpeech(page, 'response-frames');
   const mutationBatches = await page.evaluate(async () => {
     const emitter = (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime;
     let batches = 0;
     const observer = new MutationObserver(() => { batches += 1; });
     observer.observe(document.querySelector('.messages')!, { childList: true, subtree: true, characterData: true });
-    emitter({ type: 'response.created', response: { id: 'response-frames' } });
     for (let index = 0; index < 120; index += 1) {
       await new Promise<void>((resolve) => setTimeout(() => {
         emitter({ type: 'response.output_audio_transcript.delta', response_id: 'response-frames', delta: `word${index} ` });
@@ -122,9 +127,9 @@ test('independent deltas are frame-batched and reset cancels stale pending text'
 test('ending a session flushes the latest received text without a pending frame', async ({ page }) => {
   await installRealtimeHarness(page);
   await startRealtime(page);
+  await beginNextSpeech(page, 'response-stop');
   await page.evaluate(() => {
     const emitter = (window as unknown as { emitRealtime: (message: Record<string, unknown>) => void }).emitRealtime;
-    emitter({ type: 'response.created', response: { id: 'response-stop' } });
     emitter({ type: 'response.output_audio_transcript.delta', response_id: 'response-stop', delta: 'keep-before-stop' });
     (document.querySelector('.stop-button') as HTMLButtonElement).click();
   });

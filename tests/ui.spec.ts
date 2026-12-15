@@ -1,20 +1,17 @@
 import { test, expect } from '@playwright/test';
-import { completeIceGathering, completeResponse, emitRealtime, identifyResponse, installRealtimeHarness, releaseMedia, releaseRemoteDescription, realtimeDiagnostics, realtimeEvents, startRealtime } from './realtimeHarness';
+import { completeIceGathering, completeResponse, emitRealtime, getPlanSentences, identifyResponse, installRealtimeHarness, releaseMedia, releaseRemoteDescription, realtimeDiagnostics, realtimeEvents, startRealtime } from './realtimeHarness';
 
-function hasIdentificationTeaching(events: Array<Record<string, unknown>>, english: string) {
-  return events.some((event) => {
-    if (event.type !== 'session.update') return false;
-    const session = event.session as { instructions?: string } | undefined;
-    return Boolean(session?.instructions?.includes('[系统识物完成事件：') && session.instructions.includes(`"english":"${english}"`));
+function spokenTexts(events: Array<Record<string, unknown>>) {
+  return events.flatMap((event) => {
+    if (event.type !== 'conversation.item.create') return [];
+    const item = event.item as { type?: string; role?: string; content?: Array<{ type?: string; text?: string }> } | undefined;
+    const text = item?.content?.[0]?.text;
+    return item?.type === 'message' && item.role === 'user' && item.content?.[0]?.type === 'input_text' && text ? [text] : [];
   });
 }
 
-function identificationInstructions(events: Array<Record<string, unknown>>) {
-  return events.flatMap((event) => {
-    if (event.type !== 'session.update') return [];
-    const instructions = (event.session as { instructions?: string } | undefined)?.instructions || '';
-    return instructions.includes('[系统识物完成事件：') ? [instructions] : [];
-  });
+function hasIdentificationTeaching(events: Array<Record<string, unknown>>, english: string) {
+  return spokenTexts(events).some((text) => text.includes(`${english}。`));
 }
 
 function visionObject(english: string) {
@@ -24,6 +21,11 @@ function visionObject(english: string) {
     book: { chinese: '书', example: 'I read a book.', exampleChinese: '我读一本书。' },
   };
   return { status: 'ok', english, ...objects[english] };
+}
+
+function birthDateForMonths(months: number) {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months, 1)).toISOString().slice(0, 10);
 }
 
 test('all demo objects teach the matching word and a simple example', async ({ page }) => {
@@ -54,46 +56,57 @@ test('all demo objects teach the matching word and a simple example', async ({ p
   await expect(page.locator('.toast')).toHaveCount(0);
 });
 
-test('voice, speed, and age settings persist after reload', async ({ page }) => {
+test('voice, speed, and birth date settings persist after reload', async ({ page }) => {
+  const birthDate = birthDateForMonths(25);
   await page.goto('/');
   await page.getByRole('button', { name: '家长设置' }).click();
   await expect(page.getByRole('button', { name: /茉兔.*甜美俏皮/ })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: /苏瑶.*温柔小姐姐/ }).click();
   await page.getByRole('button', { name: /很慢.*一词一顿/ }).click();
-  await page.getByRole('button', { name: /2–3 岁.*极短词汇/ }).click();
+  await page.locator('.birth-date-field input').fill(birthDate);
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').voice)).toBe('Serena');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').ageBand)).toBe('2-3');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').speed)).toBe('very-slow');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').birthDate)).toBe(birthDate);
   await page.getByRole('button', { name: '完成' }).click();
   await page.reload();
   await page.getByRole('button', { name: '家长设置' }).click();
   await expect(page.getByRole('button', { name: /苏瑶.*温柔小姐姐/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /很慢.*一词一顿/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('button', { name: /2–3 岁.*极短词汇/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.birth-date-field input')).toHaveValue(birthDate);
 });
 
-test('realtime applies age, voice, and speed, and explains restart for active changes', async ({ page }) => {
+test('realtime applies birth-date stage, voice, and speed, and explains restart for active changes', async ({ page }) => {
   await installRealtimeHarness(page);
+  let planInput: { ageMonths?: number; themes?: string[]; sentenceCandidates?: Array<{ id: string }> } | null = null;
+  await page.route('**/api/plan', (route) => {
+    planInput = route.request().postDataJSON() as { ageMonths?: number; themes?: string[]; sentenceCandidates?: Array<{ id: string }> };
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ scenario: '今日课程', sentences: getPlanSentences(route), coreWords: [] }),
+    });
+  });
   await page.goto('/');
   await page.getByRole('button', { name: '家长设置' }).click();
   await page.getByRole('button', { name: /苏瑶.*温柔小姐姐/ }).click();
   await page.getByRole('button', { name: /很慢.*一词一顿/ }).click();
-  await page.getByRole('button', { name: /2–3 岁.*极短词汇/ }).click();
+  await page.locator('.birth-date-field input').fill(birthDateForMonths(25));
   await page.getByRole('button', { name: '完成' }).click();
   await startRealtime(page);
 
+  expect(planInput?.ageMonths).toBe(25);
+  expect(planInput?.themes).toEqual(['洗澡与擦干']);
+  expect(planInput?.sentenceCandidates?.length).toBeGreaterThan(0);
+  expect(planInput?.sentenceCandidates?.every((sentence) => sentence.id.startsWith('bath-'))).toBe(true);
   const initial = (await realtimeEvents(page)).find((event) => event.type === 'session.update' && Boolean((event.session as { audio?: unknown } | undefined)?.audio));
   const session = initial?.session as { audio?: { output?: { voice?: string; format?: { sample_rate?: number } } }; instructions?: string } | undefined;
   expect(session?.audio?.output?.voice).toBe('Serena');
   expect(session?.audio?.output?.format?.sample_rate).toBe(24000);
-  expect(session?.instructions).toContain('家长选择：2–3 岁');
-  expect(session?.instructions).toContain('多示范、少提问');
-  expect(session?.instructions).toContain('根据本机学习记录中的见过、练习与成功次数');
-  expect(session?.instructions).toContain('不要每次都要求孩子回答或跟读');
-  expect(session?.instructions).toContain('不批评、不催促');
-  expect(session?.instructions).toContain('英文必须非常慢');
+  expect(session?.instructions).toContain('你只负责语音识别和朗读');
+  expect(session?.instructions).toContain('不要回答、不要改写、不要翻译、不要追加内容、不要主动提问');
+  expect(session?.instructions).toContain('英文朗读速度：很慢');
 
   await page.getByRole('button', { name: '家长设置' }).click();
-  await page.getByRole('button', { name: /4–6 岁.*短句表达/ }).click();
+  await page.locator('.birth-date-field input').fill(birthDateForMonths(31));
   await expect(page.locator('.toast')).toContainText('请结束并重新开始实时学习后生效');
   await page.getByRole('button', { name: /茉兔.*甜美俏皮/ }).click();
   await expect(page.locator('.toast')).toContainText('实时音色需要重新建立连接');
@@ -103,20 +116,25 @@ test('realtime applies age, voice, and speed, and explains restart for active ch
   await page.getByRole('button', { name: '结束学习' }).click();
 });
 
-test('realtime opening puts explicit instructions on the first response without user input', async ({ page }) => {
+test('realtime opening delegates the first proactive turn to talk without child input', async ({ page }) => {
   await installRealtimeHarness(page);
+  const talkRequests: Array<{ childUtterance: string; state: string }> = [];
+  await page.route('**/api/talk', async (route) => {
+    talkRequests.push(route.request().postDataJSON() as { childUtterance: string; state: string });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ en: 'Opening.', zh: '开场。', state: 'model' }) });
+  });
   await startRealtime(page);
 
+  expect(talkRequests).toHaveLength(1);
+  expect(talkRequests[0]).toEqual({ plan: expect.any(Object), history: [], childUtterance: '', state: 'model' });
   const events = await realtimeEvents(page);
-  const opening = events.find((event) => event.type === 'response.create');
-  const response = opening?.response as { instructions?: string } | undefined;
-  expect(response?.instructions).toContain('[系统开场事件]');
-  expect(response?.instructions).toContain('当前角色方案中已经配置的开场白');
-  expect(events.some((event) => event.type === 'conversation.item.create')).toBe(false);
-  expect(events.some((event) => {
-    const session = event.session as { instructions?: string } | undefined;
-    return event.type === 'session.update' && session?.instructions?.includes('[系统开场事件]');
-  })).toBe(false);
+  const injectionIndex = events.findIndex((event) => {
+    const item = event.item as { content?: Array<{ type?: string; text?: string }> } | undefined;
+    return event.type === 'conversation.item.create' && item?.content?.[0]?.type === 'input_text' && item.content[0].text === 'Opening.';
+  });
+  expect(injectionIndex).toBeGreaterThanOrEqual(0);
+  expect(events.slice(injectionIndex + 1).some((event) => event.type === 'response.create')).toBe(true);
+  expect(JSON.stringify(events)).not.toContain('[系统开场事件]');
 });
 
 test('manual identification dispatches result teaching without an interim waiting response', async ({ page }) => {
@@ -142,9 +160,7 @@ test('manual identification dispatches result teaching without an interim waitin
   events = await realtimeEvents(page);
   expect(events.filter((event) => event.type === 'response.create')).toHaveLength(openingResponseCount + 1);
   expect(events.filter((event) => event.type === 'response.cancel')).toHaveLength(0);
-  const instruction = identificationInstructions(events).at(-1) || '';
-  expect(instruction.lastIndexOf('第一句直接说出物品中文和英文')).toBeLessThan(instruction.lastIndexOf('example 和 exampleChinese'));
-  expect(instruction.lastIndexOf('example 和 exampleChinese')).toBeLessThan(instruction.lastIndexOf('慢慢示范两遍'));
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。');
   await completeResponse(page, 'immediate-apple-teaching', ['这是苹果，apple。']);
 });
 
@@ -240,97 +256,76 @@ test('iPad and iPhone layouts keep controls usable without horizontal overflow',
   }
 });
 
-test('realtime tool events create cards, query the library, and change objects after two minutes', async ({ page }) => {
-  await page.clock.install({ time: new Date('2026-11-30T08:00:00.000Z') });
-  const { identifyRequests, getOfferCount } = await installRealtimeHarness(page, undefined, 100);
+test('read-only realtime sends child turns to talk and stores identified objects locally', async ({ page }) => {
+  const { identifyRequests, getOfferCount } = await installRealtimeHarness(page);
+  const talkRequests: Array<{ childUtterance: string; state: string }> = [];
+  await page.route('**/api/talk', async (route) => {
+    talkRequests.push(route.request().postDataJSON() as { childUtterance: string; state: string });
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ en: 'Red apples.', zh: '红苹果。', state: 'model' }) });
+  });
   await startRealtime(page);
   expect(getOfferCount()).toBe(1);
   expect(await page.evaluate(() => (window as unknown as { realtimeTransceivers: string[] }).realtimeTransceivers)).toEqual(['audio']);
   const sessionContract = JSON.stringify(await realtimeEvents(page));
   expect(sessionContract).not.toContain('representation_compact');
-  expect(sessionContract).toContain('幼儿英语启蒙专家');
-  expect(sessionContract).toContain('本机学习记忆');
-  expect(sessionContract).toContain('request_object_identification');
-  expect(sessionContract).toContain('普通对话和跟读练习不要调用');
+  expect(sessionContract).toContain('你只负责语音识别和朗读');
+  expect(sessionContract).not.toContain('request_object_identification');
+  expect(sessionContract).not.toContain('lookup_object');
+  expect(sessionContract).not.toContain('"tools"');
 
   await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '这是什么？' });
   await expect(page.locator('.message-child')).toContainText('这是什么？');
   expect(identifyRequests).toHaveLength(0);
-  await completeResponse(page, 'identify-apple-call');
-  await emitRealtime(page, {
-    type: 'response.function_call_arguments.done', call_id: 'identify-apple', name: 'request_object_identification',
-    arguments: JSON.stringify({ reason: '这是什么？' }),
-  });
-  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
-    const item = event.item as { call_id?: string; output?: string } | undefined;
-    return item?.call_id === 'identify-apple' && JSON.parse(item.output || '{}').status === 'pending';
-  })).toBe(true);
+  await expect.poll(() => talkRequests.length).toBe(2);
+  expect(talkRequests[0]).toMatchObject({ childUtterance: '', state: 'model' });
+  expect(talkRequests[1]).toMatchObject({ childUtterance: '这是什么？', state: 'model' });
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
+  await completeResponse(page, 'child-answer', ['Red apples.']);
+
+  await page.locator('.identify-button').click();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toContainText('I eat an apple.');
   await expect(page.getByRole('region', { name: '本机物品库' })).toContainText('苹果 · apple');
   expect(identifyRequests).toHaveLength(1);
   expect(identifyRequests[0].excludeEnglish).toEqual([]);
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
-  const guidedInstructions = identificationInstructions(await realtimeEvents(page)).at(-1);
-  expect(guidedInstructions).toContain('第一句直接说出物品中文和英文');
-  expect(guidedInstructions).toContain('example 和 exampleChinese');
-  expect(guidedInstructions).toContain('慢慢示范两遍');
-  expect(guidedInstructions).toContain('愿意时跟读一遍');
-  expect(guidedInstructions).toContain('不批评、不催促');
-  await completeResponse(page, 'apple-taught', ['这是苹果，apple。']);
-  const restoredInstructions = (await realtimeEvents(page)).at(-1)?.session as { instructions?: string } | undefined;
-  expect(restoredInstructions?.instructions).toContain('幼儿英语启蒙专家');
-  expect(restoredInstructions?.instructions).not.toContain('一次性应用指令');
-
-  await completeResponse(page, 'lookup-apple-call');
-  await emitRealtime(page, {
-    type: 'response.function_call_arguments.done', call_id: 'lookup-apple', name: 'lookup_object', arguments: JSON.stringify({ query: '苹果' }),
-  });
-  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
-    const item = event.item as { type?: string; call_id?: string; output?: string } | undefined;
-    return item?.type === 'function_call_output' && item.call_id === 'lookup-apple' && JSON.parse(item.output || '{}').found === true;
-  })).toBe(true);
-  await completeResponse(page, 'lookup-answer', ['Apples can be red.']);
-
-  await page.clock.fastForward(120_000);
-  await expect(page.getByRole('region', { name: '当前单词 banana' })).toContainText('I like this banana.');
-  await expect(page.getByRole('region', { name: '本机物品库' })).toContainText('香蕉 · banana');
-  expect(identifyRequests).toHaveLength(2);
-  expect(identifyRequests[1].excludeEnglish).toContain('apple');
-  const automaticEvent = (await realtimeEvents(page)).some((event) => JSON.stringify(event).includes('孩子已经两分钟没有开口') && JSON.stringify(event).includes('banana'));
-  expect(automaticEvent).toBe(true);
-  await page.clock.fastForward(2_000);
-  expect(identifyRequests).toHaveLength(2);
+  const events = await realtimeEvents(page);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。');
+  expect(events.some((event) => (event.item as { type?: string } | undefined)?.type === 'function_call_output')).toBe(false);
+  await completeResponse(page, 'apple-taught', ['I eat an apple.']);
   await page.getByRole('button', { name: '结束学习' }).click();
 });
 
 test('rapid repeated realtime narration reuses the active response and allows replay after completion', async ({ page }) => {
   await installRealtimeHarness(page);
+  let ordinarySpeechRequests = 0;
+  await page.route('**/api/speak', (route) => {
+    ordinarySpeechRequests += 1;
+    return route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '不应降级到普通点读' }) });
+  });
   await startRealtime(page);
   await page.locator('.identify-button').click();
-  await completeResponse(page, 'narration-identify-start', ['我来看看。']);
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
   await completeResponse(page, 'narration-identify-teaching', ['这是苹果，apple。']);
 
   const repeat = page.getByRole('button', { name: '朗读 apple', exact: true });
   const initialCreateCount = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
+  const initialNarrationCount = spokenTexts(await realtimeEvents(page)).filter((text) => text.startsWith('这是苹果，apple。')).length;
   await repeat.dblclick();
   const events = await realtimeEvents(page);
-  const narrationInstructions = events.filter((event) => {
-    if (event.type !== 'session.update') return false;
-    const session = event.session as { instructions?: string } | undefined;
-    return Boolean(session?.instructions?.includes('[系统点读事件]'));
-  });
-  expect(narrationInstructions).toHaveLength(1);
+  expect(spokenTexts(events).filter((text) => text.startsWith('这是苹果，apple。'))).toHaveLength(initialNarrationCount + 1);
   expect(events.filter((event) => event.type === 'response.create')).toHaveLength(initialCreateCount + 1);
   expect(events.filter((event) => event.type === 'response.cancel')).toHaveLength(0);
+  expect(ordinarySpeechRequests).toBe(0);
 
   await completeResponse(page, 'narration-response', ['这是苹果，apple。']);
+  await expect(repeat).toContainText('听一听');
   await repeat.click();
-  expect((await realtimeEvents(page)).filter((event) => event.type === 'response.create')).toHaveLength(initialCreateCount + 2);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(initialCreateCount + 2);
+  expect(ordinarySpeechRequests).toBe(0);
 });
 
-test('slow identification stays asynchronous, deduplicates tool output, and ignores stale cancellation', async ({ page }) => {
+test('slow identification stays asynchronous and stale cancellation cannot interrupt the active child turn', async ({ page }) => {
   let releaseFirst: () => void = () => undefined;
   let speakRequests = 0;
   const { identifyRequests } = await installRealtimeHarness(page, async (route, request, index) => {
@@ -347,43 +342,30 @@ test('slow identification stays asynchronous, deduplicates tool output, and igno
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ audioUrl: 'https://example.com/unused.mp3' }) });
   });
   await startRealtime(page);
-  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '这是什么？' });
-  await completeResponse(page, 'chinese-tool-call');
-  const toolCall = {
-    type: 'response.function_call_arguments.done', call_id: 'same-identify-call', name: 'request_object_identification',
-    arguments: JSON.stringify({ reason: '这是什么？' }),
-  };
-  await emitRealtime(page, toolCall);
-  await emitRealtime(page, toolCall);
-  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => {
-    const item = event.item as { call_id?: string; output?: string } | undefined;
-    return item?.call_id === 'same-identify-call' && JSON.parse(item.output || '{}').status === 'pending';
-  })).toHaveLength(1);
-  await emitRealtime(page, { type: 'response.created', response: { id: 'waiting-response' } });
+  await page.locator('.identify-button').click();
   await expect.poll(() => identifyRequests.length).toBe(1);
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'I like red. What about you?' });
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
+  await emitRealtime(page, { type: 'response.created', response: { id: 'english-new-response' } });
+  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'I like ' });
   releaseFirst();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
   expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
 
-  await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
-  await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
-  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'I like red. What about you?' });
-  await emitRealtime(page, { type: 'response.created', response: { id: 'english-new-response' } });
-  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'Red is nice! ' });
   await emitRealtime(page, { type: 'response.cancelled', response: { id: 'waiting-response' } });
-  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'I like blue too.' });
+  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'apples.' });
   expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
   await emitRealtime(page, { type: 'response.done', response: { id: 'english-new-response' } });
-  await expect(page.locator('.message-assistant').filter({ hasText: 'Red is nice! I like blue too.' })).toBeVisible();
+  await expect(page.locator('.message-assistant').filter({ hasText: 'I like apples.' })).toBeVisible();
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
-  await completeResponse(page, 'apple-open-teaching', ['这是苹果，apple。What color is your apple?']);
-  await expect(page.locator('.message-assistant').last()).toContainText('What color is your apple?');
+  await completeResponse(page, 'apple-open-teaching', ['I eat an apple.']);
+  await expect(page.locator('.message-assistant').last()).toContainText('I eat an apple.');
 
   await page.getByRole('button', { name: '点选识物' }).click();
-  await completeResponse(page, 'manual-start', ['我来看看。']);
   await expect(page.getByRole('region', { name: '当前单词 banana' })).toBeVisible();
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'banana')).toBe(true);
-  await completeResponse(page, 'banana-open-teaching', ['这是香蕉，banana。Do you like bananas?']);
+  await completeResponse(page, 'banana-open-teaching', ['I like this banana.']);
   expect(speakRequests).toBe(0);
   expect(identifyRequests).toHaveLength(2);
 });
@@ -397,7 +379,6 @@ test('identification completed during child speech resumes when no follow-up res
   await startRealtime(page);
   await page.locator('.identify-button').click();
   await expect.poll(() => identifyRequests.length).toBe(1);
-  await completeResponse(page, 'speech-gap-manual-start', ['我来看看。']);
 
   await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
   releaseIdentification();
@@ -419,18 +400,18 @@ test('three consecutive manual identifications keep separate task IDs and increa
   for (let index = 0; index < words.length; index += 1) {
     await page.locator('.identify-button').click();
     await expect.poll(() => identifyRequests.length).toBe(index + 1);
-    await completeResponse(page, `manual-start-${index}`, ['我来看看。']);
     await expect(page.getByRole('region', { name: `当前单词 ${words[index]}` })).toBeVisible();
     await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), words[index])).toBe(true);
-    await completeResponse(page, `manual-taught-${index}`, ['一起说一说。']);
+    await completeResponse(page, `manual-taught-${index}`, [visionObject(words[index]).example]);
   }
   expect(identifyRequests.map((request) => request.captureSeq)).toEqual([1, 2, 3]);
   expect(new Set(identifyRequests.map((request) => request.taskId)).size).toBe(3);
   expect(new Set(identifyRequests.map((request) => request.sessionId)).size).toBe(1);
   const events = await realtimeEvents(page);
-  expect(events.some((event) => event.type === 'conversation.item.create' && (event.item as { type?: string })?.type === 'message')).toBe(false);
+  expect(spokenTexts(events).filter((text) => words.some((word) => text.includes(`${word}。`)))).toHaveLength(3);
+  expect(events.some((event) => (event.item as { type?: string } | undefined)?.type === 'function_call_output')).toBe(false);
   const lastUpdate = events.filter((event) => event.type === 'session.update').at(-1);
-  expect((lastUpdate?.session as { instructions?: string } | undefined)?.instructions).not.toContain('【一次性应用指令');
+  expect((lastUpdate?.session as { instructions?: string } | undefined)?.instructions).toContain('你只负责语音识别和朗读');
   await expect(page.locator('.message-child')).toHaveCount(0);
 });
 
@@ -452,8 +433,8 @@ test('when the first of three captures returns last, only the newest target upda
   await expect(page.getByRole('region', { name: '当前单词 book' })).toBeVisible();
   releases[0]();
   releases[1]();
-  await completeResponse(page, 'manual-start-newest', ['我来看看。']);
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'book')).toBe(true);
+  await completeResponse(page, 'manual-newest-teaching', ['I read a book.']);
   const events = await realtimeEvents(page);
   expect(hasIdentificationTeaching(events, 'apple')).toBe(false);
   expect(hasIdentificationTeaching(events, 'banana')).toBe(false);
@@ -473,7 +454,7 @@ test('ending a session during identification aborts it and ignores its late resu
   release();
   await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeVisible();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
-  expect(identificationInstructions(await realtimeEvents(page))).toHaveLength(0);
+  expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
   expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('closed');
   await expect(page.locator('.toast')).toHaveCount(0);
 });
@@ -491,7 +472,7 @@ test('switching learning mode during identification cancels only the vision task
   release();
   await expect(page.getByRole('heading', { name: '小小世界，一起说' })).toBeVisible();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
-  expect(identificationInstructions(await realtimeEvents(page))).toHaveLength(0);
+  expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
   expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('closed');
   await expect(page.locator('.toast')).toHaveCount(0);
 });
@@ -517,10 +498,10 @@ test('vision timeout returns an explicit failure without ending realtime audio',
   await page.clock.runFor(50_000);
   await expect(page.locator('.toast')).toContainText('超时');
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
-  await completeResponse(page, 'manual-timeout-start', ['我来看看。']);
-  await expect.poll(async () => identificationInstructions(await realtimeEvents(page)).some((text) => (
-    text.includes('"taskStatus":"failed"') && text.includes('capture_seq=1') && text.includes('超时')
-  ))).toBe(true);
+  const events = await realtimeEvents(page);
+  expect(spokenTexts(events)).not.toContain('Please point again.');
+  expect(hasIdentificationTeaching(events, 'apple')).toBe(false);
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
   expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('connected');
 });
 
@@ -531,13 +512,13 @@ test('an HTTP vision failure stays separate from speech and produces no word car
   await startRealtime(page);
   await page.locator('.identify-button').click();
   await expect.poll(() => identifyRequests.length).toBe(1);
+  expect(identifyRequests[0]).toMatchObject({ captureSeq: 1 });
   await expect(page.locator('.toast')).toContainText('识物服务暂时不可用');
-  await completeResponse(page, 'manual-failure-start', ['我来看看。']);
-  await expect.poll(async () => identificationInstructions(await realtimeEvents(page)).some((text) => (
-    text.includes('"status":"error"') && text.includes('"taskStatus":"failed"') && text.includes(identifyRequests[0].taskId)
-  ))).toBe(true);
+  await expect.poll(async () => spokenTexts(await realtimeEvents(page))).toContain('Please point again.');
+  await completeResponse(page, 'manual-failure-fallback', ['Please point again.']);
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('connected');
 });
 
 test('a result from an ended session cannot affect the replacement session', async ({ page }) => {
@@ -558,6 +539,7 @@ test('a result from an ended session cannot affect the replacement session', asy
   await emitRealtime(page, { type: 'session.created' }, 1);
   await emitRealtime(page, { type: 'session.updated' }, 1);
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
   await completeResponse(page, 'replacement-opening');
   releaseFirst();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
@@ -565,27 +547,53 @@ test('a result from an ended session cannot affect the replacement session', asy
   await expect.poll(() => identifyRequests.length).toBe(2);
   expect(identifyRequests[1].sessionId).not.toBe(identifyRequests[0].sessionId);
   expect(identifyRequests[1].captureSeq).toBe(1);
-  await completeResponse(page, 'replacement-manual-start', ['我来看看。']);
   await expect(page.getByRole('region', { name: '当前单词 banana' })).toBeVisible();
+  await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'banana')).toBe(true);
+  await completeResponse(page, 'replacement-banana-teaching', ['I like this banana.']);
   const events = await realtimeEvents(page);
   expect(hasIdentificationTeaching(events, 'apple')).toBe(false);
   expect(hasIdentificationTeaching(events, 'banana')).toBe(true);
   expect((await realtimeDiagnostics(page)).peers.map((peer) => peer.connectionState)).toEqual(['closed', 'connected']);
 });
 
-test('automatic object change waits for current speech and never injects a user message', async ({ page }) => {
+test('automatic object change waits for current speech and never invents child speech', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-03T08:00:00.000Z') });
   let release = () => undefined;
   const { identifyRequests } = await installRealtimeHarness(page, async (route, request) => {
     await new Promise<void>((resolve) => { release = resolve; });
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(identifyResponse(request, visionObject('apple'))) });
   });
+  await page.route('**/api/talk', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: '测试决策服务不可用' }),
+  }));
   await startRealtime(page);
-  await page.clock.fastForward(120_000);
+  let responseCount = 1;
+  for (let failure = 1; failure < 3; failure += 1) {
+    await page.clock.fastForward(4_000);
+    responseCount += 1;
+    await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(responseCount);
+    await completeResponse(page, `automatic-failed-talk-${failure}`);
+  }
+  for (let elapsed = 4_000; elapsed <= 116_000; elapsed += 4_000) {
+    await page.clock.fastForward(4_000);
+    responseCount += 1;
+    await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBeGreaterThanOrEqual(responseCount);
+    await completeResponse(page, `automatic-quiet-fallback-${elapsed}`);
+  }
+  await page.clock.fastForward(4_000);
   await expect.poll(() => identifyRequests.length).toBe(1);
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await page.getByRole('button', { name: '试听声音' }).click();
+  responseCount += 1;
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(responseCount);
+  const currentText = spokenTexts(await realtimeEvents(page)).at(-1) || '';
+  expect(currentText).toBe('Hello！我是芽芽。我们一起，慢慢说英语。');
   await emitRealtime(page, { type: 'response.created', response: { id: 'normal-speech' } });
   await emitRealtime(page, { type: 'response.output_audio.started', response_id: 'normal-speech' });
-  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'normal-speech', delta: 'We can keep talking.' });
+  await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'normal-speech', delta: currentText });
   release();
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
   expect(hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(false);
@@ -593,13 +601,13 @@ test('automatic object change waits for current speech and never injects a user 
   await emitRealtime(page, { type: 'response.done', response: { id: 'normal-speech' } });
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
   const events = await realtimeEvents(page);
-  const automatic = events.find((event) => JSON.stringify(event).includes('孩子已经两分钟没有开口'));
-  expect(automatic?.type).toBe('session.update');
-  expect(events.some((event) => event.type === 'conversation.item.create' && (event.item as { type?: string })?.type === 'message')).toBe(false);
+  expect(JSON.stringify(events)).not.toContain('孩子已经两分钟没有开口');
+  expect(events.some((event) => (event.item as { type?: string } | undefined)?.type === 'function_call_output')).toBe(false);
+  await expect(page.locator('.message-child')).toHaveCount(0);
   expect((await realtimeDiagnostics(page)).peers[0].connectionState).toBe('connected');
-  await completeResponse(page, 'automatic-taught', ['This is an apple.']);
+  await completeResponse(page, 'automatic-taught', ['I eat an apple.']);
   const lastUpdate = (await realtimeEvents(page)).filter((event) => event.type === 'session.update').at(-1);
-  expect((lastUpdate?.session as { instructions?: string } | undefined)?.instructions).not.toContain('【一次性应用指令');
+  expect((lastUpdate?.session as { instructions?: string } | undefined)?.instructions).toContain('你只负责语音识别和朗读');
 });
 
 test('unclear recognition completes honestly without inventing an object or child speech', async ({ page }) => {
@@ -612,10 +620,8 @@ test('unclear recognition completes honestly without inventing an object or chil
   await startRealtime(page);
   await page.locator('.identify-button').click();
   await expect.poll(() => identifyRequests.length).toBe(1);
-  await completeResponse(page, 'manual-unclear-start', ['我来看看。']);
-  await expect.poll(async () => identificationInstructions(await realtimeEvents(page)).some((text) => (
-    text.includes('"status":"unclear"') && text.includes('"taskStatus":"completed"')
-  ))).toBe(true);
+  await expect.poll(async () => spokenTexts(await realtimeEvents(page))).toContain('Please point again.');
+  await completeResponse(page, 'manual-unclear-fallback', ['Please point again.']);
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toHaveCount(0);
   await expect(page.locator('.message-child')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
@@ -908,7 +914,7 @@ test('persona studio saves, regresses, activates, and restores local versions on
   await page.getByLabel('方案名称').fill('芽芽开放式双语回归方案');
   await page.getByLabel('第一次开场白').fill('Hello！我是芽芽。你可以说中文，也可以说 English。今天想聊什么？');
   await page.getByLabel('实时音色').selectOption('Serena');
-  await page.getByLabel('孩子年龄段').selectOption('4-6');
+  await expect(page.getByLabel('孩子月龄')).toHaveValue('1 岁 11 个月 · 极短表达 · 现在时 · 多听多指');
   await page.getByRole('button', { name: '添加标签' }).click();
   await page.getByLabel('标签 4 名称').fill('低延迟沟通');
   await page.getByLabel('标签 4 版本').fill('2');
@@ -921,7 +927,8 @@ test('persona studio saves, regresses, activates, and restores local versions on
   await expect(page.locator('.admin-persona-notice')).toContainText('没有发布网站');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}'));
   expect(saved.voice).toBe('Serena');
-  expect(saved.ageBand).toBe('4-6');
+  expect(saved.ageBand).toBe('3-4');
+  expect(saved.birthDate).toBe('');
   expect(saved.persona.version).toBe(2);
   expect(saved.persona.tags[3].label).toBe('低延迟沟通');
   await page.reload();
@@ -1070,9 +1077,11 @@ test('local object memory survives reload and clearing requires confirmation', a
   await page.goto('/');
   const library = page.getByRole('region', { name: '本机物品库' });
   await expect(library).toContainText('苹果 · apple');
-  await expect(library).toContainText('见过 2 次');
+  await expect(library).toContainText('听过 0 次');
   await page.reload();
   await expect(page.getByRole('region', { name: '本机物品库' })).toContainText('苹果 · apple');
+  const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards[0]);
+  expect(restored).toMatchObject({ seenCount: 2, exposureCount: 0 });
 
   await page.getByRole('button', { name: '家长设置' }).click();
   const clear = page.getByRole('button', { name: '清空学习记忆' });

@@ -19,12 +19,36 @@ export interface RealtimeHarnessOptions {
   holdRemoteDescription?: boolean;
 }
 
+export interface PlanSentenceFixture {
+  id: string;
+  en: string;
+  zh: string;
+  isNew: boolean;
+}
+
+export function getPlanSentences(route: Route, count = 2): PlanSentenceFixture[] {
+  const input = route.request().postDataJSON() as { sentenceCandidates?: PlanSentenceFixture[] };
+  return (input.sentenceCandidates || []).slice(0, count).map((sentence) => ({ ...sentence }));
+}
+
 export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHandler, identifyDelayMs = 0, options: RealtimeHarnessOptions = {}) {
   const identifyRequests: IdentifyRequest[] = [];
   let realtimeOffers = 0;
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash' }),
+  }));
+  await page.route('**/api/plan', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      scenario: '今日课程',
+      sentences: getPlanSentences(route),
+      coreWords: [],
+    }),
+  }));
+  await page.route('**/api/talk', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ en: 'I like apples.', zh: '我喜欢苹果。', state: 'recast' }),
   }));
   await page.route('**/api/realtime/offer', async (route) => {
     realtimeOffers += 1;
@@ -239,5 +263,6 @@ export async function startRealtime(page: Page) {
   await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'session.update')).toBe(true);
   await emitRealtime(page, { type: 'session.updated' });
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'response.create')).toBe(true);
   await completeResponse(page, 'opening');
 }

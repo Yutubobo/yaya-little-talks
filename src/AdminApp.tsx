@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Activity, ArrowLeft, CheckCircle2, CircleAlert, FlaskConical, Image as ImageIcon, LoaderCircle, LockKeyhole, LogOut, RefreshCw, ShieldCheck, Volume2, Wifi } from 'lucide-react';
 import { apiUrl } from './lib/api';
+import { appPassphraseHeaders, reportAppPassphraseRejected } from './lib/access';
 import { VoiceLab } from './components/VoiceLab';
 import { PersonaStudio } from './components/PersonaStudio';
 import { VOICES } from './lib/data';
@@ -217,9 +218,10 @@ export default function AdminApp() {
     await execute('speak', async () => {
       const response = await fetch(apiUrl('/speak'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ text: textValue, voice: selectedVoice }),
       });
+      reportAppPassphraseRejected(response);
       const data = await responseData(response);
       if (!response.ok) return { ok: false, status: response.status, message: responseError(data, '语音合成失败。') };
       if (typeof data.audioUrl !== 'string') return { ok: false, status: 502, message: '接口未返回音频地址。' };
@@ -246,9 +248,10 @@ export default function AdminApp() {
     await execute('identify', async () => {
       const response = await fetch(apiUrl('/identify'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ image, point: null }),
       });
+      reportAppPassphraseRejected(response);
       const data = await responseData(response);
       if (!response.ok) return { ok: false, status: response.status, message: responseError(data, '识物请求失败。') };
       setIdentification(data);

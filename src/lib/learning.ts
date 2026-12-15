@@ -38,6 +38,7 @@ function sanitizeCard(value: unknown): LearningCard | null {
     seenCount: count(raw.seenCount),
     practiceCount: count(raw.practiceCount),
     successCount: count(raw.successCount),
+    exposureCount: count(raw.exposureCount),
     lastSeenAt: text(raw.lastSeenAt, 40),
     source: raw.source === 'identified' ? 'identified' : 'builtin',
   };
@@ -116,6 +117,7 @@ export function recordIdentification(profile: LearningProfile, result: Identific
     seenCount: (previous?.seenCount || 0) + 1,
     practiceCount: previous?.practiceCount || 0,
     successCount: previous?.successCount || 0,
+    exposureCount: previous?.exposureCount || 0,
     lastSeenAt: timestamp,
     source: knowledge ? 'builtin' : 'identified',
   };
@@ -133,14 +135,12 @@ export function startLearningSession(profile: LearningProfile, now = new Date())
   return { ...profile, sessionCount: profile.sessionCount + 1, lastLearningAt: now.toISOString() };
 }
 
-export function recordPractice(profile: LearningProfile, cardId: string, successful: boolean, now = new Date()): LearningProfile {
+export function recordExposure(profile: LearningProfile, cardId: string, now = new Date()): LearningProfile {
   return {
     ...profile,
     cards: profile.cards.map((card) => card.id === cardId ? {
       ...card,
-      practiceCount: card.practiceCount + 1,
-      successCount: card.successCount + (successful ? 1 : 0),
-      lastSeenAt: now.toISOString(),
+      exposureCount: Math.min(100_000, card.exposureCount + 1),
     } : card),
     lastLearningAt: now.toISOString(),
   };
@@ -152,17 +152,12 @@ export function recentLearningCards(profile: LearningProfile) {
 
 export function learningSummary(profile: LearningProfile) {
   const current = profile.cards.find((card) => card.id === profile.currentCardId);
-  const recent = recentLearningCards(profile).slice(0, 5).map((card) => `${card.chinese}/${card.english}（见过${card.seenCount}次，练习${card.practiceCount}次，成功${card.successCount}次）`);
-  const suggestion = !current || current.practiceCount === 0
-    ? '先以听、看和温和示范为主。'
-    : current.practiceCount >= 2 && current.successCount * 2 >= current.practiceCount
-      ? '可以在已会单词上尝试增加一个短句。'
-      : '先降回单词或极短短语，多示范，不催促。';
+  const recent = recentLearningCards(profile).slice(0, 5).map((card) => `${card.chinese}/${card.english}（见过${card.seenCount}次，例句播放${card.exposureCount}次）`);
   return [
-    current ? `当前正在学习：${current.chinese}/${current.english}，已见${current.seenCount}次，已练习${current.practiceCount}次，其中成功${current.successCount}次。` : '当前还没有识别物品。',
-    `本机表现参考：${suggestion}本次仍要根据孩子是否主动开口和能否模仿随时调整。`,
+    current ? `当前正在学习：${current.chinese}/${current.english}，已见${current.seenCount}次，例句已播放${current.exposureCount}次。` : '当前还没有识别物品。',
+    '本机记录说明：播放次数只表示接触量，不代表孩子说对或掌握；继续以听、看和温和示范为主，孩子主动发声时可以自然重述，不催促。',
     recent.length ? `本机最近物品卡：${recent.join('、')}。` : '本机还没有物品卡。',
-    '这些只是学习进度，不包含儿童原始音视频或完整对话。',
+    '这些只是物品识别与播放记录，不包含儿童原始音视频或完整对话。',
   ].join('\n');
 }
 

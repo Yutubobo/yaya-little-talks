@@ -1,48 +1,74 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Camera, Check, FlaskConical, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
+import { CalendarDays, Camera, Check, FlaskConical, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
 import { Brand } from './components/Brand';
+import { PassphraseGate } from './components/PassphraseGate';
 import { ChatPanel } from './components/ChatPanel';
 import { LearningStage } from './components/LearningStage';
 import { SettingsSheet } from './components/SettingsSheet';
 import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
-import { AGE_BANDS, DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
+import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
+import {
+  advanceUnitIfComplete,
+  calculateAgeMonths,
+  getCurrentUnit,
+  loadCurriculumState,
+  recordChildUtterance,
+  recordSentenceExposure,
+  saveCurriculumState,
+  selectDailySentences,
+  syncStageForAge,
+  type CurriculumState,
+} from './lib/curriculum';
 import { apiUrl } from './lib/api';
+import { APP_PASSPHRASE_REJECTED_EVENT, appPassphraseHeaders, clearAppPassphrase, loadAppPassphrase, reportAppPassphraseRejected, saveAppPassphrase } from './lib/access';
 import { captureVisibleFrame } from './lib/media';
 import { httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
-import { containsPraise, parseWordCard } from './lib/tutor';
-import { clearLearningProfile, learningSummary, loadLearningProfile, lookupLearningObject, recentLearningCards, recordIdentification, recordPractice, saveLearningProfile, startLearningSession } from './lib/learning';
-import { objectKnowledgeResult } from './lib/objectLibrary';
+import { parseWordCard } from './lib/tutor';
+import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, saveLearningProfile, startLearningSession } from './lib/learning';
+import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
+import { appendSession, loadSessions } from './lib/sessions';
+import { exportAll, importAll } from './lib/backup';
 import { VisionTaskManager } from './lib/visionTasks';
-import type { AppConfig, BoundingBox, ChatMessage, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
+import type { AppConfig, BoundingBox, ChatMessage, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
 import './styles.css';
 
-function practiceInvitation(ageBand: TutorSettings['ageBand'], english: string) {
-  if (ageBand === '2-3') return `再听一遍，${english}。`;
-  if (ageBand === '3-4') return `愿意的话，也可以跟着说 ${english}。`;
-  return `也可以试着用 ${english} 说一句生活里的话。`;
+function practiceInvitation(english: string) {
+  return `再听一遍，${english}。`;
+}
+
+function localDate(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
+  const [appPassphrase, setAppPassphrase] = useState(loadAppPassphrase);
+  const [appPassphraseError, setAppPassphraseError] = useState('');
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
   const [settings, setSettings] = useState<TutorSettings>(loadTutorSettings);
   const [parentConsent, setParentConsent] = useState(loadParentConsent);
   const [learningProfile, setLearningProfile] = useState<LearningProfile>(loadLearningProfile);
+  const [curriculum, setCurriculum] = useState<CurriculumState>(loadCurriculumState);
+  const curriculumRef = useRef(curriculum);
+  const [dailyPlan, setDailyPlan] = useState<DailyPlan | null>(() => loadDailyPlan(localDate()));
+  const [sessions, setSessions] = useState(loadSessions);
+  const sessionStartedAtRef = useRef<number | null>(null);
+  const sessionTurnsRef = useRef(0);
+  const sessionChildUtterancesRef = useRef(0);
   const learningProfileRef = useRef(learningProfile);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: 'welcome', role: 'assistant', text: INITIAL_MESSAGE }]);
-  const pendingAssistantMessagesRef = useRef(new Map<string, { text: string; pending: boolean }>());
+  const pendingAssistantMessagesRef = useRef(new Map<string, { text: string; translation?: string; pending: boolean }>());
   const assistantFrameRef = useRef<number | null>(null);
   const [word, setWord] = useState<WordCard | null>(null);
   const [point, setPoint] = useState<Point | null>(null);
   const [bbox, setBbox] = useState<BoundingBox | null>(null);
   const [identifying, setIdentifying] = useState(false);
   const visionTasksRef = useRef(new VisionTaskManager());
-  const knowledgeCacheRef = useRef(new Map<string, Record<string, unknown>>());
   const [celebrating, setCelebrating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const micBeforeSpeechRef = useRef(false);
@@ -79,7 +105,6 @@ export default function App() {
   }, [settings]);
 
   const commitLearningProfile = useCallback((next: LearningProfile) => {
-    knowledgeCacheRef.current.clear();
     learningProfileRef.current = next;
     setLearningProfile(next);
   }, []);
@@ -88,12 +113,43 @@ export default function App() {
     saveLearningProfile(learningProfile);
   }, [learningProfile]);
 
-  const celebrateIfPraised = useCallback((text: string) => {
-    if (!containsPraise(text)) return;
+  const commitCurriculum = useCallback((next: CurriculumState) => {
+    curriculumRef.current = next;
+    setCurriculum(next);
+  }, []);
+
+  useEffect(() => {
+    saveCurriculumState(curriculum);
+  }, [curriculum]);
+
+  const prepareCurriculum = useCallback((currentSettings: TutorSettings) => {
+    const ageMonths = calculateAgeMonths(currentSettings.birthDate || null, new Date());
+    const current = syncStageForAge({
+      ...curriculumRef.current,
+      birthDate: currentSettings.birthDate || null,
+    }, ageMonths);
+    commitCurriculum(current);
+    return {
+      current,
+      ageMonths,
+      unit: getCurrentUnit(current),
+      candidates: selectDailySentences(current, new Date(), null),
+    };
+  }, [commitCurriculum]);
+
+  useEffect(() => {
+    prepareCurriculum(settings);
+  }, [prepareCurriculum, settings.birthDate]);
+
+  const celebrateChildRecast = useCallback(() => {
     setCelebrating(true);
     if (celebrationTimerRef.current) window.clearTimeout(celebrationTimerRef.current);
     celebrationTimerRef.current = window.setTimeout(() => setCelebrating(false), 3600);
   }, []);
+
+  const recordCardExposure = useCallback((cardId: string) => {
+    commitLearningProfile(recordExposure(learningProfileRef.current, cardId));
+  }, [commitLearningProfile]);
 
   const cancelPendingIdentification = useCallback((sessionId?: string) => {
     if (sessionId) visionTasksRef.current.cancelSession(sessionId);
@@ -114,8 +170,8 @@ export default function App() {
         const id = `assistant-${responseId}`;
         const cleanText = parseWordCard(update.text).cleanText;
         const index = next.findIndex((message) => message.id === id);
-        if (index < 0) next.push({ id, role: 'assistant', text: cleanText, pending: update.pending });
-        else next[index] = { ...next[index], text: cleanText, pending: update.pending };
+        if (index < 0) next.push({ id, role: 'assistant', text: cleanText, translation: update.translation, pending: update.pending });
+        else next[index] = { ...next[index], text: cleanText, translation: update.translation, pending: update.pending };
       }
       return next;
     });
@@ -127,44 +183,95 @@ export default function App() {
     pendingAssistantMessagesRef.current.clear();
   }, []);
 
+  const finishSessionRecord = useCallback(() => {
+    const startedAt = sessionStartedAtRef.current;
+    if (startedAt === null) return;
+    sessionStartedAtRef.current = null;
+    setSessions(appendSession({
+      startedAt: new Date(startedAt).toISOString(),
+      durationMs: Math.max(0, Date.now() - startedAt),
+      turns: sessionTurnsRef.current,
+      childUtterances: sessionChildUtterancesRef.current,
+    }));
+  }, []);
+
   const realtime = useRealtimeTutor({
     onChildTranscript: (text) => {
+      sessionChildUtterancesRef.current += 1;
       setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
-      const profile = learningProfileRef.current;
-      const currentCard = profile.cards.find((card) => card.id === profile.currentCardId);
-      if (currentCard && text.toLowerCase().includes(currentCard.english.toLowerCase())) {
-        commitLearningProfile(recordPractice(profile, currentCard.id, true));
-      }
+      commitCurriculum(recordChildUtterance(curriculumRef.current, text, new Date()));
     },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });
       if (assistantFrameRef.current !== null) return;
       assistantFrameRef.current = window.requestAnimationFrame(flushAssistantMessages);
     },
-    onAssistantDone: (responseId, text) => {
-      pendingAssistantMessagesRef.current.set(responseId, { text, pending: false });
+    onAssistantDone: (responseId, text, playback) => {
+      sessionTurnsRef.current += 1;
+      pendingAssistantMessagesRef.current.set(responseId, { text, translation: playback.translation || undefined, pending: false });
       flushAssistantMessages();
-      celebrateIfPraised(parseWordCard(text).cleanText);
+      if (playback.learningCardId) recordCardExposure(playback.learningCardId);
+      if (playback.sentenceId) {
+        const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
+        if (sentence) {
+          const now = new Date();
+          const recorded = recordSentenceExposure(curriculumRef.current, {
+            id: sentence.id,
+            en: sentence.en,
+            zh: sentence.zh,
+          }, now);
+          commitCurriculum(advanceUnitIfComplete(recorded, now));
+        }
+      }
+      if (playback.childTurn) celebrateChildRecast();
     },
     onChildSpeechStart: () => stopSpeech(),
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: cancelPendingIdentification,
-    onLookupObject: (query) => {
-      const key = query.trim().toLowerCase();
-      const cached = knowledgeCacheRef.current.get(key);
-      if (cached) return cached;
-      const result = objectKnowledgeResult(lookupLearningObject(learningProfileRef.current, query));
-      if (knowledgeCacheRef.current.size >= 40) {
-        const oldest = knowledgeCacheRef.current.keys().next().value;
-        if (oldest !== undefined) knowledgeCacheRef.current.delete(oldest);
-      }
-      knowledgeCacheRef.current.set(key, result);
-      return result;
+    onDailyPlanChange: setDailyPlan,
+    onSessionEnd: () => {
+      flushAssistantMessages();
+      cancelPendingIdentification();
+      showToast('今天的学习结束啦，明天再和芽芽一起说。');
     },
     onError: showToast,
     onPlaybackBlocked: () => showToast('请点一下“听一听”开启声音，或检查设备静音开关。'),
   });
+  useEffect(() => {
+    if (realtime.active) {
+      if (sessionStartedAtRef.current === null) sessionStartedAtRef.current = Date.now();
+      return;
+    }
+    finishSessionRecord();
+  }, [finishSessionRecord, realtime.active]);
+
+  useEffect(() => () => finishSessionRecord(), [finishSessionRecord]);
+
   const { speak, stop: stopSpeech, speaking } = useSpeech();
+
+  useEffect(() => {
+    const reopenPassphraseGate = () => {
+      clearAppPassphrase();
+      setAppPassphrase('');
+      setAppPassphraseError('口令未通过检查，请重新输入。');
+      realtime.stop();
+      stopSpeech();
+    };
+    window.addEventListener(APP_PASSPHRASE_REJECTED_EVENT, reopenPassphraseGate);
+    return () => window.removeEventListener(APP_PASSPHRASE_REJECTED_EVENT, reopenPassphraseGate);
+  }, [realtime.stop, stopSpeech]);
+
+  const submitAppPassphrase = (value: string) => {
+    const passphrase = value.trim();
+    if (passphrase.length < 12 || passphrase.length > 256) {
+      setAppPassphraseError('访问口令需为 12–256 个字符。');
+      return;
+    }
+    const persisted = saveAppPassphrase(passphrase);
+    setAppPassphrase(passphrase);
+    setAppPassphraseError('');
+    if (!persisted) showToast('当前浏览器无法持久保存口令，刷新后需要重新输入。');
+  };
 
   useEffect(() => () => {
     clearPendingAssistantMessages();
@@ -183,14 +290,24 @@ export default function App() {
     }
   }, [realtime.active, realtime.muted, realtime.setMicrophoneMuted]);
 
-  const speakText = useCallback(async (text: string) => {
-    if (realtime.active && realtime.narrate(text)) return;
+  const speakText = useCallback(async (text: string, learningCardId?: string) => {
+    if (realtime.active) {
+      realtime.speakText(text, learningCardId);
+      return;
+    }
     try {
-      await speak({ text, voice: settings.voice, speed: settings.speed, configured: Boolean(config?.configured), onPlaybackChange: playbackChange });
+      await speak({
+        text,
+        voice: settings.voice,
+        speed: settings.speed,
+        configured: Boolean(config?.configured),
+        onPlaybackChange: playbackChange,
+        onPlaybackEnd: learningCardId ? () => recordCardExposure(learningCardId) : undefined,
+      });
     } catch (error) {
       showToast(error instanceof Error ? error.message : '语音暂时没有播放成功，请再试一次。');
     }
-  }, [config?.configured, playbackChange, realtime.active, realtime.narrate, settings, showToast, speak]);
+  }, [config?.configured, playbackChange, realtime.active, realtime.speakText, recordCardExposure, settings, showToast, speak]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
     clearPendingAssistantMessages();
@@ -202,11 +319,11 @@ export default function App() {
     setPoint(null);
     setCelebrating(false);
     const childMessage: ChatMessage = { id: `demo-child-${Date.now()}`, role: 'child', text: '这是什么？' };
-    const answer = `这是${object.chinese}，${object.english}。${object.example} ${object.exampleChinese} ${practiceInvitation(settings.ageBand, object.english)}`;
+    const answer = `这是${object.chinese}，${object.english}。${object.example} ${object.exampleChinese} ${practiceInvitation(object.english)}`;
     const assistantMessage: ChatMessage = { id: `demo-assistant-${Date.now()}`, role: 'assistant', text: answer };
     setMessages((current) => [...current.slice(-5), childMessage, assistantMessage]);
     void speakText(answer);
-  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.stop, settings.ageBand, speakText]);
+  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.stop, speakText]);
 
   const startLive = async () => {
     if (!parentConsent) {
@@ -217,14 +334,33 @@ export default function App() {
     cancelPendingIdentification();
     stopSpeech();
     clearPendingAssistantMessages();
+    const prepared = prepareCurriculum(settings);
+    if (prepared.ageMonths < 23 || prepared.ageMonths > 36) {
+      showToast('当前课程支持 23–36 个月；清空出生日期可按 23 个月体验。');
+      return;
+    }
     setBbox(null);
     setPoint(null);
     setMessages([{ id: `welcome-${Date.now()}`, role: 'assistant', text: settings.persona.opening }]);
     setWord(null);
+    sessionTurnsRef.current = 0;
+    sessionChildUtterancesRef.current = 0;
     try {
       const nextProfile = startLearningSession(learningProfileRef.current);
       commitLearningProfile(nextProfile);
-      await realtime.start(settings, learningSummary(nextProfile));
+      const date = localDate();
+      await realtime.start(settings, {
+        date,
+        recentSentences: recentDailyPlanSentences(date),
+        ageMonths: prepared.ageMonths,
+        themes: settings.weeklyThemes.length ? settings.weeklyThemes : [prepared.unit.theme],
+        sentenceCandidates: prepared.candidates.map((sentence) => ({
+          id: sentence.sentenceId,
+          en: sentence.en,
+          zh: sentence.zh,
+          isNew: sentence.isNew,
+        })),
+      });
     } catch (error) {
       showToast(error instanceof Error ? error.message : '启动失败，请再试一次。');
     }
@@ -232,7 +368,9 @@ export default function App() {
 
   const repeatWord = () => {
     if (!word) return;
-    void speakText(`这是${word.chinese}，${word.english}。${word.example}。${word.exampleChinese}。${practiceInvitation(settings.ageBand, word.english)}`);
+    const profile = learningProfileRef.current;
+    const card = profile.cards.find((item) => item.id === profile.currentCardId && item.english === word.english);
+    void speakText(`这是${word.chinese}，${word.english}。${word.example}。${word.exampleChinese}。${practiceInvitation(word.english)}`, card?.id);
   };
 
   async function identifyLiveObject(trigger: IdentificationTrigger, identity: VisionTaskIdentity): Promise<IdentificationToolResult> {
@@ -293,10 +431,11 @@ export default function App() {
       }
       const response = await fetch(apiUrl('/identify'), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId },
+        headers: appPassphraseHeaders({ 'Content-Type': 'application/json', 'X-Request-Id': requestId }),
         body: JSON.stringify({ image, point: trigger === 'manual' ? point : null, excludeEnglish, ...identity }),
         signal: task.controller.signal,
       });
+      reportAppPassphraseRejected(response);
       serverMs = serverTimingDuration(response);
       const result = await response.json() as Identification & Partial<VisionTaskIdentity> & { error?: string };
       if (!manager.isCurrent(task)) return cancelled();
@@ -329,7 +468,7 @@ export default function App() {
       setPoint(null);
       if (bboxTimerRef.current) window.clearTimeout(bboxTimerRef.current);
       bboxTimerRef.current = window.setTimeout(() => setBbox(null), 6000);
-      const answer = `这是${result.chinese}，${result.english}。${result.example} ${result.exampleChinese} ${practiceInvitation(settings.ageBand, result.english)}`;
+      const answer = `这是${result.chinese}，${result.english}。${result.example} ${result.exampleChinese} ${practiceInvitation(result.english)}`;
       return { status: 'ok', taskStatus: 'completed', ...identity, requestId, card: recorded.card, answer };
     } catch (error) {
       const taskStatus = manager.getStatus(task.taskId);
@@ -395,10 +534,6 @@ export default function App() {
     }
   };
 
-  const updateAgeBand = (ageBand: TutorSettings['ageBand']) => {
-    setSettings((current) => ({ ...current, ageBand }));
-    if (realtime.active) showToast('新年龄段已保存，请结束并重新开始实时学习后生效。');
-  };
   const updateVoice = (voice: VoiceId) => {
     setSettings((current) => ({ ...current, voice }));
     if (realtime.active) showToast('实时音色需要重新建立连接：当前对话和实时点读都会在结束并重新开始后更换。');
@@ -406,6 +541,17 @@ export default function App() {
   const updateSpeed = (speed: SpeechSpeed) => {
     setSettings((current) => ({ ...current, speed }));
     if (realtime.active) showToast('新语速已保存，当前实时会话会在结束并重新开始后更新教学节奏。');
+  };
+  const updateSessionMinutes = (sessionMinutes: SessionMinutes) => {
+    setSettings((current) => ({ ...current, sessionMinutes }));
+    if (realtime.active) showToast('新时长已保存，将在下一次实时学习时生效。');
+  };
+  const updateBirthDate = (birthDate: string) => {
+    setSettings((current) => ({ ...current, birthDate }));
+    if (realtime.active) showToast('出生日期已保存，请结束并重新开始实时学习后生效。');
+  };
+  const updateWeeklyThemes = (weeklyThemes: string[]) => {
+    setSettings((current) => ({ ...current, weeklyThemes }));
   };
   const updateParentConsent = (accepted: boolean) => {
     setParentConsent(accepted);
@@ -419,8 +565,40 @@ export default function App() {
     showToast('已撤销实时学习授权，摄像头和麦克风已停止。');
   };
 
+  const exportBackup = () => {
+    try {
+      exportAll();
+      showToast('备份已导出，请妥善保存文件。');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '备份导出失败，请再试一次。');
+    }
+  };
+
+  const importBackup = async (file: File) => {
+    if (!window.confirm('导入会替换这台设备上的设置、句卡和学习记录。确认继续吗？')) return;
+    try {
+      const json = await file.text();
+      importAll(json, window.localStorage);
+      clearPendingAssistantMessages();
+      cancelPendingIdentification();
+      realtime.stop();
+      stopSpeech();
+      setSettings(loadTutorSettings());
+      commitLearningProfile(loadLearningProfile());
+      commitCurriculum(loadCurriculumState());
+      setDailyPlan(loadDailyPlan(localDate()));
+      setSessions(loadSessions());
+      setWord(null);
+      setPoint(null);
+      setBbox(null);
+      showToast('备份已完整恢复。');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '备份文件不正确，未修改现有数据。');
+    }
+  };
+
   const clearLearning = () => {
-    if (!window.confirm('确定清空这台设备上的物品卡、练习次数和最近学习状态吗？此操作无法撤销。')) return;
+    if (!window.confirm('确定清空这台设备上的物品卡、播放次数和最近学习状态吗？此操作无法撤销。')) return;
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -435,6 +613,7 @@ export default function App() {
   };
 
   const libraryCards = recentLearningCards(learningProfile);
+  const ageMonths = calculateAgeMonths(settings.birthDate || null, new Date());
   const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
   const primaryLabel = starting
@@ -469,7 +648,7 @@ export default function App() {
         <section className="discovery-column">
           <div className="section-heading">
             <div><span className="eyebrow">LOOK · POINT · SAY</span><h1>小小世界，<em>一起说</em></h1></div>
-            <span className="age-badge">{AGE_BANDS.find((age) => age.id === settings.ageBand)?.name || '2–6 岁'} 双语启蒙</span>
+            <span className="age-badge">{ageMonths} 个月 双语启蒙</span>
           </div>
           <LearningStage
             videoRef={realtime.videoRef}
@@ -503,10 +682,25 @@ export default function App() {
 
         <aside className="learning-sidebar">
           <WordCardPanel word={word} speaking={speaking} celebrating={celebrating} onSpeak={repeatWord} />
+          <section className="object-library-summary daily-plan-summary" aria-label="今日句卡">
+            <div><CalendarDays size={16} /><strong>今日句卡</strong><span>{dailyPlan?.scenario || '尚未生成'}</span></div>
+            {dailyPlan?.themes?.length ? <p className="weekly-theme-summary">本周主题：{dailyPlan.themes.join('、')}</p> : null}
+            {dailyPlan ? (
+              <ul className="daily-plan-sentences">
+                {dailyPlan.sentences.map((sentence) => (
+                  <li key={sentence.id}>
+                    <div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div>
+                    {sentence.isNew && <em>新句</em>}
+                    <small>说过 {sentence.usedCount} 次</small>
+                  </li>
+                ))}
+              </ul>
+            ) : <p>开始实时学习后生成，当天刷新也会保留。</p>}
+          </section>
           <section className="object-library-summary" aria-label="本机物品库">
             <div><LibraryBig size={16} /><strong>本机物品库</strong><span>{learningProfile.cards.length} 张</span></div>
             {libraryCards.length > 0 ? (
-              <ul>{libraryCards.slice(0, 3).map((card) => <li key={card.id}><span>{card.chinese} · {card.english}</span><small>见过 {card.seenCount} 次</small></li>)}</ul>
+              <ul>{libraryCards.slice(0, 3).map((card) => <li key={card.id}><span>{card.chinese} · {card.english}</span><small>听过 {card.exposureCount} 次</small></li>)}</ul>
             ) : <p>识别成功后自动生成卡片，只保存在这台设备。</p>}
           </section>
           <ChatPanel messages={messages} phase={mode === 'demo' ? 'idle' : realtime.phase} liveActive={realtime.active} />
@@ -516,6 +710,12 @@ export default function App() {
 
       <footer className="app-footer"><span>芽芽 · 让好奇心开出语言的小芽</span><span>AI 也会看错，请陪孩子一起确认</span></footer>
       <audio ref={realtime.audioRef} autoPlay playsInline aria-hidden="true" />
+
+      <PassphraseGate
+        open={config?.passphraseRequired === true && !appPassphrase}
+        error={appPassphraseError}
+        onSubmit={submitAppPassphrase}
+      />
 
       <SettingsSheet
         open={settingsOpen}
@@ -528,9 +728,17 @@ export default function App() {
         onParentConsent={updateParentConsent}
         onClearLearning={clearLearning}
         onClose={() => setSettingsOpen(false)}
-        onAgeBand={updateAgeBand}
         onVoice={updateVoice}
         onSpeed={updateSpeed}
+        onSessionMinutes={updateSessionMinutes}
+        onBirthDate={updateBirthDate}
+        onWeeklyThemes={updateWeeklyThemes}
+        curriculum={curriculum}
+        dailyPlan={dailyPlan}
+        sessions={sessions}
+        ageMonths={ageMonths}
+        onExportBackup={exportBackup}
+        onImportBackup={(file) => void importBackup(file)}
         onPreview={() => void speakText('Hello！我是芽芽。我们一起，慢慢说英语。')}
       />
 

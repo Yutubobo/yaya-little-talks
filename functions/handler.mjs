@@ -1,7 +1,19 @@
 import { adminOverview, createAdminHandler } from './admin.mjs';
+import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from './access.mjs';
 import { isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
 import { performanceRequestId, withPerformanceHeaders } from './performance.mjs';
+import { REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
+import {
+  buildPlanRequest,
+  buildTalkRequest,
+  extractDialogueContent,
+  fallbackTalk,
+  normalizePlan,
+  normalizeTalk,
+  validatePlanInput,
+  validateTalkInput,
+} from '../shared/dialogue.mjs';
 import {
   buildVisionRequest,
   extractMessageContent,
@@ -9,18 +21,6 @@ import {
   SUPPORTED_VOICES,
   validateImageInput,
 } from './validation.mjs';
-
-const REALTIME_MODEL = 'qwen3.8-omni-flash-realtime';
-const VISION_MODEL = 'qwen3.8-omni-flash';
-const TTS_MODEL = 'qwen3-tts-flash';
-const REGIONS = {
-  'cn-beijing': {
-    dashscope: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
-  },
-  'ap-southeast-1': {
-    dashscope: 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
-  },
-};
 
 function json(value, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -45,10 +45,12 @@ export function createHandler(getEnv, fetchImpl = fetch) {
     const apiKey = getEnv('DASHSCOPE_API_KEY')?.trim() || '';
     const workspaceId = getEnv('DASHSCOPE_WORKSPACE_ID')?.trim() || '';
     const region = getEnv('DASHSCOPE_REGION')?.trim() || 'cn-beijing';
+    const appPassphrase = readAppPassphrase(getEnv('APP_PASSPHRASE'));
     return {
       apiKey,
       workspaceId,
       region,
+      appPassphrase,
       configured: Boolean(apiKey && workspaceId),
       configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
     };
@@ -57,6 +59,13 @@ export function createHandler(getEnv, fetchImpl = fetch) {
   function requireConfiguration(config) {
     if (config.configured) return null;
     return json({ error: '还没有配置百炼 API Key 和业务空间 ID，现在可以先体验演示。' }, 503);
+  }
+
+  async function requireAppPassphrase(request, config) {
+    if (!config.appPassphrase) return null;
+    if (!validAppPassphrase(config.appPassphrase)) return json({ error: '访问口令的服务端配置不正确。' }, 503);
+    if (await appPassphraseMatches(request.headers.get('X-App-Passphrase') || '', config.appPassphrase)) return null;
+    return json({ error: '访问口令不正确，请家长重新输入。' }, 401);
   }
 
   const adminHandler = createAdminHandler(getEnv, () => adminOverview(configuration(), {
@@ -76,6 +85,7 @@ export function createHandler(getEnv, fetchImpl = fetch) {
       if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
       return json({
         configured: config.configured,
+        passphraseRequired: Boolean(config.appPassphrase),
         region: config.region,
         realtimeModel: REALTIME_MODEL,
         visionModel: VISION_MODEL,
@@ -84,20 +94,24 @@ export function createHandler(getEnv, fetchImpl = fetch) {
       });
     }
 
-    if (!['realtime', 'identify', 'speak'].includes(route)) {
+    if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
+    const accessDenied = await requireAppPassphrase(request, config);
+    if (accessDenied) return accessDenied;
+
+    if (!['realtime', 'identify', 'speak', 'plan', 'talk'].includes(route)) {
       if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {
-        if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
         return handleRealtime(request, config);
       }
       return json({ error: '接口不存在。' }, 404);
     }
     if (route === 'realtime') return json({ error: '接口不存在。' }, 404);
-    if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
     const missing = requireConfiguration(config);
     if (missing) return missing;
     if (!Object.hasOwn(REGIONS, config.region)) return json({ error: '百炼地域配置不正确。' }, 500);
 
     if (route === 'identify') return handleIdentify(request, config);
+    if (route === 'plan') return handlePlan(request, config);
+    if (route === 'talk') return handleTalk(request, config);
     if (route === 'speak') return handleSpeak(request, config);
     return json({ error: '接口不存在。' }, 404);
 
@@ -155,6 +169,62 @@ export function createHandler(getEnv, fetchImpl = fetch) {
           ? '芽芽看得有点久，这次超时了，请再试一次。'
           : '识物服务暂时不可用，请检查网络后重试。';
         return json({ error: message }, 502);
+      }
+    }
+
+    async function handlePlan(planRequest, planConfig) {
+      if (planRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
+      const { body, error } = await readBody(planRequest, 65_536);
+      if (error) return error;
+      let input;
+      try {
+        input = validatePlanInput(JSON.parse(body));
+      } catch (cause) {
+        return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
+      }
+      let response;
+      try {
+        response = await fetchImpl(`https://${planConfig.workspaceId}.${planConfig.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${planConfig.apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildPlanRequest(input)),
+          signal: AbortSignal.timeout(45_000),
+        });
+      } catch (cause) {
+        const message = cause?.name === 'TimeoutError' ? '今日句卡生成超时，请再试一次。' : '今日句卡服务暂时不可用，请稍后重试。';
+        return json({ error: message }, 502);
+      }
+      if (!response.ok) return json({ error: await upstreamError(response, '今日句卡生成失败', planConfig) }, response.status);
+      try {
+        const data = await response.json();
+        return json(normalizePlan(extractDialogueContent(data), input));
+      } catch (cause) {
+        return json({ error: cause instanceof Error ? cause.message : '今日句卡返回格式异常，请重试。' }, 400);
+      }
+    }
+
+    async function handleTalk(talkRequest, talkConfig) {
+      if (talkRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
+      const { body, error } = await readBody(talkRequest, 131_072);
+      if (error) return error;
+      let input;
+      try {
+        input = validateTalkInput(JSON.parse(body));
+      } catch (cause) {
+        return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
+      }
+      try {
+        const response = await fetchImpl(`https://${talkConfig.workspaceId}.${talkConfig.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${talkConfig.apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(buildTalkRequest(input)),
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (!response.ok) throw new Error('talk upstream failed');
+        const data = await response.json();
+        return json(normalizeTalk(extractDialogueContent(data)));
+      } catch {
+        return json(fallbackTalk(input.plan, input.history));
       }
     }
 

@@ -1,0 +1,251 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BACKUP_VERSION,
+  createBackup,
+  exportAll,
+  importAll,
+} from '../src/lib/backup.ts';
+import { saveSessions } from '../src/lib/sessions.ts';
+
+const KEYS = [
+  'yaya-settings-v1',
+  'yaya-learning-v1',
+  'yaya-daily-plan-v1',
+  'yaya-curriculum-v1',
+  'yaya-sessions-v1',
+];
+const NOW = new Date('2026-11-21T08:30:00.000Z');
+
+function memoryStorage() {
+  const values = new Map();
+  let writes = 0;
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      writes += 1;
+      values.set(key, String(value));
+    },
+    snapshot: () => Object.fromEntries(values),
+    get writes() { return writes; },
+  };
+}
+
+const settings = {
+  voice: 'Momo',
+  speed: 'slow',
+  sessionMinutes: 8,
+  ageBand: '3-4',
+  birthDate: '2024-10-01',
+  weeklyThemes: ['绘本'],
+  persona: {
+    schemaVersion: 1,
+    id: 'yaya-bilingual-teacher',
+    version: 1,
+    name: '芽芽',
+    opening: 'Hello，我们一起玩吧。',
+    guidance: '温和示范，不催促。',
+    knowledgeVersion: 1,
+    tags: [{ id: 'bilingual', label: '中英双语', version: 1 }],
+  },
+};
+
+const learningProfile = {
+  version: 1,
+  cards: [{
+    id: 'apple',
+    english: 'apple',
+    chinese: '苹果',
+    phonetic: '/ˈæp.əl/',
+    example: 'An apple is red.',
+    exampleChinese: '苹果是红色的。',
+    aliases: ['apple', '苹果'],
+    category: '食物',
+    facts: [],
+    prompts: [],
+    seenCount: 2,
+    practiceCount: 0,
+    successCount: 0,
+    exposureCount: 3,
+    lastSeenAt: '2026-11-21T08:00:00.000Z',
+    source: 'builtin',
+  }],
+  currentCardId: 'apple',
+  recentCardIds: ['apple'],
+  sessionCount: 2,
+  lastLearningAt: '2026-11-21T08:00:00.000Z',
+};
+
+const dailyPlan = {
+  version: 1,
+  plans: [{
+    date: '2026-11-21',
+    scenario: '早餐',
+    sentences: [{ id: 'meal-more-milk', en: 'More milk.', zh: '再来点牛奶。', isNew: true, usedCount: 2 }],
+    coreWords: [{ en: 'milk', zh: '牛奶' }],
+    themes: ['吃饭'],
+  }],
+};
+
+const curriculum = {
+  version: 1,
+  birthDate: '2024-10-01',
+  currentUnitId: 'unit-23-meals',
+  records: [{
+    sentenceId: 'meal-more-milk',
+    en: 'More milk.',
+    zh: '再来点牛奶。',
+    exposureCount: 2,
+    firstHeardAt: '2026-11-20T08:00:00.000Z',
+    lastHeardAt: '2026-11-21T08:00:00.000Z',
+    childRespondedCount: 1,
+    heardDates: ['2026-11-20', '2026-11-21'],
+  }],
+  reviewSentenceIds: ['meal-more-milk'],
+  completedUnitIds: [],
+  totalExposureCount: 2,
+  milestones: {
+    firstUtteranceAt: '2026-11-21T08:01:00.000Z',
+    firstTwoWordUtteranceAt: null,
+    hundredExposuresAt: null,
+    firstUnitCompletedAt: null,
+  },
+  lastSelectedSentenceId: 'meal-more-milk',
+};
+
+const sessions = [
+  { startedAt: '2026-11-20T08:00:00.000Z', durationMs: 240_000, turns: 4, childUtterances: 1 },
+  { startedAt: '2026-11-21T08:00:00.000Z', durationMs: 300_000, turns: 6, childUtterances: 2 },
+];
+
+function populatedStorage() {
+  const storage = memoryStorage();
+  storage.setItem(KEYS[0], JSON.stringify(settings));
+  storage.setItem(KEYS[1], JSON.stringify(learningProfile));
+  storage.setItem(KEYS[2], JSON.stringify(dailyPlan));
+  storage.setItem(KEYS[3], JSON.stringify(curriculum));
+  saveSessions(sessions, storage);
+  return storage;
+}
+
+function parsedFiveKeys(storage) {
+  return Object.fromEntries(KEYS.map((key) => [key, JSON.parse(storage.getItem(key))]));
+}
+
+test('export then import restores all five storage keys exactly without a DOM', () => {
+  assert.equal(typeof document, 'undefined');
+  const source = populatedStorage();
+  const backup = createBackup(source, NOW);
+  assert.equal(backup.version, BACKUP_VERSION);
+  assert.equal(backup.exportedAt, NOW.toISOString());
+  assert.ok(Array.isArray(backup.sessions));
+  assert.deepEqual(backup.sessions, sessions);
+  assert.equal(backup.sessions.version, undefined);
+
+  const json = exportAll(source, NOW);
+  assert.deepEqual(JSON.parse(json), backup);
+  const target = populatedStorage();
+  target.setItem('unrelated-key', 'keep me');
+  importAll(json, target);
+  assert.deepEqual(parsedFiveKeys(target), parsedFiveKeys(source));
+  for (const key of KEYS) assert.equal(target.getItem(key), source.getItem(key), key);
+  assert.equal(target.getItem('unrelated-key'), 'keep me');
+});
+
+test('empty or unavailable local storage exports fixed defaults that can be imported', () => {
+  const backup = createBackup(null, NOW);
+  assert.deepEqual(backup, {
+    version: 1,
+    exportedAt: NOW.toISOString(),
+    settings: null,
+    learningProfile: {
+      version: 1,
+      cards: [],
+      currentCardId: null,
+      recentCardIds: [],
+      sessionCount: 0,
+      lastLearningAt: null,
+    },
+    dailyPlan: { version: 1, plans: [] },
+    curriculum: {
+      version: 1,
+      birthDate: null,
+      currentUnitId: 'unit-23-meals',
+      records: [],
+      reviewSentenceIds: [],
+      completedUnitIds: [],
+      totalExposureCount: 0,
+      milestones: {
+        firstUtteranceAt: null,
+        firstTwoWordUtteranceAt: null,
+        hundredExposuresAt: null,
+        firstUnitCompletedAt: null,
+      },
+      lastSelectedSentenceId: null,
+    },
+    sessions: [],
+  });
+  const target = memoryStorage();
+  assert.doesNotThrow(() => importAll(backup, target));
+  assert.deepEqual(createBackup(target, NOW), backup);
+  assert.doesNotThrow(() => exportAll(null, NOW));
+});
+
+test('damaged JSON, wrong versions, and missing fields never change existing storage', () => {
+  const valid = createBackup(populatedStorage(), NOW);
+  const wrongBackupVersion = structuredClone(valid);
+  wrongBackupVersion.version = 2;
+  const wrongCurriculumVersion = structuredClone(valid);
+  wrongCurriculumVersion.curriculum.version = 2;
+  const missingSettings = structuredClone(valid);
+  delete missingSettings.settings;
+  const missingCurriculumField = structuredClone(valid);
+  delete missingCurriculumField.curriculum.records;
+  const missingSessionField = structuredClone(valid);
+  delete missingSessionField.sessions[0].turns;
+  const cases = [
+    ['{broken json', /JSON 损坏/],
+    [wrongBackupVersion, /版本不符/],
+    [wrongCurriculumVersion, /版本不符/],
+    [missingSettings, /缺少必需字段 settings/],
+    [missingCurriculumField, /缺少必需字段 curriculum.records/],
+    [missingSessionField, /sessions\[0\].*缺少字段|sessions\[0\].*字段类型错误/],
+  ];
+
+  for (const [input, message] of cases) {
+    const target = populatedStorage();
+    const before = target.snapshot();
+    const writes = target.writes;
+    assert.throws(() => importAll(input, target), message);
+    assert.deepEqual(target.snapshot(), before);
+    assert.equal(target.writes, writes);
+  }
+});
+
+test('every invalid field type is rejected before any storage write', () => {
+  const valid = createBackup(populatedStorage(), NOW);
+  const mutations = [
+    (backup) => { backup.exportedAt = 'not-a-date'; },
+    (backup) => { backup.settings = 'settings'; },
+    (backup) => { backup.settings.sessionMinutes = '8'; },
+    (backup) => { backup.learningProfile.cards = {}; },
+    (backup) => { backup.dailyPlan.plans = 'plans'; },
+    (backup) => { backup.curriculum = []; },
+    (backup) => { backup.curriculum.reviewSentenceIds = 'meal-more-milk'; },
+    (backup) => { backup.curriculum.milestones = null; },
+    (backup) => { backup.sessions = { version: 1, sessions: [] }; },
+    (backup) => { backup.sessions[0].durationMs = -1; },
+    (backup) => { backup.sessions[0].childUtterances = 1.5; },
+  ];
+
+  for (const mutate of mutations) {
+    const input = structuredClone(valid);
+    mutate(input);
+    const target = populatedStorage();
+    const before = target.snapshot();
+    const writes = target.writes;
+    assert.throws(() => importAll(JSON.stringify(input), target), /类型错误|ISO|损坏/);
+    assert.deepEqual(target.snapshot(), before);
+    assert.equal(target.writes, writes);
+  }
+});

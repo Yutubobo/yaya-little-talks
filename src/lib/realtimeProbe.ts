@@ -1,4 +1,5 @@
 import { apiUrl } from './api';
+import { appPassphraseHeaders, reportAppPassphraseRejected } from './access';
 import { buildTutorInstructions, TUTOR_TOOLS } from './tutor';
 import type { TutorSettings } from './types';
 
@@ -109,9 +110,10 @@ export async function openRealtimeProbe(settings: TutorSettings, onEvent: (messa
     if (!sdp) throw new Error('浏览器没有生成 SDP。');
     const response = await fetch(apiUrl('/realtime/offer'), {
       method: 'POST',
-      headers: { 'Content-Type': 'application/sdp' },
+      headers: appPassphraseHeaders({ 'Content-Type': 'application/sdp' }),
       body: sdp,
     });
+    reportAppPassphraseRejected(response);
     if (!response.ok) {
       const data = await response.json().catch(() => ({})) as { error?: string };
       throw Object.assign(new Error(data.error || '实时连接失败。'), { status: response.status });

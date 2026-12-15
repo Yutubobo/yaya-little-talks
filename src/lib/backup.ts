@@ -1,0 +1,417 @@
+import {
+  isSessionRecord,
+  loadSessions,
+  MAX_SESSIONS,
+  SESSIONS_STORAGE_KEY,
+  SESSIONS_VERSION,
+} from './sessions.ts';
+import type { SessionRecord } from './sessions.ts';
+
+export const BACKUP_VERSION = 1 as const;
+
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+type JsonObject = Record<string, unknown>;
+
+export interface BackupLearningProfile {
+  version: 1;
+  cards: JsonObject[];
+  currentCardId: string | null;
+  recentCardIds: string[];
+  sessionCount: number;
+  lastLearningAt: string | null;
+  [key: string]: unknown;
+}
+
+export interface BackupDailyPlanStore {
+  version: 1;
+  plans: JsonObject[];
+  [key: string]: unknown;
+}
+
+export interface BackupCurriculum {
+  version: 1;
+  birthDate: string | null;
+  currentUnitId: string;
+  records: JsonObject[];
+  reviewSentenceIds: string[];
+  completedUnitIds: string[];
+  totalExposureCount: number;
+  milestones: JsonObject;
+  lastSelectedSentenceId: string | null;
+  [key: string]: unknown;
+}
+
+export interface Backup {
+  version: typeof BACKUP_VERSION;
+  exportedAt: string;
+  settings: JsonObject | null;
+  learningProfile: BackupLearningProfile;
+  dailyPlan: BackupDailyPlanStore;
+  curriculum: BackupCurriculum;
+  sessions: SessionRecord[];
+}
+
+const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
+const LEARNING_STORAGE_KEY = 'yaya-learning-v1';
+const DAILY_PLAN_STORAGE_KEY = 'yaya-daily-plan-v1';
+const CURRICULUM_STORAGE_KEY = 'yaya-curriculum-v1';
+
+function browserStorage(): StorageLike | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function objectValue(value: unknown): JsonObject | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? value as JsonObject
+    : null;
+}
+
+function pathFor(path: string, field: string): string {
+  return path ? `${path}.${field}` : field;
+}
+
+function required(raw: JsonObject, field: string, path: string): unknown {
+  if (!Object.prototype.hasOwnProperty.call(raw, field)) {
+    throw new Error(`备份缺少必需字段 ${pathFor(path, field)}。`);
+  }
+  return raw[field];
+}
+
+function expectString(value: unknown, path: string): string {
+  if (typeof value !== 'string') throw new Error(`备份字段 ${path} 类型错误，应为字符串。`);
+  return value;
+}
+
+function expectNullableString(value: unknown, path: string): string | null {
+  if (value !== null && typeof value !== 'string') {
+    throw new Error(`备份字段 ${path} 类型错误，应为字符串或 null。`);
+  }
+  return value as string | null;
+}
+
+function expectNonNegativeInteger(value: unknown, path: string): number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    throw new Error(`备份字段 ${path} 类型错误，应为非负整数。`);
+  }
+  return value;
+}
+
+function expectStringArray(value: unknown, path: string): string[] {
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {
+    throw new Error(`备份字段 ${path} 类型错误，应为字符串数组。`);
+  }
+  return value as string[];
+}
+
+function expectObjectArray(value: unknown, path: string): JsonObject[] {
+  if (!Array.isArray(value)) throw new Error(`备份字段 ${path} 类型错误，应为数组。`);
+  return value.map((item, index) => {
+    const object = objectValue(item);
+    if (!object) throw new Error(`备份字段 ${path}[${index}] 类型错误，应为对象。`);
+    return object;
+  });
+}
+
+function expectVersion(raw: JsonObject, path: string): void {
+  const fieldPath = pathFor(path, 'version');
+  const version = required(raw, 'version', path);
+  if (typeof version !== 'number' || !Number.isInteger(version)) {
+    throw new Error(`备份字段 ${fieldPath} 类型错误，应为整数版本号。`);
+  }
+  if (version !== 1) throw new Error(`备份版本不符，仅支持 ${fieldPath}=1。`);
+}
+
+function isIsoTimestamp(value: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
+    && Number.isFinite(Date.parse(value));
+}
+
+function optionalString(raw: JsonObject, field: string, path: string): void {
+  if (Object.prototype.hasOwnProperty.call(raw, field)) expectString(raw[field], pathFor(path, field));
+}
+
+function validateSettings(value: unknown): void {
+  if (value === null) return;
+  const settings = objectValue(value);
+  if (!settings) throw new Error('备份字段 settings 类型错误，应为对象或 null。');
+  for (const field of ['voice', 'speed', 'ageBand', 'birthDate']) optionalString(settings, field, 'settings');
+  if (Object.prototype.hasOwnProperty.call(settings, 'sessionMinutes')) {
+    const value = settings.sessionMinutes;
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new Error('备份字段 settings.sessionMinutes 类型错误，应为有限数字。');
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(settings, 'weeklyThemes')) {
+    expectStringArray(settings.weeklyThemes, 'settings.weeklyThemes');
+  }
+  if (!Object.prototype.hasOwnProperty.call(settings, 'persona')) return;
+  const persona = objectValue(settings.persona);
+  if (!persona) throw new Error('备份字段 settings.persona 类型错误，应为对象。');
+  for (const field of ['id', 'name', 'opening', 'guidance']) optionalString(persona, field, 'settings.persona');
+  for (const field of ['schemaVersion', 'version', 'knowledgeVersion']) {
+    if (Object.prototype.hasOwnProperty.call(persona, field)) {
+      expectNonNegativeInteger(persona[field], `settings.persona.${field}`);
+    }
+  }
+  if (!Object.prototype.hasOwnProperty.call(persona, 'tags')) return;
+  const tags = expectObjectArray(persona.tags, 'settings.persona.tags');
+  tags.forEach((tag, index) => {
+    const path = `settings.persona.tags[${index}]`;
+    expectString(required(tag, 'id', path), `${path}.id`);
+    expectString(required(tag, 'label', path), `${path}.label`);
+    expectNonNegativeInteger(required(tag, 'version', path), `${path}.version`);
+  });
+}
+
+function validateLearningCard(card: JsonObject, path: string): void {
+  for (const field of ['id', 'english', 'chinese']) expectString(required(card, field, path), `${path}.${field}`);
+  for (const field of ['phonetic', 'example', 'exampleChinese', 'category', 'lastSeenAt', 'source']) {
+    optionalString(card, field, path);
+  }
+  for (const field of ['aliases', 'facts', 'prompts']) {
+    if (Object.prototype.hasOwnProperty.call(card, field)) expectStringArray(card[field], `${path}.${field}`);
+  }
+  for (const field of ['seenCount', 'practiceCount', 'successCount', 'exposureCount']) {
+    if (Object.prototype.hasOwnProperty.call(card, field)) {
+      expectNonNegativeInteger(card[field], `${path}.${field}`);
+    }
+  }
+}
+
+function validateLearningProfile(value: unknown): void {
+  const profile = objectValue(value);
+  if (!profile) throw new Error('备份字段 learningProfile 类型错误，应为对象。');
+  expectVersion(profile, 'learningProfile');
+  const cards = expectObjectArray(required(profile, 'cards', 'learningProfile'), 'learningProfile.cards');
+  cards.forEach((card, index) => validateLearningCard(card, `learningProfile.cards[${index}]`));
+  expectNullableString(required(profile, 'currentCardId', 'learningProfile'), 'learningProfile.currentCardId');
+  expectStringArray(required(profile, 'recentCardIds', 'learningProfile'), 'learningProfile.recentCardIds');
+  expectNonNegativeInteger(required(profile, 'sessionCount', 'learningProfile'), 'learningProfile.sessionCount');
+  expectNullableString(required(profile, 'lastLearningAt', 'learningProfile'), 'learningProfile.lastLearningAt');
+}
+
+function validateDailyPlan(value: unknown): void {
+  const store = objectValue(value);
+  if (!store) throw new Error('备份字段 dailyPlan 类型错误，应为对象。');
+  expectVersion(store, 'dailyPlan');
+  const plans = expectObjectArray(required(store, 'plans', 'dailyPlan'), 'dailyPlan.plans');
+  plans.forEach((plan, index) => {
+    const path = `dailyPlan.plans[${index}]`;
+    expectString(required(plan, 'date', path), `${path}.date`);
+    expectString(required(plan, 'scenario', path), `${path}.scenario`);
+    const sentences = expectObjectArray(required(plan, 'sentences', path), `${path}.sentences`);
+    sentences.forEach((sentence, sentenceIndex) => {
+      const sentencePath = `${path}.sentences[${sentenceIndex}]`;
+      for (const field of ['id', 'en', 'zh']) {
+        expectString(required(sentence, field, sentencePath), `${sentencePath}.${field}`);
+      }
+      if (typeof required(sentence, 'isNew', sentencePath) !== 'boolean') {
+        throw new Error(`备份字段 ${sentencePath}.isNew 类型错误，应为布尔值。`);
+      }
+      expectNonNegativeInteger(required(sentence, 'usedCount', sentencePath), `${sentencePath}.usedCount`);
+    });
+    const coreWords = expectObjectArray(required(plan, 'coreWords', path), `${path}.coreWords`);
+    coreWords.forEach((word, wordIndex) => {
+      const wordPath = `${path}.coreWords[${wordIndex}]`;
+      expectString(required(word, 'en', wordPath), `${wordPath}.en`);
+      expectString(required(word, 'zh', wordPath), `${wordPath}.zh`);
+    });
+    if (Object.prototype.hasOwnProperty.call(plan, 'themes')) expectStringArray(plan.themes, `${path}.themes`);
+  });
+}
+
+function validateCurriculum(value: unknown): void {
+  const curriculum = objectValue(value);
+  if (!curriculum) throw new Error('备份字段 curriculum 类型错误，应为对象。');
+  expectVersion(curriculum, 'curriculum');
+  expectNullableString(required(curriculum, 'birthDate', 'curriculum'), 'curriculum.birthDate');
+  expectString(required(curriculum, 'currentUnitId', 'curriculum'), 'curriculum.currentUnitId');
+  const records = expectObjectArray(required(curriculum, 'records', 'curriculum'), 'curriculum.records');
+  records.forEach((record, index) => {
+    const path = `curriculum.records[${index}]`;
+    for (const field of ['sentenceId', 'en', 'zh']) expectString(required(record, field, path), `${path}.${field}`);
+    for (const field of ['exposureCount', 'childRespondedCount']) {
+      expectNonNegativeInteger(required(record, field, path), `${path}.${field}`);
+    }
+    for (const field of ['firstHeardAt', 'lastHeardAt']) {
+      expectNullableString(required(record, field, path), `${path}.${field}`);
+    }
+    expectStringArray(required(record, 'heardDates', path), `${path}.heardDates`);
+  });
+  expectStringArray(required(curriculum, 'reviewSentenceIds', 'curriculum'), 'curriculum.reviewSentenceIds');
+  expectStringArray(required(curriculum, 'completedUnitIds', 'curriculum'), 'curriculum.completedUnitIds');
+  expectNonNegativeInteger(required(curriculum, 'totalExposureCount', 'curriculum'), 'curriculum.totalExposureCount');
+  const milestones = objectValue(required(curriculum, 'milestones', 'curriculum'));
+  if (!milestones) throw new Error('备份字段 curriculum.milestones 类型错误，应为对象。');
+  for (const field of ['firstUtteranceAt', 'firstTwoWordUtteranceAt', 'hundredExposuresAt', 'firstUnitCompletedAt']) {
+    expectNullableString(required(milestones, field, 'curriculum.milestones'), `curriculum.milestones.${field}`);
+  }
+  expectNullableString(
+    required(curriculum, 'lastSelectedSentenceId', 'curriculum'),
+    'curriculum.lastSelectedSentenceId',
+  );
+}
+
+function validateSessions(value: unknown): void {
+  if (!Array.isArray(value)) throw new Error('备份字段 sessions 类型错误，应为会话记录数组。');
+  if (value.length > MAX_SESSIONS) throw new Error(`备份字段 sessions 超过 ${MAX_SESSIONS} 条上限。`);
+  value.forEach((record, index) => {
+    if (!isSessionRecord(record)) {
+      throw new Error(`备份字段 sessions[${index}] 的会话记录损坏、缺少字段或字段类型错误。`);
+    }
+  });
+}
+
+function validateBackup(value: unknown): Backup {
+  const backup = objectValue(value);
+  if (!backup) throw new Error('备份内容必须是 JSON 对象。');
+  expectVersion(backup, '');
+  const exportedAt = expectString(required(backup, 'exportedAt', ''), 'exportedAt');
+  if (!isIsoTimestamp(exportedAt)) throw new Error('备份字段 exportedAt 必须是有效的 ISO 时间字符串。');
+  validateSettings(required(backup, 'settings', ''));
+  validateLearningProfile(required(backup, 'learningProfile', ''));
+  validateDailyPlan(required(backup, 'dailyPlan', ''));
+  validateCurriculum(required(backup, 'curriculum', ''));
+  validateSessions(required(backup, 'sessions', ''));
+  return backup as unknown as Backup;
+}
+
+function defaultLearningProfile(): BackupLearningProfile {
+  return { version: 1, cards: [], currentCardId: null, recentCardIds: [], sessionCount: 0, lastLearningAt: null };
+}
+
+function defaultDailyPlan(): BackupDailyPlanStore {
+  return { version: 1, plans: [] };
+}
+
+function defaultCurriculum(): BackupCurriculum {
+  return {
+    version: 1,
+    birthDate: null,
+    currentUnitId: 'unit-23-meals',
+    records: [],
+    reviewSentenceIds: [],
+    completedUnitIds: [],
+    totalExposureCount: 0,
+    milestones: {
+      firstUtteranceAt: null,
+      firstTwoWordUtteranceAt: null,
+      hundredExposuresAt: null,
+      firstUnitCompletedAt: null,
+    },
+    lastSelectedSentenceId: null,
+  };
+}
+
+function readJson(storage: StorageLike | null, key: string): unknown {
+  if (!storage) return undefined;
+  try {
+    const value = storage.getItem(key);
+    return value === null ? undefined : JSON.parse(value) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+function compatible<T>(value: unknown, fallback: () => T, validate: (value: unknown) => void): T {
+  try {
+    validate(value);
+    return value as T;
+  } catch {
+    return fallback();
+  }
+}
+
+function learningForBackup(value: unknown): BackupLearningProfile {
+  const raw = objectValue(value);
+  if (!raw || raw.version !== 1 || !Array.isArray(raw.cards)) return defaultLearningProfile();
+  const candidate = {
+    ...raw,
+    version: 1,
+    cards: raw.cards,
+    currentCardId: typeof raw.currentCardId === 'string' || raw.currentCardId === null ? raw.currentCardId : null,
+    recentCardIds: Array.isArray(raw.recentCardIds) && raw.recentCardIds.every((id) => typeof id === 'string')
+      ? raw.recentCardIds
+      : [],
+    sessionCount: typeof raw.sessionCount === 'number' && Number.isSafeInteger(raw.sessionCount) && raw.sessionCount >= 0
+      ? raw.sessionCount
+      : 0,
+    lastLearningAt: typeof raw.lastLearningAt === 'string' || raw.lastLearningAt === null ? raw.lastLearningAt : null,
+  };
+  return compatible(candidate, defaultLearningProfile, validateLearningProfile);
+}
+
+export function createBackup(storage: StorageLike | null, now = new Date()): Backup {
+  if (Number.isNaN(now.getTime())) throw new Error('导出时间无效，无法创建备份。');
+  return {
+    version: BACKUP_VERSION,
+    exportedAt: now.toISOString(),
+    settings: compatible(readJson(storage, SETTINGS_STORAGE_KEY) ?? null, () => null, validateSettings),
+    learningProfile: learningForBackup(readJson(storage, LEARNING_STORAGE_KEY)),
+    dailyPlan: compatible(readJson(storage, DAILY_PLAN_STORAGE_KEY), defaultDailyPlan, validateDailyPlan),
+    curriculum: compatible(readJson(storage, CURRICULUM_STORAGE_KEY), defaultCurriculum, validateCurriculum),
+    sessions: loadSessions(storage),
+  };
+}
+
+function serialized(value: unknown): string {
+  try {
+    return JSON.stringify(value);
+  } catch {
+    throw new Error('备份包含无法序列化的数据，导入已取消。');
+  }
+}
+
+export function importAll(json: string | unknown, storage: StorageLike): Backup {
+  let value: unknown = json;
+  if (typeof json === 'string') {
+    try {
+      value = JSON.parse(json) as unknown;
+    } catch {
+      throw new Error('备份 JSON 损坏或格式不正确，无法导入。');
+    }
+  }
+  const backup = validateBackup(value);
+  const values: Array<readonly [string, string]> = [
+    [SETTINGS_STORAGE_KEY, serialized(backup.settings)],
+    [LEARNING_STORAGE_KEY, serialized(backup.learningProfile)],
+    [DAILY_PLAN_STORAGE_KEY, serialized(backup.dailyPlan)],
+    [CURRICULUM_STORAGE_KEY, serialized(backup.curriculum)],
+    [SESSIONS_STORAGE_KEY, serialized({ version: SESSIONS_VERSION, sessions: backup.sessions })],
+  ];
+  if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
+  try {
+    for (const [key, value] of values) storage.setItem(key, value);
+  } catch {
+    throw new Error('本机存储写入失败，备份未能完整导入。');
+  }
+  return backup;
+}
+
+export function exportAll(storage: StorageLike | null = browserStorage(), now = new Date()): string {
+  const backup = createBackup(storage, now);
+  const json = JSON.stringify(backup, null, 2);
+  if (typeof document === 'undefined'
+    || typeof Blob === 'undefined'
+    || typeof URL === 'undefined'
+    || typeof URL.createObjectURL !== 'function') return json;
+
+  const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+  try {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `yaya-backup-${backup.exportedAt.slice(0, 10)}.json`;
+    link.style.display = 'none';
+    document.body?.appendChild(link);
+    link.click();
+    link.remove();
+  } finally {
+    if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+  }
+  return json;
+}

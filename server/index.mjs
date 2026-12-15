@@ -7,9 +7,21 @@ import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import selfsigned from 'selfsigned';
 import { adminOverview, createAdminHandler } from '../functions/admin.mjs';
+import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from '../functions/access.mjs';
 import { CONTENT_SECURITY_POLICY, normalizeAliyunAudioUrl, redactSecrets } from '../functions/security.mjs';
 import { createVoiceHandler } from '../functions/voice.mjs';
 import { attachExpressPerformance } from '../functions/performance.mjs';
+import { REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
+import {
+  buildPlanRequest,
+  buildTalkRequest,
+  extractDialogueContent,
+  fallbackTalk,
+  normalizePlan,
+  normalizeTalk,
+  validatePlanInput,
+  validateTalkInput,
+} from '../shared/dialogue.mjs';
 import {
   buildVisionRequest,
   extractMessageContent,
@@ -17,18 +29,6 @@ import {
   SUPPORTED_VOICES,
   validateImageInput,
 } from './validation.mjs';
-
-const REALTIME_MODEL = 'qwen3.8-omni-flash-realtime';
-const VISION_MODEL = 'qwen3.8-omni-flash';
-const TTS_MODEL = 'qwen3-tts-flash';
-const REGIONS = {
-  'cn-beijing': {
-    dashscope: 'https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
-  },
-  'ap-southeast-1': {
-    dashscope: 'https://dashscope-intl.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation',
-  },
-};
 
 const region = process.env.DASHSCOPE_REGION || 'cn-beijing';
 if (!Object.hasOwn(REGIONS, region)) throw new Error('DASHSCOPE_REGION 仅支持 cn-beijing 或 ap-southeast-1。');
@@ -38,6 +38,7 @@ if (workspaceId && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(workspaceId)) {
   throw new Error('DASHSCOPE_WORKSPACE_ID 格式不正确。');
 }
 const configured = Boolean(apiKey && workspaceId);
+const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 const useHttps = process.argv.includes('--https') || Boolean(process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE);
 const port = Number(process.env.PORT || 5173);
@@ -81,11 +82,23 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+app.use('/api', async (req, res, next) => {
+  if (!appPassphrase || req.path === '/config' || req.path.startsWith('/admin')) return next();
+  if (!validAppPassphrase(appPassphrase)) return res.status(503).json({ error: '访问口令的服务端配置不正确。' });
+  try {
+    if (await appPassphraseMatches(req.get('X-App-Passphrase') || '', appPassphrase)) return next();
+    return res.status(401).json({ error: '访问口令不正确，请家长重新输入。' });
+  } catch (error) {
+    next(error);
+  }
+});
 app.use('/api/realtime/offer', express.text({ type: () => true, limit: '64kb' }));
 app.use('/api/admin/voice', express.json({ limit: '15mb' }));
 app.use('/api/admin/login', express.json({ limit: '4kb' }));
 app.use('/api/admin/logout', express.json({ limit: '4kb' }));
 app.use('/api/speak', express.json({ limit: '16kb' }));
+app.use('/api/plan', express.json({ limit: '64kb' }));
+app.use('/api/talk', express.json({ limit: '128kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
@@ -120,17 +133,20 @@ function aiLimiter(limit) {
     limit,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
-    message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。' },
+    message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。', retryAfter: 60 },
   });
 }
 
 const realtimeLimiter = aiLimiter(6);
 const identifyLimiter = aiLimiter(12);
+const planLimiter = aiLimiter(6);
+const talkLimiter = aiLimiter(60);
 const speakLimiter = aiLimiter(30);
 
 app.get('/api/config', (req, res) => {
   res.json({
     configured,
+    passphraseRequired: Boolean(appPassphrase),
     region,
     realtimeModel: REALTIME_MODEL,
     visionModel: VISION_MODEL,
@@ -198,6 +214,58 @@ app.post('/api/identify', identifyLimiter, async (req, res) => {
       ? '芽芽看得有点久，这次超时了，请再试一次。'
       : '识物服务暂时不可用，请检查网络后重试。';
     res.status(502).json({ error: message });
+  }
+});
+
+app.post('/api/plan', planLimiter, async (req, res) => {
+  if (!requireConfiguration(res)) return;
+  let input;
+  try {
+    input = validatePlanInput(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  let response;
+  try {
+    response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildPlanRequest(input)),
+      signal: AbortSignal.timeout(45_000),
+    });
+  } catch (error) {
+    const message = error?.name === 'TimeoutError' ? '今日句卡生成超时，请再试一次。' : '今日句卡服务暂时不可用，请稍后重试。';
+    return res.status(502).json({ error: message });
+  }
+  if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '今日句卡生成失败') });
+  try {
+    const data = await response.json();
+    res.json(normalizePlan(extractDialogueContent(data), input));
+  } catch (error) {
+    res.status(400).json({ error: error instanceof Error ? error.message : '今日句卡返回格式异常，请重试。' });
+  }
+});
+
+app.post('/api/talk', talkLimiter, async (req, res) => {
+  if (!requireConfiguration(res)) return;
+  let input;
+  try {
+    input = validateTalkInput(req.body);
+  } catch (error) {
+    return res.status(400).json({ error: error.message });
+  }
+  try {
+    const response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildTalkRequest(input)),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) throw new Error('talk upstream failed');
+    const data = await response.json();
+    res.json(normalizeTalk(extractDialogueContent(data)));
+  } catch {
+    res.json(fallbackTalk(input.plan, input.history));
   }
 });
 

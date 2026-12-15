@@ -104,6 +104,16 @@ test('all age bands adapt teaching without forcing answers or criticizing silenc
   assert.match(older, /短句和生活化表达/);
 });
 
+test('birth-date curriculum stages pass the same local persona regression', () => {
+  const now = new Date();
+  const birthDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 25, 1)).toISOString().slice(0, 10);
+  const settings = { ...DEFAULT_SETTINGS, birthDate };
+  const checks = runPersonaRegression(settings);
+  assert.equal(checks.length, 8);
+  assert.ok(checks.every((check) => check.passed));
+  assert.match(checks.find((check) => check.id === 'age-adaptation').detail, /25个月/);
+});
+
 test('settings writes tolerate unavailable local storage', () => {
   const storage = {
     getItem: () => { throw new Error('blocked'); },

@@ -1,5 +1,6 @@
 export type VoiceId = 'Serena' | 'Momo' | 'Jennifer' | 'Aiden';
 export type SpeechSpeed = 'very-slow' | 'slow' | 'natural';
+export type SessionMinutes = 4 | 8 | 12;
 export type AgeBand = '2-3' | '3-4' | '4-6';
 export type SessionPhase = 'idle' | 'requesting' | 'connecting' | 'listening' | 'thinking' | 'speaking';
 
@@ -23,7 +24,10 @@ export interface TutorPersona {
 export interface TutorSettings {
   voice: VoiceId;
   speed: SpeechSpeed;
+  sessionMinutes: SessionMinutes;
   ageBand: AgeBand;
+  birthDate: string;
+  weeklyThemes: string[];
   persona: TutorPersona;
 }
 
@@ -88,6 +92,7 @@ export interface LearningCard extends ObjectKnowledge {
   seenCount: number;
   practiceCount: number;
   successCount: number;
+  exposureCount: number;
   lastSeenAt: string;
   source: 'builtin' | 'identified';
 }
@@ -124,11 +129,41 @@ export interface ChatMessage {
   id: string;
   role: 'assistant' | 'child' | 'system';
   text: string;
+  translation?: string;
   pending?: boolean;
+}
+
+export type TalkState = 'model' | 'wait' | 'recast' | 'next';
+
+export interface DailyPlanCandidate {
+  id: string;
+  en: string;
+  zh: string;
+  isNew: boolean;
+}
+
+export interface DailyPlanRequest {
+  date: string;
+  recentSentences: string[];
+  ageMonths?: number;
+  themes?: string[];
+  sentenceCandidates?: DailyPlanCandidate[];
+}
+
+export interface TalkHistoryItem {
+  role: 'child' | 'assistant';
+  text: string;
+}
+
+export interface TalkResult {
+  en: string;
+  zh: string;
+  state: TalkState;
 }
 
 export interface AppConfig {
   configured: boolean;
+  passphraseRequired?: boolean;
   region: string;
   realtimeModel: string;
   visionModel: string;

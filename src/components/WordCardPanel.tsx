@@ -21,7 +21,7 @@ export function WordCardPanel({ word, speaking, celebrating, onSpeak }: WordCard
   return (
     <section className="word-card" aria-label={`当前单词 ${word.english}`}>
       {celebrating && (
-        <div className="praise-pop" role="status"><Star size={20} fill="currentColor" /><strong>说得真棒！</strong><Sparkles size={18} /></div>
+        <div className="praise-pop" role="status"><Star size={20} fill="currentColor" /><strong>听到你的声音啦！</strong><Sparkles size={18} /></div>
       )}
       <div className="word-card-heading">
         <span><Lightbulb size={14} /> 小小新发现</span>

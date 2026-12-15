@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react';
-import { Check, Database, Globe2, LockKeyhole, Plus, Share, ShieldCheck, Speaker, Trash2, X } from 'lucide-react';
-import { AGE_BANDS, SPEEDS, VOICES } from '../lib/data';
-import type { AgeBand, AppConfig, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
+import { Check, Database, Download, Globe2, LockKeyhole, Plus, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
+import { AGE_DESCRIPTION, AGE_LABEL } from '../lib/ageProfile';
+import { SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
+import { BOOK_PATTERNS } from '../lib/bookPatterns';
+import type { AppConfig, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
+import type { CurriculumState } from '../lib/curriculum';
+import { getCurrentUnit, stageForAge } from '../lib/curriculum';
+import type { DailyPlan } from '../lib/dailyPlan';
+import type { SessionRecord } from '../lib/sessions';
 
 interface SettingsSheetProps {
   open: boolean;
@@ -14,14 +20,23 @@ interface SettingsSheetProps {
   onParentConsent: (accepted: boolean) => void;
   onClearLearning: () => void;
   onClose: () => void;
-  onAgeBand: (ageBand: AgeBand) => void;
   onVoice: (voice: VoiceId) => void;
   onSpeed: (speed: SpeechSpeed) => void;
+  onSessionMinutes: (minutes: SessionMinutes) => void;
+  onBirthDate: (birthDate: string) => void;
+  onWeeklyThemes: (themes: string[]) => void;
+  curriculum: CurriculumState;
+  dailyPlan: DailyPlan | null;
+  sessions: readonly SessionRecord[];
+  ageMonths: number;
+  onExportBackup: () => void;
+  onImportBackup: (file: File) => void;
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onAgeBand, onVoice, onSpeed, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
@@ -29,6 +44,28 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weekStartTime = weekStart.getTime();
+  const weekStartDate = weekStart.toISOString().slice(0, 10);
+  const weekSessions = sessions.filter((session) => Date.parse(session.startedAt) >= weekStartTime);
+  const childUtterances = weekSessions.reduce((total, session) => total + session.childUtterances, 0);
+  const sessionDurationMs = weekSessions.reduce((total, session) => total + session.durationMs, 0);
+  const weekSentences = new Map(curriculum.records
+    .filter((record) => record.heardDates.some((date) => date >= weekStartDate))
+    .map((record) => [record.sentenceId, { en: record.en, zh: record.zh, exposureCount: record.exposureCount }]));
+  if (dailyPlan && dailyPlan.date >= weekStartDate) {
+    dailyPlan.sentences.forEach((sentence) => {
+      if (!weekSentences.has(sentence.id)) weekSentences.set(sentence.id, { en: sentence.en, zh: sentence.zh, exposureCount: 0 });
+    });
+  }
+  const milestones = [
+    ['第一次主动发声', curriculum.milestones.firstUtteranceAt],
+    ['第一次连续说两个词', curriculum.milestones.firstTwoWordUtteranceAt],
+    ['累计曝光 100 次', curriculum.milestones.hundredExposuresAt],
+    ['完成第一个单元', curriculum.milestones.firstUnitCompletedAt],
+  ].filter((entry): entry is [string, string] => Boolean(entry[1]));
   return (
     <dialog
       ref={dialogRef}
@@ -44,11 +81,58 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </header>
 
         <section className="settings-section">
-          <div className="setting-title-row"><div><h3>孩子当前年龄段</h3><p>先选学习起点，芽芽再按实际开口表现调整</p></div></div>
+          <div className="setting-title-row"><div><h3>孩子出生日期</h3><p>{AGE_DESCRIPTION}，按实际回应温和调整节奏</p></div></div>
           <div className="speed-options age-options">
-            {AGE_BANDS.map((age) => (
-              <button type="button" key={age.id} className={settings.ageBand === age.id ? 'selected' : ''} onClick={() => onAgeBand(age.id)} aria-pressed={settings.ageBand === age.id}>
-                <strong>{age.name}</strong><small>{age.description}</small>
+            <div className="fixed-age-profile"><strong>{AGE_LABEL}</strong><small>不填出生日期时按 23 个月；填写后在阶段边界自动切换</small></div>
+          </div>
+          <label className="birth-date-field">出生日期（可选）<input type="date" value={settings.birthDate} max="9999-12-31" onChange={(event) => onBirthDate(event.target.value)} /></label>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>本周在读 / 在看</h3><p>最多 3 项；可选择内置绘本，也可以手写“动物”“洗澡”等主题词</p></div></div>
+          <div className="weekly-theme-inputs">
+            {[0, 1, 2].map((index) => (
+              <input
+                key={index}
+                type="text"
+                list="weekly-book-options"
+                value={settings.weeklyThemes[index] || ''}
+                maxLength={40}
+                placeholder={`主题 ${index + 1}（可选）`}
+                aria-label={`本周主题 ${index + 1}`}
+                onChange={(event) => {
+                  const next = [...settings.weeklyThemes];
+                  next[index] = event.target.value;
+                  onWeeklyThemes(next.filter((theme) => theme.trim()).slice(0, 3));
+                }}
+              />
+            ))}
+          </div>
+          <datalist id="weekly-book-options">{BOOK_PATTERNS.map((book) => <option key={book.id} value={book.title} />)}</datalist>
+        </section>
+
+        <section className="settings-section learning-progress" aria-label="学习进度">
+          <div className="setting-title-row"><div><h3>学习进度</h3><p>只记录接触与参与事实，不代表说对或掌握</p></div></div>
+          <div className="progress-summary">
+            <span><small>月龄</small><strong>{ageMonths} 个月</strong></span>
+            <span><small>当前阶段</small><strong>{stageForAge(ageMonths).fromMonths}–{stageForAge(ageMonths).toMonths} 月</strong></span>
+            <span><small>当前单元</small><strong>{getCurrentUnit(curriculum).theme}</strong></span>
+          </div>
+          <div className="week-progress-facts"><span>本周主动发声 <strong>{childUtterances}</strong> 次</span><span>总会话时长 <strong>{(sessionDurationMs / 60_000).toFixed(1)}</strong> 分钟</span></div>
+          {weekSentences.size ? (
+            <ul className="progress-sentences">
+              {[...weekSentences.entries()].map(([id, sentence]) => <li key={id}><div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div><small>曝光 {sentence.exposureCount} 次</small></li>)}
+            </ul>
+          ) : <p>本周还没有句卡记录。</p>}
+          <div className="milestone-list"><strong>已达成里程碑</strong>{milestones.length ? <ul>{milestones.map(([label, date]) => <li key={label}>{label}<small>{new Date(date).toLocaleDateString()}</small></li>)}</ul> : <p>尚未达成，会随真实使用自动记录。</p>}</div>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>单次学习时长</h3><p>到点由芽芽说 Bye-bye! See you tomorrow.，再自动结束</p></div></div>
+          <div className="speed-options session-duration-options">
+            {SESSION_MINUTE_OPTIONS.map((minutes) => (
+              <button type="button" key={minutes} className={settings.sessionMinutes === minutes ? 'selected' : ''} onClick={() => onSessionMinutes(minutes)} aria-pressed={settings.sessionMinutes === minutes}>
+                <strong>{minutes} 分钟</strong><small>{minutes === 8 ? '默认时长' : minutes < 8 ? '短时练习' : '延长练习'}</small>
               </button>
             ))}
           </div>
@@ -80,6 +164,25 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           </div>
         </section>
 
+        <section className="settings-section backup-section">
+          <div className="setting-title-row"><div><h3>本机数据备份</h3><p>包含设置、句卡、课程和会话汇总；不包含原始音视频或完整对话</p></div></div>
+          <div className="backup-actions">
+            <button type="button" onClick={onExportBackup}><Download size={17} />导出备份</button>
+            <button type="button" onClick={() => importInputRef.current?.click()}><Upload size={17} />导入恢复</button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) onImportBackup(file);
+              }}
+            />
+          </div>
+        </section>
+
         <section className="settings-section settings-info-section">
           <h3>家长授权与隐私</h3>
           <label className="consent-row">
@@ -88,7 +191,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           </label>
           <div className="info-row"><ShieldCheck size={20} /><div><strong>{secure ? '当前是安全连接' : '当前未启用 HTTPS'}</strong><p>{secure ? '结束学习会停止本设备的摄像头、麦克风采集和实时发送。' : 'iPhone / iPad 真机需要 HTTPS 才能开启摄像头和麦克风。'}</p></div></div>
           <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理。本应用不主动把儿童原始音视频保存到自有数据库；百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
-          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、练习次数和学习状态；当前有 {learningCardCount} 张，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
+          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、播放次数和学习状态；当前有 {learningCardCount} 张，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
           <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>
           <div className="info-row"><Plus size={20} /><div><strong>添加到 iPhone / iPad 主屏幕</strong><p className="inline-help">在 Safari 点 <Share size={15} /> 分享，再选“添加到主屏幕”。横屏、竖屏都可以使用。</p></div></div>
         </section>

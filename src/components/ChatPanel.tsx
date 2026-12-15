@@ -33,7 +33,12 @@ export function ChatPanel({ messages, phase, liveActive }: { messages: ChatMessa
             <div className="message-content">
               <span className="message-author">{message.role === 'assistant' ? '芽芽' : message.role === 'child' ? '宝贝' : '小提示'}</span>
               <div className="message-bubble">
-                {message.pending && !message.text ? <span className="typing-dots"><i /><i /><i /></span> : message.text}
+                {message.pending && !message.text ? <span className="typing-dots"><i /><i /><i /></span> : message.role === 'assistant' ? (
+                  <>
+                    <span className="message-original">{message.text}</span>
+                    {message.translation && <span className="message-translation" lang="zh-CN">{message.translation}</span>}
+                  </>
+                ) : message.text}
               </div>
             </div>
           </div>

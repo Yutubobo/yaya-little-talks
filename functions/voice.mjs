@@ -1,8 +1,9 @@
 import { normalizeAliyunAudioUrl, readBody, redactSecrets } from './security.mjs';
+import { VISION_MODEL } from '../shared/models.mjs';
 
 const CUSTOMIZATION_PATH = '/api/v1/services/audio/tts/customization';
 const SYNTHESIS_PATH = '/api/v1/services/audio/tts/SpeechSynthesizer';
-const ANALYSIS_MODEL = 'qwen3.8-omni-flash';
+const ANALYSIS_MODEL = VISION_MODEL;
 const DEFAULT_PREVIEW_TEXT = '你好呀，我是芽芽。这是苹果，apple。I eat an apple. 我吃一个苹果。再听一遍，apple。';
 
 export const VOICE_MODELS = [

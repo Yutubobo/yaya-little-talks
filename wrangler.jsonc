@@ -19,6 +19,16 @@
       "simple": { "limit": 12, "period": 60 }
     },
     {
+      "name": "YAYA_PLAN_LIMITER",
+      "namespace_id": "91472105",
+      "simple": { "limit": 6, "period": 60 }
+    },
+    {
+      "name": "YAYA_TALK_LIMITER",
+      "namespace_id": "91472106",
+      "simple": { "limit": 60, "period": 60 }
+    },
+    {
       "name": "YAYA_SPEAK_LIMITER",
       "namespace_id": "91472103",
       "simple": { "limit": 30, "period": 60 }

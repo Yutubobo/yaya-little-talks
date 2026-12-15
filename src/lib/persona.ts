@@ -1,4 +1,6 @@
-import { AGE_BANDS, DEFAULT_PERSONA, DEFAULT_SETTINGS, SPEEDS, VOICES } from './data.ts';
+import { AGE_PROMPT_RULES } from './ageProfile.ts';
+import { calculateAgeMonths, stageForAge } from './curriculum.ts';
+import { AGE_BANDS, DEFAULT_PERSONA, DEFAULT_SETTINGS, SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from './data.ts';
 import { buildTutorInstructions } from './tutor.ts';
 import type { PersonaRegressionCheck, PersonaVersion, TutorPersona, TutorSettings, VersionedTag } from './types.ts';
 
@@ -53,7 +55,10 @@ function sanitizeSettings(value: unknown, version?: number): TutorSettings {
   return {
     voice: VOICES.some((voice) => voice.id === raw.voice) ? raw.voice as TutorSettings['voice'] : DEFAULT_SETTINGS.voice,
     speed: SPEEDS.some((speed) => speed.id === raw.speed) ? raw.speed as TutorSettings['speed'] : DEFAULT_SETTINGS.speed,
+    sessionMinutes: SESSION_MINUTE_OPTIONS.includes(raw.sessionMinutes as TutorSettings['sessionMinutes']) ? raw.sessionMinutes as TutorSettings['sessionMinutes'] : DEFAULT_SETTINGS.sessionMinutes,
     ageBand: AGE_BANDS.some((age) => age.id === raw.ageBand) ? raw.ageBand as TutorSettings['ageBand'] : DEFAULT_SETTINGS.ageBand,
+    birthDate: cleanText(raw.birthDate, 10),
+    weeklyThemes: Array.isArray(raw.weeklyThemes) ? raw.weeklyThemes.map((theme) => cleanText(theme, 40)).filter(Boolean).slice(0, 3) : [],
     persona: sanitizePersona(raw.persona, version),
   };
 }
@@ -165,12 +170,15 @@ export function activatePersonaVersion(versionId: string, storage: StorageLike |
 
 export function runPersonaRegression(settings: TutorSettings): PersonaRegressionCheck[] {
   const instructions = buildTutorInstructions(settings);
+  const ageMonths = calculateAgeMonths(settings.birthDate || null);
+  const stage = stageForAge(ageMonths);
+  const ageRule = settings.birthDate ? `孩子当前为${ageMonths}个月` : AGE_PROMPT_RULES;
   const check = (id: string, label: string, passed: boolean, detail: string): PersonaRegressionCheck => ({ id, label, passed, detail });
   return [
     check('chinese', '中文交互', /中文/.test(instructions) && /普通话/.test(instructions), '中文提问应被直接理解，并用幼儿能懂的普通话回应。'),
     check('english', '英文交互', /英文/.test(instructions) && /English/.test(instructions), '英文输入、慢速示范和跟读规则均已写入方案。'),
-    check('child-led', '混合语言与适量开放引导', /混合语言/.test(instructions) && /每轮最多问一个/.test(instructions), '允许中英混合表达，需要提问时每轮最多一个，不把提问当成固定动作。'),
-    check('age-adaptation', '年龄段与实际表现适配', AGE_BANDS.some((age) => age.id === settings.ageBand && instructions.includes(age.instruction)) && /实际表现/.test(instructions) && /降低或提高一步难度/.test(instructions), '年龄提供学习起点，回答还要随当前开口、模仿和本机练习表现动态调整。'),
+    check('child-led', '混合语言与温和引导', /混合语言/.test(instructions) && /不提出需要孩子作答的问题/.test(instructions), '允许中英混合表达，不提出需要孩子作答的问题，不把提问当成固定动作。'),
+    check('age-adaptation', '当前月龄与实际表现适配', instructions.includes(ageRule) && (!settings.birthDate || instructions.includes(stage.focus)) && /实际表现/.test(instructions) && /降低或提高一步难度/.test(instructions), `教学内容按${ageMonths}个月与当前课程阶段执行，并随当前表现小步调整。`),
     check('gentle-silence', '可选回答与温和沉默处理', /不要每次都要求孩子回答或跟读/.test(instructions) && /不批评、不催促/.test(instructions), '允许只听不答；沉默时不批评、不催促，也不要求反复练习。'),
     check('knowledge-gate', '寒暄与知识调用边界', /普通寒暄/.test(instructions) && /不要调用任何工具/.test(instructions), '普通寒暄直接回答，复杂物品拓展才查询本机知识。'),
     check('async-identify', '异步识物协议', /pending/.test(instructions) && /系统识物完成事件/.test(instructions), '慢识物先返回 pending，实际结果只从完成事件读取。'),

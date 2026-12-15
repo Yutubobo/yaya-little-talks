@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SpeechSpeed, VoiceId } from '../lib/types';
 import { SPEEDS } from '../lib/data';
 import { apiUrl } from '../lib/api';
+import { appPassphraseHeaders, reportAppPassphraseRejected } from '../lib/access';
 import { createPerformanceRequestId, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from '../lib/performance';
 
 interface SpeakOptions {
@@ -10,6 +11,7 @@ interface SpeakOptions {
   speed: SpeechSpeed;
   configured: boolean;
   onPlaybackChange?: (playing: boolean) => void;
+  onPlaybackEnd?: () => void;
 }
 
 export function useSpeech() {
@@ -63,7 +65,7 @@ export function useSpeech() {
 
   useEffect(() => stop, [stop]);
 
-  const browserSpeak = useCallback((generation: number, text: string, speed: SpeechSpeed, onPlaybackChange?: (playing: boolean) => void) => {
+  const browserSpeak = useCallback((generation: number, text: string, speed: SpeechSpeed, onPlaybackChange?: (playing: boolean) => void, onPlaybackEnd?: () => void) => {
     if (!('speechSynthesis' in window)) throw new Error('当前设备暂不支持语音播放。');
     if (generation !== generationRef.current) return;
     const utterance = new SpeechSynthesisUtterance(text);
@@ -79,14 +81,19 @@ export function useSpeech() {
       setSpeaking(true);
       onPlaybackChange?.(true);
     };
-    utterance.onend = utterance.onerror = () => {
+    utterance.onend = () => {
+      if (utteranceRef.current !== utterance) return;
+      onPlaybackEnd?.();
+      finish(generation);
+    };
+    utterance.onerror = () => {
       if (utteranceRef.current !== utterance) return;
       finish(generation);
     };
     window.speechSynthesis.speak(utterance);
   }, [finish]);
 
-  const speak = useCallback(({ text, voice, speed, configured, onPlaybackChange }: SpeakOptions): Promise<void> => {
+  const speak = useCallback(({ text, voice, speed, configured, onPlaybackChange, onPlaybackEnd }: SpeakOptions): Promise<void> => {
     const key = JSON.stringify([text, voice, speed, configured]);
     if (activeKeyRef.current === key && (activePromiseRef.current || speakingRef.current)) {
       return activePromiseRef.current || Promise.resolve();
@@ -100,7 +107,7 @@ export function useSpeech() {
     if (!configured) {
       const promise = (async () => {
         try {
-          browserSpeak(generation, text, speed, onPlaybackChange);
+          browserSpeak(generation, text, speed, onPlaybackChange, onPlaybackEnd);
         } catch (error) {
           finish(generation);
           throw error;
@@ -123,10 +130,11 @@ export function useSpeech() {
       try {
         const response = await fetch(apiUrl('/speak'), {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId },
+          headers: appPassphraseHeaders({ 'Content-Type': 'application/json', 'X-Request-Id': requestId }),
           body: JSON.stringify({ text, voice }),
           signal: controller.signal,
         });
+        reportAppPassphraseRejected(response);
         serverMs = serverTimingDuration(response);
         if (generation !== generationRef.current) return;
         if (!response.ok) {
@@ -154,7 +162,12 @@ export function useSpeech() {
           setSpeaking(true);
           onPlaybackChange?.(true);
         };
-        audio.onended = audio.onerror = () => {
+        audio.onended = () => {
+          if (audioRef.current !== audio) return;
+          onPlaybackEnd?.();
+          finish(generation);
+        };
+        audio.onerror = () => {
           if (audioRef.current !== audio) return;
           finish(generation);
         };
@@ -179,7 +192,7 @@ export function useSpeech() {
         speakingRef.current = false;
         setSpeaking(false);
         onPlaybackChange?.(false);
-        browserSpeak(generation, text, speed, onPlaybackChange);
+        browserSpeak(generation, text, speed, onPlaybackChange, onPlaybackEnd);
         throw new Error('百炼点读暂时不可用，已改用设备自带语音。');
       } finally {
         if (generation === generationRef.current) activePromiseRef.current = null;

@@ -1,0 +1,186 @@
+import { PLANNER_MODEL, TALKER_MODEL } from './models.mjs';
+import { AGE_MONTHS, AGE_PROMPT_RULES, PLANNER_CONTENT_RULES, TALK_STATE_MACHINE_RULES } from '../src/lib/ageProfile.ts';
+import { parseParentThemes, themeSentenceCandidates } from '../src/lib/bookPatterns.ts';
+
+export const TALK_STATES = ['model', 'wait', 'recast', 'next'];
+
+function shortText(value, maxLength) {
+  return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
+}
+
+function parseJson(content, message) {
+  if (typeof content !== 'string') throw new Error(message);
+  try {
+    return JSON.parse(content.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''));
+  } catch {
+    throw new Error(message);
+  }
+}
+
+export function extractDialogueContent(data) {
+  const content = data?.choices?.[0]?.message?.content;
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    return content.filter((part) => part?.type === 'text').map((part) => part.text).join('');
+  }
+  throw new Error('对话模型没有返回可读取的内容。');
+}
+
+function validEnglishSentence(value) {
+  if (!value || value.length > 60 || !/^[A-Za-z][A-Za-z'’ -]*[.!?]?$/.test(value)) return false;
+  const words = value.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || [];
+  return words.length > 0 && words.length <= 5;
+}
+
+function normalizePlanValue(value, sentenceCandidates) {
+  const scenario = shortText(value?.scenario, 60);
+  if (!scenario || !Array.isArray(value?.sentences)) throw new Error('今日句卡格式不完整，请重试。');
+  let newCount = 0;
+  const sentences = value.sentences.flatMap((item) => {
+    const en = shortText(item?.en, 60);
+    const zh = shortText(item?.zh, 80);
+    if (!validEnglishSentence(en) || !zh) return [];
+    const candidate = sentenceCandidates?.find((entry) => entry.en.toLowerCase() === en.toLowerCase());
+    if (sentenceCandidates && !candidate) return [];
+    const isNew = (candidate ? candidate.isNew : item?.isNew === true) && newCount < 5;
+    if (isNew) newCount += 1;
+    return [{ ...(candidate ? { id: candidate.id } : {}), en: candidate?.en || en, zh: candidate?.zh || zh, isNew }];
+  }).slice(0, 20);
+  if (!sentences.length) throw new Error('今日句卡没有合规的英文句子，请重试。');
+  const coreWords = (Array.isArray(value?.coreWords) ? value.coreWords : []).flatMap((item) => {
+    const en = shortText(item?.en, 60);
+    const zh = shortText(item?.zh, 30);
+    return en && zh ? [{ en, zh }] : [];
+  }).slice(0, 12);
+  return { scenario, sentences, coreWords };
+}
+
+export function validatePlanInput(body) {
+  const ageMonths = body?.ageMonths;
+  const date = shortText(body?.date, 10);
+  if (ageMonths !== AGE_MONTHS && (!Number.isInteger(ageMonths) || ageMonths < 23 || ageMonths > 36)) {
+    throw new Error('孩子月龄不正确。');
+  }
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date) {
+    throw new Error('句卡日期不正确。');
+  }
+  if (body?.recentSentences !== undefined && !Array.isArray(body.recentSentences)) {
+    throw new Error('最近句子格式不正确。');
+  }
+  const recentInput = body?.recentSentences || [];
+  if (recentInput.length > 50 || recentInput.some((text) => typeof text !== 'string')) {
+    throw new Error('最近句子格式不正确。');
+  }
+  if (body?.sentenceCandidates !== undefined && (!Array.isArray(body.sentenceCandidates) || body.sentenceCandidates.length < 1 || body.sentenceCandidates.length > 20)) {
+    throw new Error('课程候选句格式不正确。');
+  }
+  const candidateIds = new Set();
+  const candidateEnglish = new Set();
+  const curriculumCandidates = body?.sentenceCandidates?.map((item) => {
+    const id = shortText(item?.id, 80);
+    const en = shortText(item?.en, 60);
+    const zh = shortText(item?.zh, 80);
+    const normalized = en.toLowerCase();
+    if (!id || !validEnglishSentence(en) || !zh || candidateIds.has(id) || candidateEnglish.has(normalized)) {
+      throw new Error('课程候选句格式不正确。');
+    }
+    candidateIds.add(id);
+    candidateEnglish.add(normalized);
+    return { id, en, zh, isNew: item?.isNew === true };
+  });
+  const recentSentences = recentInput.map((text) => shortText(text, 140)).filter(Boolean).slice(0, 50);
+  if (body?.themes !== undefined && (!Array.isArray(body.themes) || body.themes.length > 3 || body.themes.some((theme) => typeof theme !== 'string'))) {
+    throw new Error('本周主题格式不正确。');
+  }
+  const parsedThemes = parseParentThemes(body?.themes || []);
+  const themes = parsedThemes.map((item) => ({
+    kind: item.kind,
+    theme: item.theme,
+    patterns: item.patterns,
+    coreWords: item.coreWords,
+  }));
+  const themeCandidates = themeSentenceCandidates(themes.map((item) => item.theme), recentSentences);
+  const sentenceCandidates = [...themeCandidates, ...curriculumCandidates || []]
+    .filter((candidate, index, all) => all.findIndex((item) => item.en.toLowerCase() === candidate.en.toLowerCase()) === index)
+    .slice(0, 20);
+  return {
+    ageMonths,
+    date,
+    recentSentences,
+    ...(themes.length ? { themes } : {}),
+    ...(sentenceCandidates.length ? { sentenceCandidates } : {}),
+  };
+}
+
+export function buildPlanRequest(input) {
+  return {
+    model: PLANNER_MODEL,
+    messages: [
+      {
+        role: 'system',
+        content: `你是幼儿双语启蒙课程规划师。${AGE_PROMPT_RULES}${PLANNER_CONTENT_RULES}根据最近学过的句子安排复习，中文自然简短，coreWords 提供场景核心词。sentenceCandidates 存在时，sentences 只能逐字选用其中的 en 和对应 zh，并按候选值保留 isNew，不得编造或改写。themes 非空时，句卡必须围绕这些本周主题；内置绘本只使用 themes 中提供的 patterns 和 coreWords，手写主题仅作为主题词，不得把它称为书名，不得编造或引用未提供的书。主题为空时沿用当前单元场景。不要追问，不要输出额外说明。只输出 JSON：{"scenario":"...","sentences":[{"en":"...","zh":"...","isNew":true}],"coreWords":[{"en":"...","zh":"..."}]}。`,
+      },
+      { role: 'user', content: JSON.stringify(input) },
+    ],
+    modalities: ['text'],
+    response_format: { type: 'json_object' },
+    temperature: 0.2,
+    max_tokens: 2400,
+  };
+}
+
+export function normalizePlan(content, input) {
+  return normalizePlanValue(parseJson(content, '今日句卡返回格式异常，请重试。'), input?.sentenceCandidates);
+}
+
+export function validateTalkInput(body) {
+  const plan = normalizePlanValue(body?.plan);
+  if (!Array.isArray(body?.history) || body.history.length > 20) throw new Error('对话历史格式不正确。');
+  const history = body.history.map((item) => {
+    const role = item?.role;
+    const text = shortText(item?.text, 500);
+    if (!['child', 'assistant'].includes(role) || !text) throw new Error('对话历史格式不正确。');
+    return { role, text };
+  });
+  const childUtterance = shortText(body?.childUtterance, 500);
+  const state = body?.state ?? 'model';
+  if (!TALK_STATES.includes(state)) throw new Error('对话状态不正确。');
+  return { plan, history, childUtterance, state };
+}
+
+export function buildTalkRequest(input) {
+  return {
+    model: TALKER_MODEL,
+    messages: [
+      {
+        role: 'system',
+        content: `你是“芽芽”的幼儿双语启蒙对话决策器，只决定下一句，不生成语音。${AGE_PROMPT_RULES}\n状态机：${TALK_STATE_MACHINE_RULES.join('\n')}\nchildUtterance 为空表示系统主动开始或等待超时，不要虚构孩子说过话。model 和 next 只从今日句卡 plan.sentences 选择 en 和对应 zh，不编造；recast 只能缩短当前句卡或选择同义句卡，不增加新信息，不追加第二个句子。不要夸奖膨胀，不解释决策。zh 使用所选句卡的中文或对应的简短温和引导。state 只能是 model、wait、recast、next。只输出 JSON：{"en":"...","zh":"...","state":"model"}。`,
+      },
+      { role: 'user', content: JSON.stringify(input) },
+    ],
+    modalities: ['text'],
+    response_format: { type: 'json_object' },
+    temperature: 0.2,
+    max_tokens: 300,
+  };
+}
+
+export function normalizeTalk(content) {
+  const value = parseJson(content, '对话模型返回格式异常。');
+  const en = shortText(value?.en, 60);
+  const zh = shortText(value?.zh, 80);
+  if (!validEnglishSentence(en) || !zh || !TALK_STATES.includes(value?.state)) {
+    throw new Error('对话模型没有返回合规的一句话。');
+  }
+  return { en, zh, state: value.state };
+}
+
+export function fallbackTalk(plan, history = []) {
+  const lastAssistant = [...history].reverse().find((item) => item.role === 'assistant');
+  const currentIndex = lastAssistant
+    ? plan.sentences.findIndex((sentence) => lastAssistant.text.includes(sentence.en))
+    : -1;
+  const sentence = plan.sentences[(currentIndex + 1) % plan.sentences.length];
+  return { en: sentence.en, zh: sentence.zh, state: 'next' };
+}

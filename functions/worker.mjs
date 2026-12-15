@@ -4,6 +4,8 @@ import { withSecurityHeaders } from './security.mjs';
 const ROUTE_LIMITERS = {
   '/functions/v1/app/realtime/offer': 'YAYA_REALTIME_LIMITER',
   '/functions/v1/app/identify': 'YAYA_IDENTIFY_LIMITER',
+  '/functions/v1/app/plan': 'YAYA_PLAN_LIMITER',
+  '/functions/v1/app/talk': 'YAYA_TALK_LIMITER',
   '/functions/v1/app/speak': 'YAYA_SPEAK_LIMITER',
   '/functions/v1/app/admin/login': 'YAYA_ADMIN_LOGIN_LIMITER',
 };
@@ -18,7 +20,10 @@ async function enforceRateLimit(request, env, pathname) {
   try {
     const key = request.headers.get('cf-connecting-ip') || 'local';
     const { success } = await limiter.limit({ key });
-    return success ? null : Response.json({ error: '操作有点频繁，请陪宝贝休息一分钟再试。' }, { status: 429 });
+    return success ? null : Response.json(
+      { error: '操作有点频繁，请陪宝贝休息一分钟再试。', retryAfter: 60 },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
   } catch {
     return Response.json({ error: '请求限流暂时不可用，请稍后重试。' }, { status: 503 });
   }

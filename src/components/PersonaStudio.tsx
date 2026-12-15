@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Check, CircleAlert, FlaskConical, Play, Plus, RotateCcw, Save, Trash2, Volume2 } from 'lucide-react';
-import { AGE_BANDS, DEFAULT_SETTINGS, SPEEDS, VOICES } from '../lib/data';
+import { AGE_DESCRIPTION, AGE_LABEL, AGE_MONTHS } from '../lib/ageProfile';
+import { DEFAULT_SETTINGS, SPEEDS, VOICES } from '../lib/data';
 import { activatePersonaVersion, loadPersonaVersions, runPersonaRegression, savePersonaRegression, savePersonaVersion } from '../lib/persona';
+import { calculateAgeMonths, stageForAge } from '../lib/curriculum';
 import type { PersonaTrialResult, PersonaVersion, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
 
 interface PersonaStudioProps {
@@ -24,6 +26,9 @@ export function PersonaStudio({ settings, busy, trialing, trials, onChange, onPr
   const dirty = !selected || JSON.stringify(selected.settings) !== JSON.stringify(settings);
   const checks = selected?.regression?.checks || [];
   const canActivate = Boolean(selected && !dirty && selected.regression?.checks.length && selected.regression.checks.every((check) => check.passed));
+  const ageMonths = calculateAgeMonths(settings.birthDate || null);
+  const stage = stageForAge(ageMonths);
+  const currentAge = settings.birthDate ? `${ageMonths} 个月 · ${stage.focus}` : `${AGE_LABEL} · ${AGE_DESCRIPTION}`;
 
   const updatePersona = (patch: Partial<TutorSettings['persona']>) => {
     onChange({ ...settings, persona: { ...settings.persona, ...patch } });
@@ -92,11 +97,11 @@ export function PersonaStudio({ settings, busy, trialing, trials, onChange, onPr
         <label>方案名称<input value={settings.persona.name} maxLength={60} onChange={(event) => updatePersona({ name: event.target.value })} /></label>
         <label>实时音色<select value={settings.voice} onChange={(event) => onChange({ ...settings, voice: event.target.value as VoiceId })}>{VOICES.map((voice) => <option key={voice.id} value={voice.id}>{voice.name} · {voice.tone}</option>)}</select><small>此处只列当前 Omni Realtime 官方支持的系统音色；点读兼容性另行核对，设计或复刻音色不能跨模型使用。</small></label>
         <label>英文语速<select value={settings.speed} onChange={(event) => onChange({ ...settings, speed: event.target.value as SpeechSpeed })}>{SPEEDS.map((speed) => <option key={speed.id} value={speed.id}>{speed.name} · {speed.description}</option>)}</select><small>实时会话由教学指令控制节奏，不使用未经官方支持的数值语速参数。</small></label>
-        <label>孩子年龄段<select value={settings.ageBand} onChange={(event) => onChange({ ...settings, ageBand: event.target.value as TutorSettings['ageBand'] })}>{AGE_BANDS.map((age) => <option key={age.id} value={age.id}>{age.name} · {age.description}</option>)}</select><small>年龄只是起点，实时会话还会随孩子的开口和模仿表现调整难度。</small></label>
+        <label>孩子月龄<input value={currentAge} readOnly /><small>{settings.birthDate ? '由儿童端出生日期计算，并按当前课程阶段调整。' : `未填写出生日期时按${AGE_MONTHS}个月；旧年龄段字段不再改变教学内容。`}</small></label>
         <label>知识版本<input type="number" min={1} max={9999} value={settings.persona.knowledgeVersion} onChange={(event) => updatePersona({ knowledgeVersion: Number(event.target.value) })} /></label>
       </div>
       <label>第一次开场白<textarea rows={3} maxLength={240} value={settings.persona.opening} onChange={(event) => updatePersona({ opening: event.target.value })} /></label>
-      <label>开放式教学引导<textarea rows={7} maxLength={5000} value={settings.persona.guidance} onChange={(event) => updatePersona({ guidance: event.target.value })} /><small>中文、英文、混合输入均可；提问和跟读都是可选互动，避免固定台词循环。</small></label>
+      <label>教学风格引导<textarea rows={7} maxLength={5000} value={settings.persona.guidance} onChange={(event) => updatePersona({ guidance: event.target.value })} /><small>中文、英文、混合输入均可；当前月龄和课程短句规则始终优先，避免固定台词循环。</small></label>
 
       <fieldset className="admin-tag-editor">
         <legend>能力标签与版本</legend>

@@ -12,8 +12,8 @@ import {
   loadLearningProfile,
   lookupLearningObject,
   recentLearningCards,
+  recordExposure,
   recordIdentification,
-  recordPractice,
   saveLearningProfile,
   startLearningSession,
 } from '../src/lib/learning.ts';
@@ -82,23 +82,25 @@ test('object aliases find trusted teaching material without inventing unknown ob
   assert.equal(objectKnowledgeResult(null).found, false);
 });
 
-test('identification creates cards and repeated sightings retain practice progress', () => {
+test('identification retains exposure history without inferring practice success', () => {
   const first = recordIdentification(emptyLearningProfile(), apple, now);
   assert.equal(first.card.id, 'apple');
   assert.equal(first.card.source, 'builtin');
   assert.equal(first.card.example, 'I eat an apple.');
   assert.equal(first.card.seenCount, 1);
+  assert.equal(first.card.exposureCount, 0);
   assert.equal(first.profile.currentCardId, 'apple');
-  const practiced = recordPractice(first.profile, 'apple', true, now);
-  const second = recordIdentification(practiced, apple, new Date('2026-11-30T08:05:00.000Z'));
+  const played = recordExposure(first.profile, 'apple', now);
+  const second = recordIdentification(played, apple, new Date('2026-11-30T08:05:00.000Z'));
   assert.equal(second.card.seenCount, 2);
-  assert.equal(second.card.practiceCount, 1);
-  assert.equal(second.card.successCount, 1);
-  const failed = recordPractice(second.profile, 'apple', false, now);
-  assert.equal(failed.cards[0].practiceCount, 2);
-  assert.equal(failed.cards[0].successCount, 1);
-  assert.equal(recentLearningCards(failed)[0].english, 'apple');
-  assert.equal(startLearningSession(failed, now).sessionCount, 1);
+  assert.equal(second.card.exposureCount, 1);
+  assert.equal(second.card.practiceCount, 0);
+  assert.equal(second.card.successCount, 0);
+  const playedAgain = recordExposure(second.profile, 'apple', now);
+  assert.equal(playedAgain.cards[0].exposureCount, 2);
+  assert.equal(playedAgain.cards[0].successCount, 0);
+  assert.equal(recentLearningCards(playedAgain)[0].english, 'apple');
+  assert.equal(startLearningSession(playedAgain, now).sessionCount, 1);
 });
 
 test('new identifications use stable IDs and can be looked up later', () => {
@@ -131,16 +133,39 @@ test('learning persistence round-trips, rejects damaged data, and clears locally
   assert.equal(storage.getItem(LEARNING_STORAGE_KEY), null);
 });
 
-test('learning summaries preserve context without raw child media or conversation', () => {
+test('legacy stored cards load without exposure data and retain legacy counters', () => {
+  const storage = memoryStorage(JSON.stringify({
+    version: 1,
+    cards: [{
+      id: 'apple', english: 'apple', chinese: '苹果',
+      example: 'I eat an apple.', exampleChinese: '我吃一个苹果。',
+      aliases: ['apple', '苹果'], category: '食物', facts: [], prompts: [],
+      seenCount: 2, practiceCount: 3, successCount: 1,
+      lastSeenAt: '2026-11-30T08:00:00.000Z', source: 'builtin',
+    }],
+    currentCardId: 'apple', recentCardIds: ['apple'], sessionCount: 2,
+    lastLearningAt: '2026-11-30T08:00:00.000Z',
+  }));
+  const loaded = loadLearningProfile(storage);
+  assert.equal(loaded.cards[0].exposureCount, 0);
+  assert.equal(loaded.cards[0].practiceCount, 3);
+  assert.equal(loaded.cards[0].successCount, 1);
+  const played = recordExposure(loaded, 'apple', now);
+  assert.equal(played.cards[0].exposureCount, 1);
+  assert.equal(played.cards[0].practiceCount, 3);
+  assert.equal(played.cards[0].successCount, 1);
+});
+
+test('learning summaries report playback exposure without claiming mastery', () => {
   const recorded = recordIdentification(emptyLearningProfile(), apple, now).profile;
   const summary = learningSummary(recorded);
   assert.match(summary, /当前正在学习：苹果\/apple/);
-  assert.match(summary, /见过1次/);
-  assert.match(summary, /练习0次，成功0次/);
-  assert.match(summary, /先以听、看和温和示范为主/);
-  const practiced = recordPractice(recordPractice(recorded, 'apple', true, now), 'apple', true, now);
-  assert.match(learningSummary(practiced), /可以在已会单词上尝试增加一个短句/);
-  const struggling = recordPractice(recordPractice(recorded, 'apple', false, now), 'apple', false, now);
-  assert.match(learningSummary(struggling), /先降回单词或极短短语，多示范，不催促/);
+  assert.match(summary, /已见1次，例句已播放0次/);
+  assert.match(summary, /播放次数只表示接触量，不代表孩子说对或掌握/);
+  const played = recordExposure(recordExposure(recorded, 'apple', now), 'apple', now);
+  const playedSummary = learningSummary(played);
+  assert.match(playedSummary, /例句已播放2次/);
+  assert.match(playedSummary, /苹果\/apple（见过1次，例句播放2次）/);
+  assert.doesNotMatch(playedSummary, /成功|已会|能否模仿/);
   assert.doesNotMatch(summary, /原始对话|raw transcript|audio data/i);
 });
