@@ -1,6 +1,7 @@
 import { PLANNER_MODEL, TALKER_MODEL } from './models.mjs';
 import { AGE_MONTHS, AGE_PROMPT_RULES, PLANNER_CONTENT_RULES, TALK_STATE_MACHINE_RULES } from '../src/lib/ageProfile.ts';
 import { parseParentThemes, themeSentenceCandidates } from '../src/lib/bookPatterns.ts';
+import { normalizeAgeMonths, normalizeScaffoldInput, queryDialogueGuides, queryDialogueGuidesAsync } from './guides.mjs';
 
 export const TALK_STATES = ['model', 'wait', 'recast', 'next'];
 
@@ -146,16 +147,52 @@ export function validateTalkInput(body) {
   const childUtterance = shortText(body?.childUtterance, 500);
   const state = body?.state ?? 'model';
   if (!TALK_STATES.includes(state)) throw new Error('对话状态不正确。');
-  return { plan, history, childUtterance, state };
+  const objectLabel = shortText(body?.objectLabel, 60);
+  if (/[\u0000-\u001f]/.test(objectLabel)) throw new Error('物体标签不正确。');
+  const ageMonths = normalizeAgeMonths(body?.ageMonths) ?? AGE_MONTHS;
+  const scaffold = body?.scaffold === undefined || body?.scaffold === null ? null : normalizeScaffoldInput(body.scaffold);
+  return { plan, history, childUtterance, state, objectLabel, ageMonths, scaffold };
 }
 
-export function buildTalkRequest(input) {
+// 候选由服务端自己检索，不接受前端传来的候选文本。
+export function buildTalkGuide(input, search) {
+  return queryDialogueGuides({
+    objectLabel: input.objectLabel || '',
+    ageMonths: input.ageMonths ?? AGE_MONTHS,
+    scaffold: input.scaffold ?? null,
+    topK: 3,
+  }, search);
+}
+
+// 传入向量兜底检索时走异步版本；search 缺省时与同步版本结果一致。
+export function buildTalkGuideAsync(input, search) {
+  return queryDialogueGuidesAsync({
+    objectLabel: input.objectLabel || '',
+    ageMonths: input.ageMonths ?? AGE_MONTHS,
+    scaffold: input.scaffold ?? null,
+    topK: 3,
+  }, search);
+}
+
+function guidePromptSection(guide) {
+  const candidates = Array.isArray(guide?.candidates) ? guide.candidates.slice(0, 3) : [];
+  const noResponse = guide?.scaffold?.consecutive_no_response ?? 0;
+  const level = guide?.level;
+  const lines = candidates.length
+    ? candidates.map((candidate, index) => `${index + 1}. ${candidate.text}（level ${candidate.level}，${candidate.question_type}）`).join('\n')
+    : '（本轮没有可用候选，只从今日句卡里选。）';
+  return `\n引导句候选（服务端按孩子月龄和脚手架检索，前端不能改写）：\n${lines}\n引导句规则：优先从候选里选一句；只能输出候选句或今日句卡里的句子，不得改写成新的问句；level 1–2 时整段回复最多一个问号，level 1 允许没有问号；连续无回应 ≥2 次时只用最短的命名类短语。`
+    + (Number.isInteger(level) ? `当前可用难度：level ${level}；` : '')
+    + `当前连续无回应：${noResponse} 次。`;
+}
+
+export function buildTalkRequest(input, guide = null) {
   return {
     model: TALKER_MODEL,
     messages: [
       {
         role: 'system',
-        content: `你是“芽芽”的幼儿双语启蒙对话决策器，只决定下一句，不生成语音。${AGE_PROMPT_RULES}\n状态机：${TALK_STATE_MACHINE_RULES.join('\n')}\nchildUtterance 为空表示系统主动开始或等待超时，不要虚构孩子说过话。model 和 next 只从今日句卡 plan.sentences 选择 en 和对应 zh，不编造；recast 只能缩短当前句卡或选择同义句卡，不增加新信息，不追加第二个句子。不要夸奖膨胀，不解释决策。zh 使用所选句卡的中文或对应的简短温和引导。state 只能是 model、wait、recast、next。只输出 JSON：{"en":"...","zh":"...","state":"model"}。`,
+        content: `你是“芽芽”的幼儿双语启蒙对话决策器，只决定下一句，不生成语音。${AGE_PROMPT_RULES}\n状态机：${TALK_STATE_MACHINE_RULES.join('\n')}\nchildUtterance 为空表示系统主动开始或等待超时，不要虚构孩子说过话。model 和 next 只从今日句卡 plan.sentences 选择 en 和对应 zh，不编造；recast 只能缩短当前句卡或选择同义句卡，不增加新信息，不追加第二个句子。不要夸奖膨胀，不解释决策。zh 使用所选句卡的中文或对应的简短温和引导。state 只能是 model、wait、recast、next。${guidePromptSection(guide)}只输出 JSON：{"en":"...","zh":"...","state":"model"}。`,
       },
       { role: 'user', content: JSON.stringify(input) },
     ],

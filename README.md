@@ -9,7 +9,8 @@
 ### 1. 规划层：今日句卡
 
 - 开始实时学习时，`src/lib/dailyPlan.ts` 先读取本机当日句卡；不存在才请求 `/api/plan`。
-- 课程分为 23–25、25–27、27–30、30–36 个月四档，共八个生活主题单元；每天最多五个新句，并按既有曝光安排六天内复习及后续低频复现。未填出生日期时固定按 23 个月，超出 23–36 个月时不启动课程会话。
+- 课程分为 23–25、25–27、27–30、30–36 个月四档，共八个生活主题单元；每天最多五个新句，其余由 `ts-fsrs`（MIT）间隔重复排程的到期复习句和低频池补齐，总数不超过 20 句，连续两句不重复。单元完成条件是全部核心句进入 FSRS 复习态且复习次数不少于 3 次。未填出生日期时固定按 23 个月，超出 23–36 个月时不启动课程会话。
+- 排程参数固定为 `enable_fuzz: true`、`enable_short_term: false`，不做个体化参数优化。实时对话里每完整播放一句句卡固定记为 Good；家长可在设置里开启"参与信号"——播放结束 4 秒内孩子有发声时记为 Easy，只把这次播放的复习间隔排得更长，表示孩子有出声，不代表说得对或掌握。该项默认关闭，关闭时所有完整播放的节奏完全一致；静音、无回应和家长手动重播都不改变评级。旧记录按累计曝光次数迁移（≥6 视为已学、1–5 视为学习中、0 视为新卡），迁移可重复执行且结果不变。
 - 家长最多可填三个本周主题。`src/lib/bookPatterns.ts` 为 12 本内置低幼绘本提供固定句型映射；手写主题仅作为主题词，不虚构书名或句型，空主题回退当前单元。
 - `shared/dialogue.mjs` 使用 `PLANNER_MODEL` 在课程和绘本候选池内生成场景、英文句、中文释义和核心词；浏览器与服务端都按稳定 ID、英文和对应中文校验，拒绝池外内容。
 - 句卡和每句使用次数保存在当前浏览器 `localStorage`；新的一天会携带最近句卡内容用于复习规划。
@@ -28,16 +29,100 @@
 - `/api/realtime/offer` 由服务端交换 WebRTC SDP，`REALTIME_MODEL` 提供实时语音链路；句卡对话中只把选定英文注入实时模型朗读。
 - 麦克风事件用于孩子语音检测和转写；静音会暂停主动会话循环，完成播放后才恢复等待。
 - `/api/identify` 使用 `VISION_MODEL` 异步识别点选取景图片，识物任务与实时对话分离，识别结果再进入朗读和本机物品卡。
-- `/api/speak` 使用 `TTS_MODEL` 完成点读等独立语音合成。播放完成只累计 `exposureCount`，不据此判断孩子说对或掌握。
+- `/api/speak` 使用 `TTS_MODEL` 完成点读等独立语音合成。播放完成只给对应物品卡累计 `exposureCount`，不进入 FSRS 复习排程，也不据此判断孩子说对或掌握。
 
 所有模型请求都经过服务端。本机只保存设置、句卡、物品卡、课程、会话汇总和有限性能指标，不主动保存儿童原始音视频或完整对话。
 
+### 4. 引导句检索：运行时纯 JS，可选向量兜底
+
+- 运行时检索默认是纯 JS：`shared/guideLibrary.mjs` 提供 36 个课程物品、180 条引导句和打分，`shared/guides.mjs` 负责输入校验、月龄上限、脚手架状态和结果规范化。默认没有 Python 子进程，只有配置了 `RAG_SERVICE_URL` / `RAG_PYTHON` 或本机存在 `.venv` 时才切到向量检索（见「检索模式」）；检索层本身没有新增 npm 依赖，排程用的 `ts-fsrs`（MIT）见「第三方依赖」。
+- 打分规则：别名精确命中 1.0、tags 0.8、仅类别 0.5，低于 0.5 不返回。月龄按课程阶段截断 level（23–25 月只给 level 1，25–30 月给 level 2，30 月以上才放开 level 3）；连续无回应 ≥2 次时只用最短的命名类短语。
+- 识物和对话的候选都由服务端检索：`/api/identify` 直接返回 `guide`（top-1），`/api/talk` 由服务端把最多 3 条候选写进 TALKER 提示词。前端不再自己拼句子，服务端也不接受前端传来的候选文本。
+- `/api/guides` 现在只用于调试和后台查看，前端识物流程不再调用它。
+- 关键词未命中且仓库里存在 `shared/guideVectors.json` 时，`shared/guideSearch.mjs` 会对物体标签调用百炼向量接口现算查询向量，再对全部条目做暴力余弦，取 top-3、阈值 0.45。800 毫秒超时或接口报错一律退回关键词结果（类别兜底），不阻塞识物口播；没有向量文件时完全不调用向量接口，行为与纯关键词一致。
+- 向量文件由离线脚本 `rag/build_vectors.py` 生成（用 node 导出 `shared/guideLibrary.mjs` 词表，调用 `text-embedding-v4`），只在本地跑一次后提交；超过 300KB 时脚本改用 128 维重新生成，仍超则提示拆分。`rag/` 下的 Chroma 检索仍是离线工具；`functions/guideBridge.mjs` 只在 python 模式下由 `shared/guideProvider.mjs` 动态加载，运行时入口不静态引用。
+- 部署注意：Netlify 用 esbuild 打包，生成向量文件后需要在 `netlify.toml` 的 `[functions]` 里加 `included_files = ["shared/guideVectors.json"]`，否则线上读不到文件、检索退回关键词匹配。
+
+### 检索模式
+
+`shared/guideProvider.mjs` 是引导句检索的能力接口：`/api/guides`、识物和对话候选都经它取结果，响应结构固定为 `{ entries, scores, scaffold? }`，前端不感知实现。模式在进程启动时按环境变量确定，优先级 remote > python > js，结果记录在启动日志和 `/api/config` 的 `guideMode` 字段里（家长设置中显示“当前检索模式”）。
+
+| 模式 | 触发条件 | 实现 |
+| --- | --- | --- |
+| `remote` | 配置了 `RAG_SERVICE_URL` | POST 到 `${RAG_SERVICE_URL}/search`，带 `X-RAG-Token`（取自 `RAG_SERVICE_TOKEN`） |
+| `python` | 没有 `RAG_SERVICE_URL`，但配置了 `RAG_PYTHON`，或仓库根目录存在 `.venv` | 动态加载 `functions/guideBridge.mjs`，用子进程跑 `rag/query_bridge.py --serve` |
+| `js` | 以上都没有 | `shared/guideLibrary.mjs` 的纯 JS 关键词检索 |
+
+- 每次检索有 800 毫秒预算：超时或报错（远程不可用、桥接进程起不来、返回格式不对）一律降级到 `js`，请求不会失败，降级次数由 `functions/performance.mjs` 计数。
+- 没有配置任何 RAG 变量时不会加载任何 Python 相关模块：桥接模块是动态 `import`，esbuild 不会把它打进函数包。
+- Netlify 上的默认行为：函数包里没有 `.venv`，也没有 `RAG_SERVICE_URL` / `RAG_PYTHON`，线上始终是 `js` 模式，与改动前完全一致。
+- python / remote 的候选来自 Chroma 向量检索，只返回 level 与请求完全相同的条目；`js` 模式返回 level 不高于请求的全部候选。
+
+在能运行 Python 的机器上启用向量检索（`rag/service.py`，FastAPI + uvicorn）：
+
+```bash
+# 1. 安装依赖（首次）
+.venv/Scripts/python.exe -m pip install -r rag/requirements.txt
+
+# 2. 构建索引并预热模型（首次会下载 BAAI/bge-m3）
+.venv/Scripts/python.exe -m rag.retriever
+
+# 3. 启动检索服务
+RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:app --host 127.0.0.1 --port 8000
+```
+
+服务启动时加载模型并预热索引；`GET /health`（同样要求 `X-RAG-Token`）返回 `{"status":"ok","ready":true}` 之后，再把 `RAG_SERVICE_URL=http://127.0.0.1:8000` 和同一个 `RAG_SERVICE_TOKEN` 配给 Node 入口。服务不注册 CORS 中间件、关闭了 OpenAPI 文档，只供服务端带共享密钥调用，不要把端口直接暴露到公网。桥接或服务还没预热完时，前几次检索会超时并降级到 `js`，预热完成后才稳定走向量检索。
+
+可选调优变量：`RAG_CHROMA_PATH`、`RAG_COLLECTION_NAME`、`RAG_SEED_PATH`、`RAG_EMBEDDING_MODEL`、`RAG_SCORE_THRESHOLD`、`RAG_QUERY_TIMEOUT_MS`、`RAG_SERVICE_HOST`、`RAG_SERVICE_PORT`。
+
 ### 家长进度与本机备份
 
-- 家长设置的只读进度视图显示月龄、当前单元、本周句卡曝光、主动发声次数、会话时长和事实型里程碑；曝光只代表接触与参与，不代表说对或掌握。
+- 家长设置的只读进度视图显示月龄、当前单元、本周句卡曝光、主动发声次数、会话时长和事实型里程碑；曝光只代表接触与参与，不代表说对或掌握。每句累计曝光次数仍按完整播放次数统计，含义不变；复习安排以 FSRS 为准。
 - 会话记录只保留开始时间、时长、AI 完成回合数和孩子主动发声次数，最多 180 条，不保存原始音频或完整对话。
 - “导出备份 / 导入恢复”覆盖设置、物品学习记录、日计划、课程和会话汇总五类 JSON 数据。导入先完整校验再写入，损坏文件不会修改现有数据；备份不包含访问口令、原始媒体或完整对话。
 - 浏览器存储不可用、清缓存或隐私模式会影响保存和恢复，不能把本机备份当成云同步。
+
+## 功能使用说明
+
+### 听音指物
+
+- 入口：主界面「听词点图」按钮（`src/App.tsx` 的 `openPointGame`）。进入时停止当前朗读、取消识物并暂停实时会话循环，退出时恢复。
+- 每轮 3 选 1：`src/lib/pointGame.ts` 的 `pickRound` 从 `POINT_GAME_POOL`（课程词表里 emoji 可用的词，与 `shared/guideLibrary.mjs` 的 `COURSE_OBJECTS` 对齐，当前 33 个）里挑目标；当前识别到的词优先（若它刚当过目标，则按不重复规则换词），最近 3 个目标不重复，干扰项先取同类别再取其他类别。
+- 提示与判定：`roundPrompt` 先说 "Find the …!"；孩子点选后 `judgePick` 判命中或未命中，`pointPrompt` 决定说什么——命中说 "Yes! …"，未命中说 "This is a …. Find the …!"，连续点错 2 次（`REVEAL_AFTER_MISSES`）改为 "Here! …" 并揭示正确答案。命中或揭示 1.6 秒后自动进入下一轮。
+- 记录：朗读播完会给本机物品库里对应的卡片加一次曝光（`src/lib/learning.ts` 的 `recordExposure`，没有对应卡片时不记录）；每次点按由 `recordPointAttempt` 只加 `pointAttempts`，不判断对错，也不改 `successCount`。界面向家长显示「本轮点按 N 次」。
+- 朗读优先走实时链路，实时不可用时用点读；未配置百炼时显示「当前为离线朗读」。词表不足 3 个时提示没有可点选的图片。
+
+### 复习排程
+
+- 开关位置：家长设置「复习节奏与参与信号」，默认关闭。
+- 每次完整播放一句句卡（实时对话里 `onAssistantDone` 拿到 `playback.sentenceId`）都会调用 `src/lib/curriculum.ts` 的 `recordSentenceExposure`，用 `ts-fsrs` 排下次复习时间；评级由 `exposureGrade` 决定：默认记 Good；开启参与信号且播放结束 4 秒内孩子有发声时记 Easy，只把这次播放的复习间隔排得更长。点读和听音指物只给物品卡累计曝光，绘本朗读不写学习记录，都不进入 FSRS 排程。
+- 评级只表达「完整播放」和「有出声」，不判断孩子说得对不对；静音、无回应和家长手动重播都不改变评级。
+- 今日句卡由 `selectDailySentences` 决定：当前单元新句每天最多 5 句 → 已到期的复习句 → 3 天以上没听的低频句，总数不超过 20 句，连续两句不重复。
+- 单元完成条件（`isUnitComplete`）：目标句全部进入 FSRS 复习态且复习次数不少于 3 次；随后 `advanceUnitIfComplete` 带 30%（向上取整、至少 1 句）已听过的句子进入复习池。
+- 旧记录没有记忆强度字段时，`migrateCurriculumState` 按累计曝光次数估算（0 次为新卡、1–5 次为学习中、≥6 次为已学），迁移可重复执行且结果不变。
+
+### 绘本模式
+
+- 入口：家长设置「本周在读 / 在看 → 读一页绘本」，选书、选页后点「读这一页」（`openBook`）。绘本模式只显示静态图片，不打开摄像头，也不进入识物流程；进入时同样暂停实时会话循环。
+- 月龄分层：`maxBookLevelForAge` 决定可读层级（23–25 月只给 level 1，25–30 月给 level 2，30 月以上放开 level 3），`bookPagesForLevel` 只保留不高于该层级的页；没有适合当前月龄页的书不会出现在选择器里。
+- 内容校验：构建时 `scripts/build-books.mjs` 调用 `src/lib/books.ts` 的 `validateBookManifest` 写出 `src/lib/books.generated.json`，剔除署名不完整、来源不是 bookdash.org、许可不是 CC BY 4.0、句长超出层级规则（level 1 为 1–3 个词，level 2 至多 5 个，level 3 至多 8 个）、level 1/2 中需要孩子作答的问句，以及缺失或超过 200KB 的图片。当前清单是 4 本书、22 页。
+- 阅读节奏：进入即朗读当前页英文，未配置百炼时用设备自带语音并在状态栏提示；播完停 4 秒（`BOOK_PAGE_PAUSE_MS`）才允许点「下一页」，按钮上显示剩余秒数；「再读一遍」随时可点；翻页始终由家长或孩子点。
+- 单次不超过 5 分钟（`BOOK_SESSION_LIMIT_MS`），到点说 "Bye-bye!" 并在 4 秒后自动退出；最后一页的按钮变成「读完啦」。
+- 界面提示「请家长陪同：指着图慢慢说，等孩子看一看、说一说」；页脚显示 Book Dash logo、署名、来源与许可链接。
+
+### 绘本署名与许可位置
+
+- 完整署名与改编说明：[`content/books/ATTRIBUTION.md`](content/books/ATTRIBUTION.md)。
+- 每本书的署名、来源与许可字段在 `content/books/manifest.json`（`attribution`、`source`、`license`、`licenseUrl`），由 `src/lib/books.ts` 校验，缺一项即整本剔除。
+- 图片与 logo：`public/books/<slug>/page-N.jpg`、`public/books/book-dash-logo.svg`（logo 取自 bookdash.org，仅用于标明来源）。
+- 运行时可见位置：绘本模式页脚、家长设置「读一页绘本」下方的署名行、家长设置「开源内容与许可 → 查看绘本署名」。
+- 许可：全部为 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)，来源 [Book Dash](https://bookdash.org/)。
+
+### 第三方依赖：ts-fsrs
+
+- `ts-fsrs ^6.0.1`（MIT，<https://github.com/open-spaced-repetition/ts-fsrs>），声明在 `package.json` 的 `dependencies`，只被 `src/lib/curriculum.ts` 使用：`fsrs({ enable_fuzz: true, enable_short_term: false })`、`scheduler.next`、`Rating.Good` / `Rating.Easy`、`State`、`dateDiffInDays`。
+- 排程在浏览器本机完成，不发起网络请求，也不上传句卡或学习记录；参数固定，不做个体化参数优化。
+- 引导句检索层（`shared/guideProvider.mjs`、`shared/guides.mjs`、`shared/guideLibrary.mjs`）没有引入任何 npm 依赖。
 
 ## 本地运行
 
@@ -73,7 +158,11 @@ npm run dev:https
 | `DASHSCOPE_REGION` | 可选 | `cn-beijing` | 百炼地域；只支持 `cn-beijing`、`ap-southeast-1`。 |
 | `PLANNER_MODEL` | 可选 | `qwen4-max` | 覆盖规划层模型，对应 `shared/models.mjs` 的 `PLANNER_MODEL`。 |
 | `TALKER_MODEL` | 可选 | `qwen3.8-omni-flash` | 覆盖对话决策模型，对应 `TALKER_MODEL`；默认取 `VISION_MODEL`。 |
+| `EMBEDDING_MODEL` | 可选 | `text-embedding-v4` | 覆盖引导句向量兜底模型，对应 `shared/models.mjs` 的 `EMBEDDING_MODEL`；向量表维度由 `shared/guideVectors.json` 决定。 |
 | `APP_PASSPHRASE` | 可选 | 无 | 家庭接口访问口令，去除首尾空白后须为 12–256 个字符；配置后除 `/config`、`/admin` 外的接口要求 `X-App-Passphrase`。 |
+| `RAG_SERVICE_URL` | 可选 | 无 | 配置后引导句检索走远程服务（`remote` 模式），POST 到 `${RAG_SERVICE_URL}/search`。 |
+| `RAG_SERVICE_TOKEN` | 可选 | 无 | 远程检索服务的共享密钥，作为 `X-RAG-Token` 请求头发送；`rag/service.py` 用同名变量校验。 |
+| `RAG_PYTHON` | 可选 | 本机 `.venv` | 指定 Python 可执行文件后启用 `python` 模式；未设置时只要仓库根目录存在 `.venv` 也会启用。 |
 | `ADMIN_PASSWORD` | 使用 `/admin` 时必需 | 无 | 调试后台密码，至少 12 位；不要复用百炼密钥。 |
 | `PORT` | 可选 | `5173` | Express 监听端口，范围为 1–65535。 |
 | `NODE_ENV` | 可选 | 无 | 设为 `production` 时让 Express 提供 `dist` 静态文件；`npm start` 已通过参数启用生产模式。 |
@@ -96,6 +185,7 @@ npm run dev:https
 | `VISION_MODEL` | `qwen3.8-omni-flash` | 图片识物，也用于家长后台的声音方案分析。 |
 | `REALTIME_MODEL` | `qwen3.8-omni-flash-realtime` | WebRTC 实时语音、语音检测、转写和英文朗读；由 `${VISION_MODEL}-realtime` 派生。 |
 | `TTS_MODEL` | `qwen3-tts-flash` | `/api/speak` 独立点读语音合成。 |
+| `EMBEDDING_MODEL` | `text-embedding-v4` | 引导句向量兜底的查询向量；只在存在 `shared/guideVectors.json` 且关键词未命中时调用。 |
 
 家长后台声音实验功能在 `functions/voice.mjs` 另列出 `qwen-audio-3.1-tts-plus`（高音质优先）和 `qwen-audio-3.1-tts-flash`（低延迟优先），支持声音设计、声音登记和合成；`qwen3-tts-flash` 仅保留现有点读链路，不支持该后台的设计或克隆。声音登记接口使用 `voice-enrollment` 标识，不是另一套对话模型。这些实验能力不等于已在所有账号和地域完成真实验收。
 
@@ -127,7 +217,7 @@ npm start
 npx netlify deploy --prod
 ```
 
-实时、识物、规划、对话、点读、后台登录共 6 条独立限流规则；部署套餐必须支持至少 6 条规则。部署后检查 post-processing 日志，无效限流规则不会让部署自动失败。
+实时、识物、规划、对话、点读、后台登录、引导检索共 7 条独立限流规则；部署套餐必须支持至少 7 条规则。部署后检查 post-processing 日志，无效限流规则不会让部署自动失败。
 
 ### Cloudflare Workers
 
@@ -136,7 +226,7 @@ npm run build:cloudflare
 npx wrangler deploy
 ```
 
-`wrangler.jsonc` 使用 `functions/worker.mjs` 提供 `/functions/v1/app` 接口并托管 `dist`。通过 Workers Secrets/Variables 配置同名环境变量，密钥类值不要写入仓库。配置中的 6 个原生 `ratelimits` 绑定必须可用，否则对应接口会按失败关闭策略返回错误；其计数按地点近似生效，不是全球严格限额。
+`wrangler.jsonc` 使用 `functions/worker.mjs` 提供 `/functions/v1/app` 接口并托管 `dist`。通过 Workers Secrets/Variables 配置同名环境变量，密钥类值不要写入仓库。配置中的 7 个原生 `ratelimits` 绑定必须可用，否则对应接口会按失败关闭策略返回错误；其计数按地点近似生效，不是全球严格限额。
 
 ### 两个后端入口必须同步修改
 
@@ -175,3 +265,5 @@ npx playwright test tests/sessionLoop.spec.ts
 - 学习记录仅存在当前浏览器，清缓存、隐私模式或禁用存储会影响保留；没有账号同步、跨设备同步或云端学习档案。
 - 本地性能指标只代表当前设备采样，不是云端多实例全局 P50/P95，也不能据此宣称真实性能改善。
 - 真实模型可用性、网络延迟、声音实验能力、iOS Safari 媒体行为和托管限流仍需在对应账号、部署入口和真机上分别验收。
+- 听音指物只记录点按次数和播放次数，不判断孩子是否指对；词表限于课程词表里 emoji 可用的词。
+- 绘本模式需要家长陪同：每页播完固定停 4 秒才允许翻页，单次不超过 5 分钟，目前只收录 4 本书、22 页。

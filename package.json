@@ -9,9 +9,14 @@
   "scripts": {
     "dev": "node server/index.mjs",
     "dev:https": "node server/index.mjs --https",
+    "books:build": "node scripts/build-books.mjs",
+    "prebuild": "node scripts/build-books.mjs",
     "build": "tsc --noEmit && vite build",
+    "prebuild:sites": "node scripts/build-books.mjs",
     "build:sites": "tsc --noEmit && vite build --mode sites",
+    "prebuild:cloudflare": "node scripts/build-books.mjs",
     "build:cloudflare": "tsc --noEmit && vite build --mode sites",
+    "prebuild:netlify": "node scripts/build-books.mjs",
     "build:netlify": "tsc --noEmit && vite build --mode sites",
     "start": "node server/index.mjs --production",
     "test": "node --test tests/*.test.mjs",
@@ -24,7 +29,8 @@
     "lucide-react": "^0.468.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "selfsigned": "^5.5.0"
+    "selfsigned": "^5.5.0",
+    "ts-fsrs": "^6.0.1"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

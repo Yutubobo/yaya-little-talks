@@ -59,6 +59,7 @@ function sanitizeSettings(value: unknown, version?: number): TutorSettings {
     ageBand: AGE_BANDS.some((age) => age.id === raw.ageBand) ? raw.ageBand as TutorSettings['ageBand'] : DEFAULT_SETTINGS.ageBand,
     birthDate: cleanText(raw.birthDate, 10),
     weeklyThemes: Array.isArray(raw.weeklyThemes) ? raw.weeklyThemes.map((theme) => cleanText(theme, 40)).filter(Boolean).slice(0, 3) : [],
+    participationSignal: raw.participationSignal === true,
     persona: sanitizePersona(raw.persona, version),
   };
 }

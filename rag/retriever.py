@@ -23,7 +23,7 @@ LOGGER = logging.getLogger("yaya.rag.retriever")
 # Embedding 模型：必须显式使用多语言模型，默认推荐 BAAI/bge-m3；
 # 禁止使用 Chroma 默认的英文-only 模型 all-MiniLM-L6-v2。
 DEFAULT_EMBEDDING_MODEL = "BAAI/bge-m3"
-VALID_CATEGORIES: tuple[ObjectCategory, ...] = ("animal", "plant", "nature", "object", "weather", "body")
+VALID_CATEGORIES: tuple[ObjectCategory, ...] = ("animal", "plant", "nature", "object", "weather", "body", "family")
 VALID_QUESTION_TYPES: tuple[QuestionType, ...] = ("naming", "comparing", "action", "imagination", "feeling")
 
 

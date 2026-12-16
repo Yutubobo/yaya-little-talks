@@ -28,6 +28,7 @@ export interface TutorSettings {
   ageBand: AgeBand;
   birthDate: string;
   weeklyThemes: string[];
+  participationSignal: boolean;
   persona: TutorPersona;
 }
 
@@ -93,6 +94,7 @@ export interface LearningCard extends ObjectKnowledge {
   practiceCount: number;
   successCount: number;
   exposureCount: number;
+  pointAttempts: number;
   lastSeenAt: string;
   source: 'builtin' | 'identified';
 }
@@ -190,6 +192,7 @@ export interface AppConfig {
   realtimeModel: string;
   visionModel: string;
   ttsModel: string;
+  guideMode?: 'js' | 'python' | 'remote';
 }
 
 export interface Point {

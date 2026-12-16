@@ -1,10 +1,11 @@
-import { apiUrl } from './api.ts';
-import { appPassphraseHeaders, reportAppPassphraseRejected } from './access.ts';
 import type { DialogueEvent, DialogueScaffoldState, GuideCandidate, GuideQuestionType, Identification } from './types.ts';
 
 export const DEFAULT_DIALOGUE_LEVEL = 2;
-export const GUIDE_FETCH_TIMEOUT_MS = 3000;
 const GUIDE_QUESTION_TYPES = new Set<GuideQuestionType>(['naming', 'comparing', 'action', 'imagination', 'feeling']);
+const ENGLISH_PATTERN = /[A-Za-z]+/;
+const MAX_SCAFFOLD_COUNTER = 9999;
+const DOWNGRADE_THRESHOLD = 2;
+const UPGRADE_THRESHOLD = 2;
 
 function isGuideEntry(value: unknown): value is { id: string; text: string; zh_anchor?: unknown } {
   if (!value || typeof value !== 'object') return false;
@@ -38,6 +39,20 @@ export function normalizeGuideCandidates(value: unknown): GuideCandidate[] {
     });
   }
   return candidates.sort((left, right) => right.score - left.score).slice(0, 5);
+}
+
+// 识物响应里的 guide 是服务端检索出的 top-1，前端只朗读它，不再自己拼句子。
+export function normalizeGuideSelection(value: unknown): GuideCandidate | null {
+  if (!isGuideEntry(value)) return null;
+  const raw = value as { id: string; text: string; zh_anchor?: unknown; score?: unknown };
+  const text = raw.text.trim().slice(0, 80);
+  if (!text) return null;
+  return {
+    id: raw.id.trim(),
+    text,
+    zhAnchor: typeof raw.zh_anchor === 'string' && raw.zh_anchor.trim() ? raw.zh_anchor.trim() : null,
+    score: typeof raw.score === 'number' && Number.isFinite(raw.score) ? raw.score : 0,
+  };
 }
 
 export function normalizeDialogueScaffold(value: unknown): DialogueScaffoldState | null {
@@ -76,67 +91,42 @@ export function applyGuideCandidate(baseAnswer: string, candidates: GuideCandida
   return `${baseAnswer} ${selected.text.trim()}${anchor}`;
 }
 
-export interface GuideScaffoldSnapshot {
-  level: number;
-  consecutiveNoResponse: number;
-  consecutiveEnglishResponses: number;
+function summarizeScaffold(level: number, consecutiveNoResponse: number, consecutiveEnglishResponses: number): DialogueScaffoldState {
+  const degraded = consecutiveNoResponse >= DOWNGRADE_THRESHOLD;
+  return {
+    level,
+    consecutiveNoResponse,
+    consecutiveEnglishResponses,
+    effectiveLevel: degraded ? Math.max(1, level - 1) : level,
+    questionType: degraded ? 'naming' : null,
+    degraded,
+  };
 }
 
-export interface GuideFetchResult {
-  candidates: GuideCandidate[];
-  scaffold: DialogueScaffoldState | null;
+export function createDialogueScaffold(level: number = DEFAULT_DIALOGUE_LEVEL): DialogueScaffoldState {
+  return summarizeScaffold(level, 0, 0);
 }
 
-export interface GuideQueryRequest {
-  objectLabel: string;
-  level?: number;
-  recentChildOutput?: string | null;
-  topK?: number;
-  scaffold?: GuideScaffoldSnapshot;
-  dialogueEvents?: DialogueEvent[];
-}
-
-export async function fetchGuideCandidates(request: GuideQueryRequest, signal?: AbortSignal): Promise<GuideFetchResult> {
-  const objectLabel = request.objectLabel.trim().slice(0, 60);
-  if (!objectLabel || signal?.aborted) return { candidates: [], scaffold: null };
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timer = window.setTimeout(abort, GUIDE_FETCH_TIMEOUT_MS);
-  signal?.addEventListener('abort', abort, { once: true });
-  try {
-    const body: Record<string, unknown> = {
-      object_label: objectLabel,
-      level: request.level ?? DEFAULT_DIALOGUE_LEVEL,
-      recent_child_output: request.recentChildOutput ?? null,
-      top_k: request.topK ?? 3,
-    };
-    if (request.scaffold) {
-      body.scaffold = {
-        level: request.scaffold.level,
-        consecutive_no_response: request.scaffold.consecutiveNoResponse,
-        consecutive_english_responses: request.scaffold.consecutiveEnglishResponses,
-      };
-      body.dialogue_events = (request.dialogueEvents ?? []).map((event) => (
-        event.type === 'child_output' ? { type: 'child_output', text: event.text } : { type: 'no_response' }
-      ));
-    }
-    const response = await fetch(apiUrl('/guides'), {
-      method: 'POST',
-      headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-    reportAppPassphraseRejected(response);
-    if (!response.ok) return { candidates: [], scaffold: null };
-    const data: unknown = await response.json();
-    return {
-      candidates: normalizeGuideCandidates(data),
-      scaffold: normalizeDialogueScaffold((data as { scaffold?: unknown } | null)?.scaffold),
-    };
-  } catch {
-    return { candidates: [], scaffold: null };
-  } finally {
-    window.clearTimeout(timer);
-    signal?.removeEventListener('abort', abort);
+// 脚手架状态由前端维护并随请求上报，服务端不存状态；规则与服务端检索保持一致。
+export function advanceDialogueScaffold(state: DialogueScaffoldState, event: DialogueEvent): DialogueScaffoldState {
+  if (event.type === 'child_output' && ENGLISH_PATTERN.test(event.text)) {
+    const englishResponses = Math.min(MAX_SCAFFOLD_COUNTER, state.consecutiveEnglishResponses + 1);
+    if (englishResponses >= UPGRADE_THRESHOLD) return summarizeScaffold(Math.min(3, state.level + 1), 0, 0);
+    return summarizeScaffold(state.level, 0, englishResponses);
   }
+  return summarizeScaffold(state.level, Math.min(MAX_SCAFFOLD_COUNTER, state.consecutiveNoResponse + 1), 0);
+}
+
+export interface GuideScaffoldReport {
+  level: number;
+  consecutive_no_response: number;
+  consecutive_english_responses: number;
+}
+
+export function reportScaffold(state: DialogueScaffoldState): GuideScaffoldReport {
+  return {
+    level: state.level,
+    consecutive_no_response: state.consecutiveNoResponse,
+    consecutive_english_responses: state.consecutiveEnglishResponses,
+  };
 }

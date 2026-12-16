@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Literal, Optional
 
-ObjectCategory = Literal["animal", "plant", "nature", "object", "weather", "body"]
+ObjectCategory = Literal["animal", "plant", "nature", "object", "weather", "body", "family"]
 QuestionType = Literal["naming", "comparing", "action", "imagination", "feeling"]
 
 

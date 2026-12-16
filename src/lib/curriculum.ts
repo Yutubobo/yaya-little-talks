@@ -1,3 +1,5 @@
+import { Rating, State, dateDiffInDays, fsrs, type CardInput, type Grade } from 'ts-fsrs';
+
 export const CURRICULUM_STORAGE_KEY = 'yaya-curriculum-v1';
 export const CURRICULUM_VERSION = 1 as const;
 export const DEFAULT_AGE_MONTHS = 23;
@@ -5,10 +7,14 @@ export const MAX_NEW_SENTENCES_PER_DAY = 5;
 export const MAX_DAILY_SENTENCES = 20;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const REVIEW_WINDOW_DAYS = 6;
-const LOW_FREQUENCY_EXPOSURES = 6;
 const LOW_FREQUENCY_INTERVAL_DAYS = 3;
+const LEARNED_EXPOSURES = 6;
+const UNIT_COMPLETE_REPS = 3;
+const MIGRATED_DIFFICULTY = 5;
 const MAX_COUNT = 100_000_000;
+
+// 参数固定：启用 fuzz、不启用短期记忆步，不做个体化参数优化
+const scheduler = fsrs({ enable_fuzz: true, enable_short_term: false });
 
 export type DateInput = Date | string;
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
@@ -46,6 +52,15 @@ export interface SentenceRecord {
   lastHeardAt: string | null;
   childRespondedCount: number;
   heardDates: string[];
+  // FSRS 卡片字段；state 取 ts-fsrs 的 State：0 新卡、1 学习中、2 复习、3 重学
+  due: string | null;
+  stability: number;
+  difficulty: number;
+  elapsed_days: number;
+  scheduled_days: number;
+  reps: number;
+  state: number;
+  last_review: string | null;
 }
 
 export interface CurriculumMilestones {
@@ -74,6 +89,12 @@ export interface DailySentence extends SentenceRecord {
 
 export interface ExposureOptions {
   childResponded?: boolean;
+  participationSignal?: boolean;
+}
+
+// 评级只表达"完整播放"和可选的"参与信号"，不判断孩子说得对不对
+export function exposureGrade(options: ExposureOptions = {}): Grade {
+  return options.participationSignal === true && options.childResponded === true ? Rating.Easy : Rating.Good;
 }
 
 export const STAGES: Stage[] = [
@@ -268,12 +289,6 @@ function dateKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-function shiftedDateKey(date: Date, offsetDays: number): string {
-  const shifted = new Date(date.getTime());
-  shifted.setUTCDate(shifted.getUTCDate() + offsetDays);
-  return dateKey(shifted);
-}
-
 function cleanText(value: unknown, maxLength = 120): string {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
 }
@@ -375,6 +390,14 @@ function blankRecord(definition: SentenceDefinition): SentenceRecord {
     lastHeardAt: null,
     childRespondedCount: 0,
     heardDates: [],
+    due: null,
+    stability: 0,
+    difficulty: 0,
+    elapsed_days: 0,
+    scheduled_days: 0,
+    reps: 0,
+    state: State.New,
+    last_review: null,
   };
 }
 
@@ -389,15 +412,30 @@ function lastHeardTime(record: SentenceRecord): number {
   return parseDate(dates[dates.length - 1])?.getTime() || 0;
 }
 
-function eligibleForReview(record: SentenceRecord, now: Date, carried: boolean): boolean {
-  if (record.exposureCount <= 0) return false;
-  const lastHeard = lastHeardTime(record);
-  if (!lastHeard) return carried;
-  const elapsed = now.getTime() - lastHeard;
-  if (record.exposureCount >= LOW_FREQUENCY_EXPOSURES && elapsed < LOW_FREQUENCY_INTERVAL_DAYS * DAY_MS) {
-    return false;
-  }
-  return carried || (elapsed >= 0 && elapsed <= REVIEW_WINDOW_DAYS * DAY_MS);
+function dueTime(record: SentenceRecord): number {
+  return parseDate(record.due)?.getTime() ?? Number.POSITIVE_INFINITY;
+}
+
+function isNewCard(record: SentenceRecord | undefined): boolean {
+  return !record || record.state === State.New;
+}
+
+function ownerUnitId(sentenceId: string, fallbackUnitId: string): string {
+  return UNITS.find((unit) => unit.targetSentences.some((sentence) => sentence.id === sentenceId))?.id || fallbackUnitId;
+}
+
+function fsrsCard(record: SentenceRecord, now: Date): CardInput {
+  return {
+    due: record.due || now,
+    stability: record.stability,
+    difficulty: record.difficulty,
+    scheduled_days: record.scheduled_days,
+    learning_steps: 0,
+    reps: record.reps,
+    lapses: 0,
+    state: record.state as State,
+    last_review: record.last_review,
+  };
 }
 
 export function selectDailySentences(
@@ -409,28 +447,33 @@ export function selectDailySentences(
   if (!reference) return [];
   const unit = getCurrentUnit(state);
   const records = new Map(state.records.map((record) => [record.sentenceId, record]));
-  const carriedIds = new Set(state.reviewSentenceIds);
-  const newSentences: DailySentence[] = unit.targetSentences.flatMap((definition) => {
-    const record = records.get(definition.id);
-    if (record && record.exposureCount > 0) return [];
-    return [{ ...copyRecord(record || blankRecord(definition)), unitId: unit.id, isNew: true }];
-  }).slice(0, MAX_NEW_SENTENCES_PER_DAY);
+  const referenceTime = reference.getTime();
 
-  const candidateIds = new Set([...unit.targetSentences.map((sentence) => sentence.id), ...state.reviewSentenceIds]);
-  const reviewSentences = [...candidateIds].flatMap((id) => {
+  const newSentences: DailySentence[] = unit.targetSentences
+    .filter((definition) => isNewCard(records.get(definition.id)))
+    .slice(0, MAX_NEW_SENTENCES_PER_DAY)
+    .map((definition) => {
+      const record = records.get(definition.id);
+      return { ...copyRecord(record || blankRecord(definition)), unitId: unit.id, isNew: true };
+    });
+
+  const dueSentences: DailySentence[] = state.records
+    .filter((record) => !isNewCard(record) && dueTime(record) <= referenceTime)
+    .sort((a, b) => dueTime(a) - dueTime(b) || a.sentenceId.localeCompare(b.sentenceId))
+    .map((record) => ({ ...copyRecord(record), unitId: ownerUnitId(record.sentenceId, unit.id), isNew: false }));
+
+  const poolIds = new Set([...unit.targetSentences.map((sentence) => sentence.id), ...state.reviewSentenceIds]);
+  const lowFrequencySentences: DailySentence[] = [...poolIds].flatMap((id) => {
     const record = records.get(id);
-    if (!record) return [];
-    const carried = carriedIds.has(id);
-    if (!eligibleForReview(record, reference, carried)) return [];
-    const ownerUnit = UNITS.find((candidate) => candidate.targetSentences.some((sentence) => sentence.id === id));
-    return [{ ...copyRecord(record), unitId: ownerUnit?.id || unit.id, isNew: false }];
-  }).sort((a, b) => a.exposureCount - b.exposureCount
-    || lastHeardTime(a) - lastHeardTime(b)
-    || a.sentenceId.localeCompare(b.sentenceId));
+    if (!record || isNewCard(record) || dueTime(record) <= referenceTime) return [];
+    if (referenceTime - lastHeardTime(record) < LOW_FREQUENCY_INTERVAL_DAYS * DAY_MS) return [];
+    return [{ ...copyRecord(record), unitId: ownerUnitId(id, unit.id), isNew: false }];
+  }).sort((a, b) => lastHeardTime(a) - lastHeardTime(b) || a.sentenceId.localeCompare(b.sentenceId));
 
-  return [...newSentences, ...reviewSentences]
-    .filter((sentence) => sentence.sentenceId !== previousSentenceId)
-    .slice(0, MAX_DAILY_SENTENCES);
+  const card = [...newSentences, ...dueSentences, ...lowFrequencySentences].slice(0, MAX_DAILY_SENTENCES);
+  if (!previousSentenceId || card.length === 0 || card[0].sentenceId !== previousSentenceId) return card;
+  if (card.length === 1) return [];
+  return [card[1], card[0], ...card.slice(2)];
 }
 
 export function recordSentenceExposure(
@@ -456,6 +499,10 @@ export function recordSentenceExposure(
   const heardDate = dateKey(new Date(timestamp));
   const firstHeardAt = base.firstHeardAt && base.firstHeardAt <= timestamp ? base.firstHeardAt : timestamp;
   const lastHeardAt = base.lastHeardAt && base.lastHeardAt > timestamp ? base.lastHeardAt : timestamp;
+  const reviewTime = new Date(timestamp);
+  const previousReview = parseDate(base.last_review);
+  const elapsedDays = previousReview ? Math.max(0, dateDiffInDays(previousReview, reviewTime)) : 0;
+  const { card } = scheduler.next(fsrsCard(base, reviewTime), reviewTime, exposureGrade(options));
   const updated: SentenceRecord = {
     ...base,
     en: base.en || definition?.en || '',
@@ -465,6 +512,14 @@ export function recordSentenceExposure(
     lastHeardAt,
     childRespondedCount: base.childRespondedCount + (options.childResponded ? 1 : 0),
     heardDates: [...new Set([...(Array.isArray(base.heardDates) ? base.heardDates : []), heardDate])].sort(),
+    due: timestampOrNull(card.due) || timestamp,
+    stability: card.stability,
+    difficulty: card.difficulty,
+    elapsed_days: elapsedDays,
+    scheduled_days: card.scheduled_days,
+    reps: card.reps,
+    state: card.state,
+    last_review: timestampOrNull(card.last_review) || timestamp,
   };
   const records = existing
     ? state.records.map((record) => record.sentenceId === sentenceId ? updated : record)
@@ -524,36 +579,22 @@ export function recordChildUtterance(
   return { ...state, milestones, records };
 }
 
-function datesForRecord(record: SentenceRecord): Set<string> {
-  const dates = new Set(Array.isArray(record.heardDates) ? record.heardDates : []);
-  const first = dateOnlyOrNull(record.firstHeardAt);
-  const last = dateOnlyOrNull(record.lastHeardAt);
-  if (first) dates.add(first);
-  if (last) dates.add(last);
-  return dates;
-}
-
 export function isUnitComplete(
   state: CurriculumState,
-  now: DateInput = new Date(),
   unitId: string = state.currentUnitId,
 ): boolean {
   const unit = getUnit(unitId);
-  const reference = parseDate(now);
-  if (!unit || !reference || unit.targetSentences.length === 0) return false;
+  if (!unit || unit.targetSentences.length === 0) return false;
   const records = new Map(state.records.map((record) => [record.sentenceId, record]));
-  const exposureTotal = unit.targetSentences.reduce((total, sentence) => total + (records.get(sentence.id)?.exposureCount || 0), 0);
-  if (exposureTotal / unit.targetSentences.length < LOW_FREQUENCY_EXPOSURES) return false;
-  const recentDates = [0, -1, -2].map((offset) => shiftedDateKey(reference, offset));
-  return recentDates.every((date) => unit.targetSentences.some((sentence) => {
+  return unit.targetSentences.every((sentence) => {
     const record = records.get(sentence.id);
-    return record ? datesForRecord(record).has(date) : false;
-  }));
+    return record !== undefined && record.state === State.Review && record.reps >= UNIT_COMPLETE_REPS;
+  });
 }
 
 export function advanceUnitIfComplete(state: CurriculumState, now: DateInput = new Date()): CurriculumState {
   const timestamp = timestampOrNull(now);
-  if (!timestamp || !isUnitComplete(state, now)) return state;
+  if (!timestamp || !isUnitComplete(state)) return state;
   const unit = getCurrentUnit(state);
   const unitIndex = UNITS.findIndex((candidate) => candidate.id === unit.id);
   const nextUnit = UNITS[unitIndex + 1] || null;
@@ -580,6 +621,44 @@ export function advanceUnitIfComplete(state: CurriculumState, now: DateInput = n
   };
 }
 
+function cleanMeasure(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(MAX_COUNT, value)) : 0;
+}
+
+function hasCardFields(raw: Record<string, unknown>): boolean {
+  return typeof raw.state === 'number' && Number.isInteger(raw.state) && raw.state >= 0 && raw.state <= 3
+    && typeof raw.reps === 'number' && Number.isFinite(raw.reps);
+}
+
+// 旧记录没有记忆强度信息：0 次为新卡，1–5 次为学习中，≥6 次为已学；稳定性按曝光次数保守估计（天）
+function migratedCardFields(exposureCount: number, lastHeardAt: string | null) {
+  if (exposureCount <= 0) {
+    return {
+      due: null,
+      stability: 0,
+      difficulty: 0,
+      elapsed_days: 0,
+      scheduled_days: 0,
+      reps: 0,
+      state: State.New,
+      last_review: null,
+    };
+  }
+  const learned = exposureCount >= LEARNED_EXPOSURES;
+  const scheduledDays = learned ? exposureCount : 0;
+  const lastReview = parseDate(lastHeardAt);
+  return {
+    due: lastReview ? new Date(lastReview.getTime() + scheduledDays * DAY_MS).toISOString() : null,
+    stability: exposureCount,
+    difficulty: MIGRATED_DIFFICULTY,
+    elapsed_days: 0,
+    scheduled_days: scheduledDays,
+    reps: exposureCount,
+    state: learned ? State.Review : State.Learning,
+    last_review: lastHeardAt,
+  };
+}
+
 function sanitizeRecord(value: unknown, index: number): SentenceRecord | null {
   const raw = objectValue(value);
   if (!raw) return null;
@@ -598,15 +677,29 @@ function sanitizeRecord(value: unknown, index: number): SentenceRecord | null {
   const lastDate = dateOnlyOrNull(lastHeardAt);
   if (firstDate) heardDates.add(firstDate);
   if (lastDate) heardDates.add(lastDate);
+  const exposureCount = cleanCount(raw.exposureCount);
+  const card = hasCardFields(raw)
+    ? {
+      due: timestampOrNull(raw.due),
+      stability: cleanMeasure(raw.stability),
+      difficulty: cleanMeasure(raw.difficulty),
+      elapsed_days: cleanCount(raw.elapsed_days),
+      scheduled_days: cleanCount(raw.scheduled_days),
+      reps: cleanCount(raw.reps),
+      state: raw.state as State,
+      last_review: timestampOrNull(raw.last_review),
+    }
+    : migratedCardFields(exposureCount, lastHeardAt);
   return {
     sentenceId,
     en: cleanText(raw.en, 180) || definition?.en || '',
     zh: cleanText(raw.zh, 180) || definition?.zh || '',
-    exposureCount: cleanCount(raw.exposureCount),
+    exposureCount,
     firstHeardAt,
     lastHeardAt,
     childRespondedCount: cleanCount(raw.childRespondedCount),
     heardDates: [...heardDates].sort(),
+    ...card,
   };
 }
 

@@ -44,7 +44,7 @@ export const DEFAULT_PERSONA: TutorPersona = {
 
 export const SESSION_MINUTE_OPTIONS: SessionMinutes[] = [4, 8, 12];
 
-export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', sessionMinutes: 8, ageBand: '3-4', birthDate: '', weeklyThemes: [], persona: DEFAULT_PERSONA };
+export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', sessionMinutes: 8, ageBand: '3-4', birthDate: '', weeklyThemes: [], participationSignal: false, persona: DEFAULT_PERSONA };
 
 export interface DemoObject extends WordCard {
   id: 'apple' | 'banana' | 'book' | 'cup';

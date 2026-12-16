@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarDays, Camera, Check, FlaskConical, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarDays, Camera, Check, FlaskConical, Hand, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
 import { Brand } from './components/Brand';
+import { BookReader } from './components/BookReader';
 import { PassphraseGate } from './components/PassphraseGate';
 import { ChatPanel } from './components/ChatPanel';
 import { LearningStage } from './components/LearningStage';
+import { ListenAndPoint } from './components/ListenAndPoint';
 import { SettingsSheet } from './components/SettingsSheet';
 import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
@@ -22,19 +24,21 @@ import {
   type CurriculumState,
 } from './lib/curriculum';
 import { apiUrl } from './lib/api';
+import { bookPagesForLevel, loadBookManifest, maxBookLevelForAge, type BookEntry } from './lib/books';
 import { APP_PASSPHRASE_REJECTED_EVENT, appPassphraseHeaders, clearAppPassphrase, loadAppPassphrase, reportAppPassphraseRejected, saveAppPassphrase } from './lib/access';
 import { captureVisibleFrame } from './lib/media';
 import { httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
 import { parseWordCard } from './lib/tutor';
-import { applyGuideCandidate, DEFAULT_DIALOGUE_LEVEL, extractObjectLabel, fetchGuideCandidates } from './lib/rag';
-import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, saveLearningProfile, startLearningSession } from './lib/learning';
+import { advanceDialogueScaffold, applyGuideCandidate, createDialogueScaffold, extractObjectLabel, normalizeGuideSelection, reportScaffold } from './lib/rag';
+import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, recordPointAttempt, saveLearningProfile, startLearningSession } from './lib/learning';
+import { POINT_GAME_POOL, type PointGameItem } from './lib/pointGame';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
 import { VisionTaskManager } from './lib/visionTasks';
-import type { AppConfig, BoundingBox, ChatMessage, DialogueEvent, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
+import type { AppConfig, BoundingBox, ChatMessage, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
 import './styles.css';
 
 function practiceInvitation(english: string) {
@@ -44,6 +48,8 @@ function practiceInvitation(english: string) {
 function localDate(now = new Date()) {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 }
+
+const PARTICIPATION_WINDOW_MS = 4000;
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -60,27 +66,13 @@ export default function App() {
   const sessionStartedAtRef = useRef<number | null>(null);
   const sessionTurnsRef = useRef(0);
   const sessionChildUtterancesRef = useRef(0);
-  const recentChildOutputRef = useRef<string | null>(null);
-  const dialogueScaffoldRef = useRef<DialogueScaffoldState | null>(null);
-  const pendingDialogueEventsRef = useRef<Array<DialogueEvent & { seq: number }>>([]);
-  const dialogueEventSeqRef = useRef(0);
-  const appliedDialogueEventSeqRef = useRef(0);
-  const dialogueEpochRef = useRef(0);
+  const sessionAgeMonthsRef = useRef<number | null>(null);
+  const lastObjectLabelRef = useRef('');
+  const dialogueScaffoldRef = useRef<DialogueScaffoldState>(createDialogueScaffold());
   const learningProfileRef = useRef(learningProfile);
 
   function resetDialogueScaffold() {
-    dialogueEpochRef.current += 1;
-    dialogueScaffoldRef.current = null;
-    pendingDialogueEventsRef.current = [];
-    dialogueEventSeqRef.current = 0;
-    appliedDialogueEventSeqRef.current = 0;
-  }
-
-  function queueDialogueEvent(event: DialogueEvent) {
-    const queued = { ...event, seq: ++dialogueEventSeqRef.current } as DialogueEvent & { seq: number };
-    const queue = pendingDialogueEventsRef.current;
-    queue.push(queued);
-    if (queue.length > 20) queue.splice(0, queue.length - 20);
+    dialogueScaffoldRef.current = createDialogueScaffold();
   }
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: 'welcome', role: 'assistant', text: INITIAL_MESSAGE }]);
@@ -93,9 +85,13 @@ export default function App() {
   const visionTasksRef = useRef(new VisionTaskManager());
   const [celebrating, setCelebrating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [pointGameOpen, setPointGameOpen] = useState(false);
+  const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number } | null>(null);
+  const bookManifest = useMemo(() => loadBookManifest(), []);
   const micBeforeSpeechRef = useRef(false);
   const celebrationTimerRef = useRef<number | null>(null);
   const bboxTimerRef = useRef<number | null>(null);
+  const participationRef = useRef<{ sentence: { id: string; en: string; zh: string }; playedAt: number; timer: number } | null>(null);
 
   const showToast = useCallback((message: string) => setToast(message), []);
   useEffect(() => {
@@ -143,6 +139,23 @@ export default function App() {
   useEffect(() => {
     saveCurriculumState(curriculum);
   }, [curriculum]);
+
+  // 评级只记录"完整播放"；开启参与信号后，播放结束 4 秒内孩子有发声才记为 Easy
+  function finishSentenceExposure(sentence: { id: string; en: string; zh: string }, playedAt: Date, childResponded: boolean) {
+    const recorded = recordSentenceExposure(curriculumRef.current, sentence, playedAt, {
+      childResponded,
+      participationSignal: settings.participationSignal,
+    });
+    commitCurriculum(advanceUnitIfComplete(recorded, playedAt));
+  }
+
+  function flushParticipationWindow() {
+    const pending = participationRef.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    participationRef.current = null;
+    finishSentenceExposure(pending.sentence, new Date(pending.playedAt), false);
+  }
 
   const prepareCurriculum = useCallback((currentSettings: TutorSettings) => {
     const ageMonths = calculateAgeMonths(currentSettings.birthDate || null, new Date());
@@ -217,16 +230,26 @@ export default function App() {
     }));
   }, []);
 
+  const sessionAgeMonths = useCallback(
+    () => sessionAgeMonthsRef.current ?? calculateAgeMonths(settings.birthDate || null, new Date()),
+    [settings.birthDate],
+  );
+
   const realtime = useRealtimeTutor({
     onChildTranscript: (text) => {
       sessionChildUtterancesRef.current += 1;
-      recentChildOutputRef.current = text;
-      queueDialogueEvent({ type: 'child_output', text });
+      dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'child_output', text });
       setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
       commitCurriculum(recordChildUtterance(curriculumRef.current, text, new Date()));
+      const pending = participationRef.current;
+      if (pending && Date.now() - pending.playedAt <= PARTICIPATION_WINDOW_MS) {
+        window.clearTimeout(pending.timer);
+        participationRef.current = null;
+        finishSentenceExposure(pending.sentence, new Date(pending.playedAt), true);
+      }
     },
     onChildNoResponse: () => {
-      queueDialogueEvent({ type: 'no_response' });
+      dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'no_response' });
     },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });
@@ -242,12 +265,19 @@ export default function App() {
         const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
         if (sentence) {
           const now = new Date();
-          const recorded = recordSentenceExposure(curriculumRef.current, {
-            id: sentence.id,
-            en: sentence.en,
-            zh: sentence.zh,
-          }, now);
-          commitCurriculum(advanceUnitIfComplete(recorded, now));
+          if (!settings.participationSignal) {
+            finishSentenceExposure(sentence, now, false);
+          } else {
+            flushParticipationWindow();
+            participationRef.current = {
+              sentence,
+              playedAt: now.getTime(),
+              timer: window.setTimeout(() => {
+                participationRef.current = null;
+                finishSentenceExposure(sentence, now, false);
+              }, PARTICIPATION_WINDOW_MS),
+            };
+          }
         }
       }
       if (playback.childTurn) celebrateChildRecast();
@@ -260,13 +290,18 @@ export default function App() {
     },
     onDailyPlanChange: setDailyPlan,
     onSessionEnd: () => {
+      flushParticipationWindow();
       flushAssistantMessages();
       cancelPendingIdentification();
       showToast('今天的学习结束啦，明天再和芽芽一起说。');
     },
     onError: showToast,
     onPlaybackBlocked: () => showToast('请点一下“听一听”开启声音，或检查设备静音开关。'),
-  });
+  }, () => ({
+    objectLabel: lastObjectLabelRef.current,
+    ageMonths: sessionAgeMonths(),
+    scaffold: reportScaffold(dialogueScaffoldRef.current),
+  }));
   useEffect(() => {
     if (realtime.active) {
       if (sessionStartedAtRef.current === null) sessionStartedAtRef.current = Date.now();
@@ -339,6 +374,39 @@ export default function App() {
     }
   }, [config?.configured, playbackChange, realtime.active, realtime.speakText, recordCardExposure, settings, showToast, speak]);
 
+  const pointCardId = useCallback((item: PointGameItem) => (
+    learningProfileRef.current.cards.find((card) => card.english.toLowerCase() === item.english.toLowerCase())?.id
+  ), []);
+
+  const openPointGame = () => {
+    cancelPendingIdentification();
+    stopSpeech();
+    clearPendingAssistantMessages();
+    realtime.setLoopPaused(true);
+    setPointGameOpen(true);
+  };
+
+  const closePointGame = () => {
+    setPointGameOpen(false);
+    realtime.setLoopPaused(false);
+  };
+
+  // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
+  const openBook = useCallback((book: BookEntry, pageIndex: number) => {
+    cancelPendingIdentification();
+    stopSpeech();
+    clearPendingAssistantMessages();
+    realtime.setLoopPaused(true);
+    setPointGameOpen(false);
+    setSettingsOpen(false);
+    setBookSession({ book, pageIndex });
+  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.setLoopPaused, stopSpeech]);
+
+  const closeBook = useCallback(() => {
+    setBookSession(null);
+    realtime.setLoopPaused(false);
+  }, [realtime.setLoopPaused]);
+
   const selectDemoObject = useCallback((object: DemoObject) => {
     clearPendingAssistantMessages();
     cancelPendingIdentification();
@@ -375,7 +443,8 @@ export default function App() {
     setWord(null);
     sessionTurnsRef.current = 0;
     sessionChildUtterancesRef.current = 0;
-    recentChildOutputRef.current = null;
+    sessionAgeMonthsRef.current = prepared.ageMonths;
+    lastObjectLabelRef.current = '';
     resetDialogueScaffold();
     try {
       const nextProfile = startLearningSession(learningProfileRef.current);
@@ -464,12 +533,19 @@ export default function App() {
       const response = await fetch(apiUrl('/identify'), {
         method: 'POST',
         headers: appPassphraseHeaders({ 'Content-Type': 'application/json', 'X-Request-Id': requestId }),
-        body: JSON.stringify({ image, point: trigger === 'manual' ? point : null, excludeEnglish, ...identity }),
+        body: JSON.stringify({
+          image,
+          point: trigger === 'manual' ? point : null,
+          excludeEnglish,
+          ...identity,
+          ageMonths: sessionAgeMonths(),
+          scaffold: reportScaffold(dialogueScaffoldRef.current),
+        }),
         signal: task.controller.signal,
       });
       reportAppPassphraseRejected(response);
       serverMs = serverTimingDuration(response);
-      const result = await response.json() as Identification & Partial<VisionTaskIdentity> & { error?: string };
+      const result = await response.json() as Identification & Partial<VisionTaskIdentity> & { error?: string; guide?: unknown };
       if (!manager.isCurrent(task)) return cancelled();
       if (!response.ok) {
         failureCode = httpPerformanceErrorCode(response.status);
@@ -500,33 +576,10 @@ export default function App() {
       setPoint(null);
       if (bboxTimerRef.current) window.clearTimeout(bboxTimerRef.current);
       bboxTimerRef.current = window.setTimeout(() => setBbox(null), 6000);
-      const guideEpoch = dialogueEpochRef.current;
-      const savedScaffold = dialogueScaffoldRef.current;
-      const scaffoldSnapshot = {
-        level: savedScaffold?.level ?? DEFAULT_DIALOGUE_LEVEL,
-        consecutiveNoResponse: savedScaffold?.consecutiveNoResponse ?? 0,
-        consecutiveEnglishResponses: savedScaffold?.consecutiveEnglishResponses ?? 0,
-      };
-      const sentEvents: DialogueEvent[] = pendingDialogueEventsRef.current.map((event) => (
-        event.type === 'child_output' ? { type: 'child_output', text: event.text } : { type: 'no_response' }
-      ));
-      const sentMaxSeq = pendingDialogueEventsRef.current.at(-1)?.seq ?? 0;
-      const guide = await fetchGuideCandidates({
-        objectLabel: extractObjectLabel(result),
-        level: scaffoldSnapshot.level,
-        recentChildOutput: recentChildOutputRef.current,
-        scaffold: scaffoldSnapshot,
-        dialogueEvents: sentEvents,
-      });
-      let includeZhAnchor = scaffoldSnapshot.consecutiveNoResponse >= 2;
-      if (guide.scaffold) includeZhAnchor = guide.scaffold.degraded;
-      if (dialogueEpochRef.current === guideEpoch && guide.scaffold && sentMaxSeq >= appliedDialogueEventSeqRef.current) {
-        dialogueScaffoldRef.current = guide.scaffold;
-        appliedDialogueEventSeqRef.current = sentMaxSeq;
-        pendingDialogueEventsRef.current = pendingDialogueEventsRef.current.filter((event) => event.seq > sentMaxSeq);
-      }
-      const baseAnswer = `这是${result.chinese}，${result.english}。${result.example} ${result.exampleChinese} ${practiceInvitation(result.english)}`;
-      const answer = applyGuideCandidate(baseAnswer, guide.candidates, { includeZhAnchor });
+      const guide = normalizeGuideSelection(result.guide);
+      lastObjectLabelRef.current = extractObjectLabel(result);
+      // 口播只留“一句中文确认 + 英文词 + 服务端给的引导短语”，例句和释义只显示在卡片上。
+      const answer = applyGuideCandidate(`这是${result.chinese}，${result.english}。`, guide ? [guide] : []);
       return { status: 'ok', taskStatus: 'completed', ...identity, requestId, card: recorded.card, answer };
     } catch (error) {
       const taskStatus = manager.getStatus(task.taskId);
@@ -611,6 +664,9 @@ export default function App() {
   const updateWeeklyThemes = (weeklyThemes: string[]) => {
     setSettings((current) => ({ ...current, weeklyThemes }));
   };
+  const updateParticipationSignal = (participationSignal: boolean) => {
+    setSettings((current) => ({ ...current, participationSignal }));
+  };
   const updateParentConsent = (accepted: boolean) => {
     setParentConsent(accepted);
     saveParentConsent(accepted);
@@ -671,7 +727,14 @@ export default function App() {
   };
 
   const libraryCards = recentLearningCards(learningProfile);
+  const pointGamePreferred = word
+    ? POINT_GAME_POOL.find((item) => item.english.toLowerCase() === word.english.toLowerCase()) || null
+    : null;
   const ageMonths = calculateAgeMonths(settings.birthDate || null, new Date());
+  const bookLevel = maxBookLevelForAge(ageMonths);
+  const bookOptions = useMemo(() => bookManifest.books
+    .map((book) => ({ book, pages: bookPagesForLevel(book, bookLevel) }))
+    .filter((option) => option.pages.length > 0), [bookManifest, bookLevel]);
   const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
   const primaryLabel = starting
@@ -708,34 +771,70 @@ export default function App() {
             <div><span className="eyebrow">LOOK · POINT · SAY</span><h1>小小世界，<em>一起说</em></h1></div>
             <span className="age-badge">{ageMonths} 个月 双语启蒙</span>
           </div>
-          <LearningStage
-            videoRef={realtime.videoRef}
-            liveActive={liveVisible}
-            cameraEnabled={realtime.cameraEnabled}
-            identifying={identifying}
-            point={point}
-            bbox={bbox}
-            recognizedLabel={word ? `${word.chinese} · ${word.english}` : ''}
-            onToggleCamera={toggleCamera}
-            onPoint={setPoint}
-            onStablePoint={identifyStablePoint}
-            onDemoSelect={selectDemoObject}
-          />
-          <div className="learning-controls">
-            <button type="button" className={`primary-learning-button ${realtime.active && !realtime.muted ? 'is-listening' : ''}`} onClick={primaryAction} disabled={starting || (mode === 'live' && !realtime.active && !config?.configured)}>
-              {starting ? <LoaderCircle className="spin" size={24} /> : mode === 'demo' ? <Volume2 size={24} /> : realtime.active && realtime.muted ? <MicOff size={24} /> : <Mic size={24} />}
-              <span>{primaryLabel}</span>
-              {realtime.active && !realtime.muted && <span className="listening-waves"><i /><i /><i /></span>}
-            </button>
-            <button type="button" className="identify-button" onClick={identify} disabled={mode === 'live' && !realtime.active}>
-              {identifying ? <LoaderCircle className="spin" size={22} /> : <ScanLine size={22} />}
-              <span>{identifying ? '重新识物' : mode === 'live' ? '点选识物' : '这是什么？'}</span>
-            </button>
-            {(starting || realtime.active) && (
-              <button type="button" className="stop-button" onClick={() => { flushAssistantMessages(); cancelPendingIdentification(); realtime.stop(); stopSpeech(); }} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
-            )}
-          </div>
-          <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
+          {bookSession ? (
+            <BookReader
+              book={bookSession.book}
+              pages={bookPagesForLevel(bookSession.book, bookLevel)}
+              startIndex={bookSession.pageIndex}
+              voice={settings.voice}
+              speed={settings.speed}
+              configured={Boolean(config?.configured)}
+              onClose={closeBook}
+            />
+          ) : pointGameOpen ? (
+            <ListenAndPoint
+              pool={POINT_GAME_POOL}
+              preferredTarget={pointGamePreferred}
+              realtimeActive={realtime.active}
+              configured={Boolean(config?.configured)}
+              voice={settings.voice}
+              speed={settings.speed}
+              onRealtimeSpeak={(text, item) => realtime.speakText(text, item ? pointCardId(item) : undefined)}
+              onExposure={(item) => {
+                const cardId = pointCardId(item);
+                if (cardId) recordCardExposure(cardId);
+              }}
+              onAttempt={(item) => {
+                const cardId = pointCardId(item);
+                if (cardId) commitLearningProfile(recordPointAttempt(learningProfileRef.current, cardId));
+              }}
+              onClose={closePointGame}
+            />
+          ) : (
+            <>
+              <LearningStage
+                videoRef={realtime.videoRef}
+                liveActive={liveVisible}
+                cameraEnabled={realtime.cameraEnabled}
+                identifying={identifying}
+                point={point}
+                bbox={bbox}
+                recognizedLabel={word ? `${word.chinese} · ${word.english}` : ''}
+                onToggleCamera={toggleCamera}
+                onPoint={setPoint}
+                onStablePoint={identifyStablePoint}
+                onDemoSelect={selectDemoObject}
+              />
+              <div className="learning-controls">
+                <button type="button" className={`primary-learning-button ${realtime.active && !realtime.muted ? 'is-listening' : ''}`} onClick={primaryAction} disabled={starting || (mode === 'live' && !realtime.active && !config?.configured)}>
+                  {starting ? <LoaderCircle className="spin" size={24} /> : mode === 'demo' ? <Volume2 size={24} /> : realtime.active && realtime.muted ? <MicOff size={24} /> : <Mic size={24} />}
+                  <span>{primaryLabel}</span>
+                  {realtime.active && !realtime.muted && <span className="listening-waves"><i /><i /><i /></span>}
+                </button>
+                <button type="button" className="identify-button" onClick={identify} disabled={mode === 'live' && !realtime.active}>
+                  {identifying ? <LoaderCircle className="spin" size={22} /> : <ScanLine size={22} />}
+                  <span>{identifying ? '重新识物' : mode === 'live' ? '点选识物' : '这是什么？'}</span>
+                </button>
+                <button type="button" className="point-game-button" onClick={openPointGame}>
+                  <Hand size={20} /><span>听词点图</span>
+                </button>
+                {(starting || realtime.active) && (
+                  <button type="button" className="stop-button" onClick={() => { flushAssistantMessages(); cancelPendingIdentification(); realtime.stop(); stopSpeech(); }} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
+                )}
+              </div>
+              <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
+            </>
+          )}
         </section>
 
         <aside className="learning-sidebar">
@@ -791,6 +890,10 @@ export default function App() {
         onSessionMinutes={updateSessionMinutes}
         onBirthDate={updateBirthDate}
         onWeeklyThemes={updateWeeklyThemes}
+        onParticipationSignal={updateParticipationSignal}
+        bookOptions={bookOptions}
+        onOpenBook={openBook}
+        books={bookManifest.books}
         curriculum={curriculum}
         dailyPlan={dailyPlan}
         sessions={sessions}

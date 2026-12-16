@@ -1,13 +1,20 @@
-import { useEffect, useRef } from 'react';
-import { Check, Database, Download, Globe2, LockKeyhole, Plus, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { BookOpen, Check, Database, Download, Globe2, LockKeyhole, Plus, Search, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
 import { AGE_DESCRIPTION, AGE_LABEL } from '../lib/ageProfile';
 import { SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
 import { BOOK_PATTERNS } from '../lib/bookPatterns';
+import type { BookEntry, BookPage } from '../lib/books';
 import type { AppConfig, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
 import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
 import type { SessionRecord } from '../lib/sessions';
+
+const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
+  js: '纯 JS 关键词检索',
+  python: '本机 Python 向量检索',
+  remote: '远程向量检索服务',
+};
 
 interface SettingsSheetProps {
   open: boolean;
@@ -25,6 +32,10 @@ interface SettingsSheetProps {
   onSessionMinutes: (minutes: SessionMinutes) => void;
   onBirthDate: (birthDate: string) => void;
   onWeeklyThemes: (themes: string[]) => void;
+  onParticipationSignal: (enabled: boolean) => void;
+  bookOptions: readonly { book: BookEntry; pages: readonly BookPage[] }[];
+  onOpenBook: (book: BookEntry, pageIndex: number) => void;
+  books: readonly BookEntry[];
   curriculum: CurriculumState;
   dailyPlan: DailyPlan | null;
   sessions: readonly SessionRecord[];
@@ -34,15 +45,21 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const [bookSlug, setBookSlug] = useState('');
+  const [bookPage, setBookPage] = useState(0);
+  const [creditsOpen, setCreditsOpen] = useState(false);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  const selectedBook = bookOptions.find((option) => option.book.slug === bookSlug) ?? bookOptions[0] ?? null;
+  const selectedPageIndex = selectedBook ? Math.min(bookPage, selectedBook.pages.length - 1) : 0;
 
   const weekStart = new Date();
   weekStart.setHours(0, 0, 0, 0);
@@ -89,7 +106,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section">
-          <div className="setting-title-row"><div><h3>本周在读 / 在看</h3><p>最多 3 项；可选择内置绘本，也可以手写“动物”“洗澡”等主题词</p></div></div>
+          <div className="setting-title-row"><div><h3>本周在读 / 在看</h3><p>最多 3 项；可选择内置绘本，也可以手写“动物”“洗澡”等主题词；想现在读一页，就从下面的绘本里选一页</p></div></div>
           <div className="weekly-theme-inputs">
             {[0, 1, 2].map((index) => (
               <input
@@ -109,6 +126,37 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             ))}
           </div>
           <datalist id="weekly-book-options">{BOOK_PATTERNS.map((book) => <option key={book.id} value={book.title} />)}</datalist>
+          <div className="book-picker">
+            <h4>读一页绘本</h4>
+            {selectedBook ? (
+              <>
+                <label className="book-picker-field">
+                  选一本书
+                  <select
+                    value={selectedBook.book.slug}
+                    onChange={(event) => {
+                      setBookSlug(event.target.value);
+                      setBookPage(0);
+                    }}
+                  >
+                    {bookOptions.map((option) => (
+                      <option key={option.book.slug} value={option.book.slug}>{option.book.title} · {option.book.author} / {option.book.illustrator}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="book-picker-field">
+                  选一页
+                  <select value={selectedPageIndex} onChange={(event) => setBookPage(Number(event.target.value))}>
+                    {selectedBook.pages.map((page, index) => (
+                      <option key={page.image} value={index}>第 {index + 1} 页 · {page.en}</option>
+                    ))}
+                  </select>
+                </label>
+                <button type="button" className="primary-small-button" onClick={() => onOpenBook(selectedBook.book, selectedPageIndex)}>读这一页</button>
+                <p className="book-picker-credit">{selectedBook.book.attribution}</p>
+              </>
+            ) : <p className="book-picker-credit">现在没有适合这个月龄的绘本页。</p>}
+          </div>
         </section>
 
         <section className="settings-section learning-progress" aria-label="学习进度">
@@ -164,6 +212,14 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           </div>
         </section>
 
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>复习节奏与参与信号</h3><p>每次完整播放都会按间隔重复排程安排下次复习；默认不区分孩子有没有出声</p></div></div>
+          <label className="consent-row">
+            <input type="checkbox" checked={settings.participationSignal} onChange={(event) => onParticipationSignal(event.target.checked)} />
+            <span><strong>播放后 4 秒内孩子有发声时，把这次播放的复习间隔排得更长</strong><p>这是参与信号，只表示孩子有出声，不代表说得对或掌握；关闭时所有完整播放的节奏完全一致。</p></span>
+          </label>
+        </section>
+
         <section className="settings-section backup-section">
           <div className="setting-title-row"><div><h3>本机数据备份</h3><p>包含设置、句卡、课程和会话汇总；不包含原始音视频或完整对话</p></div></div>
           <div className="backup-actions">
@@ -194,6 +250,31 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、播放次数和学习状态；当前有 {learningCardCount} 张，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
           <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>
           <div className="info-row"><Plus size={20} /><div><strong>添加到 iPhone / iPad 主屏幕</strong><p className="inline-help">在 Safari 点 <Share size={15} /> 分享，再选“添加到主屏幕”。横屏、竖屏都可以使用。</p></div></div>
+          <div className="info-row"><Search size={20} /><div><strong>当前检索模式：{config?.guideMode ? GUIDE_MODE_LABEL[config.guideMode] : '未知'}</strong></div></div>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row">
+            <div><h3>开源内容与许可</h3><p>绘本图片来自 Book Dash，按 CC BY 4.0 署名使用，共 {books.length} 本</p></div>
+            <button type="button" className="preview-button" onClick={() => setCreditsOpen((value) => !value)} aria-expanded={creditsOpen}>
+              <BookOpen size={17} />{creditsOpen ? '收起署名' : '查看绘本署名'}
+            </button>
+          </div>
+          {creditsOpen && (
+            <div className="book-credits">
+              {books.length ? books.map((book) => (
+                <article key={book.slug} className="book-credit">
+                  <strong>{book.title}</strong>
+                  <p>{book.attribution}</p>
+                  <p className="book-credit-links">
+                    <a href={book.source} target="_blank" rel="noreferrer">来源：bookdash.org</a>
+                    <a href={book.licenseUrl} target="_blank" rel="noreferrer">{book.license}</a>
+                  </p>
+                </article>
+              )) : <p className="book-picker-credit">这台设备上现在没有可展示的绘本。</p>}
+              <p className="book-picker-credit">每本书只选取了 4–6 页，图片缩小并重新压缩到 200KB 以内，中文释义为本应用自行翻译；Book Dash logo 仅用于标明来源。</p>
+            </div>
+          )}
         </section>
 
         <footer className="settings-footer">

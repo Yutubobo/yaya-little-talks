@@ -2,6 +2,18 @@ function validRequestId(value) {
   return typeof value === 'string' && /^[a-zA-Z0-9_-]{8,128}$/.test(value);
 }
 
+let guideFallbacks = 0;
+
+// 引导句检索从 python / remote 降级到纯 JS 的次数；只累加计数，不改变 Server-Timing 头格式。
+export function recordGuideFallback() {
+  guideFallbacks += 1;
+  return guideFallbacks;
+}
+
+export function guideFallbackCount() {
+  return guideFallbacks;
+}
+
 export function performanceRequestId(request) {
   const supplied = request.headers.get('x-request-id');
   return validRequestId(supplied) ? supplied : `req_${crypto.randomUUID()}`;

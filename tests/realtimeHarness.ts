@@ -5,6 +5,12 @@ export interface IdentifyRequest {
   taskId: string;
   sessionId: string;
   captureSeq: number;
+  ageMonths?: number;
+  scaffold?: {
+    level: number;
+    consecutive_no_response: number;
+    consecutive_english_responses: number;
+  };
 }
 
 type IdentifyHandler = (route: Route, request: IdentifyRequest, index: number) => Promise<void> | void;
@@ -33,6 +39,7 @@ export function getPlanSentences(route: Route, count = 2): PlanSentenceFixture[]
 
 export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHandler, identifyDelayMs = 0, options: RealtimeHarnessOptions = {}) {
   const identifyRequests: IdentifyRequest[] = [];
+  const guideRequests: Array<Record<string, unknown>> = [];
   let realtimeOffers = 0;
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
@@ -50,10 +57,13 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
     contentType: 'application/json',
     body: JSON.stringify({ en: 'I like apples.', zh: '我喜欢苹果。', state: 'recast' }),
   }));
-  await page.route('**/api/guides', (route) => route.fulfill({
-    contentType: 'application/json',
-    body: JSON.stringify({ entries: [], scores: [] }),
-  }));
+  await page.route('**/api/guides', (route) => {
+    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ entries: [], scores: [] }),
+    });
+  });
   await page.route('**/api/realtime/offer', async (route) => {
     realtimeOffers += 1;
     await route.fulfill({ status: 200, contentType: 'application/sdp', body: 'v=0\r\n' });
@@ -193,7 +203,7 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
       channel?.onmessage?.({ data: JSON.stringify(message) });
     };
   }, options);
-  return { identifyRequests, getOfferCount: () => realtimeOffers };
+  return { identifyRequests, guideRequests, getOfferCount: () => realtimeOffers };
 }
 
 export async function emitRealtime(page: Page, message: Record<string, unknown>, channelIndex?: number) {

@@ -1,0 +1,82 @@
+{
+  "books": [
+    {
+      "slug": "baby-babble",
+      "title": "Baby Babble",
+      "author": "Katherine Graham",
+      "illustrator": "Nicola Anne Smith",
+      "designer": "Sarah Slater",
+      "editor": "Nicola Rijsdijk",
+      "source": "https://bookdash.org/books/baby-babble/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        { "image": "/books/baby-babble/page-1.jpg", "en": "More peas!", "zh": "还要豌豆！", "level": 1 },
+        { "image": "/books/baby-babble/page-2.jpg", "en": "All gone!", "zh": "吃光啦！", "level": 1 },
+        { "image": "/books/baby-babble/page-3.jpg", "en": "Ice is nice.", "zh": "冰块真舒服。", "level": 1 },
+        { "image": "/books/baby-babble/page-4.jpg", "en": "Teddy bear!", "zh": "小熊！", "level": 1 },
+        { "image": "/books/baby-babble/page-5.jpg", "en": "Time to wash.", "zh": "该洗澡啦。", "level": 1 },
+        { "image": "/books/baby-babble/page-6.jpg", "en": "Night night!", "zh": "晚安！", "level": 1 }
+      ]
+    },
+    {
+      "slug": "babys-first-family-photo",
+      "title": "Baby's First Family Photo",
+      "author": "Edem Torkornoo",
+      "illustrator": "Megan Andrews",
+      "designer": "Nadene Kriel",
+      "editor": "Glynis Lloyd",
+      "source": "https://bookdash.org/books/babys-first-family-photo/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Baby's First Family Photo — written by Edem Torkornoo, illustrated by Megan Andrews, designed by Nadene Kriel, edited by Glynis Lloyd. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        { "image": "/books/babys-first-family-photo/page-1.jpg", "en": "It is mine!", "zh": "是我的！", "level": 1 },
+        { "image": "/books/babys-first-family-photo/page-2.jpg", "en": "Mama twirls.", "zh": "妈妈转圈圈。", "level": 1 },
+        { "image": "/books/babys-first-family-photo/page-3.jpg", "en": "Papa bows.", "zh": "爸爸鞠个躬。", "level": 1 },
+        { "image": "/books/babys-first-family-photo/page-4.jpg", "en": "Gogo jiggles.", "zh": "奶奶扭一扭。", "level": 1 },
+        { "image": "/books/babys-first-family-photo/page-5.jpg", "en": "We are ready.", "zh": "我们准备好啦。", "level": 1 }
+      ]
+    },
+    {
+      "slug": "bathtub-safari",
+      "title": "Bathtub Safari",
+      "author": "Tracy Chemaly",
+      "illustrator": "Robert McEwan",
+      "designer": "Sarah-Jane Williams",
+      "editor": "",
+      "source": "https://bookdash.org/books/bathtub-safari/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bathtub Safari — written by Tracy Chemaly, illustrated by Robert McEwan, designed by Sarah-Jane Williams. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        { "image": "/books/bathtub-safari/page-1.jpg", "en": "And then…", "zh": "然后呢……", "level": 1 },
+        { "image": "/books/bathtub-safari/page-2.jpg", "en": "It's going up", "zh": "它在往上升。", "level": 1 },
+        { "image": "/books/bathtub-safari/page-3.jpg", "en": "SPLASH!", "zh": "哗啦！", "level": 1 },
+        { "image": "/books/bathtub-safari/page-4.jpg", "en": "It's time to…", "zh": "该……了", "level": 1 },
+        { "image": "/books/bathtub-safari/page-5.jpg", "en": "ROAR!", "zh": "吼——！", "level": 1 }
+      ]
+    },
+    {
+      "slug": "egg",
+      "title": "Egg",
+      "author": "Mirna Lawrence",
+      "illustrator": "Megan Naudé",
+      "designer": "Georgia Demertzis",
+      "editor": "Nabeela Kalla",
+      "source": "https://bookdash.org/books/egg/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Egg — written by Mirna Lawrence, illustrated by Megan Naudé, designed by Georgia Demertzis, edited by Nabeela Kalla. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        { "image": "/books/egg/page-1.jpg", "en": "Egg", "zh": "蛋。", "level": 1 },
+        { "image": "/books/egg/page-2.jpg", "en": "My egg?", "zh": "我的蛋？", "level": 1 },
+        { "image": "/books/egg/page-3.jpg", "en": "Not my egg.", "zh": "不是我的蛋。", "level": 1 },
+        { "image": "/books/egg/page-4.jpg", "en": "My egg?", "zh": "我的蛋？", "level": 1 },
+        { "image": "/books/egg/page-5.jpg", "en": "Not my egg.", "zh": "不是我的蛋。", "level": 1 },
+        { "image": "/books/egg/page-6.jpg", "en": "Our egg.", "zh": "我们的蛋。", "level": 1 }
+      ]
+    }
+  ]
+}

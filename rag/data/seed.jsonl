@@ -1,36 +1,180 @@
-{"id":"animal-dog-naming-1","object_category":"animal","level":1,"question_type":"naming","text":"What is this?","zh_anchor":"这是什么？","tags":["pet","dog","small"]}
-{"id":"animal-cat-naming-1","object_category":"animal","level":1,"question_type":"naming","text":"What animal is this?","zh_anchor":"这是什么动物？","tags":["pet","cat","small"]}
-{"id":"animal-duck-naming-1","object_category":"animal","level":2,"question_type":"naming","text":"Can you name this animal?","zh_anchor":"你能说出这只动物的名字吗？","tags":["duck","outdoor","animal"]}
-{"id":"animal-dog-comparing-1","object_category":"animal","level":2,"question_type":"comparing","text":"Is the dog bigger than the cat?","zh_anchor":"小狗比小猫大吗？","tags":["pet","dog","cat","comparison"]}
-{"id":"animal-cat-comparing-1","object_category":"animal","level":2,"question_type":"comparing","text":"Which animal is smaller, the cat or the dog?","zh_anchor":"小猫和小狗，哪个更小？","tags":["pet","cat","dog","comparison"]}
-{"id":"animal-bird-comparing-1","object_category":"animal","level":3,"question_type":"comparing","text":"How is this bird different from a duck?","zh_anchor":"这只鸟和鸭子有什么不同？","tags":["bird","duck","outdoor","comparison"]}
-{"id":"animal-dog-action-1","object_category":"animal","level":1,"question_type":"action","text":"What does a dog say?","zh_anchor":"小狗怎么叫？","tags":["pet","dog","sound"]}
-{"id":"animal-cat-action-1","object_category":"animal","level":2,"question_type":"action","text":"What is the cat doing?","zh_anchor":"小猫在做什么？","tags":["pet","cat","action"]}
-{"id":"animal-rabbit-action-1","object_category":"animal","level":2,"question_type":"action","text":"How does a rabbit move?","zh_anchor":"小兔子怎么走路？","tags":["rabbit","pet","action"]}
-{"id":"animal-dog-imagination-1","object_category":"animal","level":3,"question_type":"imagination","text":"What would the dog like to play?","zh_anchor":"小狗想玩什么？","tags":["pet","dog","play"]}
-{"id":"animal-cat-feeling-1","object_category":"animal","level":2,"question_type":"feeling","text":"How do you think the cat feels?","zh_anchor":"你觉得小猫感觉怎么样？","tags":["pet","cat","feeling"]}
-{"id":"plant-tree-naming-1","object_category":"plant","level":1,"question_type":"naming","text":"What is this plant?","zh_anchor":"这是什么植物？","tags":["tree","outdoor","nature"]}
-{"id":"plant-flower-naming-1","object_category":"plant","level":1,"question_type":"naming","text":"What color is the flower?","zh_anchor":"这朵花是什么颜色？","tags":["flower","garden","color"]}
-{"id":"plant-flower-comparing-1","object_category":"plant","level":2,"question_type":"comparing","text":"Which flower is taller?","zh_anchor":"哪一朵花更高？","tags":["flower","garden","comparison"]}
-{"id":"plant-leaf-comparing-1","object_category":"plant","level":2,"question_type":"comparing","text":"Are these two leaves the same shape?","zh_anchor":"这两片叶子形状一样吗？","tags":["leaf","tree","shape","comparison"]}
-{"id":"plant-seed-action-1","object_category":"plant","level":2,"question_type":"action","text":"What does a plant need to grow?","zh_anchor":"植物长大需要什么？","tags":["seed","garden","growth"]}
-{"id":"plant-tree-imagination-1","object_category":"plant","level":3,"question_type":"imagination","text":"What might live near this tree?","zh_anchor":"这棵树旁边可能住着什么？","tags":["tree","outdoor","imagination"]}
-{"id":"nature-rock-naming-1","object_category":"nature","level":1,"question_type":"naming","text":"What do you see?","zh_anchor":"你看到了什么？","tags":["rock","outdoor","nature"]}
-{"id":"nature-leaf-naming-1","object_category":"nature","level":2,"question_type":"naming","text":"What color is the leaf?","zh_anchor":"这片叶子是什么颜色？","tags":["leaf","outdoor","color"]}
-{"id":"nature-cloud-naming-1","object_category":"nature","level":2,"question_type":"naming","text":"What does the cloud look like?","zh_anchor":"这朵云看起来像什么？","tags":["cloud","sky","outdoor"]}
-{"id":"nature-rock-imagination-1","object_category":"nature","level":2,"question_type":"imagination","text":"What could this rock be?","zh_anchor":"这块石头可能是什么？","tags":["rock","outdoor","imagination"]}
-{"id":"nature-cloud-imagination-1","object_category":"nature","level":3,"question_type":"imagination","text":"If you could touch the cloud, what would it feel like?","zh_anchor":"如果你能摸摸云，它会是什么感觉？","tags":["cloud","sky","imagination","feeling"]}
-{"id":"nature-rock-comparing-1","object_category":"nature","level":2,"question_type":"comparing","text":"Which rock is smoother?","zh_anchor":"哪块石头更光滑？","tags":["rock","outdoor","touch","comparison"]}
-{"id":"nature-rock-action-1","object_category":"nature","level":1,"question_type":"action","text":"Can you tap the rock gently?","zh_anchor":"你能轻轻敲一下石头吗？","tags":["rock","outdoor","action"]}
-{"id":"object-ball-naming-1","object_category":"object","level":1,"question_type":"naming","text":"What is this?","zh_anchor":"这是什么？","tags":["ball","toy","play"]}
-{"id":"object-book-action-1","object_category":"object","level":2,"question_type":"action","text":"What do we do with a book?","zh_anchor":"我们可以用书做什么？","tags":["book","reading","routine"]}
-{"id":"object-cup-comparing-1","object_category":"object","level":2,"question_type":"comparing","text":"Which cup is bigger?","zh_anchor":"哪个杯子更大？","tags":["cup","kitchen","comparison"]}
-{"id":"object-chair-feeling-1","object_category":"object","level":3,"question_type":"feeling","text":"How would you feel sitting on this chair?","zh_anchor":"坐在这把椅子上你会有什么感觉？","tags":["chair","home","feeling"]}
-{"id":"weather-sun-naming-1","object_category":"weather","level":1,"question_type":"naming","text":"What is the weather like?","zh_anchor":"今天天气怎么样？","tags":["sun","sky","outdoor","weather"]}
-{"id":"weather-rain-action-1","object_category":"weather","level":2,"question_type":"action","text":"What do we wear when it rains?","zh_anchor":"下雨时我们穿什么？","tags":["rain","outdoor","clothing"]}
-{"id":"body-hand-naming-1","object_category":"body","level":1,"question_type":"naming","text":"What is this part of your body?","zh_anchor":"这是身体的哪个部位？","tags":["hand","body","self"]}
-{"id":"body-foot-action-1","object_category":"body","level":2,"question_type":"action","text":"What can your feet do?","zh_anchor":"你的小脚能做什么？","tags":["foot","body","action"]}
-{"id":"animal-dog-feeling-1","object_category":"animal","level":1,"question_type":"feeling","text":"Is the dog happy?","zh_anchor":"小狗开心吗？","tags":["pet","dog","feeling"]}
-{"id":"animal-cat-imagination-1","object_category":"animal","level":2,"question_type":"imagination","text":"Where might the cat hide?","zh_anchor":"小猫可能藏在哪里？","tags":["pet","cat","imagination"]}
-{"id":"plant-flower-feeling-1","object_category":"plant","level":1,"question_type":"feeling","text":"Do you like the flower?","zh_anchor":"你喜欢这朵花吗？","tags":["flower","garden","feeling"]}
-{"id":"nature-leaf-action-1","object_category":"nature","level":1,"question_type":"action","text":"Can you find another leaf?","zh_anchor":"你能再找一片叶子吗？","tags":["leaf","outdoor","action"]}
+{"id":"dog-1-naming-1","object":"dog","object_category":"animal","level":1,"question_type":"naming","text":"Look! A dog.","zh_anchor":"看！一只小狗。","tags":["dog","pet"]}
+{"id":"dog-1-action-1","object":"dog","object_category":"animal","level":1,"question_type":"action","text":"Touch the dog.","zh_anchor":"摸摸小狗。","tags":["dog","pet"]}
+{"id":"dog-2-naming-1","object":"dog","object_category":"animal","level":2,"question_type":"naming","text":"Where's the dog?","zh_anchor":"小狗在哪里？","tags":["dog","pet"]}
+{"id":"dog-2-action-1","object":"dog","object_category":"animal","level":2,"question_type":"action","text":"Give the dog a ball.","zh_anchor":"给小狗一个球。","tags":["dog","pet","play"]}
+{"id":"dog-3-comparing-1","object":"dog","object_category":"animal","level":3,"question_type":"comparing","text":"Is the dog bigger than the cat?","zh_anchor":"小狗比小猫大吗？","tags":["dog","cat","comparison"]}
+{"id":"cat-1-naming-1","object":"cat","object_category":"animal","level":1,"question_type":"naming","text":"Look! A cat.","zh_anchor":"看！一只小猫。","tags":["cat","pet"]}
+{"id":"cat-1-action-1","object":"cat","object_category":"animal","level":1,"question_type":"action","text":"Pat the cat.","zh_anchor":"拍拍小猫。","tags":["cat","pet"]}
+{"id":"cat-2-naming-1","object":"cat","object_category":"animal","level":2,"question_type":"naming","text":"Where is the cat?","zh_anchor":"小猫在哪里？","tags":["cat","pet"]}
+{"id":"cat-2-action-1","object":"cat","object_category":"animal","level":2,"question_type":"action","text":"Find the cat.","zh_anchor":"找到小猫。","tags":["cat","pet"]}
+{"id":"cat-3-feeling-1","object":"cat","object_category":"animal","level":3,"question_type":"feeling","text":"Is the cat happy?","zh_anchor":"小猫开心吗？","tags":["cat","pet","feeling"]}
+{"id":"bird-1-naming-1","object":"bird","object_category":"animal","level":1,"question_type":"naming","text":"Look! A bird.","zh_anchor":"看！一只小鸟。","tags":["bird","outdoor"]}
+{"id":"bird-1-action-1","object":"bird","object_category":"animal","level":1,"question_type":"action","text":"Feed the bird.","zh_anchor":"喂喂小鸟。","tags":["bird","outdoor"]}
+{"id":"bird-2-naming-1","object":"bird","object_category":"animal","level":2,"question_type":"naming","text":"Where's the bird?","zh_anchor":"小鸟在哪里？","tags":["bird","outdoor"]}
+{"id":"bird-2-action-1","object":"bird","object_category":"animal","level":2,"question_type":"action","text":"Can you see the bird?","zh_anchor":"你能看到小鸟吗？","tags":["bird","outdoor"]}
+{"id":"bird-3-comparing-1","object":"bird","object_category":"animal","level":3,"question_type":"comparing","text":"Is the bird smaller than the duck?","zh_anchor":"小鸟比鸭子小吗？","tags":["bird","duck","comparison"]}
+{"id":"duck-1-naming-1","object":"duck","object_category":"animal","level":1,"question_type":"naming","text":"Look! A duck.","zh_anchor":"看！一只鸭子。","tags":["duck","outdoor"]}
+{"id":"duck-1-action-1","object":"duck","object_category":"animal","level":1,"question_type":"action","text":"Feed the duck.","zh_anchor":"喂喂鸭子。","tags":["duck","outdoor"]}
+{"id":"duck-2-naming-1","object":"duck","object_category":"animal","level":2,"question_type":"naming","text":"Where's the duck?","zh_anchor":"鸭子在哪里？","tags":["duck","outdoor"]}
+{"id":"duck-2-action-1","object":"duck","object_category":"animal","level":2,"question_type":"action","text":"Quack like a duck.","zh_anchor":"像鸭子一样嘎嘎叫。","tags":["duck","sound"]}
+{"id":"duck-3-imagination-1","object":"duck","object_category":"animal","level":3,"question_type":"imagination","text":"What would the duck say?","zh_anchor":"鸭子会说什么呢？","tags":["duck","imagination"]}
+{"id":"fish-1-naming-1","object":"fish","object_category":"animal","level":1,"question_type":"naming","text":"Look! A fish.","zh_anchor":"看！一条小鱼。","tags":["fish","water"]}
+{"id":"fish-1-action-1","object":"fish","object_category":"animal","level":1,"question_type":"action","text":"Find the fish.","zh_anchor":"找到小鱼。","tags":["fish","water"]}
+{"id":"fish-2-naming-1","object":"fish","object_category":"animal","level":2,"question_type":"naming","text":"Where's the fish?","zh_anchor":"小鱼在哪里？","tags":["fish","water"]}
+{"id":"fish-2-action-1","object":"fish","object_category":"animal","level":2,"question_type":"action","text":"Can the fish swim?","zh_anchor":"小鱼会游泳吗？","tags":["fish","water"]}
+{"id":"fish-3-imagination-1","object":"fish","object_category":"animal","level":3,"question_type":"imagination","text":"What could the fish see?","zh_anchor":"小鱼能看到什么呢？","tags":["fish","imagination"]}
+{"id":"apple-1-naming-1","object":"apple","object_category":"plant","level":1,"question_type":"naming","text":"Look! An apple.","zh_anchor":"看！一个苹果。","tags":["apple","food"]}
+{"id":"apple-1-action-1","object":"apple","object_category":"plant","level":1,"question_type":"action","text":"Eat the apple.","zh_anchor":"吃苹果。","tags":["apple","food"]}
+{"id":"apple-2-naming-1","object":"apple","object_category":"plant","level":2,"question_type":"naming","text":"Where's the apple?","zh_anchor":"苹果在哪里？","tags":["apple","food"]}
+{"id":"apple-2-action-1","object":"apple","object_category":"plant","level":2,"question_type":"action","text":"Take a big bite.","zh_anchor":"咬一大口。","tags":["apple","food"]}
+{"id":"apple-3-comparing-1","object":"apple","object_category":"plant","level":3,"question_type":"comparing","text":"Is the apple bigger than the banana?","zh_anchor":"苹果比香蕉大吗？","tags":["apple","banana","comparison"]}
+{"id":"banana-1-naming-1","object":"banana","object_category":"plant","level":1,"question_type":"naming","text":"Yummy banana!","zh_anchor":"好吃的香蕉！","tags":["banana","food"]}
+{"id":"banana-1-action-1","object":"banana","object_category":"plant","level":1,"question_type":"action","text":"Peel the banana.","zh_anchor":"剥香蕉。","tags":["banana","food"]}
+{"id":"banana-2-naming-1","object":"banana","object_category":"plant","level":2,"question_type":"naming","text":"Where's the banana?","zh_anchor":"香蕉在哪里？","tags":["banana","food"]}
+{"id":"banana-2-action-1","object":"banana","object_category":"plant","level":2,"question_type":"action","text":"Share the banana.","zh_anchor":"分享香蕉。","tags":["banana","food"]}
+{"id":"banana-3-comparing-1","object":"banana","object_category":"plant","level":3,"question_type":"comparing","text":"Is the banana longer than the apple?","zh_anchor":"香蕉比苹果长吗？","tags":["banana","apple","comparison"]}
+{"id":"bread-1-naming-1","object":"bread","object_category":"object","level":1,"question_type":"naming","text":"Yummy bread!","zh_anchor":"好吃的面包！","tags":["bread","food"]}
+{"id":"bread-1-action-1","object":"bread","object_category":"object","level":1,"question_type":"action","text":"Eat the bread.","zh_anchor":"吃面包。","tags":["bread","food"]}
+{"id":"bread-2-naming-1","object":"bread","object_category":"object","level":2,"question_type":"naming","text":"More bread, please.","zh_anchor":"请再来点面包。","tags":["bread","food"]}
+{"id":"bread-2-action-1","object":"bread","object_category":"object","level":2,"question_type":"action","text":"Can you hold the bread?","zh_anchor":"你能拿着面包吗？","tags":["bread","food"]}
+{"id":"bread-3-feeling-1","object":"bread","object_category":"object","level":3,"question_type":"feeling","text":"Do you like the bread?","zh_anchor":"你喜欢面包吗？","tags":["bread","food","feeling"]}
+{"id":"milk-1-naming-1","object":"milk","object_category":"object","level":1,"question_type":"naming","text":"More milk?","zh_anchor":"还要牛奶吗？","tags":["milk","drink"]}
+{"id":"milk-1-action-1","object":"milk","object_category":"object","level":1,"question_type":"action","text":"Drink the milk.","zh_anchor":"喝牛奶。","tags":["milk","drink"]}
+{"id":"milk-2-naming-1","object":"milk","object_category":"object","level":2,"question_type":"naming","text":"Where's the milk?","zh_anchor":"牛奶在哪里？","tags":["milk","drink"]}
+{"id":"milk-2-action-1","object":"milk","object_category":"object","level":2,"question_type":"action","text":"Give me some milk.","zh_anchor":"给我一些牛奶。","tags":["milk","drink"]}
+{"id":"milk-3-comparing-1","object":"milk","object_category":"object","level":3,"question_type":"comparing","text":"Is the milk cold or warm?","zh_anchor":"牛奶是凉的还是热的？","tags":["milk","drink","comparison"]}
+{"id":"water-1-naming-1","object":"water","object_category":"object","level":1,"question_type":"naming","text":"More water?","zh_anchor":"还要水吗？","tags":["water","drink"]}
+{"id":"water-1-action-1","object":"water","object_category":"object","level":1,"question_type":"action","text":"Drink some water.","zh_anchor":"喝点水。","tags":["water","drink"]}
+{"id":"water-2-naming-1","object":"water","object_category":"object","level":2,"question_type":"naming","text":"Where's the water?","zh_anchor":"水在哪里？","tags":["water","drink"]}
+{"id":"water-2-action-1","object":"water","object_category":"object","level":2,"question_type":"action","text":"Splash in the water.","zh_anchor":"在水里扑腾。","tags":["water","play"]}
+{"id":"water-3-feeling-1","object":"water","object_category":"object","level":3,"question_type":"feeling","text":"Is the water cold?","zh_anchor":"水凉吗？","tags":["water","drink","feeling"]}
+{"id":"cup-1-naming-1","object":"cup","object_category":"object","level":1,"question_type":"naming","text":"Look! A cup.","zh_anchor":"看！一个杯子。","tags":["cup","kitchen"]}
+{"id":"cup-1-action-1","object":"cup","object_category":"object","level":1,"question_type":"action","text":"Hold the cup.","zh_anchor":"拿着杯子。","tags":["cup","kitchen"]}
+{"id":"cup-2-naming-1","object":"cup","object_category":"object","level":2,"question_type":"naming","text":"Where's my cup?","zh_anchor":"我的杯子在哪里？","tags":["cup","kitchen"]}
+{"id":"cup-2-action-1","object":"cup","object_category":"object","level":2,"question_type":"action","text":"Put the cup down.","zh_anchor":"把杯子放下。","tags":["cup","kitchen"]}
+{"id":"cup-3-comparing-1","object":"cup","object_category":"object","level":3,"question_type":"comparing","text":"Is the cup bigger than the bowl?","zh_anchor":"杯子比碗大吗？","tags":["cup","bowl","comparison"]}
+{"id":"spoon-1-naming-1","object":"spoon","object_category":"object","level":1,"question_type":"naming","text":"Look! A spoon.","zh_anchor":"看！一把勺子。","tags":["spoon","kitchen"]}
+{"id":"spoon-1-action-1","object":"spoon","object_category":"object","level":1,"question_type":"action","text":"Hold the spoon.","zh_anchor":"拿着勺子。","tags":["spoon","kitchen"]}
+{"id":"spoon-2-naming-1","object":"spoon","object_category":"object","level":2,"question_type":"naming","text":"Where's the spoon?","zh_anchor":"勺子在哪里？","tags":["spoon","kitchen"]}
+{"id":"spoon-2-action-1","object":"spoon","object_category":"object","level":2,"question_type":"action","text":"Scoop with the spoon.","zh_anchor":"用勺子舀。","tags":["spoon","kitchen"]}
+{"id":"spoon-3-imagination-1","object":"spoon","object_category":"object","level":3,"question_type":"imagination","text":"What could the spoon hold?","zh_anchor":"勺子里能装什么呢？","tags":["spoon","kitchen","imagination"]}
+{"id":"bowl-1-naming-1","object":"bowl","object_category":"object","level":1,"question_type":"naming","text":"Look! A bowl.","zh_anchor":"看！一个碗。","tags":["bowl","kitchen"]}
+{"id":"bowl-1-action-1","object":"bowl","object_category":"object","level":1,"question_type":"action","text":"Fill the bowl.","zh_anchor":"把碗装满。","tags":["bowl","kitchen"]}
+{"id":"bowl-2-naming-1","object":"bowl","object_category":"object","level":2,"question_type":"naming","text":"Where's the bowl?","zh_anchor":"碗在哪里？","tags":["bowl","kitchen"]}
+{"id":"bowl-2-action-1","object":"bowl","object_category":"object","level":2,"question_type":"action","text":"Put the bowl down.","zh_anchor":"把碗放下。","tags":["bowl","kitchen"]}
+{"id":"bowl-3-comparing-1","object":"bowl","object_category":"object","level":3,"question_type":"comparing","text":"Is the bowl bigger than the cup?","zh_anchor":"碗比杯子大吗？","tags":["bowl","cup","comparison"]}
+{"id":"ball-1-naming-1","object":"ball","object_category":"object","level":1,"question_type":"naming","text":"Look! A ball.","zh_anchor":"看！一个球。","tags":["ball","toy"]}
+{"id":"ball-1-action-1","object":"ball","object_category":"object","level":1,"question_type":"action","text":"Roll the ball.","zh_anchor":"滚一滚球。","tags":["ball","toy"]}
+{"id":"ball-2-naming-1","object":"ball","object_category":"object","level":2,"question_type":"naming","text":"Where's the ball?","zh_anchor":"球在哪里？","tags":["ball","toy"]}
+{"id":"ball-2-action-1","object":"ball","object_category":"object","level":2,"question_type":"action","text":"Throw the ball to me.","zh_anchor":"把球扔给我。","tags":["ball","toy","play"]}
+{"id":"ball-3-comparing-1","object":"ball","object_category":"object","level":3,"question_type":"comparing","text":"Is the ball bigger than the cup?","zh_anchor":"球比杯子大吗？","tags":["ball","cup","comparison"]}
+{"id":"book-1-naming-1","object":"book","object_category":"object","level":1,"question_type":"naming","text":"Look! A book.","zh_anchor":"看！一本书。","tags":["book","reading"]}
+{"id":"book-1-action-1","object":"book","object_category":"object","level":1,"question_type":"action","text":"Open the book.","zh_anchor":"打开书。","tags":["book","reading"]}
+{"id":"book-2-naming-1","object":"book","object_category":"object","level":2,"question_type":"naming","text":"Where's the book?","zh_anchor":"书在哪里？","tags":["book","reading"]}
+{"id":"book-2-action-1","object":"book","object_category":"object","level":2,"question_type":"action","text":"Read the book with me.","zh_anchor":"和我一起看书。","tags":["book","reading"]}
+{"id":"book-3-imagination-1","object":"book","object_category":"object","level":3,"question_type":"imagination","text":"What could be in the book?","zh_anchor":"书里会有什么呢？","tags":["book","reading","imagination"]}
+{"id":"shoes-1-naming-1","object":"shoes","object_category":"object","level":1,"question_type":"naming","text":"Look! A shoe.","zh_anchor":"看！一只鞋。","tags":["shoes","clothes"]}
+{"id":"shoes-1-action-1","object":"shoes","object_category":"object","level":1,"question_type":"action","text":"Put on shoes.","zh_anchor":"穿上鞋。","tags":["shoes","clothes"]}
+{"id":"shoes-2-naming-1","object":"shoes","object_category":"object","level":2,"question_type":"naming","text":"Where's my shoe?","zh_anchor":"我的鞋在哪里？","tags":["shoes","clothes"]}
+{"id":"shoes-2-action-1","object":"shoes","object_category":"object","level":2,"question_type":"action","text":"Can you find your shoe?","zh_anchor":"你能找到你的鞋吗？","tags":["shoes","clothes"]}
+{"id":"shoes-3-comparing-1","object":"shoes","object_category":"object","level":3,"question_type":"comparing","text":"Is your shoe bigger than mine?","zh_anchor":"你的鞋比我的大吗？","tags":["shoes","clothes","comparison"]}
+{"id":"hat-1-naming-1","object":"hat","object_category":"object","level":1,"question_type":"naming","text":"Look! A hat.","zh_anchor":"看！一顶帽子。","tags":["hat","clothes"]}
+{"id":"hat-1-action-1","object":"hat","object_category":"object","level":1,"question_type":"action","text":"Wear the hat.","zh_anchor":"戴上帽子。","tags":["hat","clothes"]}
+{"id":"hat-2-naming-1","object":"hat","object_category":"object","level":2,"question_type":"naming","text":"Where's the hat?","zh_anchor":"帽子在哪里？","tags":["hat","clothes"]}
+{"id":"hat-2-action-1","object":"hat","object_category":"object","level":2,"question_type":"action","text":"Put the hat on.","zh_anchor":"把帽子戴上。","tags":["hat","clothes"]}
+{"id":"hat-3-feeling-1","object":"hat","object_category":"object","level":3,"question_type":"feeling","text":"Do you like your hat?","zh_anchor":"你喜欢你的帽子吗？","tags":["hat","clothes","feeling"]}
+{"id":"door-1-naming-1","object":"door","object_category":"object","level":1,"question_type":"naming","text":"Look! A door.","zh_anchor":"看！一扇门。","tags":["door","home"]}
+{"id":"door-1-action-1","object":"door","object_category":"object","level":1,"question_type":"action","text":"Open the door.","zh_anchor":"打开门。","tags":["door","home"]}
+{"id":"door-2-naming-1","object":"door","object_category":"object","level":2,"question_type":"naming","text":"Where's the door?","zh_anchor":"门在哪里？","tags":["door","home"]}
+{"id":"door-2-action-1","object":"door","object_category":"object","level":2,"question_type":"action","text":"Close the door, please.","zh_anchor":"请把门关上。","tags":["door","home"]}
+{"id":"door-3-imagination-1","object":"door","object_category":"object","level":3,"question_type":"imagination","text":"Who could be at the door?","zh_anchor":"门外会是谁呢？","tags":["door","home","imagination"]}
+{"id":"bed-1-naming-1","object":"bed","object_category":"object","level":1,"question_type":"naming","text":"Look! A bed.","zh_anchor":"看！一张床。","tags":["bed","home"]}
+{"id":"bed-1-action-1","object":"bed","object_category":"object","level":1,"question_type":"action","text":"Go to bed.","zh_anchor":"去睡觉。","tags":["bed","sleep"]}
+{"id":"bed-2-naming-1","object":"bed","object_category":"object","level":2,"question_type":"naming","text":"Where's the bed?","zh_anchor":"床在哪里？","tags":["bed","home"]}
+{"id":"bed-2-action-1","object":"bed","object_category":"object","level":2,"question_type":"action","text":"Time to sleep.","zh_anchor":"该睡觉了。","tags":["bed","sleep"]}
+{"id":"bed-3-feeling-1","object":"bed","object_category":"object","level":3,"question_type":"feeling","text":"Is the bed soft?","zh_anchor":"床软吗？","tags":["bed","home","feeling"]}
+{"id":"light-1-naming-1","object":"light","object_category":"object","level":1,"question_type":"naming","text":"Look! A light.","zh_anchor":"看！一盏灯。","tags":["light","home"]}
+{"id":"light-1-action-1","object":"light","object_category":"object","level":1,"question_type":"action","text":"Light on!","zh_anchor":"开灯！","tags":["light","home"]}
+{"id":"light-2-naming-1","object":"light","object_category":"object","level":2,"question_type":"naming","text":"Where's the light?","zh_anchor":"灯在哪里？","tags":["light","home"]}
+{"id":"light-2-action-1","object":"light","object_category":"object","level":2,"question_type":"action","text":"Turn off the light.","zh_anchor":"把灯关掉。","tags":["light","home"]}
+{"id":"light-3-comparing-1","object":"light","object_category":"object","level":3,"question_type":"comparing","text":"Is the light brighter than the sun?","zh_anchor":"灯比太阳亮吗？","tags":["light","sun","comparison"]}
+{"id":"car-1-naming-1","object":"car","object_category":"object","level":1,"question_type":"naming","text":"Look! A car.","zh_anchor":"看！一辆车。","tags":["car","toy"]}
+{"id":"car-1-action-1","object":"car","object_category":"object","level":1,"question_type":"action","text":"Push the car.","zh_anchor":"推一推车。","tags":["car","toy"]}
+{"id":"car-2-naming-1","object":"car","object_category":"object","level":2,"question_type":"naming","text":"Where's the car?","zh_anchor":"车在哪里？","tags":["car","toy"]}
+{"id":"car-2-action-1","object":"car","object_category":"object","level":2,"question_type":"action","text":"Can the car go fast?","zh_anchor":"车能跑得快吗？","tags":["car","toy"]}
+{"id":"car-3-imagination-1","object":"car","object_category":"object","level":3,"question_type":"imagination","text":"Where could the car go?","zh_anchor":"车会开去哪里呢？","tags":["car","imagination"]}
+{"id":"towel-1-naming-1","object":"towel","object_category":"object","level":1,"question_type":"naming","text":"Look! A towel.","zh_anchor":"看！一条毛巾。","tags":["towel","bath"]}
+{"id":"towel-1-action-1","object":"towel","object_category":"object","level":1,"question_type":"action","text":"Use the towel.","zh_anchor":"用毛巾。","tags":["towel","bath"]}
+{"id":"towel-2-naming-1","object":"towel","object_category":"object","level":2,"question_type":"naming","text":"Where's the towel?","zh_anchor":"毛巾在哪里？","tags":["towel","bath"]}
+{"id":"towel-2-action-1","object":"towel","object_category":"object","level":2,"question_type":"action","text":"Dry your hands.","zh_anchor":"擦干手。","tags":["towel","bath"]}
+{"id":"towel-3-feeling-1","object":"towel","object_category":"object","level":3,"question_type":"feeling","text":"Is the towel soft?","zh_anchor":"毛巾软吗？","tags":["towel","bath","feeling"]}
+{"id":"toothbrush-1-naming-1","object":"toothbrush","object_category":"object","level":1,"question_type":"naming","text":"Look! A toothbrush.","zh_anchor":"看！一把牙刷。","tags":["toothbrush","bath"]}
+{"id":"toothbrush-1-action-1","object":"toothbrush","object_category":"object","level":1,"question_type":"action","text":"Brush your teeth.","zh_anchor":"刷刷牙。","tags":["toothbrush","bath"]}
+{"id":"toothbrush-2-naming-1","object":"toothbrush","object_category":"object","level":2,"question_type":"naming","text":"Where's the toothbrush?","zh_anchor":"牙刷在哪里？","tags":["toothbrush","bath"]}
+{"id":"toothbrush-2-action-1","object":"toothbrush","object_category":"object","level":2,"question_type":"action","text":"Time to brush teeth.","zh_anchor":"该刷牙了。","tags":["toothbrush","bath"]}
+{"id":"toothbrush-3-comparing-1","object":"toothbrush","object_category":"object","level":3,"question_type":"comparing","text":"Is the toothbrush bigger than the spoon?","zh_anchor":"牙刷比勺子大吗？","tags":["toothbrush","spoon","comparison"]}
+{"id":"toy-1-naming-1","object":"toy","object_category":"object","level":1,"question_type":"naming","text":"Look! A toy.","zh_anchor":"看！一个玩具。","tags":["toy","play"]}
+{"id":"toy-1-action-1","object":"toy","object_category":"object","level":1,"question_type":"action","text":"Play with toys.","zh_anchor":"玩玩具。","tags":["toy","play"]}
+{"id":"toy-2-naming-1","object":"toy","object_category":"object","level":2,"question_type":"naming","text":"Where's the toy?","zh_anchor":"玩具在哪里？","tags":["toy","play"]}
+{"id":"toy-2-action-1","object":"toy","object_category":"object","level":2,"question_type":"action","text":"Can you share the toy?","zh_anchor":"你能分享玩具吗？","tags":["toy","play"]}
+{"id":"toy-3-imagination-1","object":"toy","object_category":"object","level":3,"question_type":"imagination","text":"What could the toy be?","zh_anchor":"这个玩具会是什么呢？","tags":["toy","play","imagination"]}
+{"id":"tree-1-naming-1","object":"tree","object_category":"plant","level":1,"question_type":"naming","text":"Look! A tree.","zh_anchor":"看！一棵树。","tags":["tree","outdoor"]}
+{"id":"tree-1-action-1","object":"tree","object_category":"plant","level":1,"question_type":"action","text":"Touch the tree.","zh_anchor":"摸摸树。","tags":["tree","outdoor"]}
+{"id":"tree-2-naming-1","object":"tree","object_category":"plant","level":2,"question_type":"naming","text":"Where's the tree?","zh_anchor":"树在哪里？","tags":["tree","outdoor"]}
+{"id":"tree-2-action-1","object":"tree","object_category":"plant","level":2,"question_type":"action","text":"Can you see the tree?","zh_anchor":"你能看到树吗？","tags":["tree","outdoor"]}
+{"id":"tree-3-imagination-1","object":"tree","object_category":"plant","level":3,"question_type":"imagination","text":"What could live in the tree?","zh_anchor":"树上会住着什么呢？","tags":["tree","outdoor","imagination"]}
+{"id":"flower-1-naming-1","object":"flower","object_category":"plant","level":1,"question_type":"naming","text":"Look! A flower.","zh_anchor":"看！一朵花。","tags":["flower","outdoor"]}
+{"id":"flower-1-action-1","object":"flower","object_category":"plant","level":1,"question_type":"action","text":"Smell the flower.","zh_anchor":"闻闻花。","tags":["flower","outdoor"]}
+{"id":"flower-2-naming-1","object":"flower","object_category":"plant","level":2,"question_type":"naming","text":"Where's the flower?","zh_anchor":"花在哪里？","tags":["flower","outdoor"]}
+{"id":"flower-2-action-1","object":"flower","object_category":"plant","level":2,"question_type":"action","text":"Can you find a flower?","zh_anchor":"你能找到一朵花吗？","tags":["flower","outdoor"]}
+{"id":"flower-3-feeling-1","object":"flower","object_category":"plant","level":3,"question_type":"feeling","text":"Do you like the flower?","zh_anchor":"你喜欢这朵花吗？","tags":["flower","outdoor","feeling"]}
+{"id":"sun-1-naming-1","object":"sun","object_category":"weather","level":1,"question_type":"naming","text":"Look! The sun.","zh_anchor":"看！太阳。","tags":["sun","sky"]}
+{"id":"sun-1-action-1","object":"sun","object_category":"weather","level":1,"question_type":"action","text":"See the sun.","zh_anchor":"看太阳。","tags":["sun","sky"]}
+{"id":"sun-2-naming-1","object":"sun","object_category":"weather","level":2,"question_type":"naming","text":"Where's the sun?","zh_anchor":"太阳在哪里？","tags":["sun","sky"]}
+{"id":"sun-2-action-1","object":"sun","object_category":"weather","level":2,"question_type":"action","text":"The sun is warm.","zh_anchor":"太阳暖洋洋的。","tags":["sun","sky","warm"]}
+{"id":"sun-3-comparing-1","object":"sun","object_category":"weather","level":3,"question_type":"comparing","text":"Is the sun bigger than the tree?","zh_anchor":"太阳比树大吗？","tags":["sun","tree","comparison"]}
+{"id":"rain-1-naming-1","object":"rain","object_category":"weather","level":1,"question_type":"naming","text":"Look! Rain.","zh_anchor":"看！下雨了。","tags":["rain","weather"]}
+{"id":"rain-1-action-1","object":"rain","object_category":"weather","level":1,"question_type":"action","text":"Feel the rain.","zh_anchor":"感受一下雨。","tags":["rain","weather"]}
+{"id":"rain-2-naming-1","object":"rain","object_category":"weather","level":2,"question_type":"naming","text":"Is it raining?","zh_anchor":"下雨了吗？","tags":["rain","weather"]}
+{"id":"rain-2-action-1","object":"rain","object_category":"weather","level":2,"question_type":"action","text":"Wear your rain boots.","zh_anchor":"穿上雨靴。","tags":["rain","weather","clothes"]}
+{"id":"rain-3-feeling-1","object":"rain","object_category":"weather","level":3,"question_type":"feeling","text":"Do you like the rain?","zh_anchor":"你喜欢下雨吗？","tags":["rain","weather","feeling"]}
+{"id":"hand-1-naming-1","object":"hand","object_category":"body","level":1,"question_type":"naming","text":"Look! Your hand.","zh_anchor":"看！你的手。","tags":["hand","body"]}
+{"id":"hand-1-action-1","object":"hand","object_category":"body","level":1,"question_type":"action","text":"Clap your hands.","zh_anchor":"拍拍手。","tags":["hand","body"]}
+{"id":"hand-2-naming-1","object":"hand","object_category":"body","level":2,"question_type":"naming","text":"Where's your hand?","zh_anchor":"你的手在哪里？","tags":["hand","body"]}
+{"id":"hand-2-action-1","object":"hand","object_category":"body","level":2,"question_type":"action","text":"Can you wave your hand?","zh_anchor":"你能挥挥手吗？","tags":["hand","body"]}
+{"id":"hand-3-comparing-1","object":"hand","object_category":"body","level":3,"question_type":"comparing","text":"Is your hand bigger than mine?","zh_anchor":"你的手比我的大吗？","tags":["hand","body","comparison"]}
+{"id":"foot-1-naming-1","object":"foot","object_category":"body","level":1,"question_type":"naming","text":"Look! Your foot.","zh_anchor":"看！你的脚。","tags":["foot","body"]}
+{"id":"foot-1-action-1","object":"foot","object_category":"body","level":1,"question_type":"action","text":"Stamp your feet.","zh_anchor":"跺跺脚。","tags":["foot","body"]}
+{"id":"foot-2-naming-1","object":"foot","object_category":"body","level":2,"question_type":"naming","text":"Where's your foot?","zh_anchor":"你的脚在哪里？","tags":["foot","body"]}
+{"id":"foot-2-action-1","object":"foot","object_category":"body","level":2,"question_type":"action","text":"Can you wiggle your toes?","zh_anchor":"你能动动脚趾吗？","tags":["foot","body"]}
+{"id":"foot-3-comparing-1","object":"foot","object_category":"body","level":3,"question_type":"comparing","text":"Is your foot bigger than mine?","zh_anchor":"你的脚比我的大吗？","tags":["foot","body","comparison"]}
+{"id":"nose-1-naming-1","object":"nose","object_category":"body","level":1,"question_type":"naming","text":"Look! Your nose.","zh_anchor":"看！你的鼻子。","tags":["nose","body"]}
+{"id":"nose-1-action-1","object":"nose","object_category":"body","level":1,"question_type":"action","text":"Touch your nose.","zh_anchor":"摸摸鼻子。","tags":["nose","body"]}
+{"id":"nose-2-naming-1","object":"nose","object_category":"body","level":2,"question_type":"naming","text":"Where's your nose?","zh_anchor":"你的鼻子在哪里？","tags":["nose","body"]}
+{"id":"nose-2-action-1","object":"nose","object_category":"body","level":2,"question_type":"action","text":"Can you wiggle your nose?","zh_anchor":"你能动动鼻子吗？","tags":["nose","body"]}
+{"id":"nose-3-imagination-1","object":"nose","object_category":"body","level":3,"question_type":"imagination","text":"What could your nose smell?","zh_anchor":"你的鼻子能闻到什么？","tags":["nose","body","imagination"]}
+{"id":"mouth-1-naming-1","object":"mouth","object_category":"body","level":1,"question_type":"naming","text":"Look! Your mouth.","zh_anchor":"看！你的嘴巴。","tags":["mouth","body"]}
+{"id":"mouth-1-action-1","object":"mouth","object_category":"body","level":1,"question_type":"action","text":"Open your mouth.","zh_anchor":"张开嘴巴。","tags":["mouth","body"]}
+{"id":"mouth-2-naming-1","object":"mouth","object_category":"body","level":2,"question_type":"naming","text":"Where's your mouth?","zh_anchor":"你的嘴巴在哪里？","tags":["mouth","body"]}
+{"id":"mouth-2-action-1","object":"mouth","object_category":"body","level":2,"question_type":"action","text":"Can you say hello?","zh_anchor":"你能说声你好吗？","tags":["mouth","body"]}
+{"id":"mouth-3-feeling-1","object":"mouth","object_category":"body","level":3,"question_type":"feeling","text":"Is your mouth full?","zh_anchor":"你的嘴巴装满了吗？","tags":["mouth","body","feeling"]}
+{"id":"eye-1-naming-1","object":"eye","object_category":"body","level":1,"question_type":"naming","text":"Look! Your eyes.","zh_anchor":"看！你的眼睛。","tags":["eye","body"]}
+{"id":"eye-1-action-1","object":"eye","object_category":"body","level":1,"question_type":"action","text":"Close your eyes.","zh_anchor":"闭上眼睛。","tags":["eye","body"]}
+{"id":"eye-2-naming-1","object":"eye","object_category":"body","level":2,"question_type":"naming","text":"Where are your eyes?","zh_anchor":"你的眼睛在哪里？","tags":["eye","body"]}
+{"id":"eye-2-action-1","object":"eye","object_category":"body","level":2,"question_type":"action","text":"Can you blink your eyes?","zh_anchor":"你能眨眨眼吗？","tags":["eye","body"]}
+{"id":"eye-3-comparing-1","object":"eye","object_category":"body","level":3,"question_type":"comparing","text":"Are your eyes bigger than mine?","zh_anchor":"你的眼睛比我的大吗？","tags":["eye","body","comparison"]}
+{"id":"ear-1-naming-1","object":"ear","object_category":"body","level":1,"question_type":"naming","text":"Look! Your ear.","zh_anchor":"看！你的耳朵。","tags":["ear","body"]}
+{"id":"ear-1-action-1","object":"ear","object_category":"body","level":1,"question_type":"action","text":"Touch your ear.","zh_anchor":"摸摸耳朵。","tags":["ear","body"]}
+{"id":"ear-2-naming-1","object":"ear","object_category":"body","level":2,"question_type":"naming","text":"Where are your ears?","zh_anchor":"你的耳朵在哪里？","tags":["ear","body"]}
+{"id":"ear-2-action-1","object":"ear","object_category":"body","level":2,"question_type":"action","text":"Can you hear the bird?","zh_anchor":"你能听到小鸟吗？","tags":["ear","body"]}
+{"id":"ear-3-imagination-1","object":"ear","object_category":"body","level":3,"question_type":"imagination","text":"What could your ears hear?","zh_anchor":"你的耳朵能听到什么？","tags":["ear","body","imagination"]}
+{"id":"mommy-1-naming-1","object":"mommy","object_category":"family","level":1,"question_type":"naming","text":"Look! Mama.","zh_anchor":"看！妈妈。","tags":["mommy","family"]}
+{"id":"mommy-1-action-1","object":"mommy","object_category":"family","level":1,"question_type":"action","text":"Hug Mama.","zh_anchor":"抱抱妈妈。","tags":["mommy","family"]}
+{"id":"mommy-2-naming-1","object":"mommy","object_category":"family","level":2,"question_type":"naming","text":"Where's Mama?","zh_anchor":"妈妈在哪里？","tags":["mommy","family"]}
+{"id":"mommy-2-action-1","object":"mommy","object_category":"family","level":2,"question_type":"action","text":"Can you wave to Mama?","zh_anchor":"你能向妈妈挥手吗？","tags":["mommy","family"]}
+{"id":"mommy-3-feeling-1","object":"mommy","object_category":"family","level":3,"question_type":"feeling","text":"Do you love Mama?","zh_anchor":"你爱妈妈吗？","tags":["mommy","family","feeling"]}
+{"id":"daddy-1-naming-1","object":"daddy","object_category":"family","level":1,"question_type":"naming","text":"Look! Dada.","zh_anchor":"看！爸爸。","tags":["daddy","family"]}
+{"id":"daddy-1-action-1","object":"daddy","object_category":"family","level":1,"question_type":"action","text":"Hug Dada.","zh_anchor":"抱抱爸爸。","tags":["daddy","family"]}
+{"id":"daddy-2-naming-1","object":"daddy","object_category":"family","level":2,"question_type":"naming","text":"Where's Dada?","zh_anchor":"爸爸在哪里？","tags":["daddy","family"]}
+{"id":"daddy-2-action-1","object":"daddy","object_category":"family","level":2,"question_type":"action","text":"Can you wave to Dada?","zh_anchor":"你能向爸爸挥手吗？","tags":["daddy","family"]}
+{"id":"daddy-3-feeling-1","object":"daddy","object_category":"family","level":3,"question_type":"feeling","text":"Do you love Dada?","zh_anchor":"你爱爸爸吗？","tags":["daddy","family","feeling"]}

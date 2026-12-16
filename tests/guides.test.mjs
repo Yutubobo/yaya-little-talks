@@ -2,18 +2,32 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { createHandler } from '../functions/handler.mjs';
-import { createGuideQueryService } from '../functions/guideBridge.mjs';
 import worker from '../functions/worker.mjs';
 import { config as guidesFunctionConfig } from '../netlify/functions/guides.mjs';
-import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
+import {
+  COURSE_OBJECTS,
+  GUIDE_LIBRARY,
+  countEnglishWords,
+  createGuideSearch,
+  guideSearch,
+  normalizeGuideLabel,
+  requiresChildAnswer,
+  validateGuideLibrary,
+} from '../shared/guideLibrary.mjs';
+import { emptyGuideResult, normalizeGuideResult, queryGuides, validateGuideQueryInput } from '../shared/guides.mjs';
 import { applyGuideCandidate, extractObjectLabel, normalizeDialogueScaffold, normalizeGuideCandidates } from '../src/lib/rag.ts';
+
+const ALL_QUESTION_TYPES = ['naming', 'comparing', 'action', 'imagination', 'feeling'];
+const LEVEL_THREE_ONLY_TYPES = ['comparing', 'imagination', 'feeling'];
+
+function cloneGuideLibrary() {
+  return GUIDE_LIBRARY.map((item) => ({ ...item, tags: [...item.tags] }));
+}
 
 const entry = {
   id: 'animal-dog-naming-1',
@@ -134,6 +148,192 @@ test('guide results are validated, filtered by score, sorted, and capped', () =>
   assert.deepEqual(invalidScaffold.entries.map((item) => item.id), ['valid']);
 });
 
+test('guide search scores alias hits, tags, and category fallback', () => {
+  const aliasHits = guideSearch({ objectLabel: 'dog', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 });
+  assert.ok(aliasHits.length > 0);
+  assert.ok(aliasHits.every((candidate) => candidate.score === 1));
+  assert.ok(aliasHits.every((candidate) => candidate.id.startsWith('dog-')));
+
+  const tagHits = guideSearch({ objectLabel: 'pet', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 });
+  assert.ok(tagHits.length > 0);
+  assert.ok(tagHits.every((candidate) => candidate.score === 0.8));
+
+  const categoryHits = guideSearch({ objectLabel: 'animal', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 });
+  assert.ok(categoryHits.length > 0);
+  assert.ok(categoryHits.every((candidate) => candidate.object_category === 'animal' && candidate.score >= 0.5));
+  assert.ok(categoryHits.some((candidate) => candidate.score === 0.5));
+  const scores = categoryHits.map((candidate) => candidate.score);
+  assert.deepEqual([...scores].sort((left, right) => right - left), scores);
+  assert.equal(guideSearch({ objectLabel: 'animal', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 2 }).length, 2);
+});
+
+test('guide search normalizes case, plurals, hyphens, and underscores', () => {
+  assert.equal(normalizeGuideLabel('  Toy_Balls '), 'toy ball');
+  assert.equal(normalizeGuideLabel('DOGS'), 'dog');
+  assert.equal(normalizeGuideLabel('Puppies'), 'puppy');
+  const expected = guideSearch({ objectLabel: 'dog', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 }).map((candidate) => candidate.id);
+  for (const label of ['DOGS', '  Dogs  ', 'dog', 'Puppy']) {
+    assert.deepEqual(
+      guideSearch({ objectLabel: label, level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 }).map((candidate) => candidate.id),
+      expected,
+    );
+  }
+  const multiWord = guideSearch({ objectLabel: 'Toy-Ball', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 1 });
+  assert.equal(multiWord.length, 1);
+  assert.equal(multiWord[0].score, 1);
+  assert.ok(multiWord[0].id.startsWith('ball-'));
+});
+
+test('guide search drops sub-threshold labels and returns nothing for an empty library', () => {
+  assert.deepEqual(guideSearch({ objectLabel: 'spaceship', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 }), []);
+  assert.deepEqual(guideSearch({ objectLabel: '   ', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 }), []);
+  const empty = createGuideSearch([]);
+  assert.deepEqual(empty({ objectLabel: 'dog', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 }), []);
+  const unrelated = createGuideSearch([{ ...entry, object_category: 'object', tags: ['toy'], aliases: ['ball'] }]);
+  assert.deepEqual(unrelated({ objectLabel: 'dog', level: 3, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 }), []);
+});
+
+test('guide search filters by level and allowed question types', () => {
+  const levelOne = guideSearch({ objectLabel: 'dog', level: 1, allowedQuestionTypes: ALL_QUESTION_TYPES, topK: 5 });
+  assert.ok(levelOne.length > 0);
+  assert.ok(levelOne.every((candidate) => candidate.level <= 1));
+  assert.equal(levelOne.some((candidate) => candidate.id === 'dog-3-comparing-1'), false);
+
+  const namingOnly = guideSearch({ objectLabel: 'dog', level: 3, allowedQuestionTypes: ['naming'], topK: 5 });
+  assert.ok(namingOnly.length > 0);
+  assert.ok(namingOnly.every((candidate) => candidate.question_type === 'naming'));
+  assert.ok(namingOnly.every((candidate) => (
+    typeof candidate.id === 'string'
+    && typeof candidate.text === 'string'
+    && typeof candidate.score === 'number'
+    && Number.isInteger(candidate.level)
+    && 'zh_anchor' in candidate
+  )));
+  assert.deepEqual(guideSearch({ objectLabel: 'dog', level: 3, allowedQuestionTypes: [], topK: 5 }), []);
+});
+
+test('guide library passes validation and covers the course objects', () => {
+  assert.deepEqual(validateGuideLibrary(), []);
+  assert.ok(COURSE_OBJECTS.length >= 30 && COURSE_OBJECTS.length <= 40);
+  assert.ok(GUIDE_LIBRARY.length >= 150 && GUIDE_LIBRARY.length <= 300);
+  const perObject = new Map();
+  for (const item of GUIDE_LIBRARY) perObject.set(item.object, (perObject.get(item.object) ?? 0) + 1);
+  assert.equal(perObject.size, COURSE_OBJECTS.length);
+  for (const [key, count] of perObject) assert.ok(count >= 3 && count <= 6, `${key}: ${count}`);
+});
+
+test('guide library validation blocks malformed entries', () => {
+  const expectError = (mutate, pattern) => {
+    const library = cloneGuideLibrary();
+    mutate(library);
+    const errors = validateGuideLibrary(library);
+    assert.ok(errors.some((message) => pattern.test(message)), errors.join('\n'));
+  };
+  expectError((library) => { library[1].id = library[0].id; }, /id 重复/);
+  expectError((library) => { library[0].text = 'Look at the big dog.'; }, /句长/);
+  expectError((library) => { library[2].text = 'What is this?'; }, /需要孩子作答/);
+  expectError((library) => { library[2].text = 'Why is the dog here?'; }, /需要孩子作答/);
+  expectError((library) => { library[2].text = 'How is the dog?'; }, /需要孩子作答/);
+  expectError((library) => { library[2].text = 'Which dog is big?'; }, /需要孩子作答/);
+  expectError((library) => { library[0].object = 'dragon'; }, /不在课程词表内/);
+  expectError((library) => { library[0].zh_anchor = '  '; }, /zh_anchor/);
+  expectError((library) => { library[2].question_type = 'comparing'; }, /只能出现在 level 3/);
+  expectError((library) => { library[0].tags = 'dog'; }, /tags/);
+  expectError((library) => {
+    for (let removed = 0; removed < 3; removed += 1) {
+      library.splice(library.findIndex((item) => item.object === 'dog'), 1);
+    }
+  }, /物品 dog 只有 2 条/);
+  assert.ok(validateGuideLibrary(GUIDE_LIBRARY.slice(0, 5)).some((message) => /词表共 5 条/.test(message)));
+
+  const pointing = cloneGuideLibrary();
+  pointing[2].text = 'Which one is big?';
+  assert.deepEqual(validateGuideLibrary(pointing), []);
+});
+
+test('level 1 and 2 guide sentences never ask the child to answer', () => {
+  const early = GUIDE_LIBRARY.filter((item) => item.level <= 2);
+  assert.ok(early.length > 0);
+  assert.deepEqual(early.filter((item) => requiresChildAnswer(item.text)), []);
+  assert.ok(early.every((item) => !LEVEL_THREE_ONLY_TYPES.includes(item.question_type)));
+  for (const item of early) {
+    const words = countEnglishWords(item.text);
+    assert.ok(words >= 1 && words <= (item.level === 1 ? 3 : 5), `${item.id}: ${item.text}`);
+  }
+});
+
+test('offline seed file stays in sync with the runtime guide library', () => {
+  const seed = readFileSync(new URL('../rag/data/seed.jsonl', import.meta.url), 'utf8')
+    .split('\n')
+    .filter((line) => line.trim())
+    .map((line) => JSON.parse(line));
+  const categories = new Map(COURSE_OBJECTS.map((object) => [object.key, object.category]));
+  assert.deepEqual(seed, GUIDE_LIBRARY.map((item) => ({ ...item, object_category: categories.get(item.object) })));
+});
+
+test('shared guide query keeps scaffold degradation and question type rules', () => {
+  const plain = queryGuides(validateGuideQueryInput({ object_label: 'dog' }));
+  assert.equal(plain.scaffold, undefined);
+  assert.ok(plain.entries.length > 0);
+  assert.ok(plain.entries.every((item) => item.level <= 2));
+  assert.ok(plain.entries.every((item) => !LEVEL_THREE_ONLY_TYPES.includes(item.question_type)));
+
+  const advanced = queryGuides(validateGuideQueryInput({ object_label: 'dog', level: 3, top_k: 5 }));
+  assert.ok(advanced.entries.some((item) => item.question_type === 'comparing'));
+
+  const degraded = queryGuides(validateGuideQueryInput({
+    object_label: 'dog',
+    level: 2,
+    scaffold: { level: 2, consecutive_no_response: 2, consecutive_english_responses: 0 },
+    dialogue_events: [{ type: 'no_response' }],
+  }));
+  assert.deepEqual(degraded.scaffold, {
+    level: 2,
+    consecutive_no_response: 3,
+    consecutive_english_responses: 0,
+    effective_level: 1,
+    question_type: 'naming',
+    degraded: true,
+  });
+  assert.ok(degraded.entries.length > 0);
+  assert.ok(degraded.entries.every((item) => item.question_type === 'naming' && item.level <= 1));
+
+  const chineseOutput = queryGuides(validateGuideQueryInput({
+    object_label: 'dog',
+    level: 2,
+    scaffold: { level: 2, consecutive_no_response: 1, consecutive_english_responses: 0 },
+    dialogue_events: [{ type: 'child_output', text: '小狗' }],
+  }));
+  assert.equal(chineseOutput.scaffold.degraded, true);
+  assert.equal(chineseOutput.scaffold.effective_level, 1);
+
+  const upgraded = queryGuides(validateGuideQueryInput({
+    object_label: 'dog',
+    level: 2,
+    scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
+    dialogue_events: [{ type: 'child_output', text: 'dog' }, { type: 'child_output', text: 'a dog' }],
+  }));
+  assert.deepEqual(upgraded.scaffold, {
+    level: 3,
+    consecutive_no_response: 0,
+    consecutive_english_responses: 0,
+    effective_level: 3,
+    question_type: null,
+    degraded: false,
+  });
+});
+
+test('guides handler returns JS library candidates without Python or Bailian configuration', async () => {
+  const handler = createHandler(() => undefined, async () => { throw new Error('guides must not call Bailian'); });
+  const response = await handler(guidesRequest({ object_label: 'dog' }));
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.ok(data.entries.length > 0);
+  assert.equal(data.scores.length, data.entries.length);
+  assert.equal(data.scaffold, undefined);
+  assert.ok(data.entries.every((item) => typeof item.id === 'string' && typeof item.text === 'string'));
+});
+
 test('guides handler keeps validation, passphrase, same-origin, and graceful empty fallback', async () => {
   let received = null;
   const handler = createHandler(
@@ -209,19 +409,7 @@ test('guides handler keeps validation, passphrase, same-origin, and graceful emp
   assert.deepEqual(await fallback.json(), { entries: [], scores: [] });
 });
 
-test('local guide bridge returns an empty result when Python RAG files are unavailable', async () => {
-  const emptyRoot = mkdtempSync(join(tmpdir(), 'yaya-rag-missing-'));
-  const service = createGuideQueryService((name) => (name === 'RAG_PROJECT_ROOT' ? emptyRoot : undefined), { timeoutMs: 150 });
-  try {
-    const result = await service.query({ object_label: 'dog', level: 2, recent_child_output: null, top_k: 3, question_type: null });
-    assert.deepEqual(result, { entries: [], scores: [] });
-  } finally {
-    service.dispose();
-    rmSync(emptyRoot, { recursive: true, force: true });
-  }
-});
-
-test('Express guides route matches handler validation and returns an empty fallback without Python files', async (context) => {
+test('Express guides route matches handler validation and returns the same JS candidates', async (context) => {
   const reservation = createServer();
   reservation.listen(0, '127.0.0.1');
   await once(reservation, 'listening');
@@ -231,7 +419,6 @@ test('Express guides route matches handler validation and returns an empty fallb
   reservation.close();
   await once(reservation, 'close');
 
-  const emptyRoot = mkdtempSync(join(tmpdir(), 'yaya-guides-server-'));
   const passphrase = 'family-test-passphrase-2026';
   const child = spawn(process.execPath, ['server/index.mjs'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
@@ -241,13 +428,11 @@ test('Express guides route matches handler validation and returns an empty fallb
       APP_PASSPHRASE: passphrase,
       DASHSCOPE_API_KEY: '',
       DASHSCOPE_WORKSPACE_ID: '',
-      RAG_PROJECT_ROOT: emptyRoot,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   context.after(() => {
     if (child.exitCode === null) child.kill();
-    rmSync(emptyRoot, { recursive: true, force: true });
   });
   let output = '';
   child.stdout.on('data', (chunk) => { output += chunk; });
@@ -282,11 +467,35 @@ test('Express guides route matches handler validation and returns an empty fallb
     method: 'POST', headers, body: JSON.stringify({ object_label: 'dog', level: 9 }),
   });
   assert.equal(invalid.status, 400);
+
+  const handler = createHandler(
+    (name) => (name === 'APP_PASSPHRASE' ? passphrase : undefined),
+    async () => { throw new Error('guides must not call Bailian'); },
+  );
+  const bodies = [
+    { object_label: 'dog' },
+    { object_label: 'Dogs', level: 3, top_k: 5, question_type: 'naming' },
+    {
+      object_label: 'dog',
+      scaffold: { level: 2, consecutive_no_response: 1, consecutive_english_responses: 0 },
+      dialogue_events: [{ type: 'no_response' }],
+    },
+    { object_label: 'spaceship' },
+  ];
+  for (const body of bodies) {
+    const expressResponse = await fetch(`${base}/api/guides`, { method: 'POST', headers, body: JSON.stringify(body) });
+    const handlerResponse = await handler(guidesRequest(body, { 'X-App-Passphrase': passphrase }));
+    assert.equal(expressResponse.status, 200);
+    assert.equal(handlerResponse.status, 200);
+    assert.deepEqual(await expressResponse.json(), await handlerResponse.json());
+  }
+
   const accepted = await fetch(`${base}/api/guides`, {
     method: 'POST', headers, body: JSON.stringify({ object_label: 'dog' }),
   });
-  assert.equal(accepted.status, 200);
-  assert.deepEqual(await accepted.json(), { entries: [], scores: [] });
+  const data = await accepted.json();
+  assert.ok(data.entries.length > 0);
+  assert.equal(data.scores.length, data.entries.length);
 });
 
 test('guides declare matching Netlify and Cloudflare rate limits and fail closed', async () => {

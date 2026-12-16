@@ -13,7 +13,14 @@ import {
 } from '../lib/sessionLoop';
 import { assertSecureMediaContext, cameraErrorMessage } from '../lib/media';
 import { createPerformanceRequestId, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from '../lib/performance';
+import type { GuideScaffoldReport } from '../lib/rag';
 import type { DailyPlanRequest, IdentificationToolResult, IdentificationTrigger, SessionPhase, TalkHistoryItem, TalkResult, TalkState, TutorSettings, VisionTaskIdentity } from '../lib/types';
+
+export interface TalkContext {
+  objectLabel: string;
+  ageMonths: number;
+  scaffold: GuideScaffoldReport;
+}
 
 interface AssistantPlayback {
   childTurn: boolean;
@@ -60,6 +67,7 @@ interface RealtimeRuntime {
   requestIdentification: (trigger: IdentificationTrigger) => void;
   speakText: (text: string, options?: SpeechPlaybackOptions) => boolean;
   setLoopMuted: (muted: boolean) => void;
+  setLoopPaused: (paused: boolean) => void;
 }
 
 function waitForIceGathering(pc: RTCPeerConnection, signal: AbortSignal): Promise<void> {
@@ -103,7 +111,7 @@ function isTalkResult(value: TalkResult): boolean {
   return Boolean(value && typeof value.en === 'string' && value.en.trim() && typeof value.zh === 'string' && ['model', 'wait', 'recast', 'next'].includes(value.state));
 }
 
-export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
+export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: () => TalkContext) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -135,9 +143,11 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
   const sessionLoopRef = useRef<SessionLoopState | null>(null);
   const endingSessionRef = useRef(false);
   const callbacksRef = useRef(callbacks);
+  const talkContextRef = useRef(getTalkContext);
   const draftsRef = useRef(new Map<string, ResponseDraft>());
   const runtimeRef = useRef<RealtimeRuntime | null>(null);
   const mutedRef = useRef(false);
+  const loopPausedRef = useRef(false);
   const cameraEnabledRef = useRef(true);
   const [phase, setPhase] = useState<SessionPhase>('idle');
   const [active, setActive] = useState(false);
@@ -147,6 +157,10 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
   useEffect(() => {
     callbacksRef.current = callbacks;
   }, [callbacks]);
+
+  useEffect(() => {
+    talkContextRef.current = getTalkContext;
+  }, [getTalkContext]);
 
   const updatePhase = useCallback((next: SessionPhase) => {
     phaseRef.current = next;
@@ -200,6 +214,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
       audioRef.current.srcObject = null;
     }
     mutedRef.current = false;
+    loopPausedRef.current = false;
     cameraEnabledRef.current = true;
     setMuted(false);
     setCameraEnabled(true);
@@ -238,6 +253,12 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
   const speakText = useCallback((text: string, learningCardId?: string) => {
     if (!activeRef.current || !runtimeRef.current || !text.trim()) return false;
     return runtimeRef.current.speakText(text.trim(), { learningCardId });
+  }, []);
+
+  // 只暂停主动会话循环，麦克风和实时朗读保持可用，点图游戏用同一通道朗读。
+  const setLoopPaused = useCallback((paused: boolean) => {
+    loopPausedRef.current = paused;
+    runtimeRef.current?.setLoopPaused(paused);
   }, []);
 
   const start = useCallback(async (settings: TutorSettings, planRequest: DailyPlanRequest) => {
@@ -446,13 +467,31 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         updatePhase('listening');
       }
 
+      function setLoopPaused(paused: boolean) {
+        if (!isCurrentSession()) return;
+        pendingTeachingRef.current = null;
+        cancelPendingTalk();
+        cancelActiveResponse();
+        dispatchLoop({ type: paused ? 'mute' : 'unmute', now: Date.now() });
+        if (!paused) updatePhase('listening');
+      }
+
       async function requestTalk(childUtterance: string, requestedState: Exclude<TalkState, 'wait'>, childTurn: boolean) {
         if (!isCurrentSession() || !activeRef.current || mutedRef.current || endingSessionRef.current) return;
         talkAbortRef.current?.abort();
         const talkController = new AbortController();
         const sequence = ++talkSequenceRef.current;
         talkAbortRef.current = talkController;
-        const requestBody = JSON.stringify({ plan, history: talkHistory, childUtterance, state: requestedState });
+        const context = talkContextRef.current?.();
+        const requestBody = JSON.stringify({
+          plan,
+          history: talkHistory,
+          childUtterance,
+          state: requestedState,
+          objectLabel: context?.objectLabel ?? '',
+          ageMonths: context?.ageMonths,
+          scaffold: context?.scaffold,
+        });
         let retried = false;
         pendingTeachingRef.current = null;
         cancelActiveResponse();
@@ -659,7 +698,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
       function startInactivityWatch() {
         if (inactivityTimerRef.current) window.clearInterval(inactivityTimerRef.current);
         inactivityTimerRef.current = window.setInterval(() => {
-          if (!isCurrentSession()) return;
+          if (!isCurrentSession() || loopPausedRef.current) return;
           const now = Date.now();
           const loop = sessionLoopRef.current;
           if (!shouldAutoIdentifyAfterLoopFailures({
@@ -850,7 +889,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
         }
       }
 
-      runtimeRef.current = { requestIdentification, speakText, setLoopMuted };
+      runtimeRef.current = { requestIdentification, speakText, setLoopMuted, setLoopPaused };
       const bindDataChannel = (channel: RTCDataChannel) => {
         channelsRef.current.add(channel);
         channel.onopen = tryInitializeModel;
@@ -978,5 +1017,6 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks) {
     toggleCamera,
     requestIdentification,
     speakText,
+    setLoopPaused,
   };
 }

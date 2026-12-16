@@ -176,7 +176,7 @@ function validateLearningCard(card: JsonObject, path: string): void {
   for (const field of ['aliases', 'facts', 'prompts']) {
     if (Object.prototype.hasOwnProperty.call(card, field)) expectStringArray(card[field], `${path}.${field}`);
   }
-  for (const field of ['seenCount', 'practiceCount', 'successCount', 'exposureCount']) {
+  for (const field of ['seenCount', 'practiceCount', 'successCount', 'exposureCount', 'pointAttempts']) {
     if (Object.prototype.hasOwnProperty.call(card, field)) {
       expectNonNegativeInteger(card[field], `${path}.${field}`);
     }

@@ -39,6 +39,7 @@ function sanitizeCard(value: unknown): LearningCard | null {
     practiceCount: count(raw.practiceCount),
     successCount: count(raw.successCount),
     exposureCount: count(raw.exposureCount),
+    pointAttempts: count(raw.pointAttempts),
     lastSeenAt: text(raw.lastSeenAt, 40),
     source: raw.source === 'identified' ? 'identified' : 'builtin',
   };
@@ -118,6 +119,7 @@ export function recordIdentification(profile: LearningProfile, result: Identific
     practiceCount: previous?.practiceCount || 0,
     successCount: previous?.successCount || 0,
     exposureCount: previous?.exposureCount || 0,
+    pointAttempts: previous?.pointAttempts || 0,
     lastSeenAt: timestamp,
     source: knowledge ? 'builtin' : 'identified',
   };
@@ -141,6 +143,18 @@ export function recordExposure(profile: LearningProfile, cardId: string, now = n
     cards: profile.cards.map((card) => card.id === cardId ? {
       ...card,
       exposureCount: Math.min(100_000, card.exposureCount + 1),
+    } : card),
+    lastLearningAt: now.toISOString(),
+  };
+}
+
+// 只记录“点过几次”，不判断对错，也不改 successCount。
+export function recordPointAttempt(profile: LearningProfile, cardId: string, now = new Date()): LearningProfile {
+  return {
+    ...profile,
+    cards: profile.cards.map((card) => card.id === cardId ? {
+      ...card,
+      pointAttempts: Math.min(100_000, card.pointAttempts + 1),
     } : card),
     lastLearningAt: now.toISOString(),
   };

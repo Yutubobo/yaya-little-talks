@@ -118,15 +118,23 @@ test('realtime applies birth-date stage, voice, and speed, and explains restart 
 
 test('realtime opening delegates the first proactive turn to talk without child input', async ({ page }) => {
   await installRealtimeHarness(page);
-  const talkRequests: Array<{ childUtterance: string; state: string }> = [];
+  const talkRequests: Array<{ childUtterance: string; state: string; objectLabel: string; ageMonths: number; scaffold: unknown }> = [];
   await page.route('**/api/talk', async (route) => {
-    talkRequests.push(route.request().postDataJSON() as { childUtterance: string; state: string });
+    talkRequests.push(route.request().postDataJSON() as { childUtterance: string; state: string; objectLabel: string; ageMonths: number; scaffold: unknown });
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ en: 'Opening.', zh: '开场。', state: 'model' }) });
   });
   await startRealtime(page);
 
   expect(talkRequests).toHaveLength(1);
-  expect(talkRequests[0]).toEqual({ plan: expect.any(Object), history: [], childUtterance: '', state: 'model' });
+  expect(talkRequests[0]).toMatchObject({
+    plan: expect.any(Object),
+    history: [],
+    childUtterance: '',
+    state: 'model',
+    objectLabel: '',
+    ageMonths: 23,
+    scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
+  });
   const events = await realtimeEvents(page);
   const injectionIndex = events.findIndex((event) => {
     const item = event.item as { content?: Array<{ type?: string; text?: string }> } | undefined;
@@ -160,46 +168,44 @@ test('manual identification dispatches result teaching without an interim waitin
   events = await realtimeEvents(page);
   expect(events.filter((event) => event.type === 'response.create')).toHaveLength(openingResponseCount + 1);
   expect(events.filter((event) => event.type === 'response.cancel')).toHaveLength(0);
-  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。');
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。');
   await completeResponse(page, 'immediate-apple-teaching', ['这是苹果，apple。']);
 });
 
-test('manual identification appends the top RAG guide candidate to the spoken answer', async ({ page }) => {
-  await installRealtimeHarness(page);
-  const guideRequests: Array<Record<string, unknown>> = [];
-  await page.route('**/api/guides', async (route) => {
-    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
+test('manual identification speaks the server-selected guide and never calls the guides endpoint', async ({ page }) => {
+  const { identifyRequests, guideRequests } = await installRealtimeHarness(page, async (route, request) => {
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify({
-        entries: [
-          { id: 'apple-low', text: 'Too low.', zh_anchor: null },
-          { id: 'apple-naming-1', text: 'Is this an apple?', zh_anchor: '这是苹果吗？' },
-        ],
-        scores: [0.2, 0.82],
-      }),
+      body: JSON.stringify(identifyResponse(request, {
+        ...visionObject('apple'),
+        guide: { id: 'apple-1-naming-1', level: 1, question_type: 'naming', text: 'Look! An apple.', zh_anchor: '看！一个苹果。', score: 1 },
+      })),
     });
   });
   await startRealtime(page);
   await page.locator('.identify-button').click();
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
-  expect(guideRequests).toHaveLength(1);
-  expect(guideRequests[0]).toEqual({
-    object_label: 'apple',
-    level: 2,
-    recent_child_output: null,
-    top_k: 3,
+  expect(guideRequests).toHaveLength(0);
+  expect(identifyRequests[0]).toMatchObject({
+    ageMonths: 23,
     scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
-    dialogue_events: [],
   });
   const events = await realtimeEvents(page);
-  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。 Is this an apple?');
-  await completeResponse(page, 'rag-apple-teaching', ['这是苹果，apple。']);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。 Look! An apple.');
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toContainText('I eat an apple.');
+  await completeResponse(page, 'guide-apple-teaching', ['这是苹果，apple。']);
 });
 
-test('guide query forwards child events and appends the zh_anchor when the scaffold degrades', async ({ page }) => {
-  await installRealtimeHarness(page);
-  const guideRequests: Array<Record<string, unknown>> = [];
+test('identification reports the scaffold counters after silent child turns', async ({ page }) => {
+  const { identifyRequests, guideRequests } = await installRealtimeHarness(page, async (route, request) => {
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(identifyResponse(request, {
+        ...visionObject('apple'),
+        guide: { id: 'apple-1-naming-1', level: 1, question_type: 'naming', text: 'Look! An apple.', zh_anchor: '看！一个苹果。', score: 1 },
+      })),
+    });
+  });
   await page.route('**/api/talk', async (route) => {
     const request = route.request().postDataJSON() as { childUtterance?: string; state: string };
     await route.fulfill({
@@ -207,24 +213,6 @@ test('guide query forwards child events and appends the zh_anchor when the scaff
       body: JSON.stringify(request.childUtterance
         ? { en: 'Yes, apple.', zh: '是的，苹果。', state: request.state }
         : { en: 'Opening.', zh: '开场。', state: request.state }),
-    });
-  });
-  await page.route('**/api/guides', async (route) => {
-    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
-    await route.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({
-        entries: [{ id: 'apple-naming-1', text: 'Is this an apple?', zh_anchor: '这是苹果吗？', object_category: 'object', level: 1, question_type: 'naming', tags: [] }],
-        scores: [0.82],
-        scaffold: {
-          level: 2,
-          consecutive_no_response: 2,
-          consecutive_english_responses: 0,
-          effective_level: 1,
-          question_type: 'naming',
-          degraded: true,
-        },
-      }),
     });
   });
   await startRealtime(page);
@@ -239,35 +227,25 @@ test('guide query forwards child events and appends the zh_anchor when the scaff
   }
   await page.locator('.identify-button').click();
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
-  expect(guideRequests).toHaveLength(1);
-  expect(guideRequests[0]).toMatchObject({
-    object_label: 'apple',
-    level: 2,
-    scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
-    dialogue_events: [
-      { type: 'child_output', text: '苹果' },
-      { type: 'child_output', text: '苹果' },
-    ],
+  expect(guideRequests).toHaveLength(0);
+  expect(identifyRequests[0]).toMatchObject({
+    ageMonths: 23,
+    scaffold: { level: 2, consecutive_no_response: 2, consecutive_english_responses: 0 },
   });
   const events = await realtimeEvents(page);
-  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。 Is this an apple?，这是苹果吗？');
-  await completeResponse(page, 'rag-degraded-apple-teaching', ['这是苹果，apple。']);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。 Look! An apple.');
+  await completeResponse(page, 'degraded-apple-teaching', ['这是苹果，apple。']);
 });
 
-test('a silent timeout queues a no_response event for the next guide query', async ({ page }) => {
+test('a silent timeout reports a no-response scaffold state to talk', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-15T08:00:00.000Z') });
   await page.clock.pauseAt(new Date('2026-12-15T08:00:00.000Z'));
-  await installRealtimeHarness(page);
-  const talkRequests: Array<{ state: string }> = [];
-  const guideRequests: Array<Record<string, unknown>> = [];
+  const { guideRequests } = await installRealtimeHarness(page);
+  const talkRequests: Array<{ state: string; scaffold: { level: number; consecutive_no_response: number; consecutive_english_responses: number } }> = [];
   await page.route('**/api/talk', async (route) => {
-    const request = route.request().postDataJSON() as { state: string };
+    const request = route.request().postDataJSON() as { state: string; scaffold: { level: number; consecutive_no_response: number; consecutive_english_responses: number } };
     talkRequests.push(request);
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ en: 'Hello there.', zh: '你好。', state: request.state }) });
-  });
-  await page.route('**/api/guides', async (route) => {
-    guideRequests.push(route.request().postDataJSON() as Record<string, unknown>);
-    await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ entries: [], scores: [] }) });
   });
   await page.goto('/');
   await page.getByRole('button', { name: '实时', exact: true }).click();
@@ -278,26 +256,26 @@ test('a silent timeout queues a no_response event for the next guide query', asy
   await emitRealtime(page, { type: 'session.updated' });
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
   await expect.poll(() => talkRequests.length).toBe(1);
+  expect(talkRequests[0].scaffold).toEqual({ level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 });
   await completeResponse(page, 'opening-silence', ['Hello there.']);
   await page.clock.fastForward(4_000);
   await expect.poll(() => talkRequests.length).toBe(2);
   expect(talkRequests[1].state).toBe('recast');
+  expect(talkRequests[1].scaffold).toEqual({ level: 2, consecutive_no_response: 1, consecutive_english_responses: 0 });
+  expect(guideRequests).toHaveLength(0);
   await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
   await completeResponse(page, 'recast-silence', ['Hello there.']);
-  await page.locator('.identify-button').click();
-  await expect.poll(() => guideRequests.length).toBe(1);
-  expect(guideRequests[0]).toMatchObject({ dialogue_events: [{ type: 'no_response' }] });
 });
 
-test('manual identification falls back to the base answer when RAG retrieval fails', async ({ page }) => {
-  await installRealtimeHarness(page);
-  await page.route('**/api/guides', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'unavailable' }) }));
+test('manual identification falls back to the short base answer when the server returns no guide', async ({ page }) => {
+  const { guideRequests } = await installRealtimeHarness(page);
   await startRealtime(page);
   await page.locator('.identify-button').click();
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
   const events = await realtimeEvents(page);
-  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。');
-  await completeResponse(page, 'rag-fallback-apple-teaching', ['这是苹果，apple。']);
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。');
+  expect(guideRequests).toHaveLength(0);
+  await completeResponse(page, 'no-guide-apple-teaching', ['这是苹果，apple。']);
 });
 
 test('a point focus waits for one stable second and identifies only once', async ({ page }) => {
@@ -425,7 +403,7 @@ test('read-only realtime sends child turns to talk and stores identified objects
   expect(identifyRequests[0].excludeEnglish).toEqual([]);
   await expect.poll(async () => hasIdentificationTeaching(await realtimeEvents(page), 'apple')).toBe(true);
   const events = await realtimeEvents(page);
-  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。I eat an apple. 我吃一个苹果。 再听一遍，apple。');
+  expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。');
   expect(events.some((event) => (event.item as { type?: string } | undefined)?.type === 'function_call_output')).toBe(false);
   await completeResponse(page, 'apple-taught', ['I eat an apple.']);
   await page.getByRole('button', { name: '结束学习' }).click();
@@ -1264,4 +1242,24 @@ test('admin debugging tools work on iPhone and report missing AI configuration h
   await expect(results.first()).toContainText('HTTP 503');
   await expect(results.first()).toContainText('体验演示');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('家长设置的开源内容与许可入口列出每本绘本的署名、来源和许可', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await expect(page.getByRole('heading', { name: '开源内容与许可' })).toBeVisible();
+  await expect(page.locator('.book-credits')).toHaveCount(0);
+
+  await page.getByRole('button', { name: '查看绘本署名' }).click();
+  const credits = page.locator('.book-credits');
+  await expect(credits).toBeVisible();
+  const total = await credits.locator('.book-credit').count();
+  expect(total).toBeGreaterThan(0);
+  await expect(credits).toContainText('Book Dash');
+  await expect(credits).toContainText('CC BY 4.0');
+  await expect(credits.locator('a[href^="https://bookdash.org/books/"]')).toHaveCount(total);
+  await expect(credits.locator('a[href="https://creativecommons.org/licenses/by/4.0/"]')).toHaveCount(total);
+
+  await page.getByRole('button', { name: '收起署名' }).click();
+  await expect(page.locator('.book-credits')).toHaveCount(0);
 });

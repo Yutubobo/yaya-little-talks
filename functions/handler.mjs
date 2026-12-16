@@ -2,10 +2,13 @@ import { adminOverview, createAdminHandler } from './admin.mjs';
 import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from './access.mjs';
 import { isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
-import { performanceRequestId, withPerformanceHeaders } from './performance.mjs';
-import { REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
+import { performanceRequestId, recordGuideFallback, withPerformanceHeaders } from './performance.mjs';
+import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
+import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
+import { createGuideProvider } from '../shared/guideProvider.mjs';
 import {
   buildPlanRequest,
+  buildTalkGuideAsync,
   buildTalkRequest,
   extractDialogueContent,
   fallbackTalk,
@@ -18,6 +21,7 @@ import {
   buildVisionRequest,
   extractMessageContent,
   normalizeIdentification,
+  selectIdentifyGuideAsync,
   SUPPORTED_VOICES,
   validateImageInput,
 } from './validation.mjs';
@@ -42,9 +46,11 @@ async function upstreamError(response, fallback, config) {
 }
 
 export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
-  const queryGuides = typeof options.queryGuides === 'function'
+  const guideProvider = createGuideProvider(getEnv, { fetchImpl, onFallback: recordGuideFallback });
+  const queryGuidesImpl = typeof options.queryGuides === 'function'
     ? options.queryGuides
-    : async () => emptyGuideResult();
+    : guideProvider.search;
+  const vectorTable = normalizeVectorTable(options.guideVectors);
 
   function configuration() {
     const apiKey = getEnv('DASHSCOPE_API_KEY')?.trim() || '';
@@ -64,6 +70,21 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
   function requireConfiguration(config) {
     if (config.configured) return null;
     return json({ error: '还没有配置百炼 API Key 和业务空间 ID，现在可以先体验演示。' }, 503);
+  }
+
+  // 没有向量文件时返回 null，identify 和 talk 都只用关键词匹配。
+  function vectorGuideSearch(config) {
+    if (!vectorTable || !config.configured || !Object.hasOwn(REGIONS, config.region)) return null;
+    return createVectorGuideSearch({
+      table: vectorTable,
+      embed: createBailianEmbedder({
+        fetchImpl,
+        apiKey: config.apiKey,
+        url: REGIONS[config.region].embeddings,
+        model: EMBEDDING_MODEL,
+        dimension: vectorTable.dimension,
+      }),
+    });
   }
 
   async function requireAppPassphrase(request, config) {
@@ -95,6 +116,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         realtimeModel: REALTIME_MODEL,
         visionModel: VISION_MODEL,
         ttsModel: TTS_MODEL,
+        guideMode: guideProvider.mode,
         configurationIssue: config.configurationIssue,
       });
     }
@@ -132,7 +154,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
       }
       try {
-        return json(normalizeGuideResult(await queryGuides(input)));
+        return json(normalizeGuideResult(await queryGuidesImpl(input)));
       } catch {
         return json(emptyGuideResult());
       }
@@ -186,7 +208,8 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         });
         if (!response.ok) return json({ error: await upstreamError(response, '识物请求失败', identifyConfig) }, response.status);
         const data = await response.json();
-        return json({ ...normalizeIdentification(extractMessageContent(data)), ...(input.task || {}) });
+        const result = normalizeIdentification(extractMessageContent(data));
+        return json({ ...result, ...(input.task || {}), guide: await selectIdentifyGuideAsync(result, input, vectorGuideSearch(identifyConfig)) });
       } catch (cause) {
         const message = cause?.name === 'TimeoutError'
           ? '芽芽看得有点久，这次超时了，请再试一次。'
@@ -240,7 +263,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         const response = await fetchImpl(`https://${talkConfig.workspaceId}.${talkConfig.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${talkConfig.apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildTalkRequest(input)),
+          body: JSON.stringify(buildTalkRequest(input, await buildTalkGuideAsync(input, vectorGuideSearch(talkConfig)))),
           signal: AbortSignal.timeout(20_000),
         });
         if (!response.ok) throw new Error('talk upstream failed');

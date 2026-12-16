@@ -1,8 +1,10 @@
+// Python 子进程桥接：shared/guideProvider.mjs 在 python 模式下通过动态 import 加载本文件。
+// query() 失败时一律 reject，由 provider 决定是否降级到纯 JS 检索。
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { emptyGuideResult, normalizeGuideResult } from '../shared/guides.mjs';
+import { normalizeGuideResult } from '../shared/guides.mjs';
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RAG_ENV_KEYS = [
@@ -50,8 +52,8 @@ export function createGuideQueryService(getEnv = () => process.env, options = {}
   let sequence = 0;
   const pending = new Map();
 
-  function failPending() {
-    for (const item of pending.values()) item.resolve(emptyGuideResult());
+  function failPending(message) {
+    for (const item of pending.values()) item.reject(new Error(message));
     pending.clear();
   }
 
@@ -85,13 +87,18 @@ export function createGuideQueryService(getEnv = () => process.env, options = {}
       child = spawned;
       ready = false;
       buffer = '';
+      // 子进程与管道都不阻止父进程退出：检索超时降级后，Node 进程仍能正常结束。
+      spawned.unref();
+      spawned.stdin.unref?.();
+      spawned.stdout.unref?.();
+      spawned.stderr.unref?.();
       const handleExit = () => {
         if (child !== spawned) return;
         child = null;
         ready = false;
         startPromise = null;
         finishStart(null);
-        failPending();
+        failPending('引导句桥接进程已退出。');
       };
       spawned.stdout.setEncoding('utf8');
       spawned.stdout.on('data', (chunk) => {
@@ -130,7 +137,7 @@ export function createGuideQueryService(getEnv = () => process.env, options = {}
           startPromise = null;
         }
         finishStart(null);
-        failPending();
+        failPending('引导句桥接进程启动失败。');
       });
       spawned.on('close', handleExit);
     });
@@ -138,8 +145,9 @@ export function createGuideQueryService(getEnv = () => process.env, options = {}
   }
 
   function query(input) {
-    if (disposed || !input || typeof input !== 'object') return Promise.resolve(emptyGuideResult());
-    return new Promise((resolveQuery) => {
+    if (disposed) return Promise.reject(new Error('引导句桥接已关闭。'));
+    if (!input || typeof input !== 'object') return Promise.reject(new Error('引导句检索请求格式不正确。'));
+    return new Promise((resolveQuery, rejectQuery) => {
       let done = false;
       let requestId = null;
       const finish = (value) => {
@@ -148,25 +156,31 @@ export function createGuideQueryService(getEnv = () => process.env, options = {}
         clearTimeout(timer);
         resolveQuery(value);
       };
+      const fail = (cause) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        rejectQuery(cause instanceof Error ? cause : new Error('引导句桥接不可用。'));
+      };
       const timer = setTimeout(() => {
         if (requestId) pending.delete(requestId);
-        finish(emptyGuideResult());
+        fail(new Error('引导句桥接超时。'));
       }, timeoutMs);
       ensureWorker().then((worker) => {
         if (done) return;
         if (!worker || disposed) {
-          finish(emptyGuideResult());
+          fail(new Error('引导句桥接不可用。'));
           return;
         }
         requestId = `rag_${++sequence}_${Date.now().toString(36)}`;
-        pending.set(requestId, { resolve: finish });
+        pending.set(requestId, { resolve: finish, reject: fail });
         try {
           worker.stdin.write(`${JSON.stringify({ request_id: requestId, ...input })}\n`);
         } catch {
           pending.delete(requestId);
-          finish(emptyGuideResult());
+          fail(new Error('引导句桥接写入失败。'));
         }
-      }).catch(() => finish(emptyGuideResult()));
+      }).catch((cause) => fail(cause));
     });
   }
 
@@ -176,7 +190,7 @@ export function createGuideQueryService(getEnv = () => process.env, options = {}
     child = null;
     ready = false;
     startPromise = null;
-    failPending();
+    failPending('引导句桥接已关闭。');
     if (active && active.exitCode === null) {
       try {
         active.stdin.end();

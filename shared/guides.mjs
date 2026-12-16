@@ -1,16 +1,39 @@
+import { countEnglishWords, guideSearch } from './guideLibrary.mjs';
+import { stageForAge } from '../src/lib/curriculum.ts';
+
 const LEVELS = new Set([1, 2, 3]);
-const CATEGORIES = new Set(['animal', 'plant', 'nature', 'object', 'weather', 'body']);
+const CATEGORIES = new Set(['animal', 'plant', 'nature', 'object', 'weather', 'body', 'family']);
 const QUESTION_TYPES = new Set(['naming', 'comparing', 'action', 'imagination', 'feeling']);
 const MAX_DIALOGUE_EVENTS = 20;
 const MAX_SCAFFOLD_COUNTER = 9999;
+const DOWNGRADE_THRESHOLD = 2;
+const UPGRADE_THRESHOLD = 2;
+// 默认不限制句型：难度由 level 决定，词表校验保证比较/想象/感受类只出现在 level 3。
+const DEFAULT_ALLOWED_QUESTION_TYPES = ['naming', 'comparing', 'action', 'imagination', 'feeling'];
+const ENGLISH_PATTERN = /[A-Za-z]+/;
 
-export const GUIDE_SCORE_THRESHOLD = 0.35;
+export const GUIDE_SCORE_THRESHOLD = 0.5;
+const DIALOGUE_GUIDE_TOP_K = 3;
 
 export function emptyGuideResult() {
   return { entries: [], scores: [] };
 }
 
-function normalizeScaffoldInput(raw) {
+// 月龄上限跟随课程阶段：23–25 月只给 level 1，25–30 月给 level 2，30 月以上才放开 level 3。
+export function maxGuideLevelForAge(ageMonths) {
+  const stage = stageForAge(ageMonths);
+  if (stage.fromMonths < 25) return 1;
+  if (stage.fromMonths < 30) return 2;
+  return 3;
+}
+
+export function normalizeAgeMonths(value) {
+  if (value === undefined || value === null) return null;
+  if (!Number.isInteger(value) || value < 0 || value > 120) throw new Error('孩子月龄不正确。');
+  return value;
+}
+
+export function normalizeScaffoldInput(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('对话脚手架格式不正确。');
   if (!LEVELS.has(raw.level)) throw new Error('对话脚手架级别不正确。');
   const noResponse = raw.consecutive_no_response;
@@ -95,6 +118,8 @@ export function validateGuideQueryInput(body) {
     top_k: topK,
     question_type: questionType,
   };
+  const ageMonths = normalizeAgeMonths(body.age_months);
+  if (ageMonths !== null) result.age_months = ageMonths;
   if (body.scaffold !== undefined) result.scaffold = normalizeScaffoldInput(body.scaffold);
   if (body.dialogue_events !== undefined) result.dialogue_events = normalizeDialogueEvents(body.dialogue_events);
   return result;
@@ -138,4 +163,150 @@ export function normalizeGuideResult(value) {
     if (scaffold) result.scaffold = scaffold;
   }
   return result;
+}
+
+function recordNoResponse(state) {
+  state.consecutive_no_response = Math.min(MAX_SCAFFOLD_COUNTER, state.consecutive_no_response + 1);
+  state.consecutive_english_responses = 0;
+}
+
+function applyDialogueEvent(state, event) {
+  if (event.type === 'no_response') {
+    recordNoResponse(state);
+    return;
+  }
+  if (!ENGLISH_PATTERN.test(event.text)) {
+    recordNoResponse(state);
+    return;
+  }
+  state.consecutive_no_response = 0;
+  state.consecutive_english_responses = Math.min(MAX_SCAFFOLD_COUNTER, state.consecutive_english_responses + 1);
+  if (state.consecutive_english_responses >= UPGRADE_THRESHOLD) {
+    state.level = Math.min(3, state.level + 1);
+    state.consecutive_english_responses = 0;
+  }
+}
+
+function summarizeScaffold(state) {
+  const degraded = state.consecutive_no_response >= DOWNGRADE_THRESHOLD;
+  return {
+    level: state.level,
+    consecutive_no_response: state.consecutive_no_response,
+    consecutive_english_responses: state.consecutive_english_responses,
+    effective_level: degraded ? Math.max(1, state.level - 1) : state.level,
+    question_type: degraded ? 'naming' : null,
+    degraded,
+  };
+}
+
+function retrievalLevel(input, scaffold) {
+  const requested = scaffold ? scaffold.effective_level : input.level;
+  const ageMonths = input.age_months;
+  if (ageMonths === undefined || ageMonths === null) return requested;
+  return Math.min(requested, maxGuideLevelForAge(ageMonths));
+}
+
+function planGuideQuery(input) {
+  const tracksScaffold = input.scaffold !== undefined || input.dialogue_events !== undefined;
+  let scaffold = null;
+  if (tracksScaffold) {
+    const state = {
+      level: input.scaffold?.level ?? input.level,
+      consecutive_no_response: input.scaffold?.consecutive_no_response ?? 0,
+      consecutive_english_responses: input.scaffold?.consecutive_english_responses ?? 0,
+    };
+    for (const event of input.dialogue_events ?? []) applyDialogueEvent(state, event);
+    scaffold = summarizeScaffold(state);
+  }
+  const allowedQuestionTypes = scaffold?.degraded
+    ? ['naming']
+    : input.question_type ? [input.question_type] : DEFAULT_ALLOWED_QUESTION_TYPES;
+  return {
+    scaffold,
+    query: {
+      objectLabel: input.object_label,
+      level: retrievalLevel(input, scaffold),
+      allowedQuestionTypes,
+      topK: input.top_k,
+    },
+  };
+}
+
+function guideQueryResult(scaffold, candidates) {
+  const result = {
+    entries: candidates.map(({ score, ...entry }) => entry),
+    scores: candidates.map((candidate) => candidate.score),
+  };
+  if (scaffold) result.scaffold = scaffold;
+  return result;
+}
+
+export function queryGuides(input, search = guideSearch) {
+  const { scaffold, query } = planGuideQuery(input);
+  return guideQueryResult(scaffold, search(query));
+}
+
+async function queryGuidesAsync(input, search) {
+  const { scaffold, query } = planGuideQuery(input);
+  return guideQueryResult(scaffold, await search(query));
+}
+
+function shortestNamingCandidates(candidates) {
+  const naming = candidates.filter((candidate) => candidate.question_type === 'naming');
+  if (!naming.length) return [];
+  const shortest = Math.min(...naming.map((candidate) => countEnglishWords(candidate.text)));
+  return naming.filter((candidate) => countEnglishWords(candidate.text) === shortest);
+}
+
+function emptyDialogueResult() {
+  return { candidates: [], scaffold: null, level: null };
+}
+
+function dialogueQueryInput(options = {}) {
+  const { objectLabel = '', ageMonths = null, scaffold = null, topK = DIALOGUE_GUIDE_TOP_K } = options;
+  if (typeof objectLabel !== 'string' || !objectLabel.trim()) return null;
+  try {
+    return validateGuideQueryInput({
+      object_label: objectLabel,
+      level: scaffold?.level ?? 2,
+      top_k: topK,
+      ...(ageMonths === null || ageMonths === undefined ? {} : { age_months: ageMonths }),
+      ...(scaffold ? { scaffold } : {}),
+    });
+  } catch {
+    return null;
+  }
+}
+
+function dialogueGuideResult(input, result) {
+  const candidates = result.entries.map((entry, index) => ({ ...entry, score: result.scores[index] }));
+  const scaffoldResult = result.scaffold ?? null;
+  return {
+    candidates: scaffoldResult?.degraded ? shortestNamingCandidates(candidates) : candidates,
+    scaffold: scaffoldResult,
+    level: retrievalLevel(input, scaffoldResult),
+  };
+}
+
+// 对话层统一检索：服务端按月龄上限和脚手架状态取候选，任何异常都退回空候选，不阻塞对话。
+export function queryDialogueGuides(options = {}, search = guideSearch) {
+  const input = dialogueQueryInput(options);
+  if (!input) return emptyDialogueResult();
+  try {
+    return dialogueGuideResult(input, queryGuides(input, search));
+  } catch {
+    return emptyDialogueResult();
+  }
+}
+
+// 向量兜底检索是异步的；search 缺省时行为与同步版本完全一致。
+export async function queryDialogueGuidesAsync(options = {}, search = guideSearch) {
+  const input = dialogueQueryInput(options);
+  if (!input) return emptyDialogueResult();
+  try {
+    const searchImpl = typeof search === 'function' ? search : guideSearch;
+    return dialogueGuideResult(input, await queryGuidesAsync(input, searchImpl));
+  } catch {
+    return emptyDialogueResult();
+  }
 }

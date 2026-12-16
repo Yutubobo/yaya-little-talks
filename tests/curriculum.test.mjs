@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Rating, State } from 'ts-fsrs';
 import {
   CURRICULUM_STORAGE_KEY,
   DEFAULT_AGE_MONTHS,
+  MAX_DAILY_SENTENCES,
   MAX_NEW_SENTENCES_PER_DAY,
   STAGES,
   UNITS,
@@ -10,6 +12,7 @@ import {
   calculateAgeMonths,
   createCurriculumState,
   emptyCurriculumState,
+  exposureGrade,
   isUnitComplete,
   loadCurriculumState,
   migrateCurriculumState,
@@ -40,6 +43,14 @@ function sentenceRecord(definition, overrides = {}) {
     lastHeardAt: null,
     childRespondedCount: 0,
     heardDates: [],
+    due: null,
+    stability: 0,
+    difficulty: 0,
+    elapsed_days: 0,
+    scheduled_days: 0,
+    reps: 0,
+    state: State.New,
+    last_review: null,
     ...overrides,
   };
 }
@@ -47,13 +58,6 @@ function sentenceRecord(definition, overrides = {}) {
 function completedState(unitId, now = '2026-12-10T08:00:00.000Z') {
   const unit = UNITS.find((candidate) => candidate.id === unitId);
   assert.ok(unit);
-  const date = now.slice(0, 10);
-  const previous = new Date(`${date}T00:00:00.000Z`);
-  previous.setUTCDate(previous.getUTCDate() - 1);
-  const twoDaysBefore = new Date(previous);
-  twoDaysBefore.setUTCDate(twoDaysBefore.getUTCDate() - 1);
-  const heardDates = [twoDaysBefore, previous, new Date(`${date}T00:00:00.000Z`)]
-    .map((value) => value.toISOString().slice(0, 10));
   return {
     ...emptyCurriculumState(),
     currentUnitId: unit.id,
@@ -61,7 +65,14 @@ function completedState(unitId, now = '2026-12-10T08:00:00.000Z') {
       exposureCount: 6,
       firstHeardAt: '2026-11-01T08:00:00.000Z',
       lastHeardAt: now,
-      heardDates,
+      heardDates: [now.slice(0, 10)],
+      due: now,
+      stability: 6,
+      difficulty: 5,
+      scheduled_days: 6,
+      reps: 3,
+      state: State.Review,
+      last_review: now,
     })),
     totalExposureCount: unit.targetSentences.length * 6,
   };
@@ -113,7 +124,7 @@ test('age boundaries select stages and stage synchronization changes units immut
   assert.strictEqual(syncStageForAge(switched, 26), switched);
 });
 
-test('daily selection introduces at most five current-unit sentences and avoids the previous sentence', () => {
+test('daily selection introduces at most five current-unit sentences and never repeats the previous sentence', () => {
   const state = emptyCurriculumState();
   const snapshot = structuredClone(state);
   const selected = selectDailySentences(state, '2026-12-01T08:00:00.000Z');
@@ -123,39 +134,101 @@ test('daily selection introduces at most five current-unit sentences and avoids 
   assert.equal(new Set(selected.map((sentence) => sentence.sentenceId)).size, selected.length);
 
   const next = selectDailySentences(state, '2026-12-01T08:05:00.000Z', selected[0].sentenceId);
-  assert.ok(next.length > 0);
+  assert.equal(next.length, selected.length);
   assert.notEqual(next[0].sentenceId, selected[0].sentenceId);
-  assert.ok(next.every((sentence) => sentence.sentenceId !== selected[0].sentenceId));
+  assert.equal(new Set(next.map((sentence) => sentence.sentenceId)).size, next.length);
+  assert.deepEqual([...next].sort((a, b) => a.sentenceId.localeCompare(b.sentenceId)), [...selected].sort((a, b) => a.sentenceId.localeCompare(b.sentenceId)));
   assert.deepEqual(state, snapshot);
 });
 
-test('reviews use six-day history, exposure count, oldest hearing, and the low-frequency interval', () => {
+test('every complete playback schedules the next due date and only ever grades Good or Easy', () => {
+  const firstId = UNITS[0].targetSentences[0].id;
+  assert.equal(exposureGrade(), Rating.Good);
+  assert.equal(exposureGrade({ childResponded: true }), Rating.Good);
+  assert.equal(exposureGrade({ participationSignal: true }), Rating.Good);
+  assert.equal(exposureGrade({ childResponded: true, participationSignal: true }), Rating.Easy);
+
+  const first = recordSentenceExposure(emptyCurriculumState(), firstId, '2026-12-01T08:00:00.000Z');
+  const record = first.records[0];
+  assert.equal(record.exposureCount, 1);
+  assert.equal(record.state, State.Review);
+  assert.equal(record.reps, 1);
+  assert.equal(record.elapsed_days, 0);
+  assert.equal(record.last_review, '2026-12-01T08:00:00.000Z');
+  assert.ok(record.due > '2026-12-01T08:00:00.000Z');
+  assert.ok(record.stability > 0 && record.difficulty > 0);
+
+  const second = recordSentenceExposure(first, firstId, '2026-12-05T08:00:00.000Z');
+  assert.equal(second.records[0].reps, 2);
+  assert.equal(second.records[0].elapsed_days, 4);
+  assert.equal(second.records[0].state, State.Review);
+  assert.ok(second.records[0].due > record.due);
+  assert.deepEqual(first.records[0], record);
+
+  const withSignal = recordSentenceExposure(emptyCurriculumState(), firstId, '2026-12-01T08:00:00.000Z', {
+    childResponded: true,
+    participationSignal: true,
+  });
+  assert.equal(withSignal.records[0].childRespondedCount, 1);
+  assert.ok(withSignal.records[0].due > record.due);
+  assert.notEqual(withSignal.records[0].state, State.Relearning);
+
+  const muted = recordSentenceExposure(emptyCurriculumState(), firstId, '2026-12-01T08:00:00.000Z', { childResponded: false });
+  assert.deepEqual(muted.records[0], record);
+});
+
+test('due reviews follow FSRS due dates and the low-frequency pool keeps non-due sentences in rotation', () => {
   const unit = UNITS[0];
+  const previousUnit = UNITS[1];
   const state = {
     ...emptyCurriculumState(),
     records: [
-      sentenceRecord(unit.targetSentences[0], { exposureCount: 2, lastHeardAt: '2026-12-13T08:00:00.000Z' }),
-      sentenceRecord(unit.targetSentences[1], { exposureCount: 1, lastHeardAt: '2026-12-13T08:00:00.000Z' }),
-      sentenceRecord(unit.targetSentences[2], { exposureCount: 1, lastHeardAt: '2026-12-10T08:00:00.000Z' }),
-      sentenceRecord(unit.targetSentences[3], { exposureCount: 6, lastHeardAt: '2026-12-12T08:00:00.000Z' }),
-      sentenceRecord(unit.targetSentences[4], { exposureCount: 6, lastHeardAt: '2026-12-11T08:00:00.000Z' }),
-      sentenceRecord(unit.targetSentences[5], { exposureCount: 1, lastHeardAt: '2026-12-07T08:00:00.000Z' }),
+      sentenceRecord(unit.targetSentences[0], {
+        exposureCount: 2, state: State.Review, reps: 2, stability: 2, difficulty: 5, scheduled_days: 2,
+        lastHeardAt: '2026-12-12T08:00:00.000Z', last_review: '2026-12-12T08:00:00.000Z', due: '2026-12-14T08:00:00.000Z',
+      }),
+      sentenceRecord(unit.targetSentences[1], {
+        exposureCount: 1, state: State.Learning, reps: 1, stability: 1, difficulty: 5, scheduled_days: 0,
+        lastHeardAt: '2026-12-13T08:00:00.000Z', last_review: '2026-12-13T08:00:00.000Z', due: '2026-12-13T08:00:00.000Z',
+      }),
+      sentenceRecord(unit.targetSentences[2], {
+        exposureCount: 1, state: State.Review, reps: 1, stability: 2, difficulty: 5, scheduled_days: 7,
+        lastHeardAt: '2026-12-13T08:00:00.000Z', last_review: '2026-12-13T08:00:00.000Z', due: '2026-12-20T08:00:00.000Z',
+      }),
+      sentenceRecord(unit.targetSentences[3], {
+        exposureCount: 3, state: State.Review, reps: 3, stability: 5, difficulty: 5, scheduled_days: 5,
+        lastHeardAt: '2026-12-13T08:00:00.000Z', last_review: '2026-12-13T08:00:00.000Z', due: '2026-12-18T08:00:00.000Z',
+      }),
+      sentenceRecord(unit.targetSentences[4], {
+        exposureCount: 8, state: State.Review, reps: 8, stability: 20, difficulty: 5, scheduled_days: 25,
+        lastHeardAt: '2026-12-05T08:00:00.000Z', last_review: '2026-12-05T08:00:00.000Z', due: '2026-12-30T08:00:00.000Z',
+      }),
+      sentenceRecord(unit.targetSentences[5]),
+      sentenceRecord(previousUnit.targetSentences[0], {
+        exposureCount: 4, state: State.Review, reps: 4, stability: 6, difficulty: 5, scheduled_days: 3,
+        lastHeardAt: '2026-12-09T08:00:00.000Z', last_review: '2026-12-09T08:00:00.000Z', due: '2026-12-12T08:00:00.000Z',
+      }),
     ],
   };
+  const snapshot = structuredClone(state);
   const selected = selectDailySentences(state, '2026-12-14T08:00:00.000Z');
   assert.deepEqual(selected.map((sentence) => sentence.sentenceId), [
-    unit.targetSentences[2].id,
+    unit.targetSentences[5].id,
+    previousUnit.targetSentences[0].id,
     unit.targetSentences[1].id,
     unit.targetSentences[0].id,
     unit.targetSentences[4].id,
   ]);
-  assert.ok(selected.every((sentence) => !sentence.isNew));
-  assert.ok(!selected.some((sentence) => sentence.sentenceId === unit.targetSentences[3].id), 'six exposures require a three-day gap');
-  assert.ok(selected.some((sentence) => sentence.sentenceId === unit.targetSentences[4].id), 'exactly three days is eligible');
-  assert.ok(!selected.some((sentence) => sentence.sentenceId === unit.targetSentences[5].id), 'older than six days is not a recent review');
+  assert.deepEqual(selected.map((sentence) => sentence.isNew), [true, false, false, false, false]);
+  assert.equal(selected[1].unitId, previousUnit.id);
+  assert.ok(!selected.some((sentence) => sentence.sentenceId === unit.targetSentences[2].id), 'not due yet');
+  assert.ok(!selected.some((sentence) => sentence.sentenceId === unit.targetSentences[3].id), 'not due and heard yesterday');
+  assert.ok(selected.length <= MAX_DAILY_SENTENCES);
 
-  const withoutPrevious = selectDailySentences(state, '2026-12-14T08:00:00.000Z', unit.targetSentences[2].id);
-  assert.equal(withoutPrevious[0].sentenceId, unit.targetSentences[1].id);
+  const withoutPrevious = selectDailySentences(state, '2026-12-14T08:00:00.000Z', unit.targetSentences[5].id);
+  assert.equal(withoutPrevious.length, selected.length);
+  assert.notEqual(withoutPrevious[0].sentenceId, unit.targetSentences[5].id);
+  assert.deepEqual(state, snapshot);
 });
 
 test('seven simulated days mix new and review cards while updates remain immutable', () => {
@@ -168,8 +241,9 @@ test('seven simulated days mix new and review cards while updates remain immutab
   for (let day = 0; day < 7; day += 1) {
     const now = new Date(Date.UTC(2026, 11, day + 1, 8)).toISOString();
     const beforeSelection = structuredClone(state);
-    const card = selectDailySentences(state, now);
-    assert.ok(card.filter((sentence) => sentence.isNew).length <= 5);
+    const card = selectDailySentences(state, now, previousSentenceId);
+    assert.ok(card.filter((sentence) => sentence.isNew).length <= MAX_NEW_SENTENCES_PER_DAY);
+    assert.ok(card.length <= MAX_DAILY_SENTENCES);
     assert.equal(new Set(card.map((sentence) => sentence.sentenceId)).size, card.length);
     if (card.length && previousSentenceId) assert.notEqual(card[0].sentenceId, previousSentenceId);
     assert.deepEqual(state, beforeSelection);
@@ -188,37 +262,31 @@ test('seven simulated days mix new and review cards while updates remain immutab
   }
 
   assert.deepEqual(days[0], { newCount: 5, reviewCount: 0 });
-  assert.ok(days[1].newCount > 0 && days[1].reviewCount > 0);
-  assert.ok(days.slice(2).some((day) => day.reviewCount > 0));
+  assert.ok(days.slice(1).some((day) => day.reviewCount > 0));
+  assert.ok(days.every((day) => day.newCount + day.reviewCount <= MAX_DAILY_SENTENCES));
   assert.ok(state.records.every((record) => record.exposureCount > 0));
   assert.ok(state.records.every((record) => record.firstHeardAt && record.lastHeardAt && record.heardDates.length > 0));
+  assert.ok(state.records.every((record) => record.due && record.last_review && record.reps === record.exposureCount));
+  assert.ok(state.records.every((record) => record.state === State.Review || record.state === State.Learning));
   assert.deepEqual(initial, initialSnapshot);
 });
 
-test('unit completion needs mean exposure and three active days, then carries a deterministic 30 percent', () => {
+test('unit completion needs every core sentence in FSRS review state with three reps, then carries a deterministic 30 percent', () => {
   const unit = UNITS[0];
   const base = completedState(unit.id);
-  const missingDay = {
+  const learning = {
     ...base,
-    records: base.records.map((record) => ({
-      ...record,
-      lastHeardAt: '2026-12-09T08:00:00.000Z',
-      heardDates: ['2026-12-08', '2026-12-09'],
-    })),
+    records: base.records.map((record, index) => index === 0 ? { ...record, state: State.Learning } : record),
   };
-  assert.equal(isUnitComplete(missingDay, '2026-12-10T08:00:00.000Z'), false);
-  const withThirdDay = {
-    ...missingDay,
-    records: missingDay.records.map((record, index) => index === 0
-      ? { ...record, heardDates: [...record.heardDates, '2026-12-10'] }
-      : record),
+  assert.equal(isUnitComplete(learning), false);
+  const lowReps = {
+    ...base,
+    records: base.records.map((record, index) => index === 0 ? { ...record, reps: 2 } : record),
   };
-  assert.equal(isUnitComplete(withThirdDay, '2026-12-10T08:00:00.000Z'), true);
-  const lowAverage = {
-    ...withThirdDay,
-    records: withThirdDay.records.map((record) => ({ ...record, exposureCount: 5 })),
-  };
-  assert.equal(isUnitComplete(lowAverage, '2026-12-10T08:00:00.000Z'), false);
+  assert.equal(isUnitComplete(lowReps), false);
+  assert.equal(isUnitComplete({ ...base, records: base.records.slice(1) }), false);
+  assert.equal(isUnitComplete(base), true);
+  assert.strictEqual(advanceUnitIfComplete(learning, '2026-12-10T08:00:00.000Z'), learning);
 
   const ready = {
     ...base,
@@ -226,6 +294,8 @@ test('unit completion needs mean exposure and three active days, then carries a 
       ...record,
       lastHeardAt: '2026-12-06T08:00:00.000Z',
       heardDates: ['2026-12-06'],
+      last_review: '2026-12-06T08:00:00.000Z',
+      due: '2026-12-06T08:00:00.000Z',
     } : record),
   };
   const snapshot = structuredClone(ready);
@@ -238,7 +308,8 @@ test('unit completion needs mean exposure and three active days, then carries a 
 
   const nextCard = selectDailySentences(advanced, '2026-12-10T09:00:00.000Z', null);
   assert.equal(nextCard.filter((sentence) => sentence.isNew).length, 5);
-  assert.deepEqual(nextCard.filter((sentence) => !sentence.isNew).map((sentence) => sentence.sentenceId), advanced.reviewSentenceIds);
+  assert.ok(nextCard.length <= MAX_DAILY_SENTENCES);
+  assert.ok(advanced.reviewSentenceIds.every((id) => nextCard.some((sentence) => sentence.sentenceId === id && !sentence.isNew)));
 });
 
 test('finishing the last unit of a stage advances to the next stage', () => {
@@ -247,7 +318,11 @@ test('finishing the last unit of a stage advances to the next stage', () => {
   const advanced = advanceUnitIfComplete(state, '2026-12-10T08:00:00.000Z');
   assert.equal(advanced.currentUnitId, unitsForStage('stage-25-27')[0].id);
   assert.ok(advanced.completedUnitIds.includes(finalUnit.id));
-  assert.strictEqual(advanceUnitIfComplete(state, '2026-12-09T08:00:00.000Z'), state);
+  const unfinished = {
+    ...state,
+    records: state.records.map((record, index) => index === 0 ? { ...record, reps: 2 } : record),
+  };
+  assert.strictEqual(advanceUnitIfComplete(unfinished, '2026-12-10T08:00:00.000Z'), unfinished);
 });
 
 test('four milestones record facts only, including English or Chinese two-part utterances', () => {
@@ -289,6 +364,40 @@ test('four milestones record facts only, including English or Chinese two-part u
   ]);
 });
 
+test('legacy records migrate by exposure count and repeated migration changes nothing', () => {
+  const unit = UNITS[0];
+  const legacy = {
+    currentUnitId: unit.id,
+    records: [
+      { sentenceId: unit.targetSentences[0].id, exposureCount: 0 },
+      { sentenceId: unit.targetSentences[1].id, exposureCount: 5, lastHeardAt: '2026-12-01T08:00:00.000Z' },
+      { sentenceId: unit.targetSentences[2].id, exposureCount: 6, lastHeardAt: '2026-12-01T08:00:00.000Z' },
+      { sentenceId: unit.targetSentences[3].id, exposureCount: 9, lastHeardAt: '2026-12-01T08:00:00.000Z' },
+    ],
+  };
+  const migrated = migrateCurriculumState(legacy);
+  assert.deepEqual(migrated.records.map((record) => [record.state, record.reps]), [
+    [State.New, 0],
+    [State.Learning, 5],
+    [State.Review, 6],
+    [State.Review, 9],
+  ]);
+  assert.equal(migrated.records[0].due, null);
+  assert.equal(migrated.records[0].last_review, null);
+  assert.equal(migrated.records[1].due, '2026-12-01T08:00:00.000Z');
+  assert.equal(migrated.records[2].due, '2026-12-07T08:00:00.000Z');
+  assert.deepEqual(migrateCurriculumState(migrated), migrated);
+  assert.deepEqual(migrateCurriculumState(JSON.stringify(migrated)), migrated);
+
+  const reviewed = recordSentenceExposure(migrated, unit.targetSentences[2].id, '2026-12-08T08:00:00.000Z');
+  assert.equal(reviewed.records[2].state, State.Review);
+  assert.equal(reviewed.records[2].reps, 7);
+  assert.equal(reviewed.records[2].elapsed_days, 7);
+  assert.ok(reviewed.records[2].due > '2026-12-08T08:00:00.000Z');
+  assert.deepEqual(migrateCurriculumState(reviewed), reviewed);
+  assert.deepEqual(migrated.records[2].due, '2026-12-07T08:00:00.000Z');
+});
+
 test('legacy storage is migrated, cleaned, round-tripped, and safe without browser storage', () => {
   const firstSentence = UNITS[0].targetSentences[0];
   const legacy = {
@@ -316,9 +425,19 @@ test('legacy storage is migrated, cleaned, round-tripped, and safe without brows
     lastHeardAt: '2026-12-01T08:00:00.000Z',
     childRespondedCount: 0,
     heardDates: ['2026-12-01'],
+    due: '2026-12-01T08:00:00.000Z',
+    stability: 2,
+    difficulty: 5,
+    elapsed_days: 0,
+    scheduled_days: 0,
+    reps: 2,
+    state: State.Learning,
+    last_review: '2026-12-01T08:00:00.000Z',
   });
   assert.equal(loaded.records[1].exposureCount, 0);
   assert.equal(loaded.records[1].firstHeardAt, null);
+  assert.equal(loaded.records[1].state, State.New);
+  assert.equal(loaded.records[1].due, null);
   assert.equal(loaded.totalExposureCount, 2);
   assert.deepEqual(loaded.reviewSentenceIds, [firstSentence.id]);
   assert.deepEqual(loaded.completedUnitIds, [UNITS[0].id]);
@@ -327,6 +446,7 @@ test('legacy storage is migrated, cleaned, round-tripped, and safe without brows
 
   assert.equal(saveCurriculumState(loaded, storage), true);
   assert.deepEqual(loadCurriculumState(storage), loaded);
+  assert.deepEqual(migrateCurriculumState(loadCurriculumState(storage)), loaded);
   assert.equal(JSON.parse(storage.getItem(CURRICULUM_STORAGE_KEY)).version, 1);
 
   const stageOnly = migrateCurriculumState({ stageId: 'stage-27-30', records: {} });

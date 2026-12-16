@@ -1,8 +1,7 @@
 import { createHandler } from '../../functions/handler.mjs';
-import { createGuideQueryService } from '../../functions/guideBridge.mjs';
+import { loadGuideVectors } from '../../functions/guideVectors.mjs';
 
-const guideService = createGuideQueryService((name) => process.env[name]);
-const handler = createHandler((name) => process.env[name], fetch, { queryGuides: guideService.query });
+const handler = createHandler((name) => process.env[name], undefined, { guideVectors: loadGuideVectors() });
 
 export default async (request) => handler(request);
 

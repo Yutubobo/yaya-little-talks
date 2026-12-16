@@ -1,5 +1,6 @@
 import { VISION_MODEL } from './models.mjs';
-import { VISION_EXAMPLE_RULE } from '../src/lib/ageProfile.ts';
+import { AGE_MONTHS, VISION_EXAMPLE_RULE } from '../src/lib/ageProfile.ts';
+import { normalizeAgeMonths, normalizeScaffoldInput, queryDialogueGuides, queryDialogueGuidesAsync } from './guides.mjs';
 
 export const SUPPORTED_VOICES = ['Serena', 'Momo', 'Jennifer', 'Aiden'];
 
@@ -32,7 +33,65 @@ export function validateImageInput(body) {
   }
   const excludeEnglish = [...new Set(excludeInput.map((word) => word.trim().toLowerCase()))];
   const task = validateTaskIdentity(body);
-  return { image: body.image, point: body.point || null, excludeEnglish, ...(task ? { task } : {}) };
+  const ageMonths = normalizeAgeMonths(body.ageMonths);
+  const scaffold = body.scaffold === undefined || body.scaffold === null ? null : normalizeScaffoldInput(body.scaffold);
+  return {
+    image: body.image,
+    point: body.point || null,
+    excludeEnglish,
+    ...(task ? { task } : {}),
+    ...(ageMonths === null ? {} : { ageMonths }),
+    ...(scaffold ? { scaffold } : {}),
+  };
+}
+
+function guideObjectLabel(english) {
+  if (typeof english !== 'string') return '';
+  return english.match(/[A-Za-z][A-Za-z'’-]*/)?.[0] || '';
+}
+
+function guideSelection(candidates) {
+  const top = candidates[0];
+  if (!top) return null;
+  return {
+    id: top.id,
+    level: top.level,
+    question_type: top.question_type,
+    text: top.text,
+    zh_anchor: top.zh_anchor,
+    score: top.score,
+  };
+}
+
+function identifyGuideOptions(input) {
+  return {
+    ageMonths: input?.ageMonths ?? AGE_MONTHS,
+    scaffold: input?.scaffold ?? null,
+    topK: 5,
+  };
+}
+
+// 识物成功后由服务端检索 top-1 引导短语，前端不再自己拼句子。
+export function selectIdentifyGuide(result, input) {
+  if (!result || result.status !== 'ok') return null;
+  const objectLabel = guideObjectLabel(result.english);
+  if (!objectLabel) return null;
+  const { candidates } = queryDialogueGuides({ objectLabel, ...identifyGuideOptions(input) });
+  return guideSelection(candidates);
+}
+
+// 关键词没命中时，用完整的英文标签走向量兜底；向量不可用、超时或报错都返回 null，不阻塞识物口播。
+export async function selectIdentifyGuideAsync(result, input, search = null) {
+  try {
+    const keyword = selectIdentifyGuide(result, input);
+    if (keyword || typeof search !== 'function') return keyword;
+    const objectLabel = typeof result?.english === 'string' ? result.english.trim() : '';
+    if (!objectLabel) return null;
+    const { candidates } = await queryDialogueGuidesAsync({ objectLabel, ...identifyGuideOptions(input) }, search);
+    return guideSelection(candidates);
+  } catch {
+    return null;
+  }
 }
 
 export function extractMessageContent(data) {
