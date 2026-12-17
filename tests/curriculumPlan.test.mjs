@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHandler } from '../functions/handler.mjs';
+import { normalizePlan, validatePlanInput } from '../shared/dialogue.mjs';
+import { ACK_ACTION_PHRASES, BOOK_PATTERNS } from '../src/lib/bookPatterns.ts';
+import { UNITS } from '../src/lib/curriculum.ts';
 import { getOrCreatePlan } from '../src/lib/dailyPlan.ts';
 import { DEFAULT_SETTINGS } from '../src/lib/data.ts';
 import { loadTutorSettings, saveTutorSettings, SETTINGS_STORAGE_KEY } from '../src/lib/persona.ts';
@@ -79,4 +82,88 @@ test('plan endpoint accepts 23–36 months and normalizes model output to the ca
   });
   const rejected = await handler(request({ ageMonths: 42, date: '2026-12-15', recentSentences: [], sentenceCandidates: candidates }));
   assert.equal(rejected.status, 400);
+});
+
+const planInput = { ageMonths: 30, date: '2026-12-15', recentSentences: [] };
+
+function acceptCandidate(candidate) {
+  return validatePlanInput({ ...planInput, sentenceCandidates: [candidate] });
+}
+
+test('every built-in curriculum, book and shared phrase is an accepted plan candidate', () => {
+  const builtIn = [
+    ...UNITS.flatMap((unit) => unit.targetSentences.map((sentence) => ({ ...sentence, source: unit.id }))),
+    ...BOOK_PATTERNS.flatMap((book) => book.patterns.map((pattern, index) => ({ id: `${book.id}-${index}`, ...pattern, source: book.id }))),
+    ...ACK_ACTION_PHRASES.map((phrase, index) => ({ id: `shared-${index}`, ...phrase, source: 'shared' })),
+  ];
+
+  assert.ok(builtIn.length > 0);
+  for (const sentence of builtIn) {
+    const validated = acceptCandidate({ id: sentence.id, en: sentence.en, zh: sentence.zh, isNew: true });
+    assert.equal(validated.sentenceCandidates[0].en, sentence.en, `${sentence.source}：${sentence.en}`);
+  }
+});
+
+test('a comma sentence survives the whole plan pipeline instead of being dropped', async () => {
+  const commaCandidates = [
+    { id: 'help-open-door', en: 'Open the door, please.', zh: '请把门打开。', isNew: true },
+    { id: 'unit-1-review', en: 'Time to eat.', zh: '吃饭时间到。', isNew: false },
+  ];
+  const env = { DASHSCOPE_API_KEY: 'sk-curriculum-test', DASHSCOPE_WORKSPACE_ID: 'llm-curriculum-test' };
+  const handler = createHandler((name) => env[name], async () => Response.json({ choices: [{ message: { content: JSON.stringify({
+    scenario: '帮忙',
+    sentences: [
+      { en: 'Open the door, please.', zh: '请把门打开。', isNew: true },
+      { en: 'Time to eat.', zh: '吃饭时间到。', isNew: false },
+    ],
+    coreWords: [],
+  }) } }] }));
+  const response = await handler(new Request('https://example.com/functions/v1/app/plan', {
+    method: 'POST',
+    body: JSON.stringify({ ...planInput, sentenceCandidates: commaCandidates }),
+  }));
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    scenario: '帮忙',
+    sentences: [
+      { id: 'help-open-door', en: 'Open the door, please.', zh: '请把门打开。', isNew: true },
+      { id: 'unit-1-review', en: 'Time to eat.', zh: '吃饭时间到。', isNew: false },
+    ],
+    coreWords: [],
+  });
+
+  const normalized = normalizePlan(JSON.stringify({
+    scenario: '晚安',
+    sentences: [{ en: 'Good night, bear.', zh: '晚安，小熊。', isNew: true }],
+    coreWords: [],
+  }), { sentenceCandidates: [{ id: 'book-goodnight-1', en: 'Good night, bear.', zh: '晚安，小熊。', isNew: true }] });
+  assert.deepEqual(normalized.sentences, [{ id: 'book-goodnight-1', en: 'Good night, bear.', zh: '晚安，小熊。', isNew: true }]);
+});
+
+test('plan candidates still reject digits, semicolons, over-long sentences and duplicates', () => {
+  const rejected = [
+    { id: 'digits', en: 'Open 2 doors.', zh: '开两扇门。', isNew: true },
+    { id: 'semicolon', en: 'Open the door; please.', zh: '请把门打开。', isNew: true },
+    { id: 'too-long', en: 'One two three four five six.', zh: '六个词。', isNew: true },
+    { id: 'no-zh', en: 'More milk.', zh: '', isNew: true },
+  ];
+  for (const candidate of rejected) {
+    assert.throws(() => acceptCandidate(candidate), /课程候选句格式不正确/, candidate.en);
+  }
+
+  assert.throws(() => validatePlanInput({
+    ...planInput,
+    sentenceCandidates: [
+      { id: 'same', en: 'More milk.', zh: '再来点牛奶。', isNew: true },
+      { id: 'same', en: 'Time to eat.', zh: '吃饭时间到。', isNew: false },
+    ],
+  }), /课程候选句格式不正确/, '重复 id');
+  assert.throws(() => validatePlanInput({
+    ...planInput,
+    sentenceCandidates: [
+      { id: 'first', en: 'More milk.', zh: '再来点牛奶。', isNew: true },
+      { id: 'second', en: 'more milk.', zh: '再来点牛奶。', isNew: false },
+    ],
+  }), /课程候选句格式不正确/, '重复英文');
 });

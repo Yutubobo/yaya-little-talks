@@ -43,7 +43,9 @@ export function extractDialogueContent(data) {
   throw new Error('对话模型没有返回可读取的内容。');
 }
 
-const ENGLISH_SEGMENT = /^[A-Za-z][A-Za-z'’ -]*[.!?]?$/;
+// 课程句与对话句共用同一套字符约束：只允许字母、撇号、空格、逗号和句末标点。
+// 逗号必须放行，否则 Open the door, please. 这类自带候选句会让整个 /api/plan 校验失败。
+const ENGLISH_SEGMENT = /^[A-Za-z][A-Za-z'’, -]*[.!?]?$/;
 
 function englishWordCount(value) {
   return (value.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || []).length;
@@ -56,15 +58,13 @@ function validEnglishSentence(value) {
 }
 
 // 允许句中出现逗号和感叹号，例如 Look, a ball.；最多两小段，先承接再示范。
-const TALK_SEGMENT = /^[A-Za-z][A-Za-z'’, -]*[.!?]?$/;
-
 // 本阶段不做选择式，任何问句都拒；wait / end 不朗读，不设词数上限。
 export function validateTalkSentence(en, move) {
   if (typeof en !== 'string') return false;
   const value = en.trim();
   if (!value || value.length > 60 || value.includes('?')) return false;
   const segments = value.split(/(?<=[.!?])\s+/);
-  if (segments.length > 2 || !segments.every((segment) => TALK_SEGMENT.test(segment))) return false;
+  if (segments.length > 2 || !segments.every((segment) => ENGLISH_SEGMENT.test(segment))) return false;
   const words = englishWordCount(value);
   if (words === 0) return false;
   return move === 'wait' || move === 'end' ? true : words <= 6;

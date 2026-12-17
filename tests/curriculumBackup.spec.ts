@@ -64,13 +64,22 @@ test('curriculum exposure, session summary, progress, export and validated impor
     const item = event.item as { content?: Array<{ text?: string }> } | undefined;
     return event.type === 'conversation.item.create' && item?.content?.[0]?.text === 'Sit down.';
   })).toBe(true);
+  // 孩子出声时本地模板先抢答一句，模型句随后把它顶掉；服务端按顺序应答，模板这条也要先创建。
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
+    const item = event.item as { content?: Array<{ text?: string }> } | undefined;
+    return event.type === 'conversation.item.create' && item?.content?.[0]?.text === 'Yes!';
+  })).toBe(true);
+  await emitRealtime(page, { type: 'response.created', response: { id: 'curriculum-quick-reply' } });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'response.cancel' && event.response_id === 'curriculum-quick-reply')).toBe(true);
   await completeResponse(page, 'curriculum-child', ['Sit down.']);
   await page.getByRole('button', { name: '结束学习' }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-sessions-v1') || '{}').sessions?.length)).toBe(1);
   const session = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-sessions-v1') || '{}').sessions[0]);
   expect(session.childUtterances).toBe(1);
   expect(session.turns).toBe(2);
-  expect(Object.keys(session).sort()).toEqual(['childUtterances', 'durationMs', 'startedAt', 'turns']);
+  expect(session.mode).toBe('realtime');
+  expect(session.moveCounts).toMatchObject({ model: 1, recast: 1 });
+  expect(Object.keys(session).sort()).toEqual(['childUtterances', 'durationMs', 'mode', 'moveCounts', 'startedAt', 'turns']);
 
   await page.getByRole('button', { name: '家长设置' }).click();
   const progress = page.getByRole('region', { name: '学习进度' });
