@@ -14,6 +14,9 @@ tests/*.png
 tests/screenshots/
 *.qoder.site
 
+# 模型评测报告（含真实调用结果，不入库）
+eval/
+
 # Local Netlify folder
 .netlify
 

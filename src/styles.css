@@ -391,6 +391,15 @@ svg { flex-shrink: 0; }
 .progress-sentences p { margin: 3px 0 0; color: #8a978d; font-size: 10px; }
 .progress-sentences small { flex-shrink: 0; color: #718566; font-size: 9px; }
 .milestone-list { margin-top: 13px; color: #526a57; font-size: 11px; }
+.session-facts { margin: 10px 0; color: #526a57; font-size: 11px; }
+.session-facts > strong { color: #425e50; }
+.session-facts ul { display: grid; gap: 6px; max-height: 260px; overflow: auto; margin: 8px 0 0; padding: 0; list-style: none; }
+.session-facts li { padding: 9px 10px; border: 1px solid #e7eadf; border-radius: 10px; }
+.session-facts li > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.session-facts li strong { color: #425e50; font-size: 11px; }
+.session-facts li small { flex-shrink: 0; color: #718566; font-size: 9px; }
+.session-facts li p { margin: 4px 0 0; color: #8a978d; font-size: 10px; line-height: 1.6; }
+.session-facts-note { margin: 8px 0 0; color: #8a978d; font-size: 9px; line-height: 1.6; }
 .milestone-list ul { display: grid; gap: 6px; margin: 8px 0 0; padding: 0; list-style: none; }
 .milestone-list li { display: flex; justify-content: space-between; gap: 12px; }
 .milestone-list small, .milestone-list p { color: #8a978d; font-size: 10px; }
@@ -601,6 +610,45 @@ svg { flex-shrink: 0; }
 .passphrase-form input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #dfe3d4; border-radius: 12px; background: #fff; color: #425e50; font: inherit; box-sizing: border-box; }
 .passphrase-form button { min-height: 44px; border: 0; border-radius: 12px; background: var(--green); color: #fff; font-weight: 700; }
 .passphrase-form .passphrase-error { padding: 9px 11px; border-radius: 10px; background: #fae7dc; color: #a65f4b; }
+
+.audio-lesson { position: relative; flex: 1; min-height: 290px; display: flex; flex-direction: column; gap: 11px; padding: 16px; border-radius: var(--site-radius, 26px); border: 1px solid rgba(53, 91, 67, .12); background: var(--paper); box-shadow: 0 9px 28px rgba(51, 74, 48, .07); }
+.audio-lesson-topbar { display: flex; align-items: center; justify-content: space-between; }
+.audio-lesson-title { display: inline-flex; align-items: center; gap: 6px; color: #6f846a; font-size: 11px; font-weight: 700; letter-spacing: .6px; }
+.audio-lesson-close { display: grid; place-items: center; width: 34px; min-height: 34px; border: 1px solid #d9ded0; border-radius: 12px; background: #fffdf8; color: #6f846a; }
+.audio-lesson-notice { margin: 0; padding: 7px 10px; border-radius: 12px; background: #eef3e2; color: #4f6a4b; font-size: 11px; line-height: 1.5; }
+.audio-lesson-sentences { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.audio-lesson-sentences li { display: flex; align-items: flex-start; gap: 8px; padding: 6px 9px; border: 1px solid transparent; border-radius: 12px; }
+.audio-lesson-sentences li.is-current { border-color: #c8d6b8; background: #f4f7ec; }
+.audio-lesson-sentences div { flex: 1; min-width: 0; }
+.audio-lesson-sentences strong { display: block; color: #4c6254; font-size: 11px; line-height: 1.4; }
+.audio-lesson-sentences span { display: block; color: #8b978f; font-size: 9px; line-height: 1.4; }
+.audio-lesson-sentences em { flex-shrink: 0; padding: 1px 4px; border-radius: 5px; background: #fae7dc; color: #b76e57; font-size: 8px; font-style: normal; }
+.audio-lesson-controls { display: flex; align-items: center; justify-content: center; gap: 11px; }
+.audio-lesson-controls button { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #d9ded0; border-radius: 14px; background: #fffdf8; color: var(--green); font-size: 13px; font-weight: 700; }
+.audio-lesson-controls .audio-lesson-primary { min-width: 132px; border-color: #1c5043; background: var(--green); color: var(--site-on-accent); }
+.audio-lesson-status, .audio-lesson-skipped, .audio-lesson-empty { margin: 0; color: #99a297; font-size: 10px; line-height: 1.5; text-align: center; }
+.audio-lesson-empty { margin: auto; font-size: 12px; }
+.audio-lesson-now { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.audio-lesson-current, .audio-lesson-next { display: grid; gap: 2px; padding: 9px 11px; border: 1px solid #e3e7d8; border-radius: 14px; background: #fffdf8; }
+.audio-lesson-current { border-color: #c8d6b8; background: #f4f7ec; }
+.audio-lesson-now small { color: #99a297; font-size: 9px; font-weight: 700; letter-spacing: .4px; }
+.audio-lesson-now strong { color: #4c6254; font-size: 13px; line-height: 1.4; }
+.audio-lesson-next strong { color: #6f846a; font-size: 11px; }
+.audio-lesson-now span { color: #8b978f; font-size: 10px; line-height: 1.4; }
+.audio-lesson-progress { width: 100%; height: 6px; border: 0; border-radius: 999px; background: #eef3e2; accent-color: var(--green); }
+.audio-lesson-offline, .audio-lesson-skip-notice { margin: 0; padding: 6px 10px; border-radius: 12px; font-size: 10px; line-height: 1.5; text-align: center; }
+.audio-lesson-offline { background: #fae7dc; color: #a65f4b; }
+.audio-lesson-skip-notice { background: #eef3e2; color: #4f6a4b; }
+.audio-lesson-end { align-self: center; min-height: 36px; padding: 0 14px; border: 1px solid #d9ded0; border-radius: 12px; background: #fffdf8; color: #6f846a; font-size: 12px; font-weight: 700; }
+
+.mode-prompt { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; background: rgba(24, 52, 43, .55); backdrop-filter: blur(5px); }
+.mode-prompt-card { display: grid; gap: 10px; width: min(320px, 100%); padding: 22px; border-radius: 22px; background: var(--paper); box-shadow: 0 14px 40px rgba(24, 52, 43, .25); }
+.mode-prompt-card p { margin: 0 0 4px; color: var(--green); font-size: 15px; font-weight: 700; text-align: center; }
+.mode-prompt-card button { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid #d9ded0; border-radius: 14px; background: #fffdf8; color: var(--green); font-size: 14px; font-weight: 700; }
+
+@media (max-width: 480px) {
+  .audio-lesson-now { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }

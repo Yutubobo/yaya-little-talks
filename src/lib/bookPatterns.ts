@@ -271,3 +271,24 @@ export function themeSentenceCandidates(themes: readonly string[], recentSentenc
     })
     : []);
 }
+
+// 承接词和动作/指物词不跟单元进度走：每天的候选句都带上，模型才有词可以接住孩子。
+// 它们永远算复习句：不占每天 5 句新句的名额，也不会把单元里的新句挤掉。
+export const ACK_ACTION_PHRASES: readonly BookPhrase[] = [
+  { en: 'Yes.', zh: '对，是的。' },
+  { en: 'Okay.', zh: '好。' },
+  { en: 'Good job.', zh: '做得好。' },
+  { en: "That's right.", zh: '没错。' },
+  { en: 'Look!', zh: '看！' },
+  { en: 'Here!', zh: '在这里！' },
+  { en: 'Come here.', zh: '过来。' },
+];
+
+export function ackActionSentenceCandidates(): DailyPlanCandidate[] {
+  return ACK_ACTION_PHRASES.map((phrase, index) => ({
+    id: `shared-ack-action-${index + 1}`,
+    en: phrase.en,
+    zh: phrase.zh,
+    isNew: false,
+  }));
+}

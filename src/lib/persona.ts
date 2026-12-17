@@ -1,6 +1,7 @@
 import { AGE_PROMPT_RULES } from './ageProfile.ts';
 import { calculateAgeMonths, stageForAge } from './curriculum.ts';
-import { AGE_BANDS, DEFAULT_PERSONA, DEFAULT_SETTINGS, SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from './data.ts';
+import { AGE_BANDS, DEFAULT_PERSONA, DEFAULT_PLAY_MODES, DEFAULT_SETTINGS, LESSON_SENTENCE_COUNT_OPTIONS, SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from './data.ts';
+import { DEFAULT_TALKER_MODEL, isTalkerModel } from './modelInfo.ts';
 import { buildTutorInstructions } from './tutor.ts';
 import type { PersonaRegressionCheck, PersonaVersion, TutorPersona, TutorSettings, VersionedTag } from './types.ts';
 
@@ -60,6 +61,10 @@ function sanitizeSettings(value: unknown, version?: number): TutorSettings {
     birthDate: cleanText(raw.birthDate, 10),
     weeklyThemes: Array.isArray(raw.weeklyThemes) ? raw.weeklyThemes.map((theme) => cleanText(theme, 40)).filter(Boolean).slice(0, 3) : [],
     participationSignal: raw.participationSignal === true,
+    listenOnly: raw.listenOnly === true,
+    defaultMode: DEFAULT_PLAY_MODES.some((item) => item.id === raw.defaultMode) ? raw.defaultMode as TutorSettings['defaultMode'] : DEFAULT_SETTINGS.defaultMode,
+    lessonSentenceCount: LESSON_SENTENCE_COUNT_OPTIONS.includes(raw.lessonSentenceCount as TutorSettings['lessonSentenceCount']) ? raw.lessonSentenceCount as TutorSettings['lessonSentenceCount'] : DEFAULT_SETTINGS.lessonSentenceCount,
+    talkerModel: isTalkerModel(raw.talkerModel) ? raw.talkerModel : DEFAULT_TALKER_MODEL,
     persona: sanitizePersona(raw.persona, version),
   };
 }

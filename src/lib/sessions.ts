@@ -4,11 +4,23 @@ export const MAX_SESSIONS = 180;
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 
+export const SESSION_MOVES = ['ack', 'model', 'recast', 'expand', 'action', 'next', 'wait', 'end'] as const;
+export type SessionMove = typeof SESSION_MOVES[number];
+export type SessionMode = 'realtime' | 'audio';
+export type SessionMoveCounts = Record<SessionMove, number>;
+
+export function createMoveCounts(): SessionMoveCounts {
+  return { ack: 0, model: 0, recast: 0, expand: 0, action: 0, next: 0, wait: 0, end: 0 };
+}
+
 export interface SessionRecord {
   startedAt: string;
   durationMs: number;
   turns: number;
   childUtterances: number;
+  // 旧记录没有这两项，读取时保持缺失，不补零冒充新数据。
+  moveCounts?: SessionMoveCounts;
+  mode?: SessionMode;
 }
 
 interface SessionStore {
@@ -34,6 +46,16 @@ function isNonNegativeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
+function isMoveCounts(value: unknown): value is SessionMoveCounts {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const counts = value as Record<string, unknown>;
+  return SESSION_MOVES.every((move) => isNonNegativeInteger(counts[move]));
+}
+
+function isSessionMode(value: unknown): value is SessionMode {
+  return value === 'realtime' || value === 'audio';
+}
+
 export function isSessionRecord(value: unknown): value is SessionRecord {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
   const record = value as Record<string, unknown>;
@@ -51,6 +73,9 @@ function copySession(record: SessionRecord): SessionRecord {
     durationMs: record.durationMs,
     turns: record.turns,
     childUtterances: record.childUtterances,
+    // 动作统计或模式写坏时只丢这两项，保留这条会话的时长与出声事实。
+    ...(isMoveCounts(record.moveCounts) ? { moveCounts: { ...record.moveCounts } } : {}),
+    ...(isSessionMode(record.mode) ? { mode: record.mode } : {}),
   };
 }
 

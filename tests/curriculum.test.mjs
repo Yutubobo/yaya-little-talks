@@ -214,13 +214,17 @@ test('due reviews follow FSRS due dates and the low-frequency pool keeps non-due
   const selected = selectDailySentences(state, '2026-12-14T08:00:00.000Z');
   assert.deepEqual(selected.map((sentence) => sentence.sentenceId), [
     unit.targetSentences[5].id,
+    unit.targetSentences[6].id,
+    unit.targetSentences[7].id,
+    unit.targetSentences[8].id,
+    unit.targetSentences[9].id,
     previousUnit.targetSentences[0].id,
     unit.targetSentences[1].id,
     unit.targetSentences[0].id,
     unit.targetSentences[4].id,
   ]);
-  assert.deepEqual(selected.map((sentence) => sentence.isNew), [true, false, false, false, false]);
-  assert.equal(selected[1].unitId, previousUnit.id);
+  assert.deepEqual(selected.map((sentence) => sentence.isNew), [true, true, true, true, true, false, false, false, false]);
+  assert.equal(selected[5].unitId, previousUnit.id);
   assert.ok(!selected.some((sentence) => sentence.sentenceId === unit.targetSentences[2].id), 'not due yet');
   assert.ok(!selected.some((sentence) => sentence.sentenceId === unit.targetSentences[3].id), 'not due and heard yesterday');
   assert.ok(selected.length <= MAX_DAILY_SENTENCES);
@@ -302,7 +306,8 @@ test('unit completion needs every core sentence in FSRS review state with three 
   const advanced = advanceUnitIfComplete(ready, '2026-12-10T08:00:00.000Z');
   assert.equal(advanced.currentUnitId, UNITS[1].id);
   assert.deepEqual(advanced.completedUnitIds, [unit.id]);
-  assert.deepEqual(advanced.reviewSentenceIds, unit.targetSentences.slice(0, 2).map((sentence) => sentence.id));
+  const carryCount = Math.max(1, Math.ceil(unit.targetSentences.length * 0.3));
+  assert.deepEqual(advanced.reviewSentenceIds, unit.targetSentences.slice(0, carryCount).map((sentence) => sentence.id));
   assert.equal(advanced.milestones.firstUnitCompletedAt, '2026-12-10T08:00:00.000Z');
   assert.deepEqual(ready, snapshot);
 

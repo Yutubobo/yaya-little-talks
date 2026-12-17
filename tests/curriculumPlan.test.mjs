@@ -58,7 +58,7 @@ test('plan endpoint accepts 23–36 months and normalizes model output to the ca
   const env = { DASHSCOPE_API_KEY: 'sk-curriculum-test', DASHSCOPE_WORKSPACE_ID: 'llm-curriculum-test' };
   const handler = createHandler((name) => env[name], async (_url, options) => {
     const payload = JSON.parse(options.body);
-    assert.equal(JSON.parse(payload.messages[1].content).ageMonths, 30);
+    assert.match(payload.messages[1].content, /孩子月龄：30/);
     assert.match(payload.messages[0].content, /只能逐字选用/);
     return Response.json({ choices: [{ message: { content: JSON.stringify({
       scenario: '吃饭',

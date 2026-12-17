@@ -5,6 +5,7 @@ import {
   PERFORMANCE_RECORD_LIMIT,
   sanitizePerformanceRecord,
   summarizePerformance,
+  talkFallbackStats,
 } from '../src/lib/performance.ts';
 
 const sample = (metric, durationMs, status = 'ok') => ({ metric, durationMs, status, requestId: 'req_test-1234', sessionId: 'session_test-1', at: 1 });
@@ -84,4 +85,26 @@ test('record timestamps preserve valid epoch milliseconds without duration limit
   const timestamp = Date.now();
   assert.equal(sanitizePerformanceRecord({ ...sample('vision.identify', 10), at: timestamp })?.at, timestamp);
   assert.equal(sanitizePerformanceRecord({ ...sample('vision.identify', 10), at: Number.NaN })?.at, 0);
+});
+
+test('talk decision and fallback records are summarized like every other metric', () => {
+  assert.equal(sanitizePerformanceRecord(sample('talk.decision', 800))?.metric, 'talk.decision');
+  assert.equal(sanitizePerformanceRecord(sample('talk.fallback', 800))?.metric, 'talk.fallback');
+  const summary = summarizePerformance([sample('talk.decision', 800), sample('talk.decision', 400, 'error'), sample('talk.fallback', 400)]);
+  assert.equal(summary['talk.decision'].samples, 2);
+  assert.equal(summary['talk.decision'].failures, 1);
+  assert.equal(summary['talk.fallback'].samples, 1);
+});
+
+test('a session window counts only its own decisions and fallbacks', () => {
+  const records = [
+    { ...sample('talk.decision', 900), at: 1_000 },
+    { ...sample('talk.decision', 700), at: 2_000 },
+    { ...sample('talk.fallback', 700), at: 2_000 },
+    { ...sample('tts.synthesis', 300), at: 1_500 },
+    { ...sample('talk.decision', 500), at: 9_000 },
+  ];
+  assert.deepEqual(talkFallbackStats(records, 1_000, 3_000), { decisions: 2, fallbacks: 1 });
+  assert.deepEqual(talkFallbackStats(records, 5_000, 1_000), { decisions: 0, fallbacks: 0 });
+  assert.deepEqual(talkFallbackStats([], 1_000, 3_000), { decisions: 0, fallbacks: 0 });
 });

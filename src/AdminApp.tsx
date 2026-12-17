@@ -29,6 +29,12 @@ type Overview = {
   realtimeModel: string;
   visionModel: string;
   ttsModel: string;
+  talk: {
+    decisions: number;
+    fallbacks: number;
+    upstreamFailures: number;
+    fallbackRate: number;
+  };
   serverTime: string;
 };
 
@@ -54,6 +60,8 @@ const performanceNames: Record<PerformanceMetric, string> = {
   'vision.result_to_playback': '识物结果到实际播放',
   'tts.synthesis': 'TTS 合成到 URL',
   'tts.playback': 'TTS 播放启动',
+  'talk.decision': '每轮对话决策',
+  'talk.fallback': '对话决策降级',
 };
 
 function formatDuration(value: number | null): string {
@@ -409,6 +417,14 @@ export default function AdminApp() {
                 <ConfigRow label="DASHSCOPE_API_KEY" ok={overview.hasApiKey && overview.apiKeyPrefixValid} value={overview.hasApiKey ? '已配置' : '缺失'} detail={overview.hasApiKey ? (overview.apiKeyPrefixValid ? '密钥已隐藏；sk- 前缀正常' : '未检测到 sk- 前缀') : '需要在服务端环境变量中配置'} />
                 <ConfigRow label="DASHSCOPE_WORKSPACE_ID" ok={overview.hasWorkspaceId && overview.workspaceIdFormatValid} value={overview.hasWorkspaceId ? '已配置' : '缺失'} detail={overview.hasWorkspaceId ? (overview.workspaceIdFormatValid ? '业务空间 ID 已隐藏；格式正常' : '格式需要检查') : '需要在服务端环境变量中配置'} />
                 <ConfigRow label="服务地域" ok={overview.regionValid} value={overview.region} detail={overview.regionValid ? '地域配置可用' : '仅支持 cn-beijing 或 ap-southeast-1'} />
+                <ConfigRow
+                  label="对话决策降级率"
+                  ok={overview.talk.fallbacks === 0}
+                  value={overview.talk.decisions ? `${(overview.talk.fallbackRate * 100).toFixed(1)}%` : '暂无样本'}
+                  detail={overview.talk.decisions
+                    ? `当前实例共 ${overview.talk.decisions} 轮 /api/talk 决策，其中 ${overview.talk.fallbacks} 轮不是模型决定的（模型没被成功调用 ${overview.talk.upstreamFailures} 轮）；不跨实例汇总`
+                    : '当前实例还没有 /api/talk 决策；不跨实例汇总'}
+                />
               </div>
               <div className="admin-model-list">
                 <div><span>识物模型</span><code>{overview.visionModel}</code></div>

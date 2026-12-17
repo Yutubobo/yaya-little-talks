@@ -15,6 +15,8 @@ export const PERFORMANCE_METRICS = [
   'vision.result_to_playback',
   'tts.synthesis',
   'tts.playback',
+  'talk.decision',
+  'talk.fallback',
 ] as const;
 
 export type PerformanceMetric = typeof PERFORMANCE_METRICS[number];
@@ -113,6 +115,24 @@ export function summarizePerformance(values: unknown[]): Record<PerformanceMetri
       serverP95Ms: server.p95Ms,
     }];
   })) as Record<PerformanceMetric, PerformanceSummary>;
+}
+
+export interface TalkFallbackStats {
+  decisions: number;
+  fallbacks: number;
+}
+
+// 一场会话的降级率只看这场时间窗里的决策记录；超出本机采样上限的旧会话没有数据。
+export function talkFallbackStats(values: readonly PerformanceRecord[], startedAt: number, durationMs: number): TalkFallbackStats {
+  const end = startedAt + Math.max(0, durationMs);
+  let decisions = 0;
+  let fallbacks = 0;
+  for (const record of values) {
+    if (record.at < startedAt || record.at > end) continue;
+    if (record.metric === 'talk.decision') decisions += 1;
+    else if (record.metric === 'talk.fallback') fallbacks += 1;
+  }
+  return { decisions, fallbacks };
 }
 
 export function createPerformanceRequestId(): string {

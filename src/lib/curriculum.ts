@@ -143,6 +143,13 @@ export const UNITS: Unit[] = [
       { id: 'meal-open-wide', en: 'Open wide.', zh: '张开嘴。' },
       { id: 'meal-all-done', en: 'All done.', zh: '吃完了。' },
       { id: 'meal-more-water', en: 'More water.', zh: '再来点水。' },
+      { id: 'meal-ack-yes', en: 'Yes.', zh: '对，是的。' },
+      { id: 'meal-ack-okay', en: 'Okay.', zh: '好。' },
+      { id: 'meal-ack-good-job', en: 'Good job.', zh: '做得好。' },
+      { id: 'meal-ack-thats-right', en: "That's right.", zh: '没错。' },
+      { id: 'meal-action-look', en: 'Look!', zh: '看！' },
+      { id: 'meal-action-here', en: 'Here!', zh: '在这里！' },
+      { id: 'meal-action-come-here', en: 'Come here.', zh: '过来。' },
     ],
   },
   {
@@ -159,6 +166,13 @@ export const UNITS: Unit[] = [
       { id: 'play-your-turn', en: 'Your turn.', zh: '轮到你了。' },
       { id: 'play-put-away', en: 'Put it away.', zh: '把它收起来。' },
       { id: 'play-again', en: 'Play again.', zh: '再玩一次。' },
+      { id: 'play-ack-you-did-it', en: 'You did it!', zh: '你做到了！' },
+      { id: 'play-ack-nice-try', en: 'Nice try.', zh: '不错的尝试。' },
+      { id: 'play-ack-well-done', en: 'Well done.', zh: '干得好。' },
+      { id: 'play-ack-i-see', en: 'I see.', zh: '我看见了。' },
+      { id: 'play-action-this-one', en: 'This one.', zh: '这一个。' },
+      { id: 'play-action-take-it', en: 'Take it.', zh: '拿着它。' },
+      { id: 'play-action-hold-it', en: 'Hold it.', zh: '拿稳。' },
     ],
   },
   {
@@ -175,6 +189,13 @@ export const UNITS: Unit[] = [
       { id: 'bath-soap-on', en: 'Soap on.', zh: '抹上香皂。' },
       { id: 'bath-splash-water', en: 'Splash the water.', zh: '拍拍水。' },
       { id: 'bath-dry-off', en: 'Dry off.', zh: '擦干身体。' },
+      { id: 'bath-ack-thats-it', en: "That's it.", zh: '就是这样。' },
+      { id: 'bath-ack-good-try', en: 'Good try.', zh: '试得好。' },
+      { id: 'bath-ack-i-hear-you', en: 'I hear you.', zh: '我听见你了。' },
+      { id: 'bath-ack-right', en: 'Right!', zh: '对！' },
+      { id: 'bath-action-try-it', en: 'Try it.', zh: '试一试。' },
+      { id: 'bath-action-open-it', en: 'Open it.', zh: '打开它。' },
+      { id: 'bath-action-put-it-here', en: 'Put it here.', zh: '放在这里。' },
     ],
   },
   {
@@ -191,6 +212,13 @@ export const UNITS: Unit[] = [
       { id: 'dress-hat-on', en: 'Hat on.', zh: '戴上帽子。' },
       { id: 'dress-zip-up', en: 'Zip up.', zh: '拉上拉链。' },
       { id: 'dress-all-ready', en: 'All ready.', zh: '准备好了。' },
+      { id: 'dress-ack-sure', en: 'Sure.', zh: '当然。' },
+      { id: 'dress-ack-all-right', en: 'All right.', zh: '好的。' },
+      { id: 'dress-ack-me-too', en: 'Me too!', zh: '我也是！' },
+      { id: 'dress-ack-i-like-it', en: 'I like it.', zh: '我喜欢。' },
+      { id: 'dress-action-follow-me', en: 'Follow me.', zh: '跟我来。' },
+      { id: 'dress-action-stand-up', en: 'Stand up.', zh: '站起来。' },
+      { id: 'dress-action-show-me', en: 'Show me.', zh: '给我看看。' },
     ],
   },
   {
@@ -207,6 +235,13 @@ export const UNITS: Unit[] = [
       { id: 'book-what-see', en: 'What do you see?', zh: '你看到了什么？' },
       { id: 'book-see-dog', en: 'I see a dog.', zh: '我看见一只狗。' },
       { id: 'book-read-again', en: 'Read it again.', zh: '再读一遍。' },
+      { id: 'book-ack-uh-huh', en: 'Uh-huh.', zh: '嗯嗯。' },
+      { id: 'book-ack-good', en: 'Good!', zh: '好！' },
+      { id: 'book-ack-nice', en: 'Nice!', zh: '真棒！' },
+      { id: 'book-ack-so-good', en: 'So good!', zh: '真好！' },
+      { id: 'book-action-look-at-this', en: 'Look at this.', zh: '看这个。' },
+      { id: 'book-action-touch-it', en: 'Touch it.', zh: '摸摸它。' },
+      { id: 'book-action-point-to-it', en: 'Point to it.', zh: '指一指它。' },
     ],
   },
   {
@@ -223,6 +258,13 @@ export const UNITS: Unit[] = [
       { id: 'out-smell-flower', en: 'Smell the flower.', zh: '闻闻花。' },
       { id: 'out-walk-me', en: 'Walk with me.', zh: '和我一起走。' },
       { id: 'out-stop-look', en: 'Stop and look.', zh: '停下来看看。' },
+      { id: 'out-ack-wow', en: 'Wow!', zh: '哇！' },
+      { id: 'out-ack-yay', en: 'Yay!', zh: '耶！' },
+      { id: 'out-ack-great', en: 'Great!', zh: '太棒了！' },
+      { id: 'out-ack-i-see-you', en: 'I see you.', zh: '我看见你了。' },
+      { id: 'out-action-over-there', en: 'Over there.', zh: '在那边。' },
+      { id: 'out-action-go-get-it', en: 'Go get it.', zh: '去拿过来。' },
+      { id: 'out-action-come-with-me', en: 'Come with me.', zh: '跟我来。' },
     ],
   },
   {
@@ -239,6 +281,13 @@ export const UNITS: Unit[] = [
       { id: 'tidy-book-shelf', en: 'Put it on the shelf.', zh: '把它放到架子上。' },
       { id: 'tidy-help-me', en: 'Can you help me?', zh: '你能帮帮我吗？' },
       { id: 'tidy-all-together', en: 'We did it together.', zh: '我们一起完成了。' },
+      { id: 'tidy-ack-good-work', en: 'Good work.', zh: '干得好。' },
+      { id: 'tidy-ack-thats-great', en: "That's great.", zh: '太棒了。' },
+      { id: 'tidy-ack-you-can', en: 'You can!', zh: '你可以！' },
+      { id: 'tidy-ack-i-know', en: 'I know!', zh: '我知道！' },
+      { id: 'tidy-action-tidy-up', en: 'Tidy up.', zh: '收拾一下。' },
+      { id: 'tidy-action-put-it-down', en: 'Put it down.', zh: '把它放下。' },
+      { id: 'tidy-action-clap', en: 'Clap!', zh: '拍拍手！' },
     ],
   },
   {
@@ -255,6 +304,13 @@ export const UNITS: Unit[] = [
       { id: 'help-open-door', en: 'Open the door, please.', zh: '请把门打开。' },
       { id: 'help-set-table', en: "Let's set the table.", zh: '我们一起摆桌子吧。' },
       { id: 'help-ready-go', en: 'We are ready to go.', zh: '我们准备好出发了。' },
+      { id: 'help-ack-nice-job', en: 'Nice job.', zh: '做得好。' },
+      { id: 'help-ack-good-idea', en: 'Good idea!', zh: '好主意！' },
+      { id: 'help-ack-thank-you', en: 'Thank you.', zh: '谢谢你。' },
+      { id: 'help-ack-so-helpful', en: 'So helpful!', zh: '真能干！' },
+      { id: 'help-action-wave', en: 'Wave!', zh: '挥挥手！' },
+      { id: 'help-action-jump', en: 'Jump!', zh: '跳一跳！' },
+      { id: 'help-action-turn-around', en: 'Turn around.', zh: '转个身。' },
     ],
   },
 ];
@@ -470,7 +526,10 @@ export function selectDailySentences(
     return [{ ...copyRecord(record), unitId: ownerUnitId(id, unit.id), isNew: false }];
   }).sort((a, b) => lastHeardTime(a) - lastHeardTime(b) || a.sentenceId.localeCompare(b.sentenceId));
 
-  const card = [...newSentences, ...dueSentences, ...lowFrequencySentences].slice(0, MAX_DAILY_SENTENCES);
+  // 同一句英文只留一张：共享承接词和单元句子可能指向同一条英文，重复会让服务端判候选句格式不正确。
+  const card = [...newSentences, ...dueSentences, ...lowFrequencySentences]
+    .filter((sentence, index, all) => all.findIndex((item) => item.en.toLowerCase() === sentence.en.toLowerCase()) === index)
+    .slice(0, MAX_DAILY_SENTENCES);
   if (!previousSentenceId || card.length === 0 || card[0].sentenceId !== previousSentenceId) return card;
   if (card.length === 1) return [];
   return [card[1], card[0], ...card.slice(2)];

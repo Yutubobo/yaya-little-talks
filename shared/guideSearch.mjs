@@ -87,8 +87,8 @@ function withTimeout(run, timeoutMs) {
 
 // 先走关键词匹配；未命中且有向量表时才算查询向量。超时或接口报错一律退回关键词结果（类别兜底），不阻塞识物口播。
 export function createVectorGuideSearch({ table = null, embed = null, timeoutMs = VECTOR_TIMEOUT_MS, search = guideSearch } = {}) {
-  return async function vectorGuideSearch({ objectLabel, level, allowedQuestionTypes, topK } = {}) {
-    const keywordCandidates = search({ objectLabel, level, allowedQuestionTypes, topK });
+  return async function vectorGuideSearch({ objectLabel, level, allowedQuestionTypes, topK, listenOnly = false, scenes = [], keywords = [] } = {}) {
+    const keywordCandidates = search({ objectLabel, level, allowedQuestionTypes, topK, listenOnly, scenes, keywords });
     if (keywordCandidates.length > 0 || !table || typeof embed !== 'function') return keywordCandidates;
     const label = typeof objectLabel === 'string' ? objectLabel.trim().slice(0, 60) : '';
     if (!label) return keywordCandidates;

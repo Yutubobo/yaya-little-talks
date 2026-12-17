@@ -40,7 +40,7 @@ test('plan returns a normalized daily card from PLANNER_MODEL', async () => {
     assert.equal(payload.model, 'qwen4-max');
     assert.deepEqual(payload.modalities, ['text']);
     assert.deepEqual(payload.response_format, { type: 'json_object' });
-    assert.equal(JSON.parse(payload.messages[1].content).ageMonths, 23);
+    assert.match(payload.messages[1].content, /孩子月龄：23/);
     return modelResponse(plan);
   });
   const response = await handler(post('plan', planInput));
@@ -90,42 +90,52 @@ test('plan reports an upstream timeout', async () => {
 });
 
 test('talk returns one short sentence from TALKER_MODEL', async () => {
+  let calls = 0;
   const handler = createHandler(getEnv, async (url, options) => {
+    calls += 1;
     const payload = JSON.parse(options.body);
     assert.equal(String(url).includes('llm-dialogue-test.cn-beijing.maas.aliyuncs.com'), true);
     assert.equal(payload.model, 'qwen3.8-omni-flash');
     assert.deepEqual(payload.modalities, ['text']);
     assert.deepEqual(payload.response_format, { type: 'json_object' });
-    assert.equal(JSON.parse(payload.messages[1].content).childUtterance, '苹果');
-    return modelResponse({ en: 'I see apples.', zh: '我看见苹果。', state: 'recast' });
+    assert.match(payload.messages[1].content, /孩子刚刚说的话：苹果/);
+    return modelResponse({ move: 'recast', en: 'I like apples.', zh: '我喜欢苹果。' });
   });
   const response = await handler(post('talk', talkInput));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { en: 'I see apples.', zh: '我看见苹果。', state: 'recast' });
+  // 句子来自今日句卡：服务端不需要纠正，也就不会发第二次请求。
+  assert.equal(calls, 1);
+  assert.equal(response.headers.get('X-Talk-Fallback'), null);
+  assert.deepEqual(await response.json(), { move: 'recast', en: 'I like apples.', zh: '我喜欢苹果。', state: 'recast' });
 });
 
 test('talk falls back to the plan for malformed model JSON', async () => {
   const handler = createHandler(getEnv, async () => modelResponse('not json'));
   const response = await handler(post('talk', talkInput));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { en: 'Hello there.', zh: '你好。', state: 'next' });
+  assert.equal(response.headers.get('X-Talk-Fallback'), '1');
+  assert.deepEqual(await response.json(), { move: 'next', en: 'Hello there.', zh: '你好。', state: 'next', fallback: true });
 });
 
-test('talk falls back to the next plan sentence after an upstream error', async () => {
+test('talk reports an upstream error instead of silently reading the next plan sentence', async () => {
   const handler = createHandler(getEnv, async () => Response.json({ message: 'upstream failed' }, { status: 500 }));
   const response = await handler(post('talk', {
     ...talkInput,
     history: [{ role: 'assistant', text: 'Hello there.' }],
   }));
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { en: 'I like apples.', zh: '我喜欢苹果。', state: 'next' });
+  assert.equal(response.status, 502);
+  assert.equal(response.headers.get('X-Talk-Fallback'), null);
+  assert.match((await response.json()).error, /对话模型暂时不可用/);
 });
 
-test('talk still returns a plan sentence after an upstream timeout', async () => {
+test('talk reports an upstream timeout as a retryable 503', async () => {
   const handler = createHandler(getEnv, async () => { throw new DOMException('timeout', 'TimeoutError'); });
   const response = await handler(post('talk', talkInput));
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { en: 'Hello there.', zh: '你好。', state: 'next' });
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('X-Talk-Fallback'), null);
+  const data = await response.json();
+  assert.match(data.error, /超时/);
+  assert.equal(typeof data.retryAfter, 'number');
 });
 
 test('plan and talk keep same-origin and missing-configuration behavior', async () => {

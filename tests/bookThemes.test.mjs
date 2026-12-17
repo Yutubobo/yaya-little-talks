@@ -57,7 +57,7 @@ test('empty themes preserve the legacy request while custom and unknown themes s
     const request = buildPlanRequest(validated);
     assert.match(request.messages[0].content, /不得把它称为书名/);
     assert.match(request.messages[0].content, /不得编造或引用未提供的书/);
-    assert.equal(JSON.parse(request.messages[1].content).themes[0].theme, theme);
+    assert.ok(request.messages[1].content.includes(`本周主题：1. ${theme}（家长手写主题）`));
   }
   assert.equal(validatePlanInput(input([])).themes, undefined);
   assert.throws(() => validatePlanInput(input(['a', 'b', 'c', 'd'])), /本周主题格式不正确/);

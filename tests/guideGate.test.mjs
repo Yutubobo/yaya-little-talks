@@ -105,13 +105,17 @@ test('two consecutive no-responses degrade to the shortest naming phrase', () =>
   assert.ok(patient.candidates.some((candidate) => candidate.question_type === 'action'));
 });
 
-test('empty candidates fall back to the daily card without blocking the turn', () => {
+test('a turn without any retrieval key still models from the daily card', () => {
   assert.deepEqual(queryDialogueGuides({ objectLabel: '', ageMonths: 23 }).candidates, []);
-  const guide = buildTalkGuide(validateTalkInput(talkBody({ objectLabel: 'spaceship' })));
+  const bare = { scenario: '问候', sentences: [{ en: 'Hello there.', zh: '你好。', isNew: true }], coreWords: [] };
+  const input = validateTalkInput({ plan: bare, history: [], childUtterance: '', state: 'model' });
+  const guide = buildTalkGuide(input);
   assert.deepEqual(guide.candidates, []);
-  const prompt = buildTalkRequest(validateTalkInput(talkBody({ objectLabel: 'spaceship' })), guide).messages[0].content;
-  assert.match(prompt, /本轮没有可用候选，只从今日句卡里选/);
-  assert.match(prompt, /只从今日句卡 plan\.sentences 选择/);
+  const prompt = buildTalkRequest(input, guide).messages[0].content;
+  assert.doesNotMatch(prompt, /本轮没有可用候选/);
+  assert.match(prompt, /当前场景可用动作/);
+  assert.match(prompt, /必须从候选或今日句卡里选一句/);
+  assert.match(prompt, /"move":"model","en":"Hello there\."/);
 });
 
 test('talk input reports the scaffold and the child age and never trusts frontend candidates', () => {
@@ -144,13 +148,18 @@ test('the talker prompt carries server-retrieved candidates and the scaffolding 
   const guide = buildTalkGuide(input);
   assert.ok(guide.candidates.length > 0 && guide.candidates.length <= 3);
   const prompt = buildTalkRequest(input, guide).messages[0].content;
-  assert.match(prompt, /优先从候选里选一句/);
-  assert.match(prompt, /只能输出候选句或今日句卡里的句子，不得改写成新的问句/);
-  assert.match(prompt, /level 1–2 时整段回复最多一个问号，level 1 允许没有问号/);
+  assert.match(prompt, /必须从候选或今日句卡里选一句/);
+  assert.match(prompt, /不要自己造新句子/);
+  assert.match(prompt, /本轮不输出任何问句/);
   assert.match(prompt, /连续无回应 ≥2 次时只用最短的命名类短语/);
   assert.match(prompt, /当前连续无回应：2 次/);
-  for (const candidate of guide.candidates) assert.ok(prompt.includes(candidate.text), candidate.text);
-  assert.equal(JSON.parse(buildTalkRequest(input, guide).messages[1].content).childUtterance, '');
+  for (const candidate of guide.candidates) {
+    if (candidate.text.includes('?')) continue;
+    assert.ok(prompt.includes(candidate.text), candidate.text);
+  }
+  // 带问号的候选不进提示词，模型没有机会照抄。
+  assert.doesNotMatch(prompt.slice(prompt.indexOf('引导句候选'), prompt.indexOf('引导句规则')), /\?/);
+  assert.match(buildTalkRequest(input, guide).messages[1].content, /孩子刚刚说的话：（空表示孩子没有说话）/);
 });
 
 test('identify answers with the server-selected top guide capped by age', async () => {

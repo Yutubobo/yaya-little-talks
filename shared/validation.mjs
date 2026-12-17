@@ -35,6 +35,9 @@ export function validateImageInput(body) {
   const task = validateTaskIdentity(body);
   const ageMonths = normalizeAgeMonths(body.ageMonths);
   const scaffold = body.scaffold === undefined || body.scaffold === null ? null : normalizeScaffoldInput(body.scaffold);
+  if (body.listenOnly !== undefined && body.listenOnly !== null && typeof body.listenOnly !== 'boolean') {
+    throw new Error('只听模式设置不正确。');
+  }
   return {
     image: body.image,
     point: body.point || null,
@@ -42,6 +45,7 @@ export function validateImageInput(body) {
     ...(task ? { task } : {}),
     ...(ageMonths === null ? {} : { ageMonths }),
     ...(scaffold ? { scaffold } : {}),
+    ...(body.listenOnly === true ? { listenOnly: true } : {}),
   };
 }
 
@@ -68,6 +72,7 @@ function identifyGuideOptions(input) {
     ageMonths: input?.ageMonths ?? AGE_MONTHS,
     scaffold: input?.scaffold ?? null,
     topK: 5,
+    listenOnly: input?.listenOnly === true,
   };
 }
 

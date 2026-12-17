@@ -24,8 +24,16 @@ export function useSpeech() {
   const activeKeyRef = useRef('');
   const activePromiseRef = useRef<Promise<void> | null>(null);
   const speakingRef = useRef(false);
+  const fallbackSettleRef = useRef<(() => void) | null>(null);
+
+  const settleFallback = useCallback(() => {
+    const settle = fallbackSettleRef.current;
+    fallbackSettleRef.current = null;
+    settle?.();
+  }, []);
 
   const finish = useCallback((generation: number) => {
+    settleFallback();
     if (generation !== generationRef.current) return;
     audioRef.current = null;
     utteranceRef.current = null;
@@ -35,9 +43,10 @@ export function useSpeech() {
     setSpeaking(false);
     playbackCallbackRef.current?.(false);
     playbackCallbackRef.current = undefined;
-  }, []);
+  }, [settleFallback]);
 
   const stop = useCallback(() => {
+    settleFallback();
     generationRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
@@ -61,7 +70,7 @@ export function useSpeech() {
     playbackCallbackRef.current?.(false);
     playbackCallbackRef.current = undefined;
     setSpeaking(false);
-  }, []);
+  }, [settleFallback]);
 
   useEffect(() => stop, [stop]);
 
@@ -192,7 +201,17 @@ export function useSpeech() {
         speakingRef.current = false;
         setSpeaking(false);
         onPlaybackChange?.(false);
-        browserSpeak(generation, text, speed, onPlaybackChange, onPlaybackEnd);
+        // 回退的设备语音要先播完再报错，否则提示会在朗读中途把声音掐掉。
+        await new Promise<void>((resolve) => {
+          fallbackSettleRef.current = resolve;
+          try {
+            browserSpeak(generation, text, speed, onPlaybackChange, onPlaybackEnd);
+          } catch (fallbackError) {
+            fallbackSettleRef.current = null;
+            throw fallbackError;
+          }
+          if (generation !== generationRef.current) settleFallback();
+        });
         throw new Error('百炼点读暂时不可用，已改用设备自带语音。');
       } finally {
         if (generation === generationRef.current) activePromiseRef.current = null;
@@ -200,7 +219,7 @@ export function useSpeech() {
     })();
     activePromiseRef.current = promise;
     return promise;
-  }, [browserSpeak, finish, stop]);
+  }, [browserSpeak, finish, settleFallback, stop]);
 
   return { speak, stop, speaking };
 }

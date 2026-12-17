@@ -1,4 +1,5 @@
 import { isSameOriginRequest as sameOrigin } from './security.mjs';
+import { talkDecisionStats } from './performance.mjs';
 
 const COOKIE_NAME = 'yaya_admin_session';
 const SESSION_SECONDS = 2 * 60 * 60;
@@ -124,6 +125,7 @@ export function adminOverview(config, models) {
     realtimeModel: models.realtimeModel,
     visionModel: models.visionModel,
     ttsModel: models.ttsModel,
+    talk: talkDecisionStats(),
   };
 }
 

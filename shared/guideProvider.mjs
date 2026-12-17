@@ -2,7 +2,7 @@
 // 优先级：RAG_SERVICE_URL（remote）> RAG_PYTHON 或本地 .venv（python）> 纯 JS 关键词检索（js）。
 // 没有配置 RAG_SERVICE_URL / RAG_PYTHON 且本地没有 .venv 时，不会加载任何 Python 相关模块，
 // Netlify 与 Workers 的打包体积和行为与纯 JS 检索完全一致。
-import { emptyGuideResult, normalizeGuideResult, queryGuides } from './guides.mjs';
+import { emptyGuideResult, filterScreenSafeResult, normalizeGuideResult, queryGuides } from './guides.mjs';
 import { guideSearch } from './guideLibrary.mjs';
 
 export const GUIDE_SEARCH_TIMEOUT_MS = 800;
@@ -101,17 +101,18 @@ export function createGuideProvider(getEnv = () => process.env, options = {}) {
   }
 
   async function search(input) {
-    if (mode === 'js') return jsSearch(input);
+    const listenOnly = input.listen_only === true;
+    if (mode === 'js') return filterScreenSafeResult(jsSearch(input), listenOnly);
     try {
       const run = mode === 'remote' ? (signal) => remoteSearch(input, signal) : () => pythonSearch(input);
-      return await withTimeout(run, timeoutMs);
+      return filterScreenSafeResult(await withTimeout(run, timeoutMs), listenOnly);
     } catch {
       try {
         onFallback?.(mode);
       } catch {
         // 计数失败不影响检索结果。
       }
-      return jsSearch(input);
+      return filterScreenSafeResult(jsSearch(input), listenOnly);
     }
   }
 

@@ -1,7 +1,12 @@
+import type { TalkerModel } from './modelInfo.ts';
+import type { SessionMove } from './sessions.ts';
+
 export type VoiceId = 'Serena' | 'Momo' | 'Jennifer' | 'Aiden';
 export type SpeechSpeed = 'very-slow' | 'slow' | 'natural';
 export type SessionMinutes = 4 | 8 | 12;
 export type AgeBand = '2-3' | '3-4' | '4-6';
+export type DefaultPlayMode = 'realtime' | 'audio-lesson' | 'ask';
+export type LessonSentenceCount = 8 | 12 | 15;
 export type SessionPhase = 'idle' | 'requesting' | 'connecting' | 'listening' | 'thinking' | 'speaking';
 
 export interface VersionedTag {
@@ -29,6 +34,10 @@ export interface TutorSettings {
   birthDate: string;
   weeklyThemes: string[];
   participationSignal: boolean;
+  listenOnly: boolean;
+  defaultMode: DefaultPlayMode;
+  lessonSentenceCount: LessonSentenceCount;
+  talkerModel: TalkerModel;
   persona: TutorPersona;
 }
 
@@ -157,7 +166,7 @@ export interface ChatMessage {
   pending?: boolean;
 }
 
-export type TalkState = 'model' | 'wait' | 'recast' | 'next';
+export type TalkState = 'model' | 'action' | 'wait' | 'recast' | 'next';
 
 export interface DailyPlanCandidate {
   id: string;
@@ -177,12 +186,17 @@ export interface DailyPlanRequest {
 export interface TalkHistoryItem {
   role: 'child' | 'assistant';
   text: string;
+  zh?: string;
+  // 快路径的本地模板：和随后那句模型句子同属一轮孩子回合，只在前端用来认这一轮。
+  quick?: boolean;
 }
 
 export interface TalkResult {
   en: string;
   zh: string;
   state: TalkState;
+  // move 是决策主字段；老服务端只回 state，缺失时按 state 推回。
+  move?: SessionMove;
 }
 
 export interface AppConfig {
@@ -192,6 +206,8 @@ export interface AppConfig {
   realtimeModel: string;
   visionModel: string;
   ttsModel: string;
+  plannerModel?: string;
+  talkerModel?: string;
   guideMode?: 'js' | 'python' | 'remote';
 }
 

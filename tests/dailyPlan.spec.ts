@@ -19,7 +19,7 @@ async function spokenSentenceCount(page: Parameters<typeof realtimeEvents>[0], e
   }).length;
 }
 
-test('daily plan fallback rotates sentences and persists usage across refresh', async ({ page }) => {
+test('a failed decision answers with the local template and never rotates the plan; usage still persists across refresh', async ({ page }) => {
   await installRealtimeHarness(page);
   let planRequests = 0;
   let sentences: PlanSentenceFixture[] = [];
@@ -34,6 +34,7 @@ test('daily plan fallback rotates sentences and persists usage across refresh', 
     body: JSON.stringify({ error: '测试决策服务不可用' }),
   }));
   await beginRealtime(page);
+  // 开场那一轮没有孩子的话，决策失败后仍然读第一张句卡。
   await expect.poll(() => spokenSentenceCount(page, sentences[0].en)).toBe(1);
   await completeResponse(page, 'daily-plan-opening', [sentences[0].en]);
   const panel = page.getByRole('region', { name: '今日句卡' });
@@ -41,23 +42,24 @@ test('daily plan fallback rotates sentences and persists usage across refresh', 
   await expect(panel.locator('.daily-plan-sentences li')).toHaveCount(3);
   await expect(panel.locator('.daily-plan-sentences li').nth(1)).toContainText('新句');
 
-  const expected = [sentences[1].en, sentences[2].en, sentences[0].en, sentences[1].en];
-  for (const [index, english] of expected.entries()) {
-    const previousCount = await spokenSentenceCount(page, english);
+  for (const index of [0, 1]) {
     await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: `第 ${index + 1} 次` });
-    await expect.poll(() => spokenSentenceCount(page, english)).toBe(previousCount + 1);
-    await completeResponse(page, `daily-plan-${index}`, [english]);
+    await expect.poll(() => spokenSentenceCount(page, 'Yes!')).toBe(index + 1);
+    await completeResponse(page, `daily-plan-template-${index}`, ['Yes!']);
   }
-  await expect(panel.locator('.daily-plan-sentences li').nth(0)).toContainText('说过 2 次');
-  await expect(panel.locator('.daily-plan-sentences li').nth(1)).toContainText('说过 2 次');
-  await expect(panel.locator('.daily-plan-sentences li').nth(2)).toContainText('说过 1 次');
+  // 决策失败不再静默读下一张句卡：后面两张句卡一句都没说。
+  expect(await spokenSentenceCount(page, sentences[1].en)).toBe(0);
+  expect(await spokenSentenceCount(page, sentences[2].en)).toBe(0);
+  await expect(panel.locator('.daily-plan-sentences li').nth(0)).toContainText('说过 1 次');
+  await expect(panel.locator('.daily-plan-sentences li').nth(1)).toContainText('说过 0 次');
+  await expect(panel.locator('.daily-plan-sentences li').nth(2)).toContainText('说过 0 次');
 
   await page.reload();
   const restored = page.getByRole('region', { name: '今日句卡' });
   await expect(restored).toContainText('吃饭与喝水');
-  await expect(restored.locator('.daily-plan-sentences li').nth(0)).toContainText('说过 2 次');
-  await expect(restored.locator('.daily-plan-sentences li').nth(1)).toContainText('说过 2 次');
-  await expect(restored.locator('.daily-plan-sentences li').nth(2)).toContainText('说过 1 次');
+  await expect(restored.locator('.daily-plan-sentences li').nth(0)).toContainText('说过 1 次');
+  await expect(restored.locator('.daily-plan-sentences li').nth(1)).toContainText('说过 0 次');
+  await expect(restored.locator('.daily-plan-sentences li').nth(2)).toContainText('说过 0 次');
   expect(planRequests).toBe(1);
 });
 

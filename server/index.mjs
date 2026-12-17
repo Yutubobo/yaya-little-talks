@@ -11,18 +11,19 @@ import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from '../
 import { CONTENT_SECURITY_POLICY, normalizeAliyunAudioUrl, redactSecrets } from '../functions/security.mjs';
 import { createVoiceHandler } from '../functions/voice.mjs';
 import { loadGuideVectors } from '../functions/guideVectors.mjs';
-import { attachExpressPerformance, recordGuideFallback } from '../functions/performance.mjs';
-import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
+import { attachExpressPerformance, recordGuideFallback, recordTalkDecision } from '../functions/performance.mjs';
+import { EMBEDDING_MODEL, PLANNER_MODEL, REALTIME_MODEL, REGIONS, TALKER_MODEL, TTS_MODEL, VISION_MODEL, resolveTalkerModel } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
 import {
   buildPlanRequest,
   buildTalkGuideAsync,
-  buildTalkRequest,
+  decideTalk,
   extractDialogueContent,
   fallbackTalk,
   normalizePlan,
-  normalizeTalk,
+  requestTalkUpstream,
+  talkUpstreamFailure,
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
@@ -161,6 +162,9 @@ app.get('/api/config', (req, res) => {
     realtimeModel: REALTIME_MODEL,
     visionModel: VISION_MODEL,
     ttsModel: TTS_MODEL,
+    // 只回模型名，方便家长在设置页看到当前用的是哪个模型；密钥永远不回传。
+    plannerModel: PLANNER_MODEL,
+    talkerModel: TALKER_MODEL,
     guideMode: guideProvider.mode,
     configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
   });
@@ -258,6 +262,7 @@ app.post('/api/guides', guideLimiter, async (req, res) => {
 
 app.post('/api/plan', planLimiter, async (req, res) => {
   if (!requireConfiguration(res)) return;
+  // 规划层固定用 PLANNER_MODEL，这里不读取任何模型覆盖请求头。
   let input;
   try {
     input = validatePlanInput(req.body);
@@ -294,17 +299,25 @@ app.post('/api/talk', talkLimiter, async (req, res) => {
     return res.status(400).json({ error: error.message });
   }
   try {
-    const response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildTalkRequest(input, await buildTalkGuideAsync(input, vectorGuideSearch()))),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) throw new Error('talk upstream failed');
-    const data = await response.json();
-    res.json(normalizeTalk(extractDialogueContent(data)));
-  } catch {
-    res.json(fallbackTalk(input.plan, input.history));
+    // 模型名只放在请求体里，上游地址始终是百炼兼容模式接口。
+    const model = resolveTalkerModel(req.get('X-Talker-Model'));
+    const guide = await buildTalkGuideAsync(input, vectorGuideSearch());
+    const result = await decideTalk(input, guide, model, (payload) => requestTalkUpstream(fetch, { apiKey, workspaceId, region }, payload));
+    recordTalkDecision(result.fallback === true ? 'fallback' : 'model');
+    if (result.fallback === true) res.setHeader('X-Talk-Fallback', '1');
+    res.json(result);
+  } catch (error) {
+    const upstream = talkUpstreamFailure(error);
+    if (upstream) {
+      // 模型没被成功调用：不再吞成 200，让前端和后台都能看见这一轮失败。
+      recordTalkDecision('upstream');
+      if (upstream.retryAfter) res.setHeader('Retry-After', String(upstream.retryAfter));
+      return res.status(upstream.status).json({ error: upstream.message, ...(upstream.retryAfter ? { retryAfter: upstream.retryAfter } : {}) });
+    }
+    // 模型被调用了但这一句不能用：走句卡兜底，并明确告诉客户端这一句不是模型决定的。
+    recordTalkDecision('fallback');
+    res.setHeader('X-Talk-Fallback', '1');
+    res.json(fallbackTalk(input.plan, input.history, { listenOnly: input.listenOnly === true }));
   }
 });
 

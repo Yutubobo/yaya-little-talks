@@ -4,7 +4,9 @@ import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } f
 async function beginNextSpeech(page: Page, responseId: string) {
   const previousCount = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
   await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '继续' });
-  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(previousCount + 1);
+  // 孩子这一轮先排本地模板，模型那句回来后把它顶掉：两条 response.create 要各配一个 response.created。
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(previousCount + 2);
+  await emitRealtime(page, { type: 'response.created', response: { id: `${responseId}-superseded-quick-reply` } });
   await emitRealtime(page, { type: 'response.created', response: { id: responseId } });
 }
 

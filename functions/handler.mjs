@@ -2,18 +2,19 @@ import { adminOverview, createAdminHandler } from './admin.mjs';
 import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from './access.mjs';
 import { isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
-import { performanceRequestId, recordGuideFallback, withPerformanceHeaders } from './performance.mjs';
-import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
+import { performanceRequestId, recordGuideFallback, recordTalkDecision, withPerformanceHeaders } from './performance.mjs';
+import { EMBEDDING_MODEL, PLANNER_MODEL, REALTIME_MODEL, REGIONS, TALKER_MODEL, TTS_MODEL, VISION_MODEL, resolveTalkerModel } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
 import {
   buildPlanRequest,
   buildTalkGuideAsync,
-  buildTalkRequest,
+  decideTalk,
   extractDialogueContent,
   fallbackTalk,
   normalizePlan,
-  normalizeTalk,
+  requestTalkUpstream,
+  talkUpstreamFailure,
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
@@ -27,7 +28,7 @@ import {
 } from './validation.mjs';
 import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
 
-function json(value, status = 200) {
+function json(value, status = 200, headers = {}) {
   return new Response(JSON.stringify(value), {
     status,
     headers: {
@@ -35,6 +36,7 @@ function json(value, status = 200) {
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'no-referrer',
+      ...headers,
     },
   });
 }
@@ -116,6 +118,9 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         realtimeModel: REALTIME_MODEL,
         visionModel: VISION_MODEL,
         ttsModel: TTS_MODEL,
+        // 只回模型名，方便家长在设置页看到当前用的是哪个模型；密钥永远不回传。
+        plannerModel: PLANNER_MODEL,
+        talkerModel: TALKER_MODEL,
         guideMode: guideProvider.mode,
         configurationIssue: config.configurationIssue,
       });
@@ -220,6 +225,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
 
     async function handlePlan(planRequest, planConfig) {
       if (planRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
+      // 规划层固定用 PLANNER_MODEL，这里不读取任何模型覆盖请求头。
       const { body, error } = await readBody(planRequest, 65_536);
       if (error) return error;
       let input;
@@ -260,17 +266,26 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
       }
       try {
-        const response = await fetchImpl(`https://${talkConfig.workspaceId}.${talkConfig.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${talkConfig.apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildTalkRequest(input, await buildTalkGuideAsync(input, vectorGuideSearch(talkConfig)))),
-          signal: AbortSignal.timeout(20_000),
-        });
-        if (!response.ok) throw new Error('talk upstream failed');
-        const data = await response.json();
-        return json(normalizeTalk(extractDialogueContent(data)));
-      } catch {
-        return json(fallbackTalk(input.plan, input.history));
+        // 模型名只放在请求体里，上游地址始终是百炼兼容模式接口。
+        const model = resolveTalkerModel(talkRequest.headers.get('X-Talker-Model'));
+        const guide = await buildTalkGuideAsync(input, vectorGuideSearch(talkConfig));
+        const result = await decideTalk(input, guide, model, (payload) => requestTalkUpstream(fetchImpl, talkConfig, payload));
+        recordTalkDecision(result.fallback === true ? 'fallback' : 'model');
+        return json(result, 200, result.fallback === true ? { 'X-Talk-Fallback': '1' } : {});
+      } catch (cause) {
+        const upstream = talkUpstreamFailure(cause);
+        if (upstream) {
+          // 模型没被成功调用：不再吞成 200，让前端和后台都能看见这一轮失败。
+          recordTalkDecision('upstream');
+          return json(
+            { error: upstream.message, ...(upstream.retryAfter ? { retryAfter: upstream.retryAfter } : {}) },
+            upstream.status,
+            upstream.retryAfter ? { 'Retry-After': String(upstream.retryAfter) } : {},
+          );
+        }
+        // 模型被调用了但这一句不能用：走句卡兜底，并明确告诉客户端这一句不是模型决定的。
+        recordTalkDecision('fallback');
+        return json(fallbackTalk(input.plan, input.history, { listenOnly: input.listenOnly === true }), 200, { 'X-Talk-Fallback': '1' });
       }
     }
 

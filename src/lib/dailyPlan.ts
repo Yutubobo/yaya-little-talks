@@ -1,7 +1,7 @@
 import { AGE_MONTHS } from './ageProfile.ts';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from './access.ts';
 import type { DailyPlanCandidate } from './types.ts';
-import { parseParentThemes, themeSentenceCandidates } from './bookPatterns.ts';
+import { ackActionSentenceCandidates, parseParentThemes, themeSentenceCandidates } from './bookPatterns.ts';
 
 export const DAILY_PLAN_STORAGE_KEY = 'yaya-daily-plan-v1';
 const MAX_PLANS = 4;
@@ -157,7 +157,9 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
   const recentSentences = options.recentSentences || recentDailyPlanSentences(normalizedDate, storage);
   const themes = parseParentThemes(options.themes || []).map((theme) => theme.theme);
   const curriculumCandidates = options.sentenceCandidates?.length ? options.sentenceCandidates.slice(0, MAX_SENTENCES) : null;
-  const candidates = [...themeSentenceCandidates(themes, recentSentences), ...curriculumCandidates || []]
+  // 候选句存在时把共享的承接词和动作词补在最后：排在课程句子后面，不会把它们挤出候选池。
+  const sharedCandidates = curriculumCandidates ? ackActionSentenceCandidates() : [];
+  const candidates = [...themeSentenceCandidates(themes, recentSentences), ...curriculumCandidates || [], ...sharedCandidates]
     .filter((candidate, index, all) => all.findIndex((item) => item.en.toLowerCase() === candidate.en.toLowerCase()) === index)
     .slice(0, MAX_SENTENCES);
   const allowedCandidates = candidates.length ? candidates : null;

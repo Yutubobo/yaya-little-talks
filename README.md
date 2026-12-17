@@ -4,6 +4,8 @@
 
 > 未配置百炼时只能使用明确标注的内置演示，不代表真实 AI 已可用。
 
+> `rag/` 目录与 `functions/guideBridge.mjs` 默认不启用，仅离线工具：线上默认是纯 JS 关键词检索，只有配置了 `RAG_SERVICE_URL` / `RAG_PYTHON` 或本机存在 `.venv` 时才会加载它们。
+
 ## 当前架构
 
 ### 1. 规划层：今日句卡
@@ -19,9 +21,13 @@
 ### 2. 对话层：下一句决策
 
 - `src/lib/sessionLoop.ts` 驱动 `model → wait → recast/next`：示范后等待 4 秒，第一次无回应重述，连续无回应再换句；孩子转写到达时立即进入 `model`。
-- `/api/talk` 接收句卡、短历史、孩子转写和状态，`TALKER_MODEL` 在一次响应中返回 `{ en, zh, state }`。
+- `/api/talk` 接收句卡、短历史、孩子转写和状态，`TALKER_MODEL` 在一次响应中返回 `{ move, en, zh, state }`：`move` 是决策主字段（`ack` / `model` / `recast` / `expand` / `action` / `next` / `wait` / `end`），`state` 由 `move` 推回、只留给老前端；`wait` 和 `end` 不带朗读文本。
 - `zh` 只作为聊天显示元数据传递：AI 消息显示英文和下方小字中文，孩子消息保持识别原文；不会为翻译再次调用模型。
-- 请求失败或结果不合规时回退到现有句卡，不虚构孩子说过话。默认单次学习 8 分钟，家长可选 4、8、12 分钟。
+- 模型没被成功调用时不再吞成 200：上游 429 或超时返回 `503` 和 `retryAfter`（同时带 `Retry-After` 响应头），其它上游错误（5xx、网络失败、响应体无法解析）返回 `502`；这两种情况都不返回句子。
+- 模型被调用了但这一句不能用（JSON 不合规、缺 `move`、英文为空、只听模式出现视觉句、两次都越出白名单）时仍返回 `200`，响应体带 `fallback: true`、响应头带 `X-Talk-Fallback: 1`，句子来自句卡兜底。
+- 前端拿到 `502` / `503` 或带 `fallback` 的响应时改用本地模板，不打断孩子；家长在「今日句卡」栏看到一条"模型刚刚没有给出决定"的轻提示，孩子界面不显示。
+- 儿童端实时通道只做语音识别和朗读：人设开场白只作为本地欢迎语显示，人设引导语暂不参与对话，只用于调试后台的实时探针和本地回归。
+- 默认单次学习 8 分钟，家长可选 4、8、12 分钟。
 - `/api/talk` 默认每客户端每分钟最多 60 次。HTTP 429 同时返回 `retryAfter` 和标准 `Retry-After`；前端按响应值退避并原样重试一次上一句，未提供时使用 60 秒，重试不会主动结束当前会话。多实例部署仍需平台入口统一限流。
 
 ### 3. 语音层：实时听说与识物
@@ -40,8 +46,8 @@
 - 识物和对话的候选都由服务端检索：`/api/identify` 直接返回 `guide`（top-1），`/api/talk` 由服务端把最多 3 条候选写进 TALKER 提示词。前端不再自己拼句子，服务端也不接受前端传来的候选文本。
 - `/api/guides` 现在只用于调试和后台查看，前端识物流程不再调用它。
 - 关键词未命中且仓库里存在 `shared/guideVectors.json` 时，`shared/guideSearch.mjs` 会对物体标签调用百炼向量接口现算查询向量，再对全部条目做暴力余弦，取 top-3、阈值 0.45。800 毫秒超时或接口报错一律退回关键词结果（类别兜底），不阻塞识物口播；没有向量文件时完全不调用向量接口，行为与纯关键词一致。
+- **向量兜底当前未启用**：仓库里没有 `shared/guideVectors.json`，`netlify.toml` 的 `[functions]` 也没有配 `included_files`，线上和本地都只走关键词匹配。要启用必须先用 `rag/build_vectors.py` 离线生成向量文件，再在 `netlify.toml` 的 `[functions]` 里加 `included_files = ["shared/guideVectors.json"]`（Netlify 用 esbuild 打包，不加就读不到运行时文件）。
 - 向量文件由离线脚本 `rag/build_vectors.py` 生成（用 node 导出 `shared/guideLibrary.mjs` 词表，调用 `text-embedding-v4`），只在本地跑一次后提交；超过 300KB 时脚本改用 128 维重新生成，仍超则提示拆分。`rag/` 下的 Chroma 检索仍是离线工具；`functions/guideBridge.mjs` 只在 python 模式下由 `shared/guideProvider.mjs` 动态加载，运行时入口不静态引用。
-- 部署注意：Netlify 用 esbuild 打包，生成向量文件后需要在 `netlify.toml` 的 `[functions]` 里加 `included_files = ["shared/guideVectors.json"]`，否则线上读不到文件、检索退回关键词匹配。
 
 ### 检索模式
 
@@ -189,6 +195,104 @@ npm run dev:https
 
 家长后台声音实验功能在 `functions/voice.mjs` 另列出 `qwen-audio-3.1-tts-plus`（高音质优先）和 `qwen-audio-3.1-tts-flash`（低延迟优先），支持声音设计、声音登记和合成；`qwen3-tts-flash` 仅保留现有点读链路，不支持该后台的设计或克隆。声音登记接口使用 `voice-enrollment` 标识，不是另一套对话模型。这些实验能力不等于已在所有账号和地域完成真实验收。
 
+## 模型选型
+
+三层各用一个模型，互不替换：
+
+| 层 | 常量 | 当前模型 | 调用频率 | 职责 |
+| --- | --- | --- | --- | --- |
+| 规划层 | `PLANNER_MODEL` | `qwen4-max` | 每天一次 | 生成今日句卡；任务复杂、调用很少，固定最强一档，不接受请求头覆盖。 |
+| 每轮决策 | `TALKER_MODEL` | `qwen3.8-omni-flash` | 每轮一次 | 决定下一句的 `move` / `en` / `zh`（`state` 由 `move` 推回）；家长可在白名单内切换。 |
+| 语音通道 | `REALTIME_MODEL` | `qwen3.8-omni-flash-realtime` | 每次会话 | WebRTC 握手、语音识别与英文朗读，不参与决策。 |
+
+规划层和语音通道不改：规划层每天只调一次，延迟和成本都不是瓶颈；语音通道要换厂商得加 WebSocket 中继，而 Netlify Functions 不支持长连接，本阶段不做。
+
+### 当前默认值的依据
+
+`TALKER_MODEL` 保持 `qwen3.8-omni-flash`，依据有两条：
+
+- 它支持音频输入，是后续"让模型直接听孩子说话"的唯一候选；`qwen3.8-flash` 和 `qwen3.7-plus` 只接受文本。
+- 截至 2026-12-17 还没有跑过 [`scripts/talk-eval.mjs`](scripts/talk-eval.mjs) 的实测报告，没有证据支持切换。缺少实测时保持默认，不凭感觉改。
+
+改默认值必须先有实测报告，并且同时满足：
+
+1. 候选模型的 JSON 合规率 100%，与默认模型持平；
+2. 状态分布不差于默认模型，孩子说话的轮次里 `state=model` 的占比 ≥ 60%；
+3. 违规率为 0（英文超过 6 词、出现问句、`en` 里夹中文、`zh` 为空）；
+4. p95 延迟比默认模型至少低 20%。
+
+四条都满足才把默认值改成候选模型，并把报告数据填进下表；任何一条不满足就保持 `qwen3.8-omni-flash`，候选模型继续留作可选项。
+
+### 评测数据摘要
+
+尚未实测，下表等 `eval/talk-eval-<时间戳>.json` 出来后补全：
+
+| 模型 | JSON 合规率 | 状态分布（model / wait / recast / next） | 接住率 | 违规率 | p50 | p95 | 平均输入/输出 token |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `qwen3.8-omni-flash`（默认） | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 |
+| `qwen3.8-flash` | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 |
+| `qwen3.7-plus` | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 | 待实测 |
+
+复现命令见下一节；报告不含密钥和业务空间 ID。
+
+### 切换与回滚
+
+- 服务端默认：`TALKER_MODEL` 环境变量。模块在加载时读取，改完要重启进程或重新部署才生效；白名单之外的值会被忽略并回退到默认。
+- 单设备即时切换：家长设置页的"每轮决策模型"下拉框，下一句立即生效，不用重连实时通道；选择保存在本机设置里。
+- 回滚：把环境变量改回 `qwen3.8-omni-flash`（或清空）并重新部署，或在下拉框里选回 `qwen3.8-omni-flash`——它始终留在候选里。不需要改代码。
+
+## 对话决策模型评测
+
+公开数据测不出"谁更适合 23 个月引导对话"，只能用线上自己的提示词和真实用例实测。[`scripts/talk-eval.mjs`](scripts/talk-eval.mjs) 就是这份可重复运行的评测：它直接 `import` `shared/dialogue.mjs` 的 `buildTalkRequest` 与 `normalizeTalk`，提示词、温度、`max_tokens`、`response_format` 全部来自线上请求体，脚本里不另写一份提示词；模型名只进请求体，上游仍是百炼兼容模式接口。
+
+```bash
+# 需要 DASHSCOPE_API_KEY、DASHSCOPE_WORKSPACE_ID、DASHSCOPE_REGION，缺任何一个直接退出码 1，不产生结果
+node --env-file=.env scripts/talk-eval.mjs
+node --env-file=.env scripts/talk-eval.mjs --models qwen3.8-flash,qwen3.7-plus
+```
+
+默认评测 `TALKER_MODEL_OPTIONS` 的三个候选（`qwen3.8-omni-flash`、`qwen3.8-flash`、`qwen3.7-plus`），固定 20 轮用例覆盖九类：会话开始、孩子说英文单词、孩子说中文、无意义音、连续 1/2/3 次无回应、连续两次说同一个词、孩子问"这是什么"、孩子说完后紧跟 recast/next、收尾的连续多轮无回应。每个模型每个用例重复 3 次，逐条记录原始 JSON 是否可解析、`normalizeTalk` 是否通过、返回的 `state`/`en`/`zh`、端到端耗时和 usage 里的输入/输出 token 数。终端输出可比较的表格，完整记录写入 `eval/talk-eval-<时间戳>.json`（`eval/` 已加入 `.gitignore`，报告不含密钥和业务空间 ID）。
+
+判据（同时写进脚本输出）：
+
+- JSON 合规率必须 100%，否则直接淘汰：不合规意味着线上会走 `fallbackTalk`。
+- 孩子说话的轮次里，被接住的占比应 ≥ 60%，低于这个数说明"接住孩子"没生效。
+- 违规率必须为 0：英文超过 6 词、出现问句、`en` 里夹中文、`zh` 为空。
+- 只有在合规率、状态分布、违规率都达标的前提下，p95 延迟明显更低（≥ 20%）的那个才值得切换。
+
+线上对话返回 `{move, en, zh, state}`：`move` 取 `ack` / `model` / `recast` / `expand` / `action` / `next` / `wait` / `end`，是决策主字段；`state` 由服务端按 `move` 推回（`ack` / `model` / `expand` / `action` → `model`，`recast` → `recast`，`next` / `end` → `next`，`wait` → `wait`），只留给老前端。评测按线上真实字段记录，"接住孩子"用孩子说话轮次里 `state=model` 的占比衡量。会话记录里的 `moveCounts` 是按会话循环动作统计的本机汇总，不是接口字段，含义见"对话动作（move）说明"。
+
+## 对话动作（move）说明
+
+会话记录（`yaya-sessions-v1`）里的 `moveCounts` 记录一场实时会话里实际发生的动作次数，是本机汇总，不进接口、不存原始对话。`/api/talk` 返回的 `move` 与这里统计的动作同名。
+
+| 动作 | 含义 | 什么时候记一次 | 线上会不会出现 |
+| --- | --- | --- | --- |
+| `model` | 示范：会话开始或孩子没说话时示范一句，句子主要来自今日句卡，也可以在月龄规则内自由生成 | 决策结果 `move=model` 的那一句真的读出去 | 会 |
+| `ack` | 接住孩子：重复或确认孩子说的词，不引入新词 | 决策结果 `move=ack` 的那一句真的读出去 | 会 |
+| `expand` | 顺着孩子说的词扩展，最多加一个词 | 决策结果 `move=expand` 的那一句真的读出去 | 会 |
+| `action` | 动作回合（拍手、模仿动作一类的句子） | 决策结果 `move=action` 的那一句真的读出去 | 会 |
+| `recast` | 重述：换说法重述同一句，不加新信息 | 决策结果 `move=recast` 的那一句真的读出去 | 会 |
+| `next` | 换句：连续两次无回应才换到今日句卡的下一句；决策失败或服务端兜底时也读下一句 | 决策结果 `move=next`，或改用句卡下一句并读出去 | 会 |
+| `wait` | 等待：读完后等孩子出声（只听模式各加 1 秒） | 朗读结束、孩子说完停下时各记一段；决策结果本身是 `move=wait` 时不出声，只更新会话状态 | 会 |
+| `end` | 收尾：到点或结束时说 Bye-bye! See you tomorrow. | 会话循环发出结束动作，或决策结果 `move=end` 走收尾流程 | 会 |
+
+选择顺序：会话开始读 `model` → 读完 `wait` 4 秒 → 孩子出声就先接住（`ack` / `recast` / `expand`）再示范 → 没出声先 `recast` 再 `wait` → 连续两次没出声才 `next` → 到点 `end`。同一句重述到第 2 次后必须换句（`recastCount ≥ 2` 时强制 `next`）。
+
+计数规则：只有真正读出去的那一句才记一次动作；同一段等待的续等（剩余时间重排、解除静音后的恢复）不重复记。音频课不做决策也不产生对话动作，记录里只有 `mode: 'audio'`，没有 `moveCounts`。旧会话没有 `moveCounts` 和 `mode`，家长界面显示"未标记模式"。
+
+### 调优数据：家长在哪里看
+
+家长设置页"学习进度 → 每场会话（最近 10 场）"逐场列出三件事，只在家长页显示，孩子界面没有这些数字：
+
+- 孩子出声次数 / 芽芽句数与出声率（`childUtterances / turns`；孩子在一句里说了几次时会超过 100%）。
+- 这场用过的动作与次数（只列发生过的那几项）。
+- 模型降级次数与降级率。
+
+降级率来自本机性能采样：`talk.decision` 记每次 `/api/talk` 决策的耗时与成败，`talk.fallback` 记降级——服务端走 `fallbackTalk`（响应体带 `fallback: true`、响应头 `X-Talk-Fallback: 1`），或这次请求失败（含 `502` / `503`）后改用句卡下一句。某一场的降级率 = 这场时间窗内的 `talk.fallback` ÷ `talk.decision`；本机采样上限 240 条，更早的会话显示"这场没有决策记录"。
+
+服务端另有一份实例级统计：`/admin/overview` 返回 `talk: { decisions, fallbacks, upstreamFailures, fallbackRate }`，调试台「百炼配置状态」里的"对话决策降级率"直接显示它——`fallbacks` 是所有不是模型决定的轮次，`upstreamFailures` 是其中模型根本没被成功调用的那部分（`502` / `503`）。计数只存在当前进程实例里，不跨实例汇总，也不落盘。
+
 ## 部署
 
 三种方式共用前端源码和函数业务逻辑。`sites` 构建模式把 API 基础路径从 `/api` 切换为 `/functions/v1/app`。
@@ -234,7 +338,7 @@ npx wrangler deploy
 
 - 路由、输入校验、响应结构、回退、错误语义和安全策略应一致。
 - 可复用的模型常量、规划/对话和识物校验优先放入 `shared/`，两个入口共同引用。
-- `server/validation.mjs` 与 `functions/validation.mjs` 当前都只是 `shared/validation.mjs` 的转发层，不应各自漂移。
+- `server/validation.mjs` 与 `functions/validation.mjs` 都只是 `shared/validation.mjs` 的转发层（两份内容逐字节相同），视觉校验只有 `shared/validation.mjs` 一份实现，不应各自漂移。
 - 修改后同时运行 Node 测试和生产构建；部署后分别验收实际入口，不能把单入口测试当成两种目标都已验证。
 
 ## 测试与构建
@@ -254,6 +358,49 @@ npx playwright test tests/sessionLoop.spec.ts
 ```
 
 `npm run build` 实际执行 `tsc --noEmit && vite build`。Playwright 使用模拟媒体、WebRTC 和接口响应，适合验证状态机及界面回归，不证明真实百炼、麦克风权限、音频播放或 iPhone/iPad 真机行为。
+
+## 闭屏/后台能力
+
+页面被挂起时不再静默空转。检测到 `visibilitychange`（hidden）、`pagehide`、`freeze`（Page Lifecycle）、本地音频轨道的 `mute` / `ended`，或 `RTCPeerConnection.connectionState` 变成 `failed` / `disconnected` / `closed` 时，应用立刻取消待发的对话决策、对在播朗读发 `response.cancel`、结束会话循环、停掉本地音视频轨道，并保存本次会话记录。回到前台不会自动重连，只提示家长"刚才屏幕关闭，会话已结束，点一下重新开始。"，上一次会话记录保留。轨道静默或连接不可用时不再调用 `/api/talk`；自动识物改成事件驱动的单次定时器，后台被节流也不会错乱。
+
+家长自己点静音只改 `track.enabled`，不会触发挂起收尾；只有浏览器或系统层面的 `mute` / `ended` 事件才算采集链路失效。
+
+不做"静音音频保活""Web Audio 保持运行"之类的后台保活：iOS 上没有 Web API 能保住后台采集，强撑只会让状态错乱。
+
+### 音频课（锁屏可用的只听模式）
+
+顶部"音频课"进入只听模式：复用今日句卡，按家长设置取 8 / 12 / 15 句（句卡不够时按顺序重复，且不会连着播同一句），按"示范 → 停顿 → 重述 → 停顿"排成片段队列，用单个 `<audio>` 元素播放。片段之间靠 `ended` 事件推进，不用定时器，所以后台节流不影响节奏；停顿是一段只生成一次的 5 秒静音 WAV，全课共用。语音按句合成，播放到某句前 30 秒才取 `/api/speak`（百炼音频 URL 有有效期），URL 只缓存在内存。`navigator.mediaSession` 写入标题"芽芽 · 今日跟读"、艺术家"芽芽"，并注册 play / pause / previoustrack / nexttrack，锁屏界面可以暂停和跳句。
+
+合成失败重试一次，仍失败时：先看浏览器是否支持 `speechSynthesis`，支持就用它朗读这一句（示范和重述都读），并在界面标注"当前为离线朗读，锁屏后可能停止"——不把它当成锁屏可用的音频课；设备也读不了时只跳过这一句，弱网提示"网络较慢，已跳过这一句"，其余句子照常播完，整节课不会失败。
+
+音频课不申请麦克风和摄像头，不建立 WebRTC，界面固定写明"只听，不互动"，不显示任何计分或对错。每完整播放一句记一次 `exposureCount`，与实时会话一致；因为没有麦克风，不产生参与信号，也不会进 FSRS 的 Easy 评级。"开始"必须由家长点一下才播放，这是 iOS 的硬性要求，点完就可以锁屏。
+
+和实时会话互斥：进入音频课前先结束实时会话并保存它的记录；播放中点"实时"或"提前结束"会停掉播放（同时取消正在进行的离线朗读），并把这一节课已播完的句数落成一条会话记录。家长设置里可以选默认播放方式（实时对话 / 音频课 / 每次询问）和音频课句子数量。
+
+### 真机实测结论（阶段 32）
+
+阶段 32 按上面的验证清单在真机上跑过，结论如下。表中只记结论；逐场景的 `track.muted` / `connectionState` 原始取值没有逐条留档，这里不补写。
+
+| 平台 | 实时对话：切后台 / 锁屏 | 音频课：锁屏后 |
+| --- | --- | --- |
+| iOS Safari | 不可用。页面被挂起后应用按挂起收尾：取消待发决策、对在播朗读发 `response.cancel`、结束会话循环、停掉本地音视频轨道并保存会话记录；回到前台不自动重连，只提示家长重新开始。 | 可用。音频课不申请麦克风和摄像头、不建 WebRTC，点过"开始"后可以锁屏继续播。 |
+| Android Chrome | 不可用，行为同上。 | 可用，行为同上。 |
+
+**锁屏后实时对话不可用，请用音频课模式。** 实时对话只能在屏幕亮着、应用在前台时使用；需要锁屏或把手机放进口袋时，用音频课。
+
+## 音频课与实时对话的区别
+
+| | 实时对话 | 音频课 |
+| --- | --- | --- |
+| 麦克风 / 摄像头 | 需要；没有家长授权不能开始 | 不申请，界面固定写"只听，不互动" |
+| 锁屏 / 切后台 | 不可用（见上一节实测结论） | 可用 |
+| 孩子出声 | 计入会话记录的 `childUtterances`；开启参与信号时，播放后 4 秒内有发声会把这次复习间隔排得更长 | 不计；没有麦克风，不产生参与信号，不会进 FSRS 的 Easy 评级 |
+| 每完整播放一句 | 记一次 `exposureCount` | 同样记一次 `exposureCount` |
+| 对话动作 | 记 `moveCounts`，见"对话动作（move）说明" | 不记，记录里只有 `mode: 'audio'` |
+| 模型降级 | 有：每轮 `/api/talk` 决策可能走兜底，家长页显示降级率 | 没有：不调用 `/api/talk` |
+| 网络变差时 | 决策失败改用句卡下一句，会话继续 | 合成失败重试一次，再退到浏览器朗读或只跳过这一句，整节课不会失败 |
+
+两种方式的会话记录都只存聚合计数（时长、句数、孩子出声次数、动作计数、模式），不存原始音视频或完整对话。
 
 ## 已知限制
 

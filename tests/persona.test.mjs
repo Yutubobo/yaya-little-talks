@@ -26,7 +26,7 @@ test('legacy voice settings gain the bilingual persona without losing preference
   const settings = loadTutorSettings(storage);
   assert.equal(settings.voice, 'Serena');
   assert.equal(settings.speed, 'very-slow');
-  assert.equal(settings.ageBand, '3-4');
+  assert.equal(settings.ageBand, '2-3');
   assert.equal(settings.persona.id, 'yaya-bilingual-teacher');
   assert.match(settings.persona.opening, /Hello/);
 });

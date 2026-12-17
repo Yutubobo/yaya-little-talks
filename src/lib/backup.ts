@@ -139,11 +139,17 @@ function validateSettings(value: unknown): void {
   if (value === null) return;
   const settings = objectValue(value);
   if (!settings) throw new Error('备份字段 settings 类型错误，应为对象或 null。');
-  for (const field of ['voice', 'speed', 'ageBand', 'birthDate']) optionalString(settings, field, 'settings');
+  for (const field of ['voice', 'speed', 'ageBand', 'birthDate', 'talkerModel', 'defaultMode']) optionalString(settings, field, 'settings');
   if (Object.prototype.hasOwnProperty.call(settings, 'sessionMinutes')) {
     const value = settings.sessionMinutes;
     if (typeof value !== 'number' || !Number.isFinite(value)) {
       throw new Error('备份字段 settings.sessionMinutes 类型错误，应为有限数字。');
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(settings, 'lessonSentenceCount')) {
+    const value = settings.lessonSentenceCount;
+    if (typeof value !== 'number' || !Number.isFinite(value)) {
+      throw new Error('备份字段 settings.lessonSentenceCount 类型错误，应为有限数字。');
     }
   }
   if (Object.prototype.hasOwnProperty.call(settings, 'weeklyThemes')) {

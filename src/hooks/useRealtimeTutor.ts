@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiUrl } from '../lib/api';
 import { getOrCreatePlan, markSentenceUsed, selectNextSentence, type DailyPlan } from '../lib/dailyPlan';
-import { shouldAutoIdentifyAfterLoopFailures } from '../lib/teaching';
+import { LISTEN_ONLY_PAUSE_BONUS_MS, requiresVision } from '../lib/listenOnly';
+import { AUTO_IDENTIFY_AFTER_MS, AUTO_IDENTIFY_TALK_FAILURES, shouldAutoIdentifyAfterLoopFailures } from '../lib/teaching';
+import { canRequestTalk, createLifecycleState, resolveLifecycleSignal, type LifecycleSignal, type LifecycleState } from '../lib/lifecycle';
+import { buildQuickReply } from '../lib/quickReply';
 import { retryAfterSeconds, waitForRetry } from '../lib/retry';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from '../lib/access';
 import {
   createSessionLoopState,
+  SESSION_END_TEXT,
+  SESSION_END_TRANSLATION,
   SESSION_MAX_MS,
   transitionSessionLoop,
   type SessionLoopEvent,
@@ -14,6 +19,8 @@ import {
 import { assertSecureMediaContext, cameraErrorMessage } from '../lib/media';
 import { createPerformanceRequestId, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from '../lib/performance';
 import type { GuideScaffoldReport } from '../lib/rag';
+import type { SessionMove } from '../lib/sessions';
+import { isTalkResult, resolveTalkMove, talkOutcome } from '../lib/talkMove';
 import type { DailyPlanRequest, IdentificationToolResult, IdentificationTrigger, SessionPhase, TalkHistoryItem, TalkResult, TalkState, TutorSettings, VisionTaskIdentity } from '../lib/types';
 
 export interface TalkContext {
@@ -27,6 +34,7 @@ interface AssistantPlayback {
   learningCardId: string | null;
   sentenceId: string | null;
   translation: string | null;
+  interrupted: boolean;
 }
 
 interface SpeechPlaybackOptions {
@@ -40,14 +48,17 @@ interface RealtimeCallbacks {
   onChildTranscript: (text: string) => void;
   onChildNoResponse: () => void;
   onChildSpeechStart: () => void;
+  onMove: (move: SessionMove) => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string, playback: AssistantPlayback) => void;
   onIdentifyRequest: (trigger: IdentificationTrigger, task: VisionTaskIdentity) => Promise<IdentificationToolResult>;
   onVisionSessionEnd: (sessionId: string) => void;
   onDailyPlanChange: (plan: DailyPlan) => void;
   onSessionEnd: () => void;
+  onSessionSuspended: (message: string) => void;
   onError: (message: string) => void;
   onPlaybackBlocked: () => void;
+  onTalkDegraded?: () => void;
 }
 
 interface ResponseDraft {
@@ -68,6 +79,8 @@ interface RealtimeRuntime {
   speakText: (text: string, options?: SpeechPlaybackOptions) => boolean;
   setLoopMuted: (muted: boolean) => void;
   setLoopPaused: (paused: boolean) => void;
+  suspendSession: () => void;
+  rescheduleAutoIdentify: () => void;
 }
 
 function waitForIceGathering(pc: RTCPeerConnection, signal: AbortSignal): Promise<void> {
@@ -97,21 +110,56 @@ function normalizeAnswerSdp(sdp: string): string {
 
 const REALTIME_SPEECH_INSTRUCTIONS = '你只负责语音识别和朗读。收到用户文本消息时，只逐字朗读消息里的英文原文；不要回答、不要改写、不要翻译、不要追加内容、不要主动提问，也不要调用工具。没有英文原文时不要发声。';
 
-function nextPlanSentence(plan: DailyPlan, previousSentenceId: string | null) {
-  const sentence = selectNextSentence(plan, previousSentenceId);
+function nextPlanSentence(plan: DailyPlan, previousSentenceId: string | null, listenOnly = false) {
+  const safe = listenOnly ? plan.sentences.filter((sentence) => !requiresVision(sentence.en)) : plan.sentences;
+  const sentence = selectNextSentence({ ...plan, sentences: safe.length ? safe : plan.sentences }, previousSentenceId);
   if (!sentence) throw new Error('今日句卡没有可用句子。');
-  return { en: sentence.en, zh: sentence.zh, state: 'next' as const, sentenceId: sentence.id };
+  return { move: 'next' as const, en: sentence.en, zh: sentence.zh, state: 'next' as const, sentenceId: sentence.id };
 }
 
 function normalizedEnglish(text: string) {
   return text.trim().toLowerCase().replace(/\s+/g, ' ');
 }
 
-function isTalkResult(value: TalkResult): boolean {
-  return Boolean(value && typeof value.en === 'string' && value.en.trim() && typeof value.zh === 'string' && ['model', 'wait', 'recast', 'next'].includes(value.state));
+function englishWords(text: string) {
+  return text.toLowerCase().match(/[a-z]+(?:['’][a-z]+)?/g) || [];
 }
 
-export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: () => TalkContext) {
+// 只有这些词算承接词；孩子说的词不算，否则会挡住“顺着孩子的词回应”。
+const ACK_WORDS = new Set(['yes', 'good', 'nice', 'wow', 'ok', 'okay', 'yay', 'right', 'great']);
+
+// 最近三次孩子说的话里的英文词，去重后最多三个，最近的排最前。
+function recentChildWords(history: TalkHistoryItem[], childUtterance: string) {
+  const utterances = [...history.filter((item) => item.role === 'child').map((item) => item.text), childUtterance]
+    .filter((text) => text.trim())
+    .slice(-3)
+    .reverse();
+  const words: string[] = [];
+  for (const utterance of utterances) {
+    for (const word of englishWords(utterance)) {
+      if (!words.includes(word)) words.push(word);
+      if (words.length === 3) return words;
+    }
+  }
+  return words;
+}
+
+// 上一轮接住孩子时用过的承接词；上一轮不是接住孩子的轮次时为空。
+// 快路径的模板和随后那句模型句子同属一轮孩子回合，所以要连着往前找。
+function lastAckWord(history: TalkHistoryItem[]) {
+  let ackWord = '';
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    const item = history[index];
+    if (item.role === 'child') return ackWord;
+    const previous = history[index - 1];
+    if (previous?.role !== 'child' && previous?.quick !== true) return '';
+    const [first] = englishWords(item.text);
+    if (!ackWord && first && ACK_WORDS.has(first)) ackWord = first;
+  }
+  return ackWord;
+}
+
+export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: () => TalkContext, getTalkerModel?: () => string) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const pcRef = useRef<RTCPeerConnection | null>(null);
@@ -137,13 +185,15 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   const generationRef = useRef(0);
   const sessionAbortRef = useRef<AbortController | null>(null);
   const phaseRef = useRef<SessionPhase>('idle');
-  const inactivityTimerRef = useRef<number | null>(null);
+  const autoIdentifyTimerRef = useRef<number | null>(null);
   const loopWaitTimerRef = useRef<number | null>(null);
   const sessionLimitTimerRef = useRef<number | null>(null);
   const sessionLoopRef = useRef<SessionLoopState | null>(null);
+  const lifecycleRef = useRef<LifecycleState>(createLifecycleState());
   const endingSessionRef = useRef(false);
   const callbacksRef = useRef(callbacks);
   const talkContextRef = useRef(getTalkContext);
+  const talkerModelRef = useRef(getTalkerModel);
   const draftsRef = useRef(new Map<string, ResponseDraft>());
   const runtimeRef = useRef<RealtimeRuntime | null>(null);
   const mutedRef = useRef(false);
@@ -161,6 +211,10 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   useEffect(() => {
     talkContextRef.current = getTalkContext;
   }, [getTalkContext]);
+
+  useEffect(() => {
+    talkerModelRef.current = getTalkerModel;
+  }, [getTalkerModel]);
 
   const updatePhase = useCallback((next: SessionPhase) => {
     phaseRef.current = next;
@@ -185,14 +239,16 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     activeResponseRef.current = null;
     runtimeRef.current = null;
     if (sessionTimerRef.current) window.clearTimeout(sessionTimerRef.current);
-    if (inactivityTimerRef.current) window.clearInterval(inactivityTimerRef.current);
+    if (autoIdentifyTimerRef.current) window.clearTimeout(autoIdentifyTimerRef.current);
     if (loopWaitTimerRef.current) window.clearTimeout(loopWaitTimerRef.current);
     if (sessionLimitTimerRef.current) window.clearTimeout(sessionLimitTimerRef.current);
     sessionTimerRef.current = null;
-    inactivityTimerRef.current = null;
+    autoIdentifyTimerRef.current = null;
     loopWaitTimerRef.current = null;
     sessionLimitTimerRef.current = null;
     sessionLoopRef.current = null;
+    // 挂起提醒要留到回到前台再给家长看，这里只清会话标记。
+    lifecycleRef.current = { ...lifecycleRef.current, sessionActive: false };
     endingSessionRef.current = false;
     channelsRef.current.forEach((channel) => channel.close());
     channelsRef.current.clear();
@@ -224,6 +280,42 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
 
   useEffect(() => stop, [stop]);
 
+  // 挂起时先把会话里的待办清干净（pending talk、response.cancel、会话循环），再整体停掉音视频轨道。
+  const endSessionForLifecycle = useCallback(() => {
+    runtimeRef.current?.suspendSession();
+    stop();
+  }, [stop]);
+
+  const applyLifecycleSignal = useCallback((signal: LifecycleSignal) => {
+    const transition = resolveLifecycleSignal(signal, lifecycleRef.current);
+    lifecycleRef.current = transition.state;
+    const action = transition.action;
+    if (!action) return;
+    if (action.type === 'end-session') {
+      endSessionForLifecycle();
+      if (action.notify) callbacksRef.current.onSessionSuspended(action.message);
+      return;
+    }
+    callbacksRef.current.onSessionSuspended(action.message);
+  }, [endSessionForLifecycle]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => applyLifecycleSignal({ type: 'visibility', hidden: document.visibilityState === 'hidden' });
+    const onPageHide = () => applyLifecycleSignal({ type: 'pagehide' });
+    const onFreeze = () => applyLifecycleSignal({ type: 'freeze' });
+    const onResume = () => applyLifecycleSignal({ type: 'resume' });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    document.addEventListener('freeze', onFreeze);
+    document.addEventListener('resume', onResume);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      document.removeEventListener('freeze', onFreeze);
+      document.removeEventListener('resume', onResume);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [applyLifecycleSignal]);
+
   const setMicrophoneMuted = useCallback((next: boolean) => {
     mutedRef.current = next;
     runtimeRef.current?.setLoopMuted(next);
@@ -243,6 +335,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     pcRef.current?.getSenders().forEach((sender) => {
       if (sender.track?.kind === 'video') sender.track.enabled = next;
     });
+    runtimeRef.current?.rescheduleAutoIdentify();
   }, []);
 
   const requestIdentification = useCallback((trigger: IdentificationTrigger) => {
@@ -275,11 +368,16 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     identificationSequenceRef.current = 0;
     const controller = new AbortController();
     sessionAbortRef.current = controller;
+    // 建连阶段被挂起也要收尾，所以从这一刻起就算会话进行中。
+    lifecycleRef.current = { ...lifecycleRef.current, sessionActive: true };
     const isCurrentSession = () => generation === generationRef.current && sessionAbortRef.current === controller && !controller.signal.aborted;
     const assertCurrentSession = () => {
       if (!isCurrentSession()) throw new DOMException('实时会话已结束。', 'AbortError');
     };
-    const speechInstructions = `${REALTIME_SPEECH_INSTRUCTIONS}\n英文朗读速度：${settings.speed === 'very-slow' ? '很慢' : settings.speed === 'slow' ? '慢速' : '自然'}。`;
+    // 只听模式固定用 slow 语速：孩子看不到屏幕时，句子必须靠听清。
+    const listenOnly = settings.listenOnly === true;
+    const speechSpeed = listenOnly ? 'slow' : settings.speed;
+    const speechInstructions = `${REALTIME_SPEECH_INSTRUCTIONS}\n英文朗读速度：${speechSpeed === 'very-slow' ? '很慢' : speechSpeed === 'slow' ? '慢速' : '自然'}。`;
     updatePhase('requesting');
     try {
       try {
@@ -316,6 +414,16 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         return;
       }
       localStreamRef.current = localStream;
+      // 浏览器或系统层静音会发 mute 事件；家长自己点静音只改 track.enabled，不会触发这里。
+      const onTrackSignal = (event: Event) => {
+        if (!isCurrentSession()) return;
+        applyLifecycleSignal({ type: 'track', event: event.type as 'mute' | 'unmute' | 'ended' });
+      };
+      localStream.getAudioTracks().forEach((track) => {
+        track.addEventListener('mute', onTrackSignal, { signal: controller.signal });
+        track.addEventListener('unmute', onTrackSignal, { signal: controller.signal });
+        track.addEventListener('ended', onTrackSignal, { signal: controller.signal });
+      });
       const video = videoRef.current;
       if (!video) throw new Error('视频区域还没有准备好，请刷新后重试。');
       video.srcObject = localStream;
@@ -334,6 +442,8 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       let talkHistory: TalkHistoryItem[] = [];
       let lastSentenceId: string | null = null;
       let lastTalkEnglish = '';
+      let lastTalkZh = '';
+      let recastCount = 0;
 
       pcStartedAt = performance.now();
       const pc = new RTCPeerConnection({ iceServers: [] });
@@ -359,11 +469,14 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
               },
               input_audio_transcription: { model: 'qwen3-asr-flash-realtime' },
               instructions: speechInstructions,
+              // 关掉服务端自动打断和自动响应，轮次完全由客户端控制，句子才不会被环境噪声截断。
               turn_detection: {
                 type: 'semantic_vad',
                 threshold: 0.35,
                 prefix_padding_ms: 500,
                 silence_duration_ms: 1600,
+                create_response: false,
+                interrupt_response: false,
               },
             },
           }));
@@ -430,30 +543,111 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         callbacksRef.current.onSessionEnd();
       }
 
+      // 挂起收尾：先取消待发决策与在播朗读（发 response.cancel），再把会话循环停掉。
+      function suspendSession() {
+        if (!isCurrentSession()) return;
+        cancelPendingTalk();
+        supersedePendingResponses();
+        cancelActiveResponse();
+        dispatchLoop({ type: 'stop', now: Date.now() });
+      }
+
+      function clearAutoIdentify() {
+        if (autoIdentifyTimerRef.current !== null) window.clearTimeout(autoIdentifyTimerRef.current);
+        autoIdentifyTimerRef.current = null;
+      }
+
+      // 自动识物改成事件驱动：条件成立时按失败起点排一次定时器，条件变化时由各处事件重排或取消。
+      function scheduleAutoIdentify() {
+        clearAutoIdentify();
+        if (!isCurrentSession() || loopPausedRef.current) return;
+        const loop = sessionLoopRef.current;
+        if (!loop || loop.talkFailures < AUTO_IDENTIFY_TALK_FAILURES || loop.failureStartedAt <= 0) return;
+        const delayMs = Math.max(0, loop.failureStartedAt + AUTO_IDENTIFY_AFTER_MS - Date.now());
+        autoIdentifyTimerRef.current = window.setTimeout(() => {
+          autoIdentifyTimerRef.current = null;
+          if (!isCurrentSession() || loopPausedRef.current) return;
+          const current = sessionLoopRef.current;
+          const now = Date.now();
+          if (!shouldAutoIdentifyAfterLoopFailures({
+            active: activeRef.current,
+            muted: mutedRef.current,
+            cameraEnabled: cameraEnabledRef.current,
+            identifying: identifyingRef.current,
+            phase: phaseRef.current,
+            loopFailureCount: current?.talkFailures || 0,
+            loopFailedAt: current?.failureStartedAt || 0,
+            now,
+          })) return;
+          dispatchLoop({ type: 'autoIdentified', now });
+          requestIdentification('automatic_timeout');
+        }, delayMs);
+      }
+
+      function talkGateSnapshot() {
+        const track = localStreamRef.current?.getAudioTracks()[0] ?? null;
+        return {
+          sessionActive: activeRef.current && isCurrentSession() && lifecycleRef.current.sessionActive,
+          trackMuted: track?.muted === true,
+          trackEnded: !track || track.readyState !== 'live',
+          connectionState: pc.connectionState,
+        };
+      }
+
       function finishLoop(text: string) {
         endingSessionRef.current = true;
         cancelPendingTalk();
+        supersedePendingResponses();
         cancelActiveResponse();
-        if (mutedRef.current || !speakText(text)) notifySessionEnd();
+        if (mutedRef.current || !speakText(text, { translation: SESSION_END_TRANSLATION })) notifySessionEnd();
+      }
+
+      // 快路径：孩子刚说完先用本地模板接住这一轮，不等 /api/talk 回来。
+      function speakQuickReply(childUtterance: string) {
+        const text = buildQuickReply(childUtterance, speechSpeed);
+        if (!speakText(text, { childTurn: true })) return false;
+        talkHistory = [...talkHistory, { role: 'child' as const, text: childUtterance }, { role: 'assistant' as const, text, quick: true }].slice(-20);
+        // 模板先算“上一句”：后台决策回来时不会把它再读一遍。
+        lastTalkEnglish = text;
+        lastTalkZh = '';
+        return true;
       }
 
       function dispatchLoop(event: SessionLoopEvent) {
         if (!isCurrentSession() || !sessionLoopRef.current) return;
+        const previousPhase = sessionLoopRef.current.phase;
         const transition = transitionSessionLoop(sessionLoopRef.current, event);
         sessionLoopRef.current = transition.state;
         clearLoopWait();
+        scheduleAutoIdentify();
         const action = transition.action;
         if (!action) return;
-        if (event.type === 'waitElapsed' && action.type === 'talk' && (action.state === 'recast' || action.state === 'next')) {
+        // 留白由状态机自己进入：这一段不朗读、不请求，只把时间留给孩子。
+        const enteringSilence = previousPhase !== 'silence' && transition.state.phase === 'silence';
+        if (event.type === 'waitElapsed' && (action.type === 'talk' || enteringSilence)) {
           callbacksRef.current.onChildNoResponse();
         }
         if (action.type === 'wait') {
+          // 剩余时间重排和解除静音后的恢复都是同一段等待的延续，不算新的等待动作。
+          if (event.type === 'speechFinished' || event.type === 'childSpeechStopped' || enteringSilence) callbacksRef.current.onMove('wait');
+          // 留白期间界面停在“我在听”，麦克风照常开着，孩子随时可以出声。
+          if (enteringSilence) updatePhase('listening');
           loopWaitTimerRef.current = window.setTimeout(() => {
             dispatchLoop({ type: 'waitElapsed', now: Date.now() });
           }, action.delayMs);
         } else if (action.type === 'talk') {
-          void requestTalk(action.childUtterance, action.state, action.childTurn);
+          // 上一句和承接词要在本地模板出声之前取：模板会把这一轮写进历史和"上一句"，但它只是这一轮的先声。
+          const previousTurn = {
+            lastSentence: lastTalkEnglish && lastTalkZh ? { en: lastTalkEnglish, zh: lastTalkZh } : null,
+            lastAckWord: lastAckWord(talkHistory),
+          };
+          // 芽芽正在听或正在等孩子时，先让本地模板出声，后台再让模型决定下一句。
+          const quickReplySpoken = action.childTurn
+            && (previousPhase === 'waiting' || phaseRef.current === 'listening')
+            && speakQuickReply(action.childUtterance);
+          void requestTalk(action.childUtterance, action.state, action.childTurn, quickReplySpoken, previousTurn);
         } else if (action.type === 'end') {
+          callbacksRef.current.onMove('end');
           finishLoop(action.text);
         }
       }
@@ -463,6 +657,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         if (!next || !isCurrentSession() || endingSessionRef.current) return;
         pendingTeachingRef.current = null;
         cancelPendingTalk();
+        supersedePendingResponses();
         cancelActiveResponse();
         updatePhase('listening');
       }
@@ -471,13 +666,31 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         if (!isCurrentSession()) return;
         pendingTeachingRef.current = null;
         cancelPendingTalk();
+        supersedePendingResponses();
         cancelActiveResponse();
         dispatchLoop({ type: paused ? 'mute' : 'unmute', now: Date.now() });
         if (!paused) updatePhase('listening');
       }
 
-      async function requestTalk(childUtterance: string, requestedState: Exclude<TalkState, 'wait'>, childTurn: boolean) {
+      // 留白（wait）由状态机直接进入，不需要请求 /api/talk。
+      async function requestTalk(
+        childUtterance: string,
+        requestedState: Exclude<TalkState, 'wait'>,
+        childTurn: boolean,
+        quickReplySpoken = false,
+        previousTurn: { lastSentence: { en: string; zh: string } | null; lastAckWord: string } = { lastSentence: null, lastAckWord: '' },
+      ) {
         if (!isCurrentSession() || !activeRef.current || mutedRef.current || endingSessionRef.current) return;
+        const gate = talkGateSnapshot();
+        if (!canRequestTalk(gate)) {
+          // 轨道静默、轨道已结束或连接不可用时不再空转发请求，直接按挂起收尾。
+          applyLifecycleSignal(gate.trackEnded
+            ? { type: 'track', event: 'ended' }
+            : gate.trackMuted
+              ? { type: 'track', event: 'mute' }
+              : { type: 'connection', state: gate.connectionState });
+          return;
+        }
         talkAbortRef.current?.abort();
         const talkController = new AbortController();
         const sequence = ++talkSequenceRef.current;
@@ -491,43 +704,102 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           objectLabel: context?.objectLabel ?? '',
           ageMonths: context?.ageMonths,
           scaffold: context?.scaffold,
+          // 上一句和承接词用这一轮开口之前的快照：本地模板没有中文，也不算"上一句"，刚说过的话由对话历史带过去。
+          lastSentence: previousTurn.lastSentence,
+          recastCount,
+          recentChildWords: recentChildWords(talkHistory, childUtterance),
+          lastAckWord: previousTurn.lastAckWord,
+          listenOnly,
         });
         let retried = false;
         pendingTeachingRef.current = null;
-        cancelActiveResponse();
-        updatePhase('thinking');
+        const decisionStartedAt = performance.now();
+        const decisionRequestId = createPerformanceRequestId();
+        const recordDecision = (status: 'ok' | 'error', fallback: boolean, errorCode?: string) => {
+          const durationMs = performance.now() - decisionStartedAt;
+          recordPerformance({
+            metric: 'talk.decision',
+            durationMs,
+            status,
+            ...(status === 'error' ? { errorCode: errorCode || 'unknown' } : {}),
+            requestId: decisionRequestId,
+            sessionId,
+          });
+          // 服务端走句卡兜底，或这次请求失败后改用句卡，都记一次降级。
+          if (fallback) recordPerformance({ metric: 'talk.fallback', durationMs, status: 'ok', requestId: decisionRequestId, sessionId });
+        };
+        // 等新句子准备好再取消在播朗读，决策失败或被取代时原句才不会被白白切断。
+        if (!activeResponseRef.current) updatePhase('thinking');
         let result: TalkResult;
         let sentenceId: string | null = null;
+        let httpErrorCode: string | null = null;
+        let degraded = false;
+        // 模型没给出决定（失败、超时或服务端降级）时改说本地模板，不静默读下一张句卡。
+        const localReply = (): { result: TalkResult; sentenceId: string | null } => {
+          if (childUtterance) return { result: { en: buildQuickReply(childUtterance, speechSpeed), zh: '', state: requestedState }, sentenceId: null };
+          const current = lastSentenceId ? plan.sentences.find((sentence) => sentence.id === lastSentenceId) : null;
+          if (current && (!listenOnly || !requiresVision(current.en))) {
+            return { result: { en: current.en, zh: current.zh, state: requestedState }, sentenceId: current.id };
+          }
+          const next = nextPlanSentence(plan, lastSentenceId, listenOnly);
+          return { result: { en: next.en, zh: next.zh, state: requestedState }, sentenceId: next.sentenceId };
+        };
         try {
           while (true) {
             const timeoutId = window.setTimeout(() => talkController.abort(new DOMException('对话决策超时。', 'TimeoutError')), 25_000);
             try {
+              // 家长在设置页选的每轮决策模型随请求头传给服务端；服务端只接受白名单里的值。
+              const headers = appPassphraseHeaders({ 'Content-Type': 'application/json' });
+              const talkerModel = talkerModelRef.current?.();
+              if (talkerModel) headers.set('X-Talker-Model', talkerModel);
               const response = await fetch(apiUrl('/talk'), {
                 method: 'POST',
-                headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
+                headers,
                 body: requestBody,
                 signal: talkController.signal,
               });
               reportAppPassphraseRejected(response);
-              const data = await response.json().catch(() => ({})) as TalkResult & { error?: string; retryAfter?: number };
+              const data = await response.json().catch(() => ({})) as TalkResult & { error?: string; retryAfter?: number; fallback?: boolean };
               if (response.status === 429 && !retried) {
                 retried = true;
                 window.clearTimeout(timeoutId);
                 await waitForRetry(retryAfterSeconds(response, data), talkController.signal);
                 continue;
               }
-              if (!response.ok || !isTalkResult(data)) throw new Error(data.error || '对话结果格式不正确。');
+              if (!response.ok || !isTalkResult(data)) {
+                httpErrorCode = response.ok ? 'bad_payload' : httpPerformanceErrorCode(response.status);
+                throw new Error(data.error || '对话结果格式不正确。');
+              }
+              const serverFallback = data.fallback === true || response.headers.get('X-Talk-Fallback') === '1';
+              recordDecision('ok', serverFallback);
               dispatchLoop({ type: 'talkSucceeded', now: Date.now() });
               if (endingSessionRef.current) return;
+              // 服务端标了降级：这一句不是模型决定的，改说本地模板。
+              if (serverFallback) {
+                ({ result, sentenceId } = localReply());
+                degraded = true;
+                break;
+              }
+              // wait / end 不带句子：不能走"和上一句重复就换句卡"的兜底，否则不出声的决定会被换成一句朗读。
+              const decidedMove = resolveTalkMove(data);
+              if (decidedMove === 'wait' || decidedMove === 'end') {
+                result = data;
+                break;
+              }
               const repeated = requestedState !== 'recast' && normalizedEnglish(data.en) === normalizedEnglish(lastTalkEnglish);
               const matched = plan.sentences.find((sentence) => normalizedEnglish(sentence.en) === normalizedEnglish(data.en));
-              if (matched && !repeated) {
+              // 只听模式下服务端已经挡住视觉句；这里再兜一层，保证屏幕朝下时没有一句依赖“看这里”。
+              if (listenOnly && requiresVision(data.en)) {
+                const next = nextPlanSentence(plan, lastSentenceId, true);
+                result = next;
+                sentenceId = next.sentenceId;
+              } else if (matched && !repeated) {
                 result = { ...data, en: matched.en, zh: matched.zh };
                 sentenceId = matched.id;
               } else if (!repeated) {
                 result = data;
               } else {
-                const next = nextPlanSentence(plan, lastSentenceId);
+                const next = nextPlanSentence(plan, lastSentenceId, listenOnly);
                 result = next;
                 sentenceId = next.sentenceId;
               }
@@ -536,43 +808,96 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
               window.clearTimeout(timeoutId);
             }
           }
-        } catch {
+        } catch (error) {
           if (!isCurrentSession() || sequence !== talkSequenceRef.current) return;
+          recordDecision('error', true, httpErrorCode ?? performanceErrorCode(error));
           dispatchLoop({ type: 'talkFailed', now: Date.now() });
           if (endingSessionRef.current) return;
-          const next = nextPlanSentence(plan, lastSentenceId);
-          result = next;
-          sentenceId = next.sentenceId;
+          ({ result, sentenceId } = localReply());
+          degraded = true;
         } finally {
           if (talkAbortRef.current === talkController) talkAbortRef.current = null;
         }
         if (!isCurrentSession() || sequence !== talkSequenceRef.current || !activeRef.current || mutedRef.current || endingSessionRef.current) return;
-        const childHistory: TalkHistoryItem[] = childTurn ? [{ role: 'child', text: childUtterance }] : [];
-        talkHistory = [...talkHistory, ...childHistory, { role: 'assistant' as const, text: result.en }].slice(-20);
-        if (speakText(result.en, { childTurn, translation: result.zh, sentenceId: sentenceId || undefined })) {
+        // 这一轮不是模型决定的（服务端兜底或请求失败）：只通知家长界面，不打断孩子。
+        if (degraded) callbacksRef.current.onTalkDegraded?.();
+        // 快路径已经用本地模板接过这一轮：后台决策失败时不再补一句，也不读下一张句卡。
+        if (degraded && quickReplySpoken) {
+          scheduleAutoIdentify();
+          return;
+        }
+        const outcome = talkOutcome(result);
+        if (outcome.kind === 'wait') {
+          // 模型决定这一轮不出声：只更新会话状态让循环进入等待，不打断在播朗读。
+          if (childTurn && childUtterance && !quickReplySpoken) talkHistory = [...talkHistory, { role: 'child' as const, text: childUtterance }].slice(-20);
+          // 快路径的朗读还没收尾时由它的 response.done 推进循环，避免同一轮推进两次。
+          if (!quickReplySpoken) dispatchLoop({ type: 'speechFinished', now: Date.now() });
+          scheduleAutoIdentify();
+          return;
+        }
+        if (outcome.kind === 'end') {
+          callbacksRef.current.onMove('end');
+          finishLoop(SESSION_END_TEXT);
+          return;
+        }
+        // 新句子已经准备好，这时才让在播朗读让位；决策失败或被取代时原句不会被白白切断。
+        supersedePendingResponses();
+        cancelActiveResponse();
+        const childHistory: TalkHistoryItem[] = childTurn && !quickReplySpoken ? [{ role: 'child', text: childUtterance }] : [];
+        // 历史里同时留中文：提示词要看到上一轮的英文和中文，中英才不会各说各的。
+        talkHistory = [...talkHistory, ...childHistory, { role: 'assistant' as const, text: outcome.text, zh: result.zh }].slice(-20);
+        // 朗读不看句卡：句子照读，句卡只是给家长看的辅助信息，屏幕朝下也照常进行。
+        if (speakText(outcome.text, { childTurn, translation: result.zh, sentenceId: sentenceId || undefined })) {
+          // 只有真正读出去的那一句才算一次动作；读不出去的决策不进统计。
+          callbacksRef.current.onMove(outcome.move);
+          // 同一句被重述才累加；换句、孩子开口或换句卡兜底都从零开始。
+          recastCount = requestedState === 'recast' && normalizedEnglish(result.en) === normalizedEnglish(lastTalkEnglish) ? recastCount + 1 : 0;
           lastSentenceId = sentenceId;
           lastTalkEnglish = result.en;
+          lastTalkZh = result.zh;
           if (sentenceId) {
             plan = markSentenceUsed(plan, sentenceId);
             callbacksRef.current.onDailyPlanChange(plan);
           }
         }
+        scheduleAutoIdentify();
       }
 
-      const cancelActiveResponse = () => {
-        activeNarrationText = null;
+      const playbackSnapshot = (timing: { childTurn: boolean; learningCardId: string | null; sentenceId: string | null; translation: string | null } | null, interrupted: boolean): AssistantPlayback => ({
+        childTurn: timing?.childTurn ?? false,
+        learningCardId: timing?.learningCardId ?? null,
+        sentenceId: timing?.sentenceId ?? null,
+        translation: timing?.translation ?? null,
+        interrupted,
+      });
+
+      // 被打断的朗读只收尾气泡，不记曝光，也不算一次完整回合。
+      const finalizeInterrupted = (responseId: string, playback: AssistantPlayback) => {
+        const draft = draftsRef.current.get(responseId);
+        draftsRef.current.delete(responseId);
+        const text = (draft?.audio || draft?.text || '').trim();
+        if (text) callbacksRef.current.onAssistantDone(responseId, text, playback);
+      };
+
+      // 只作废排队中的旧朗读；更新的那条必须留着，否则它创建时会被误取消。
+      const supersedePendingResponses = () => {
         pendingSpeechResponses.forEach((response) => { response.cancelled = true; });
+      };
+
+      const cancelActiveResponse = () => {
         const responseId = activeResponseRef.current;
+        activeNarrationText = null;
         if (!responseId) return;
         const responseEstablished = responseTiming?.requestId === responseId;
+        const playback = playbackSnapshot(responseTiming, true);
         activeResponseRef.current = null;
         responseTiming = null;
         teachingResultReadyAt = null;
         speechStoppedAt = null;
-        draftsRef.current.delete(responseId);
+        finalizeInterrupted(responseId, playback);
         if (!responseEstablished) return;
         try {
-          sendEvent({ type: 'response.cancel' });
+          sendEvent({ type: 'response.cancel', response_id: responseId });
         } catch {
           return;
         }
@@ -604,11 +929,14 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
 
       function speakText(text: string, options: SpeechPlaybackOptions = {}) {
         if (!isCurrentSession() || !activeRef.current || mutedRef.current) return false;
+        // 留白期间不朗读：识物讲解和排队中的句子都要让位，等孩子先出声。
+        if (sessionLoopRef.current?.phase === 'silence') return false;
         if (activeResponseRef.current && activeNarrationText === text) return false;
         if (sessionLoopRef.current?.phase === 'waiting') {
           dispatchLoop({ type: 'externalSpeechStarted', now: Date.now() });
         }
         pendingTeachingRef.current = null;
+        supersedePendingResponses();
         cancelActiveResponse();
         activeNarrationText = text;
         try {
@@ -665,8 +993,10 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
 
         activeIdentificationRef.current = { task, generation };
         identifyingRef.current = true;
+        scheduleAutoIdentify();
         if (trigger === 'manual') {
           cancelPendingTalk();
+          supersedePendingResponses();
           cancelActiveResponse();
           updatePhase('listening');
         }
@@ -689,31 +1019,11 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           ) return;
           activeIdentificationRef.current = null;
           identifyingRef.current = false;
+          scheduleAutoIdentify();
           if (result.cancelled || result.taskStatus === 'cancelled' || result.taskStatus === 'expired') return;
           pendingTeachingRef.current = { task, trigger, result, generation, resultReadyAt: performance.now() };
           flushTeaching();
         })();
-      }
-
-      function startInactivityWatch() {
-        if (inactivityTimerRef.current) window.clearInterval(inactivityTimerRef.current);
-        inactivityTimerRef.current = window.setInterval(() => {
-          if (!isCurrentSession() || loopPausedRef.current) return;
-          const now = Date.now();
-          const loop = sessionLoopRef.current;
-          if (!shouldAutoIdentifyAfterLoopFailures({
-            active: activeRef.current,
-            muted: mutedRef.current,
-            cameraEnabled: cameraEnabledRef.current,
-            identifying: identifyingRef.current,
-            phase: phaseRef.current,
-            loopFailureCount: loop?.talkFailures || 0,
-            loopFailedAt: loop?.failureStartedAt || 0,
-            now,
-          })) return;
-          dispatchLoop({ type: 'autoIdentified', now });
-          requestIdentification('automatic_timeout');
-        }, 2_000);
       }
 
       async function handleModelEvent(event: MessageEvent, channel: RTCDataChannel) {
@@ -753,19 +1063,19 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           setActive(true);
           updatePhase('listening');
           const maxMs = settings.sessionMinutes * 60_000 || SESSION_MAX_MS;
-          sessionLoopRef.current = createSessionLoopState();
-          startInactivityWatch();
+          sessionLoopRef.current = createSessionLoopState({ pauseBonusMs: listenOnly ? LISTEN_ONLY_PAUSE_BONUS_MS : 0 });
+          scheduleAutoIdentify();
           sessionLimitTimerRef.current = window.setTimeout(() => {
             dispatchLoop({ type: 'sessionExpired', now: Date.now() });
           }, maxMs);
           dispatchLoop({ type: 'start', now: Date.now(), maxMs });
         } else if (type === 'input_audio_buffer.speech_started') {
+          // 只记下孩子出声，不取消在播朗读；等真实转写回来再由新句子接管，噪声就不会把句子截断。
           childSpeakingRef.current = true;
           dispatchLoop({ type: 'childSpeechStarted', now: Date.now() });
           callbacksRef.current.onChildSpeechStart();
           cancelPendingTalk();
-          cancelActiveResponse();
-          updatePhase('listening');
+          if (!activeResponseRef.current) updatePhase('listening');
         } else if (type === 'input_audio_buffer.speech_stopped') {
           childSpeakingRef.current = false;
           dispatchLoop({ type: 'childSpeechStopped', now: Date.now() });
@@ -830,21 +1140,17 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           recordResponseMilestone('realtime.first_audio_event');
           updatePhase('speaking');
         } else if (type === 'response.done') {
-          const response = message.response as { id?: string } | undefined;
+          const response = message.response as { id?: string; status?: string } | undefined;
           const responseId = String(response?.id || message.response_id || 'current');
           if (activeResponseRef.current !== responseId) {
-            draftsRef.current.delete(responseId);
+            finalizeInterrupted(responseId, playbackSnapshot(null, true));
             if (!activeResponseRef.current && !childSpeakingRef.current) flushTeaching();
             return;
           }
           const draft = draftsRef.current.get(responseId);
           const text = (draft?.audio || draft?.text || '').trim();
-          const playback = {
-            childTurn: responseTiming?.childTurn ?? false,
-            learningCardId: responseTiming?.learningCardId ?? null,
-            sentenceId: responseTiming?.sentenceId ?? null,
-            translation: responseTiming?.translation ?? null,
-          };
+          // 服务端提前结束的响应不算完整播放：不记曝光，循环照常推进以免卡住。
+          const playback = playbackSnapshot(responseTiming, String(response?.status || 'completed') !== 'completed');
           if (text) callbacksRef.current.onAssistantDone(responseId, text, playback);
           draftsRef.current.delete(responseId);
           activeNarrationText = null;
@@ -861,15 +1167,16 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           const response = message.response as { id?: string } | undefined;
           const responseId = String(response?.id || message.response_id || '');
           if (responseId && activeResponseRef.current !== responseId) {
-            draftsRef.current.delete(responseId);
+            finalizeInterrupted(responseId, playbackSnapshot(null, true));
             if (!activeResponseRef.current && !childSpeakingRef.current) flushTeaching();
             return;
           }
-          if (activeResponseRef.current) draftsRef.current.delete(activeResponseRef.current);
+          if (activeResponseRef.current) finalizeInterrupted(activeResponseRef.current, playbackSnapshot(responseTiming, true));
           activeNarrationText = null;
           activeResponseRef.current = null;
           responseTiming = null;
           updatePhase('listening');
+          scheduleAutoIdentify();
           flushTeaching();
         } else if (type === 'error' || type === 'session.error') {
           const error = message.error as { message?: string } | undefined;
@@ -880,16 +1187,17 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           }
           responseTiming = null;
           teachingResultReadyAt = null;
-          pendingSpeechResponses.forEach((response) => { response.cancelled = true; });
+          supersedePendingResponses();
           activeNarrationText = null;
           activeResponseRef.current = null;
           if (activeRef.current) updatePhase('listening');
+          scheduleAutoIdentify();
           callbacksRef.current.onError(error?.message || '芽芽暂时没有连上，请重新开始。');
           flushTeaching();
         }
       }
 
-      runtimeRef.current = { requestIdentification, speakText, setLoopMuted, setLoopPaused };
+      runtimeRef.current = { requestIdentification, speakText, setLoopMuted, setLoopPaused, suspendSession, rescheduleAutoIdentify: scheduleAutoIdentify };
       const bindDataChannel = (channel: RTCDataChannel) => {
         channelsRef.current.add(channel);
         channel.onopen = tryInitializeModel;
@@ -928,10 +1236,11 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       };
       pc.onconnectionstatechange = () => {
         if (!isCurrentSession()) return;
-        if (pc.connectionState === 'connected') tryInitializeModel();
-        if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-          callbacksRef.current.onError('实时连接中断了，请结束后重新开始。');
+        if (pc.connectionState === 'connected') {
+          tryInitializeModel();
+          return;
         }
+        applyLifecycleSignal({ type: 'connection', state: pc.connectionState });
       };
 
       updatePhase('connecting');
@@ -1002,7 +1311,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       stop();
       throw new Error(error instanceof DOMException ? cameraErrorMessage(error) : error instanceof Error ? error.message : '启动失败，请重试。');
     }
-  }, [stop, updatePhase]);
+  }, [applyLifecycleSignal, stop, updatePhase]);
 
   return {
     videoRef,

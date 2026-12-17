@@ -6,7 +6,6 @@ import {
   AGE_MONTHS,
   AGE_PROMPT_RULES,
   PLANNER_CONTENT_RULES,
-  TALK_STATE_MACHINE_RULES,
   VISION_EXAMPLE_RULE,
 } from '../src/lib/ageProfile.ts';
 import { getOrCreatePlan } from '../src/lib/dailyPlan.ts';
@@ -15,7 +14,8 @@ import { buildTutorInstructions } from '../src/lib/tutor.ts';
 import {
   buildPlanRequest,
   buildTalkRequest,
-  TALK_STATES,
+  TALK_MOVES,
+  TALK_MOVE_RULES,
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
@@ -53,12 +53,13 @@ test('planner, talker, and vision prompts all consume the same age profile', () 
 
   const talker = buildTalkRequest(validateTalkInput({ plan, history: [], childUtterance: 'ball', state: 'model' })).messages[0].content;
   assert.ok(talker.includes(AGE_PROMPT_RULES));
-  assert.ok(TALK_STATE_MACHINE_RULES.every((rule) => talker.includes(rule)));
-  assert.ok(TALK_STATES.every((state) => talker.includes(state)));
-  assert.match(talker, /3至5秒/);
-  assert.match(talker, /连续两次无回应/);
-  assert.match(talker, /只从今日句卡/);
-  assert.match(talker, /不编造/);
+  assert.ok(TALK_MOVE_RULES.every((rule) => talker.includes(rule)));
+  assert.ok(TALK_MOVES.every((move) => talker.includes(move)));
+  assert.match(talker, /先接住/);
+  assert.match(talker, /不超过 6 个词/);
+  assert.match(talker, /必须从引导句候选或今日句卡（plan.sentences）里选一句/);
+  assert.match(talker, /不要自己造新句子/);
+  assert.doesNotMatch(talker, /不编造|只从句卡选择|不追加第二个句子/);
 
   const visionInput = validateImageInput({ image: 'data:image/jpeg;base64,/9j/2Q==', point: null });
   const vision = buildVisionRequest(visionInput).messages[0].content;

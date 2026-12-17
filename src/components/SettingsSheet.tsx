@@ -1,20 +1,43 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, Database, Download, Globe2, LockKeyhole, Plus, Search, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Check, Database, Download, Globe2, LockKeyhole, Plus, Search, Server, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
 import { AGE_DESCRIPTION, AGE_LABEL } from '../lib/ageProfile';
-import { SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
+import { DEFAULT_PLAY_MODES, LESSON_SENTENCE_COUNT_OPTIONS, SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
 import { BOOK_PATTERNS } from '../lib/bookPatterns';
+import { TALKER_MODEL_OPTIONS, describeModel, isTalkerModel } from '../lib/modelInfo';
+import type { TalkerModel } from '../lib/modelInfo';
 import type { BookEntry, BookPage } from '../lib/books';
-import type { AppConfig, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
+import type { AppConfig, DefaultPlayMode, LessonSentenceCount, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
 import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
-import type { SessionRecord } from '../lib/sessions';
+import { SESSION_MOVES, type SessionMode, type SessionMove, type SessionMoveCounts, type SessionRecord } from '../lib/sessions';
+import { getPerformanceRecords, talkFallbackStats, type PerformanceRecord } from '../lib/performance';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
   js: '纯 JS 关键词检索',
   python: '本机 Python 向量检索',
   remote: '远程向量检索服务',
 };
+
+const MOVE_LABEL: Record<SessionMove, string> = {
+  ack: '接住孩子',
+  model: '示范',
+  recast: '重述',
+  expand: '扩展',
+  action: '动作回合',
+  next: '换句',
+  wait: '等待',
+  end: '收尾',
+};
+
+const MODE_LABEL: Record<SessionMode, string> = { realtime: '实时对话', audio: '音频课' };
+
+// 只列出真正发生过的动作；线上没有独立产出的动作不占位。
+function describeMoves(counts: SessionMoveCounts | undefined): string {
+  if (!counts) return '';
+  const safe: SessionMoveCounts = counts;
+  return SESSION_MOVES.filter((move) => safe[move] > 0).map((move) => `${MOVE_LABEL[move]} ${safe[move]}`).join('、');
+}
 
 interface SettingsSheetProps {
   open: boolean;
@@ -33,6 +56,10 @@ interface SettingsSheetProps {
   onBirthDate: (birthDate: string) => void;
   onWeeklyThemes: (themes: string[]) => void;
   onParticipationSignal: (enabled: boolean) => void;
+  onListenOnly: (enabled: boolean) => void;
+  onDefaultMode: (mode: DefaultPlayMode) => void;
+  onLessonSentenceCount: (count: LessonSentenceCount) => void;
+  onTalkerModel: (model: TalkerModel) => void;
   bookOptions: readonly { book: BookEntry; pages: readonly BookPage[] }[];
   onOpenBook: (book: BookEntry, pageIndex: number) => void;
   books: readonly BookEntry[];
@@ -45,17 +72,22 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, onListenOnly, onDefaultMode, onLessonSentenceCount, onTalkerModel, bookOptions, onOpenBook, books, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [bookSlug, setBookSlug] = useState('');
   const [bookPage, setBookPage] = useState(0);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [performanceRecords, setPerformanceRecords] = useState<PerformanceRecord[]>([]);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
+  }, [open]);
+  // 降级率来自本机性能采样，打开设置时读一次即可；家长页不给孩子看。
+  useEffect(() => {
+    if (open) setPerformanceRecords(getPerformanceRecords());
   }, [open]);
 
   const selectedBook = bookOptions.find((option) => option.book.slug === bookSlug) ?? bookOptions[0] ?? null;
@@ -69,6 +101,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
   const weekSessions = sessions.filter((session) => Date.parse(session.startedAt) >= weekStartTime);
   const childUtterances = weekSessions.reduce((total, session) => total + session.childUtterances, 0);
   const sessionDurationMs = weekSessions.reduce((total, session) => total + session.durationMs, 0);
+  const recentSessions = [...sessions].slice(-10).reverse();
   const weekSentences = new Map(curriculum.records
     .filter((record) => record.heardDates.some((date) => date >= weekStartDate))
     .map((record) => [record.sentenceId, { en: record.en, zh: record.zh, exposureCount: record.exposureCount }]));
@@ -167,6 +200,30 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <span><small>当前单元</small><strong>{getCurrentUnit(curriculum).theme}</strong></span>
           </div>
           <div className="week-progress-facts"><span>本周主动发声 <strong>{childUtterances}</strong> 次</span><span>总会话时长 <strong>{(sessionDurationMs / 60_000).toFixed(1)}</strong> 分钟</span></div>
+          <div className="session-facts">
+            <strong>每场会话（最近 10 场）</strong>
+            {recentSessions.length ? (
+              <ul>
+                {recentSessions.map((session, index) => {
+                  const talk = talkFallbackStats(performanceRecords, Date.parse(session.startedAt), session.durationMs);
+                  const moves = describeMoves(session.moveCounts);
+                  const voiceRate = session.turns ? Math.round(session.childUtterances / session.turns * 100) : null;
+                  return (
+                    <li key={`${session.startedAt}-${index}`}>
+                      <div>
+                        <strong>{new Date(session.startedAt).toLocaleString()}</strong>
+                        <small>{session.mode ? MODE_LABEL[session.mode] : '未标记模式'} · {(session.durationMs / 60_000).toFixed(1)} 分钟</small>
+                      </div>
+                      <p>孩子出声 {session.childUtterances} 次 / 芽芽 {session.turns} 句{voiceRate === null ? '' : `（出声率 ${voiceRate}%）`}</p>
+                      <p>{moves ? `用了动作：${moves}` : '用了动作：这场没有对话动作记录'}</p>
+                      <p>{talk.decisions ? `模型降级 ${talk.fallbacks}/${talk.decisions} 次（${Math.round(talk.fallbacks / talk.decisions * 100)}%）` : '模型降级：这场没有决策记录'}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p>还没有会话记录。</p>}
+            <p className="session-facts-note">只给家长看。降级 = 服务端走句卡兜底，或请求失败后改用句卡；旧会话没有动作和模式标记。</p>
+          </div>
           {weekSentences.size ? (
             <ul className="progress-sentences">
               {[...weekSentences.entries()].map(([id, sentence]) => <li key={id}><div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div><small>曝光 {sentence.exposureCount} 次</small></li>)}
@@ -202,7 +259,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section">
-          <div className="setting-title-row"><div><h3>英语示范语速</h3><p>实时由教学指令控速；普通点读用播放器降速并尽可能保持音高</p></div></div>
+          <div className="setting-title-row"><div><h3>英语示范语速</h3><p>实时由教学指令控速；普通点读和音频课用播放器降速并尽可能保持音高</p></div></div>
           <div className="speed-options">
             {SPEEDS.map((speed) => (
               <button type="button" key={speed.id} className={settings.speed === speed.id ? 'selected' : ''} onClick={() => onSpeed(speed.id)} aria-pressed={settings.speed === speed.id}>
@@ -218,6 +275,54 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <input type="checkbox" checked={settings.participationSignal} onChange={(event) => onParticipationSignal(event.target.checked)} />
             <span><strong>播放后 4 秒内孩子有发声时，把这次播放的复习间隔排得更长</strong><p>这是参与信号，只表示孩子有出声，不代表说得对或掌握；关闭时所有完整播放的节奏完全一致。</p></span>
           </label>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>只听模式</h3><p>只听模式适合屏幕朝下或锁屏前使用</p></div></div>
+          <label className="consent-row">
+            <input type="checkbox" checked={settings.listenOnly} onChange={(event) => onListenOnly(event.target.checked)} />
+            <span><strong>整场会话只靠声音成立</strong><p>开启后英文朗读固定用慢速，句间停顿各加 1 秒，芽芽不再说需要孩子看屏幕的指物、展示类句子；结束并重新开始实时学习后生效。音频课本身只听不互动，不受这个开关影响。</p></span>
+          </label>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>默认播放方式</h3><p>打开应用时先进入哪种方式；之后随时可以在顶部手动切换</p></div></div>
+          <div className="speed-options">
+            {DEFAULT_PLAY_MODES.map((item) => (
+              <button type="button" key={item.id} className={settings.defaultMode === item.id ? 'selected' : ''} onClick={() => onDefaultMode(item.id)} aria-pressed={settings.defaultMode === item.id}>
+                <strong>{item.name}</strong><small>{item.description}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>音频课句子数量</h3><p>一节音频课读几句；句卡不够时按顺序重复，语速沿用上面的英语示范语速</p></div></div>
+          <div className="speed-options session-duration-options">
+            {LESSON_SENTENCE_COUNT_OPTIONS.map((count) => (
+              <button type="button" key={count} className={settings.lessonSentenceCount === count ? 'selected' : ''} onClick={() => onLessonSentenceCount(count)} aria-pressed={settings.lessonSentenceCount === count}>
+                <strong>{count} 句</strong><small>{count === 12 ? '默认句数' : count < 12 ? '短课' : '长课'}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section className="settings-section">
+          <div className="setting-title-row"><div><h3>每轮决策模型</h3><p>芽芽每说一句之前，用这个模型决定下一句；切换后下一句立即生效，不用重新开始</p></div></div>
+          <label className="book-picker-field">
+            选择每轮决策模型
+            <select
+              aria-label="每轮决策模型"
+              value={settings.talkerModel}
+              onChange={(event) => {
+                const value = event.target.value;
+                if (isTalkerModel(value)) onTalkerModel(value);
+              }}
+            >
+              {TALKER_MODEL_OPTIONS.map((model) => <option key={model} value={model}>{model}</option>)}
+            </select>
+          </label>
+          <p className="book-picker-credit">{describeModel('talker', settings.talkerModel)}</p>
         </section>
 
         <section className="settings-section backup-section">
@@ -251,6 +356,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>
           <div className="info-row"><Plus size={20} /><div><strong>添加到 iPhone / iPad 主屏幕</strong><p className="inline-help">在 Safari 点 <Share size={15} /> 分享，再选“添加到主屏幕”。横屏、竖屏都可以使用。</p></div></div>
           <div className="info-row"><Search size={20} /><div><strong>当前检索模式：{config?.guideMode ? GUIDE_MODE_LABEL[config.guideMode] : '未知'}</strong></div></div>
+          <div className="info-row"><Server size={20} /><div><strong>当前使用的模型</strong><p>{describeModel('planner', config?.plannerModel)}；{describeModel('talker', settings.talkerModel)}；{describeModel('realtime', config?.realtimeModel)}</p></div></div>
         </section>
 
         <section className="settings-section">

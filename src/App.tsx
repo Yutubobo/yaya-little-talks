@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Camera, Check, FlaskConical, Hand, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
+import { CalendarDays, Camera, Check, FlaskConical, Hand, Headphones, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
 import { Brand } from './components/Brand';
+import { AudioLessonPanel } from './components/AudioLessonPanel';
 import { BookReader } from './components/BookReader';
 import { PassphraseGate } from './components/PassphraseGate';
 import { ChatPanel } from './components/ChatPanel';
@@ -11,6 +12,7 @@ import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
 import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
+import { beginAudioLessonSession, finishAudioLessonSession, type AudioLessonSession } from './lib/audioLesson';
 import {
   advanceUnitIfComplete,
   calculateAgeMonths,
@@ -34,11 +36,12 @@ import { parseWordCard } from './lib/tutor';
 import { advanceDialogueScaffold, applyGuideCandidate, createDialogueScaffold, extractObjectLabel, normalizeGuideSelection, reportScaffold } from './lib/rag';
 import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, recordPointAttempt, saveLearningProfile, startLearningSession } from './lib/learning';
 import { POINT_GAME_POOL, type PointGameItem } from './lib/pointGame';
-import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
-import { appendSession, loadSessions } from './lib/sessions';
+import { getOrCreatePlan, loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
+import type { TalkerModel } from './lib/modelInfo';
+import { appendSession, createMoveCounts, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
 import { VisionTaskManager } from './lib/visionTasks';
-import type { AppConfig, BoundingBox, ChatMessage, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
+import type { AppConfig, BoundingBox, ChatMessage, DefaultPlayMode, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, LessonSentenceCount, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
 import './styles.css';
 
 function practiceInvitation(english: string) {
@@ -66,6 +69,7 @@ export default function App() {
   const sessionStartedAtRef = useRef<number | null>(null);
   const sessionTurnsRef = useRef(0);
   const sessionChildUtterancesRef = useRef(0);
+  const sessionMoveCountsRef = useRef(createMoveCounts());
   const sessionAgeMonthsRef = useRef<number | null>(null);
   const lastObjectLabelRef = useRef('');
   const dialogueScaffoldRef = useRef<DialogueScaffoldState>(createDialogueScaffold());
@@ -85,7 +89,13 @@ export default function App() {
   const visionTasksRef = useRef(new VisionTaskManager());
   const [celebrating, setCelebrating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [degradedTurns, setDegradedTurns] = useState(0);
   const [pointGameOpen, setPointGameOpen] = useState(false);
+  const [lessonOpen, setLessonOpen] = useState(false);
+  const [lessonPreparing, setLessonPreparing] = useState(false);
+  const [modePromptOpen, setModePromptOpen] = useState(false);
+  const lessonSessionRef = useRef<AudioLessonSession | null>(null);
+  const defaultModeAppliedRef = useRef(false);
   const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number } | null>(null);
   const bookManifest = useMemo(() => loadBookManifest(), []);
   const micBeforeSpeechRef = useRef(false);
@@ -157,6 +167,14 @@ export default function App() {
     finishSentenceExposure(pending.sentence, new Date(pending.playedAt), false);
   }
 
+  // 音频课没有麦克风：只记"完整播放"，不产生参与信号，也就不会进 FSRS 的 Easy。
+  const recordAudioLessonExposure = useCallback((sentence: { id: string; en: string; zh: string }) => {
+    const playedAt = new Date();
+    if (lessonSessionRef.current) lessonSessionRef.current.sentences += 1;
+    const recorded = recordSentenceExposure(curriculumRef.current, sentence, playedAt, { childResponded: false, participationSignal: false });
+    commitCurriculum(advanceUnitIfComplete(recorded, playedAt));
+  }, [commitCurriculum]);
+
   const prepareCurriculum = useCallback((currentSettings: TutorSettings) => {
     const ageMonths = calculateAgeMonths(currentSettings.birthDate || null, new Date());
     const current = syncStageForAge({
@@ -227,7 +245,20 @@ export default function App() {
       durationMs: Math.max(0, Date.now() - startedAt),
       turns: sessionTurnsRef.current,
       childUtterances: sessionChildUtterancesRef.current,
+      moveCounts: { ...sessionMoveCountsRef.current },
+      mode: 'realtime',
     }));
+  }, []);
+
+  // 音频课和实时会话互斥：两边各自留一条会话汇总，先结束的一方先落盘。
+  const beginLessonRecord = useCallback(() => {
+    lessonSessionRef.current = beginAudioLessonSession(Date.now());
+  }, []);
+
+  const finishLessonRecord = useCallback(() => {
+    const record = finishAudioLessonSession(lessonSessionRef.current, Date.now());
+    lessonSessionRef.current = null;
+    if (record) setSessions(appendSession(record));
   }, []);
 
   const sessionAgeMonths = useCallback(
@@ -251,15 +282,20 @@ export default function App() {
     onChildNoResponse: () => {
       dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'no_response' });
     },
+    onMove: (move) => {
+      sessionMoveCountsRef.current[move] += 1;
+    },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });
       if (assistantFrameRef.current !== null) return;
       assistantFrameRef.current = window.requestAnimationFrame(flushAssistantMessages);
     },
     onAssistantDone: (responseId, text, playback) => {
-      sessionTurnsRef.current += 1;
       pendingAssistantMessagesRef.current.set(responseId, { text, translation: playback.translation || undefined, pending: false });
       flushAssistantMessages();
+      // 被打断的朗读只收尾气泡，不算完整播放，不记曝光。
+      if (playback.interrupted) return;
+      sessionTurnsRef.current += 1;
       if (playback.learningCardId) recordCardExposure(playback.learningCardId);
       if (playback.sentenceId) {
         const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
@@ -295,13 +331,21 @@ export default function App() {
       cancelPendingIdentification();
       showToast('今天的学习结束啦，明天再和芽芽一起说。');
     },
+    // 挂起（切后台、锁屏、麦克风被系统静音、连接中断）后的提醒：回到前台只提示，不自动重连。
+    onSessionSuspended: (message) => {
+      flushParticipationWindow();
+      flushAssistantMessages();
+      cancelPendingIdentification();
+      showToast(message);
+    },
     onError: showToast,
     onPlaybackBlocked: () => showToast('请点一下“听一听”开启声音，或检查设备静音开关。'),
+    onTalkDegraded: () => setDegradedTurns((count) => count + 1),
   }, () => ({
     objectLabel: lastObjectLabelRef.current,
     ageMonths: sessionAgeMonths(),
     scaffold: reportScaffold(dialogueScaffoldRef.current),
-  }));
+  }), () => settings.talkerModel);
   useEffect(() => {
     if (realtime.active) {
       if (sessionStartedAtRef.current === null) sessionStartedAtRef.current = Date.now();
@@ -310,7 +354,10 @@ export default function App() {
     finishSessionRecord();
   }, [finishSessionRecord, realtime.active]);
 
-  useEffect(() => () => finishSessionRecord(), [finishSessionRecord]);
+  useEffect(() => () => {
+    finishSessionRecord();
+    finishLessonRecord();
+  }, [finishLessonRecord, finishSessionRecord]);
 
   const { speak, stop: stopSpeech, speaking } = useSpeech();
 
@@ -364,7 +411,7 @@ export default function App() {
       await speak({
         text,
         voice: settings.voice,
-        speed: settings.speed,
+        speed: settings.listenOnly ? 'slow' : settings.speed,
         configured: Boolean(config?.configured),
         onPlaybackChange: playbackChange,
         onPlaybackEnd: learningCardId ? () => recordCardExposure(learningCardId) : undefined,
@@ -441,8 +488,10 @@ export default function App() {
     setPoint(null);
     setMessages([{ id: `welcome-${Date.now()}`, role: 'assistant', text: settings.persona.opening }]);
     setWord(null);
+    setDegradedTurns(0);
     sessionTurnsRef.current = 0;
     sessionChildUtterancesRef.current = 0;
+    sessionMoveCountsRef.current = createMoveCounts();
     sessionAgeMonthsRef.current = prepared.ageMonths;
     lastObjectLabelRef.current = '';
     resetDialogueScaffold();
@@ -540,6 +589,7 @@ export default function App() {
           ...identity,
           ageMonths: sessionAgeMonths(),
           scaffold: reportScaffold(dialogueScaffoldRef.current),
+          ...(settings.listenOnly ? { listenOnly: true } : {}),
         }),
         signal: task.controller.signal,
       });
@@ -621,8 +671,60 @@ export default function App() {
     realtime.toggleCamera();
   }, [realtime.toggleCamera]);
 
+  const openAudioLesson = async () => {
+    clearPendingAssistantMessages();
+    cancelPendingIdentification();
+    realtime.stop();
+    stopSpeech();
+    // 进入音频课前先结束实时会话并保存它的记录；上一次没播完的音频课也先落盘。
+    finishSessionRecord();
+    finishLessonRecord();
+    setPointGameOpen(false);
+    setBookSession(null);
+    setWord(null);
+    setPoint(null);
+    setBbox(null);
+    setLessonOpen(true);
+    if (dailyPlan) return;
+    setLessonPreparing(true);
+    try {
+      const prepared = prepareCurriculum(settings);
+      if (prepared.ageMonths < 23 || prepared.ageMonths > 36) {
+        showToast('当前课程支持 23–36 个月；清空出生日期可按 23 个月体验。');
+        setLessonOpen(false);
+        return;
+      }
+      const date = localDate();
+      const plan = await getOrCreatePlan(date, {
+        recentSentences: recentDailyPlanSentences(date),
+        ageMonths: prepared.ageMonths,
+        themes: settings.weeklyThemes.length ? settings.weeklyThemes : [prepared.unit.theme],
+        sentenceCandidates: prepared.candidates.map((sentence) => ({
+          id: sentence.sentenceId,
+          en: sentence.en,
+          zh: sentence.zh,
+          isNew: sentence.isNew,
+        })),
+      });
+      setDailyPlan(plan);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '今日句卡暂时没有准备好，请再试一次。');
+      setLessonOpen(false);
+    } finally {
+      setLessonPreparing(false);
+    }
+  };
+
+  // 提前结束和退出都走这里：面板卸载会停掉播放，这里负责把记录留下。
+  const closeAudioLesson = () => {
+    finishLessonRecord();
+    setLessonOpen(false);
+  };
+
   const changeMode = (next: 'live' | 'demo') => {
-    if (next === mode) return;
+    if (next === mode && !lessonOpen) return;
+    finishLessonRecord();
+    setLessonOpen(false);
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -633,6 +735,15 @@ export default function App() {
     setBbox(null);
     setMessages([{ id: `mode-${Date.now()}`, role: 'assistant', text: next === 'live' ? '准备好你发现的物品，开始后指给芽芽看吧！' : INITIAL_MESSAGE }]);
   };
+
+  // 默认播放模式只在打开时决定一次，之后家长随时可以手动切换。
+  useEffect(() => {
+    if (defaultModeAppliedRef.current) return;
+    if (!config?.configured || (config.passphraseRequired && !appPassphrase)) return;
+    defaultModeAppliedRef.current = true;
+    if (settings.defaultMode === 'ask') setModePromptOpen(true);
+    if (settings.defaultMode === 'audio-lesson') void openAudioLesson();
+  });
 
   const primaryAction = () => {
     if (mode === 'demo') {
@@ -666,6 +777,21 @@ export default function App() {
   };
   const updateParticipationSignal = (participationSignal: boolean) => {
     setSettings((current) => ({ ...current, participationSignal }));
+  };
+  const updateListenOnly = (listenOnly: boolean) => {
+    setSettings((current) => ({ ...current, listenOnly }));
+    if (realtime.active) showToast('只听模式已保存，结束并重新开始实时学习后生效。');
+  };
+  const updateDefaultMode = (defaultMode: DefaultPlayMode) => {
+    setSettings((current) => ({ ...current, defaultMode }));
+  };
+  const updateLessonSentenceCount = (lessonSentenceCount: LessonSentenceCount) => {
+    setSettings((current) => ({ ...current, lessonSentenceCount }));
+    if (lessonOpen) showToast('新的句数已保存，退出并重新进入音频课后生效。');
+  };
+  // 下一次 /api/talk 请求就会带上新的模型名，不需要重新建立实时连接。
+  const updateTalkerModel = (talkerModel: TalkerModel) => {
+    setSettings((current) => ({ ...current, talkerModel }));
   };
   const updateParentConsent = (accepted: boolean) => {
     setParentConsent(accepted);
@@ -752,8 +878,9 @@ export default function App() {
         <div className="header-actions">
           {config?.configured && (
             <div className="mode-switch" aria-label="学习模式">
-              <button type="button" className={mode === 'demo' ? 'selected' : ''} onClick={() => changeMode('demo')}><FlaskConical size={15} />演示</button>
-              <button type="button" className={mode === 'live' ? 'selected' : ''} onClick={() => changeMode('live')}><Camera size={15} />实时</button>
+              <button type="button" className={mode === 'demo' && !lessonOpen ? 'selected' : ''} onClick={() => changeMode('demo')}><FlaskConical size={15} />演示</button>
+              <button type="button" className={mode === 'live' && !lessonOpen ? 'selected' : ''} onClick={() => changeMode('live')}><Camera size={15} />实时</button>
+              <button type="button" className={lessonOpen ? 'selected' : ''} onClick={() => void openAudioLesson()}><Headphones size={15} />音频课</button>
             </div>
           )}
           <span className={`connection-pill ${realtime.active ? 'is-connected' : ''}`}>
@@ -771,7 +898,20 @@ export default function App() {
             <div><span className="eyebrow">LOOK · POINT · SAY</span><h1>小小世界，<em>一起说</em></h1></div>
             <span className="age-badge">{ageMonths} 个月 双语启蒙</span>
           </div>
-          {bookSession ? (
+          {lessonOpen ? (
+            <AudioLessonPanel
+              plan={dailyPlan}
+              preparing={lessonPreparing}
+              voice={settings.voice}
+              speed={settings.listenOnly ? 'slow' : settings.speed}
+              sentenceCount={settings.lessonSentenceCount}
+              onExposure={recordAudioLessonExposure}
+              onStart={beginLessonRecord}
+              onFinish={finishLessonRecord}
+              onEnd={closeAudioLesson}
+              onError={showToast}
+            />
+          ) : bookSession ? (
             <BookReader
               book={bookSession.book}
               pages={bookPagesForLevel(bookSession.book, bookLevel)}
@@ -843,15 +983,19 @@ export default function App() {
             <div><CalendarDays size={16} /><strong>今日句卡</strong><span>{dailyPlan?.scenario || '尚未生成'}</span></div>
             {dailyPlan?.themes?.length ? <p className="weekly-theme-summary">本周主题：{dailyPlan.themes.join('、')}</p> : null}
             {dailyPlan ? (
-              <ul className="daily-plan-sentences">
-                {dailyPlan.sentences.map((sentence) => (
-                  <li key={sentence.id}>
-                    <div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div>
-                    {sentence.isNew && <em>新句</em>}
-                    <small>说过 {sentence.usedCount} 次</small>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="daily-plan-sentences">
+                  {dailyPlan.sentences.map((sentence) => (
+                    <li key={sentence.id}>
+                      <div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div>
+                      {sentence.isNew && <em>新句</em>}
+                      <small>说过 {sentence.usedCount} 次</small>
+                    </li>
+                  ))}
+                </ul>
+                <p>句卡只给家长看，芽芽照读不依赖屏幕。</p>
+                {degradedTurns > 0 && <p>模型刚刚没有给出决定，芽芽改读了本地句卡（本次 {degradedTurns} 次）。</p>}
+              </>
             ) : <p>开始实时学习后生成，当天刷新也会保留。</p>}
           </section>
           <section className="object-library-summary" aria-label="本机物品库">
@@ -874,6 +1018,16 @@ export default function App() {
         onSubmit={submitAppPassphrase}
       />
 
+      {modePromptOpen && (
+        <div className="mode-prompt" role="dialog" aria-modal="true" aria-label="选择今天的学习方式">
+          <div className="mode-prompt-card">
+            <p>今天想用哪种方式？</p>
+            <button type="button" onClick={() => { setModePromptOpen(false); changeMode('live'); }}><Camera size={17} />实时对话</button>
+            <button type="button" onClick={() => { setModePromptOpen(false); void openAudioLesson(); }}><Headphones size={17} />音频课</button>
+          </div>
+        </div>
+      )}
+
       <SettingsSheet
         open={settingsOpen}
         settings={settings}
@@ -891,6 +1045,10 @@ export default function App() {
         onBirthDate={updateBirthDate}
         onWeeklyThemes={updateWeeklyThemes}
         onParticipationSignal={updateParticipationSignal}
+        onListenOnly={updateListenOnly}
+        onDefaultMode={updateDefaultMode}
+        onLessonSentenceCount={updateLessonSentenceCount}
+        onTalkerModel={updateTalkerModel}
         bookOptions={bookOptions}
         onOpenBook={openBook}
         books={bookManifest.books}

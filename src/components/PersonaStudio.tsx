@@ -92,6 +92,7 @@ export function PersonaStudio({ settings, busy, trialing, trials, onChange, onPr
         <span className="admin-persona-version">角色 v{settings.persona.version} · 知识 v{settings.persona.knowledgeVersion}</span>
       </div>
       <div className="admin-realtime-info"><FlaskConical size={18} /><span>流式回复、语义断句、插话取消和异步识物由提示词与实时事件代码共同执行。这里只编辑本机方案，不改变线上版本。</span></div>
+      <div className="admin-realtime-info"><CircleAlert size={18} /><span>当前实时会话只朗读，人设引导语暂不参与对话：儿童端实时通道只做语音识别和朗读；开场白只作为本地欢迎语显示，引导语只用于这里的实时探针和本地回归。</span></div>
 
       <div className="admin-persona-grid">
         <label>方案名称<input value={settings.persona.name} maxLength={60} onChange={(event) => updatePersona({ name: event.target.value })} /></label>

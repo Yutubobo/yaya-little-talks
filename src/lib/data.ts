@@ -1,5 +1,6 @@
 import { AGE_DESCRIPTION, AGE_INSTRUCTION, AGE_LABEL } from './ageProfile.ts';
-import type { AgeBand, SessionMinutes, SpeechSpeed, TutorPersona, TutorSettings, VoiceId, WordCard } from './types';
+import { DEFAULT_TALKER_MODEL } from './modelInfo.ts';
+import type { AgeBand, DefaultPlayMode, LessonSentenceCount, SessionMinutes, SpeechSpeed, TutorPersona, TutorSettings, VoiceId, WordCard } from './types';
 
 export const VOICES: Array<{
   id: VoiceId;
@@ -32,8 +33,8 @@ export const DEFAULT_PERSONA: TutorPersona = {
   id: 'yaya-bilingual-teacher',
   version: 1,
   name: '芽芽 · 中英双语启蒙外教',
-  opening: '嗨，我是芽芽！Hello! 你可以说中文，也可以说 English。指一指身边的东西，或者告诉我你想聊什么！',
-  guidance: '跟随孩子的兴趣自然开展中英双语对话，像耐心专业的幼儿外教一样引导，但不冒充真人。孩子说中文时用中文接住意思，再自然带出一个简单英语表达；孩子说英文时优先用简单英文回应，必要时用中文支持；混合语言也正常理解。根据孩子上一句话、当前物品和实际表现调整内容与节奏，不循环固定台词。多示范、少提问，以听、看、指和动作回应为主；孩子愿意开口时，用单词或极短短语温和承接。',
+  opening: '嗨，我是芽芽！Hello! 我们一起看、一起听。指一指身边的东西，或者说一个词，芽芽就接着说。',
+  guidance: '按 23 个月幼儿的节奏做中英双语启蒙：先听、先看、先指，再等孩子自己出声，不冒充真人。每轮只说一个词或两三个词的短句，英文用现在时，不问需要孩子作答的问题，也不说“你想聊什么”“跟芽芽说一句”这类要孩子描述或跟读整句的话。孩子说中文就用中文接住意思，再自然带出一个英文词；孩子说英文就用简单英文回应，必要时补一句中文；中英混合也照常理解。跟着孩子正在看的东西和刚刚发出的声音走，不循环固定台词，不追问“听懂了吗”，孩子不出声时安静等一等或再示范一次。',
   knowledgeVersion: 1,
   tags: [
     { id: 'bilingual', label: '中英双语', version: 1 },
@@ -44,7 +45,15 @@ export const DEFAULT_PERSONA: TutorPersona = {
 
 export const SESSION_MINUTE_OPTIONS: SessionMinutes[] = [4, 8, 12];
 
-export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', sessionMinutes: 8, ageBand: '3-4', birthDate: '', weeklyThemes: [], participationSignal: false, persona: DEFAULT_PERSONA };
+export const DEFAULT_PLAY_MODES: Array<{ id: DefaultPlayMode; name: string; description: string }> = [
+  { id: 'realtime', name: '实时对话', description: '打开后直接进入实时对话' },
+  { id: 'audio-lesson', name: '音频课', description: '打开后直接开始今天的音频课' },
+  { id: 'ask', name: '每次询问', description: '每次打开先选今天用哪种' },
+];
+
+export const LESSON_SENTENCE_COUNT_OPTIONS: LessonSentenceCount[] = [8, 12, 15];
+
+export const DEFAULT_SETTINGS: TutorSettings = { voice: 'Momo', speed: 'slow', sessionMinutes: 8, ageBand: '2-3', birthDate: '', weeklyThemes: [], participationSignal: false, listenOnly: false, defaultMode: 'realtime', lessonSentenceCount: 12, talkerModel: DEFAULT_TALKER_MODEL, persona: DEFAULT_PERSONA };
 
 export interface DemoObject extends WordCard {
   id: 'apple' | 'banana' | 'book' | 'cup';

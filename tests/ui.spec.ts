@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { WAIT_AFTER_MODEL_MS } from '../src/lib/sessionLoopConstants';
 import { completeIceGathering, completeResponse, emitRealtime, getPlanSentences, identifyResponse, installRealtimeHarness, releaseMedia, releaseRemoteDescription, realtimeDiagnostics, realtimeEvents, startRealtime } from './realtimeHarness';
 
 function spokenTexts(events: Array<Record<string, unknown>>) {
@@ -258,13 +259,13 @@ test('a silent timeout reports a no-response scaffold state to talk', async ({ p
   await expect.poll(() => talkRequests.length).toBe(1);
   expect(talkRequests[0].scaffold).toEqual({ level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 });
   await completeResponse(page, 'opening-silence', ['Hello there.']);
-  await page.clock.fastForward(4_000);
+  await page.clock.fastForward(WAIT_AFTER_MODEL_MS);
   await expect.poll(() => talkRequests.length).toBe(2);
-  expect(talkRequests[1].state).toBe('recast');
+  expect(talkRequests[1].state).toBe('action');
   expect(talkRequests[1].scaffold).toEqual({ level: 2, consecutive_no_response: 1, consecutive_english_responses: 0 });
   expect(guideRequests).toHaveLength(0);
   await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
-  await completeResponse(page, 'recast-silence', ['Hello there.']);
+  await completeResponse(page, 'nudge-silence', ['Hello there.']);
 });
 
 test('manual identification falls back to the short base answer when the server returns no guide', async ({ page }) => {
@@ -373,8 +374,13 @@ test('iPad and iPhone layouts keep controls usable without horizontal overflow',
 test('read-only realtime sends child turns to talk and stores identified objects locally', async ({ page }) => {
   const { identifyRequests, getOfferCount } = await installRealtimeHarness(page);
   const talkRequests: Array<{ childUtterance: string; state: string }> = [];
+  let releaseChildTalk: () => void = () => undefined;
+  // 孩子这一轮先由本地模板出声，等它读完再放模型句子。
+  const childTalk = new Promise<void>((resolve) => { releaseChildTalk = resolve; });
   await page.route('**/api/talk', async (route) => {
-    talkRequests.push(route.request().postDataJSON() as { childUtterance: string; state: string });
+    const request = route.request().postDataJSON() as { childUtterance: string; state: string };
+    talkRequests.push(request);
+    if (request.childUtterance) await childTalk;
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ en: 'Red apples.', zh: '红苹果。', state: 'model' }) });
   });
   await startRealtime(page);
@@ -394,6 +400,9 @@ test('read-only realtime sends child turns to talk and stores identified objects
   expect(talkRequests[0]).toMatchObject({ childUtterance: '', state: 'model' });
   expect(talkRequests[1]).toMatchObject({ childUtterance: '这是什么？', state: 'model' });
   await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
+  await completeResponse(page, 'quick-reply', ['Yes!']);
+  releaseChildTalk();
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(3);
   await completeResponse(page, 'child-answer', ['Red apples.']);
 
   await page.locator('.identify-button').click();
@@ -460,7 +469,9 @@ test('slow identification stays asynchronous and stale cancellation cannot inter
   await expect.poll(() => identifyRequests.length).toBe(1);
 
   await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'I like red. What about you?' });
-  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
+  // 本地模板先排一条，模型句子随后把它顶掉：两条 response.create 要各配一个 response.created。
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(3);
+  await emitRealtime(page, { type: 'response.created', response: { id: 'superseded-quick-reply' } });
   await emitRealtime(page, { type: 'response.created', response: { id: 'english-new-response' } });
   await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: 'english-new-response', delta: 'I like ' });
   releaseFirst();
@@ -684,13 +695,20 @@ test('automatic object change waits for current speech and never invents child s
   }));
   await startRealtime(page);
   let responseCount = 1;
+  // 孩子一直有动静但没有可用转写：会话不会走进留白收尾，决策失败照常累积。
+  const childNoise = async () => {
+    await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
+    await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
+  };
   for (let failure = 1; failure < 3; failure += 1) {
+    await childNoise();
     await page.clock.fastForward(4_000);
     responseCount += 1;
     await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(responseCount);
     await completeResponse(page, `automatic-failed-talk-${failure}`);
   }
   for (let elapsed = 4_000; elapsed <= 116_000; elapsed += 4_000) {
+    await childNoise();
     await page.clock.fastForward(4_000);
     responseCount += 1;
     await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBeGreaterThanOrEqual(responseCount);
@@ -1041,7 +1059,7 @@ test('persona studio saves, regresses, activates, and restores local versions on
   await expect(page.locator('.admin-persona-notice')).toContainText('没有发布网站');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}'));
   expect(saved.voice).toBe('Serena');
-  expect(saved.ageBand).toBe('3-4');
+  expect(saved.ageBand).toBe('2-3');
   expect(saved.birthDate).toBe('');
   expect(saved.persona.version).toBe(2);
   expect(saved.persona.tags[3].label).toBe('低延迟沟通');
@@ -1262,4 +1280,73 @@ test('家长设置的开源内容与许可入口列出每本绘本的署名、�
 
   await page.getByRole('button', { name: '收起署名' }).click();
   await expect(page.locator('.book-credits')).toHaveCount(0);
+});
+
+test('the device voice fallback finishes speaking before the failure toast appears', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash' }),
+  }));
+  await page.route('**/api/speak', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: '测试点读不可用' }) }));
+  await page.addInitScript(() => {
+    const target = window as unknown as { fallbackUtterances: SpeechSynthesisUtterance[] };
+    target.fallbackUtterances = [];
+    window.speechSynthesis.speak = (utterance) => { target.fallbackUtterances.push(utterance); };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await page.getByRole('button', { name: '试听声音' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { fallbackUtterances: SpeechSynthesisUtterance[] }).fallbackUtterances.length)).toBe(1);
+  await page.waitForTimeout(200);
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await page.evaluate(() => {
+    const utterance = (window as unknown as { fallbackUtterances: SpeechSynthesisUtterance[] }).fallbackUtterances[0];
+    utterance.onstart?.(new Event('start') as unknown as SpeechSynthesisEvent);
+    utterance.onend?.(new Event('end') as unknown as SpeechSynthesisEvent);
+  });
+  await expect(page.locator('.toast')).toContainText('已改用设备自带语音');
+});
+
+test('the parent can switch the per-turn decision model and it reaches the talk request', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.route('**/api/config', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      configured: true,
+      region: 'cn-beijing',
+      plannerModel: 'qwen4-max',
+      talkerModel: 'qwen3.8-omni-flash',
+      realtimeModel: 'qwen3.8-omni-flash-realtime',
+      visionModel: 'qwen3.8-omni-flash',
+      ttsModel: 'qwen3-tts-flash',
+    }),
+  }));
+  const talkModels: string[] = [];
+  await page.route('**/api/talk', async (route) => {
+    talkModels.push(route.request().headers()['x-talker-model'] || '');
+    const request = route.request().postDataJSON() as { state: string };
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ en: 'I like apples.', zh: '我喜欢苹果。', state: request.state }),
+    });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const dialog = page.locator('.settings-dialog');
+  await expect(dialog).toContainText('每日规划模型：qwen4-max（每天一次，复杂规划）');
+  await expect(dialog).toContainText('每轮决策模型：qwen3.8-omni-flash（支持音频输入）');
+  await page.getByLabel('每轮决策模型').selectOption('qwen3.7-plus');
+  await expect(dialog).toContainText('每轮决策模型：qwen3.7-plus（仅文本输入）');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').talkerModel)).toBe('qwen3.7-plus');
+  await page.getByRole('button', { name: '完成' }).click();
+
+  await page.getByRole('button', { name: '实时', exact: true }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
+  await emitRealtime(page, { type: 'session.created' });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'session.update')).toBe(true);
+  await emitRealtime(page, { type: 'session.updated' });
+  await expect.poll(() => talkModels.length).toBe(1);
+  expect(talkModels[0]).toBe('qwen3.7-plus');
 });
