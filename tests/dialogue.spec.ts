@@ -210,6 +210,15 @@ test('manual identification keeps the direct identify route and speaks its resul
   await completeResponse(page, 'direct-identify-speech', ['Apple.']);
 });
 
+test('a gateway HTML identify response shows a parent-readable message instead of a browser parse error', async ({ page }) => {
+  await installRealtimeHarness(page, (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"></html>' }));
+  await startRealtime(page);
+  await page.getByRole('button', { name: '点选识物' }).click();
+  const toast = page.locator('.toast');
+  await expect(toast).toContainText('这次没有看清楚，请再试一次。');
+  await expect(toast).not.toContainText(/JSON|SyntaxError|pattern/);
+});
+
 test('the realtime session turns off server-side auto responses and interruptions', async ({ page }) => {
   await installRealtimeHarness(page);
   await startRealtime(page);

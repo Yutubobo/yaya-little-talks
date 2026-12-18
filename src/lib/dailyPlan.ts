@@ -1,5 +1,6 @@
 import { AGE_MONTHS } from './ageProfile.ts';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from './access.ts';
+import { apiUrl } from './api.ts';
 import type { DailyPlanCandidate } from './types.ts';
 import { ackActionSentenceCandidates, parseParentThemes, themeSentenceCandidates } from './bookPatterns.ts';
 
@@ -163,7 +164,7 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
     .filter((candidate, index, all) => all.findIndex((item) => item.en.toLowerCase() === candidate.en.toLowerCase()) === index)
     .slice(0, MAX_SENTENCES);
   const allowedCandidates = candidates.length ? candidates : null;
-  const response = await (options.fetchImpl || fetch)(options.endpoint || '/api/plan', {
+  const response = await (options.fetchImpl || fetch)(options.endpoint || apiUrl('/plan'), {
     method: 'POST',
     headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({
@@ -176,8 +177,10 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
     signal: options.signal,
   });
   reportAppPassphraseRejected(response);
-  const data = await response.json() as Partial<DailyPlan> & { error?: string };
-  if (!response.ok) throw new Error(data.error || '今日句卡暂时没有准备好，请再试一次。');
+  // 网关或托管平台返回 HTML 时 Safari 会抛 DOMException，这里统一转成家长看得懂的提示。
+  const data = await response.json().catch(() => null) as (Partial<DailyPlan> & { error?: string }) | null;
+  if (!response.ok) throw new Error(data?.error || '今日句卡暂时没有准备好，请再试一次。');
+  if (!data) throw new Error('今日句卡格式不完整，请再试一次。');
   const plan = sanitizePlan({ ...data, date: normalizedDate, themes });
   if (!plan) throw new Error('今日句卡格式不完整，请再试一次。');
   const alignedPlan = allowedCandidates ? (() => {

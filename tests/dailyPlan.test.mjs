@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   DAILY_PLAN_STORAGE_KEY,
   getOrCreatePlan,
@@ -155,4 +156,23 @@ test('plan creation limits new sentences to five and rejects incomplete response
     fetchImpl: async () => planResponse({ scenario: '空计划', sentences: [], coreWords: [] }),
   }), /今日句卡格式不完整/);
   assert.equal(loadDailyPlan('2026-12-15', storage), null);
+});
+
+test('the plan request uses the deployed API base instead of a hardcoded dev path', () => {
+  const source = readFileSync(new URL('../src/lib/dailyPlan.ts', import.meta.url), 'utf8');
+  assert.match(source, /apiUrl\('\/plan'\)/);
+  assert.doesNotMatch(source, /'\/api\/plan'/);
+});
+
+test('an HTML plan response fails with a parent-readable message instead of a browser parse error', async () => {
+  const storage = memoryStorage();
+  const html = () => new Response('<!doctype html><html lang="zh-CN"></html>', { headers: { 'Content-Type': 'text/html' } });
+
+  await assert.rejects(() => getOrCreatePlan('2026-12-16', {
+    storage,
+    fetchImpl: async () => new Response('<!doctype html>', { status: 404, headers: { 'Content-Type': 'text/html' } }),
+  }), /今日句卡暂时没有准备好/);
+  await assert.rejects(() => getOrCreatePlan('2026-12-17', { storage, fetchImpl: html }), /今日句卡格式不完整/);
+  assert.equal(loadDailyPlan('2026-12-16', storage), null);
+  assert.equal(loadDailyPlan('2026-12-17', storage), null);
 });

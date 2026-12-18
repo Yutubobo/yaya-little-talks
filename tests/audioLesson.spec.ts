@@ -23,12 +23,14 @@ function speechWav(seconds: number) {
 interface HarnessOptions {
   // 写进 yaya-settings-v1 的家长设置；缺省字段由 sanitizeSettings 补默认值。
   settings?: Record<string, unknown>;
-  // offline 表示 /api/speak 直接断网，用来验证离线降级。
-  speak?: 'ok' | 'offline';
+  // offline 表示 /api/speak 直接断网，html 表示网关返回 HTML 页面，都用来验证降级。
+  speak?: 'ok' | 'offline' | 'html';
+  // false 表示设备没有 speechSynthesis，用来验证没有离线朗读可退时的提示。
+  offlineSpeech?: boolean;
 }
 
 async function installLessonHarness(page: Page, options: HarnessOptions = {}) {
-  const { settings = null, speak = 'ok' } = options;
+  const { settings = null, speak = 'ok', offlineSpeech = true } = options;
   let speakRequests = 0;
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
@@ -44,10 +46,11 @@ async function installLessonHarness(page: Page, options: HarnessOptions = {}) {
   await page.route('**/api/speak', (route) => {
     speakRequests += 1;
     if (speak === 'offline') return route.abort('failed');
+    if (speak === 'html') return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><html lang="zh-CN"></html>' });
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ audioUrl: '/__lesson-speech.wav' }) });
   });
   await page.route('**/__lesson-speech.wav', (route) => route.fulfill({ contentType: 'audio/wav', body: speechWav(0.4) }));
-  await page.addInitScript((seed: Record<string, unknown> | null) => {
+  await page.addInitScript(({ seed, speech }: { seed: Record<string, unknown> | null; speech: boolean }) => {
     localStorage.setItem('yaya-parent-consent-v1', JSON.stringify({ version: 1, acceptedAt: '2026-01-01T00:00:00.000Z' }));
     if (seed) localStorage.setItem('yaya-settings-v1', JSON.stringify(seed));
     const testWindow = window as unknown as { mediaCalls: string[]; mediaSessionActions: string[]; spokenTexts: string[] };
@@ -93,10 +96,10 @@ async function installLessonHarness(page: Page, options: HarnessOptions = {}) {
       onerror: (() => void) | null = null;
       constructor(text: string) { this.text = text; }
     }
-    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: FakeUtterance });
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { configurable: true, value: speech ? FakeUtterance : undefined });
     Object.defineProperty(window, 'speechSynthesis', {
       configurable: true,
-      value: {
+      value: speech ? {
         speak(utterance: FakeUtterance) {
           testWindow.spokenTexts.push(utterance.text);
           window.setTimeout(() => { utterance.onstart?.(); }, 0);
@@ -104,9 +107,9 @@ async function installLessonHarness(page: Page, options: HarnessOptions = {}) {
         },
         cancel() {},
         getVoices() { return []; },
-      },
+      } : undefined,
     });
-  }, settings);
+  }, { seed: settings, speech: offlineSpeech });
   return { getSpeakRequests: () => speakRequests };
 }
 
@@ -271,4 +274,20 @@ test('the 每次询问 default mode asks before starting and opens the lesson on
 
   await chooser.getByRole('button', { name: '音频课' }).click();
   await expect(page.getByRole('region', { name: '音频课' })).toBeVisible();
+});
+
+test('a gateway HTML speak response skips the sentence with a parent-readable reason when the device has no offline voice', async ({ page }) => {
+  test.setTimeout(60_000);
+  await installLessonHarness(page, { speak: 'html', offlineSpeech: false });
+  await page.goto('/');
+  await page.getByRole('button', { name: '音频课', exact: true }).click();
+
+  const panel = page.getByRole('region', { name: '音频课' });
+  const start = panel.getByRole('button', { name: '开始', exact: true });
+  await expect(start).toBeEnabled();
+  await start.click();
+
+  const notice = panel.locator('.audio-lesson-skip-notice');
+  await expect(notice).toContainText('语音合成失败');
+  await expect(notice).not.toContainText(/JSON|SyntaxError|pattern/);
 });

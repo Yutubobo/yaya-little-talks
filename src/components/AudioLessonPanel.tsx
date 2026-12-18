@@ -76,8 +76,9 @@ export function AudioLessonPanel({ plan, preparing, voice, speed, sentenceCount,
         signal: controller.signal,
       });
       reportAppPassphraseRejected(response);
-      const data = await response.json() as { audioUrl?: string; error?: string };
-      if (!response.ok || !data.audioUrl) throw new Error(data.error || `语音合成失败（${response.status}）`);
+      // 网关或托管平台返回 HTML 时 Safari 会抛 DOMException，这里统一转成家长看得懂的提示。
+      const data = await response.json().catch(() => null) as { audioUrl?: string; error?: string } | null;
+      if (!response.ok || !data?.audioUrl) throw new Error(data?.error || `语音合成失败（${response.status}）`);
       return data.audioUrl;
     } finally {
       window.clearTimeout(timer);

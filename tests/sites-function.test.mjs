@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHandler } from '../functions/handler.mjs';
 import worker from '../functions/worker.mjs';
 import { config as realtimeFunctionConfig } from '../netlify/functions/realtime.mjs';
@@ -233,6 +234,12 @@ test('Netlify functions declare separate per-IP realtime, identify, speech, and 
     assert.equal(config.path, path);
     assert.deepEqual(config.rateLimit, { windowLimit, windowSize: 60, aggregateBy: ['ip', 'domain'] });
   }
+});
+
+test('Netlify redirects legacy /api requests to the deployed function paths', () => {
+  const toml = readFileSync(new URL('../netlify.toml', import.meta.url), 'utf8');
+  assert.match(toml, /from = "\/api\/\*"/);
+  assert.match(toml, /to = "\/functions\/v1\/app\/:splat"/);
 });
 
 test('Cloudflare limits requests by connecting IP and fails closed when a limiter is unavailable', async () => {

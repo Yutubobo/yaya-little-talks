@@ -595,12 +595,14 @@ export default function App() {
       });
       reportAppPassphraseRejected(response);
       serverMs = serverTimingDuration(response);
-      const result = await response.json() as Identification & Partial<VisionTaskIdentity> & { error?: string; guide?: unknown };
+      // 网关或托管平台返回 HTML 时 Safari 会抛 DOMException，这里统一转成家长看得懂的提示。
+      const result = await response.json().catch(() => null) as (Identification & Partial<VisionTaskIdentity> & { error?: string; guide?: unknown }) | null;
       if (!manager.isCurrent(task)) return cancelled();
       if (!response.ok) {
         failureCode = httpPerformanceErrorCode(response.status);
-        throw new Error(result.error || '这次没有看清楚，请再试一次。');
+        throw new Error(result?.error || '这次没有看清楚，请再试一次。');
       }
+      if (!result) throw new Error('这次没有看清楚，请再试一次。');
       if (result.taskId !== identity.taskId || result.sessionId !== identity.sessionId || result.captureSeq !== identity.captureSeq) {
         failureCode = 'identity_mismatch';
         throw new Error('识物结果与当前画面不匹配，请再试一次。');
