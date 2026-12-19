@@ -325,6 +325,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         recentSentences: planRequest.recentSentences,
         ageMonths: planRequest.ageMonths,
         themes: planRequest.themes,
+        unitId: planRequest.unitId,
         sentenceCandidates: planRequest.sentenceCandidates,
         signal: controller.signal,
         endpoint: apiUrl('/plan'),

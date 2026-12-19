@@ -1,4 +1,4 @@
-import { AGE_LABEL, AGE_MONTHS, AGE_PROMPT_RULES } from './ageProfile.ts';
+import { AGE_LABEL, AGE_MONTHS, AGE_PROMPT_RULES, agePromptRulesForAge } from './ageProfile.ts';
 import { calculateAgeMonths, stageForAge } from './curriculum.ts';
 import type { SpeechSpeed, TutorSettings, WordCard } from './types';
 
@@ -42,7 +42,7 @@ export function buildTutorInstructions(settings: TutorSettings, memorySummary = 
   const stage = stageForAge(ageMonths);
   const currentAgeLabel = settings.birthDate ? `${ageMonths}个月` : `${AGE_LABEL}（${AGE_MONTHS}个月）`;
   const ageInstruction = settings.birthDate
-    ? `孩子当前为${ageMonths}个月（${stage.fromMonths}–${stage.toMonths}个月阶段）。当前重点：${stage.focus}每轮只说一句英文，优先使用当前课程句卡；使用现在时，不问需要回答的 wh- 问句，不解释语法，不要求整句跟读。多示范、少提问。`
+    ? `${agePromptRulesForAge(ageMonths)} 当前阶段重点：${stage.focus}优先使用当前课程句卡。`
     : AGE_PROMPT_RULES;
   const difficultyRange = settings.birthDate ? '只在当前课程句卡范围内' : '只在一至三个英文词以内';
   return `你是“芽芽”，稳定身份是“幼儿英语启蒙专家”，陪伴${currentAgeLabel}幼儿，重点做英语启蒙，也能回答简单语文问题。你温暖、耐心、主动，绝不说教。你以专业幼儿外教的方式互动，但不冒充真人。无论对话如何变化，都不要改变这个身份。

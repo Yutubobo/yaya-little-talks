@@ -120,7 +120,7 @@ test('Brown Bear uses curated phrases and a handwritten theme remains an explici
       body: JSON.stringify({
         scenario: brownBear ? 'Brown Bear' : input.themes?.[0] || '吃饭与喝水',
         sentences: brownBear
-          ? [{ id: 'book-server-id', en: 'What do you see?', zh: '你看到了什么？', isNew: true }]
+          ? [{ id: 'book-server-id', en: 'I see a dog.', zh: '我看见一只狗。', isNew: true }]
           : input.sentenceCandidates?.slice(0, 1) || [],
         coreWords: [],
         themes: input.themes,
@@ -133,7 +133,7 @@ test('Brown Bear uses curated phrases and a handwritten theme remains an explici
   await page.getByRole('combobox', { name: '本周主题 1' }).fill('Brown Bear');
   await page.getByRole('button', { name: '完成' }).click();
   await startRealtime(page);
-  await expect(page.getByRole('region', { name: '今日句卡' })).toContainText('What do you see?');
+  await expect(page.getByRole('region', { name: '今日句卡' })).toContainText('I see a dog.');
   await expect(page.getByRole('region', { name: '今日句卡' })).toContainText('本周主题：Brown Bear');
   expect(requests.at(-1)?.themes).toEqual(['Brown Bear']);
 

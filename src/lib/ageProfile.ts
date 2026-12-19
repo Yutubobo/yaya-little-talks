@@ -25,3 +25,47 @@ export const TALK_STATE_MACHINE_RULES = [
 ] as const;
 
 export const VISION_EXAMPLE_RULE = `example 必须是适合${AGE_LABEL}（${AGE_MONTHS}个月）孩子、贴近日常生活的1至3个英文词的短语，使用现在时，优先祈使句或名词短语。`;
+
+export interface AgeTeachingPolicy {
+  maxWords: number;
+  allowWh: boolean;
+  maxQuestions: 0 | 1;
+}
+
+export function teachingPolicyForAge(ageMonths: number): AgeTeachingPolicy {
+  const age = Number.isFinite(ageMonths) ? ageMonths : AGE_MONTHS;
+  // 5 词是历史硬上限；更小的年龄仍由提示词要求以 1–3 个词为主。
+  if (age < 27) return { maxWords: 5, allowWh: false, maxQuestions: 0 };
+  return { maxWords: 5, allowWh: true, maxQuestions: 1 };
+}
+
+export function countEnglishWords(text: string): number {
+  return text.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g)?.length || 0;
+}
+
+export function sentenceAllowedForAge(text: string, ageMonths: number): boolean {
+  if (typeof text !== 'string') return false;
+  const policy = teachingPolicyForAge(ageMonths);
+  const words = countEnglishWords(text);
+  if (words < 1 || words > policy.maxWords) return false;
+  const trimmed = text.trim();
+  if (!policy.allowWh && (trimmed.endsWith('?') || /^(?:what|why|how|who|when|which|where)\b/i.test(trimmed))) return false;
+  return true;
+}
+
+export function agePromptRulesForAge(ageMonths: number): string {
+  if (ageMonths === AGE_MONTHS) return AGE_PROMPT_RULES;
+  const age = Number.isFinite(ageMonths) ? Math.max(0, Math.floor(ageMonths)) : AGE_MONTHS;
+  if (age < 25) return `孩子当前为${age}个月（23–25个月阶段）。每轮只说一句英文；每句英文只含1至3个英文词；使用现在时；只用祈使句或名词短语；不问需要回答的 wh 问句；不解释语法；不要求整句跟读。多示范、少提问，不扩展到更长的短句和生活化表达。`;
+  if (age < 27) return `孩子当前为${age}个月（25–27个月阶段）。每轮只说一句英文；每句英文以2至3个英文词为主、硬上限为5个英文词；使用现在时；以祈使句和名词短语示范动作；不问需要回答的 wh 问句；不解释语法；不要求整句跟读。多示范、少提问，在洗澡和穿衣中建立动作联系。`;
+  if (age < 30) return `孩子当前为${age}个月（27–30个月阶段）。每轮只说一句英文；每句英文最多5个英文词；使用现在时；允许一个简单的 wh 问句（整轮最多一个问号）；不解释语法；不要求整句跟读。在共读和户外观察中做熟悉的替换和组合。`;
+  return `孩子当前为${age}个月（30–36个月阶段）。每轮只说一句英文；每句英文最多5个英文词；使用现在时；允许一个简单的 wh 问句（整轮最多一个问号）和一次轮流回应；不解释语法；不要求整句跟读。鼓励连贯生活表达和日常合作。`;
+}
+
+export function plannerContentRulesForAge(ageMonths: number): string {
+  if (ageMonths < 25) return PLANNER_CONTENT_RULES;
+  if (ageMonths < 27) {
+    return `返回至多20句。日常场景只从吃饭、洗澡、穿衣、玩、看书中选择。句卡必须是家长能立刻在真实生活中重复的短语，每句目标为2至3个英文词，硬上限为5个英文词；不使用问句；新句至多5句，其余用于复习。`;
+  }
+  return `返回至多20句。日常场景只从吃饭、洗澡、穿衣、玩、看书、整理和帮忙中选择。句卡必须是家长能立刻在真实生活中重复的短语，每句目标为2至5个英文词，硬上限为5个英文词；最多一个简单问句；新句至多5句，其余用于复习。`;
+}

@@ -8,7 +8,11 @@ import {
   PLANNER_CONTENT_RULES,
   TALK_STATE_MACHINE_RULES,
   VISION_EXAMPLE_RULE,
+  agePromptRulesForAge,
+  sentenceAllowedForAge,
+  teachingPolicyForAge,
 } from '../src/lib/ageProfile.ts';
+import { themeSentenceCandidates } from '../src/lib/bookPatterns.ts';
 import { getOrCreatePlan } from '../src/lib/dailyPlan.ts';
 import { DEFAULT_SETTINGS } from '../src/lib/data.ts';
 import { buildTutorInstructions } from '../src/lib/tutor.ts';
@@ -16,6 +20,7 @@ import {
   buildPlanRequest,
   buildTalkRequest,
   TALK_STATES,
+  normalizePlan,
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
@@ -96,4 +101,42 @@ test('daily plan requests use the fixed age without caller-supplied months', asy
   });
   assert.equal(body.ageMonths, AGE_MONTHS);
   assert.deepEqual(Object.keys(body).sort(), ['ageMonths', 'date', 'recentSentences']);
+});
+
+test('27 个月起才允许问句，服务端在输入和输出两端都执行同一月龄规则', () => {
+  assert.deepEqual(teachingPolicyForAge(23), { maxWords: 5, allowWh: false, maxQuestions: 0 });
+  assert.deepEqual(teachingPolicyForAge(25), { maxWords: 5, allowWh: false, maxQuestions: 0 });
+  assert.deepEqual(teachingPolicyForAge(27), { maxWords: 5, allowWh: true, maxQuestions: 1 });
+  assert.deepEqual(teachingPolicyForAge(36), { maxWords: 5, allowWh: true, maxQuestions: 1 });
+  assert.equal(sentenceAllowedForAge('What do you see?', 23), false);
+  assert.equal(sentenceAllowedForAge('What do you see?', 25), false);
+  assert.equal(sentenceAllowedForAge('What do you see?', 27), true);
+  assert.equal(sentenceAllowedForAge('This has six words right here.', 30), false);
+  assert.equal(sentenceAllowedForAge('More milk.', 23), true);
+
+  assert.deepEqual(themeSentenceCandidates(['Brown Bear'], [], 23).map((item) => item.en), ['I see a dog.', 'Look at the cat.']);
+  assert.ok(themeSentenceCandidates(['Brown Bear'], [], 27).some((item) => item.en === 'What do you see?'));
+  assert.match(agePromptRulesForAge(30), /孩子当前为30个月（30–36个月阶段）/);
+  assert.match(agePromptRulesForAge(30), /允许一个简单的 wh 问句/);
+  assert.match(agePromptRulesForAge(25), /不问需要回答的 wh 问句/);
+
+  const olderPlan = {
+    scenario: '看书',
+    sentences: [{ en: 'What do you see?', zh: '你看见了什么？', isNew: true }],
+    coreWords: [],
+  };
+  const olderTalk = validateTalkInput({ plan: olderPlan, history: [], childUtterance: '', state: 'model', ageMonths: 30 });
+  assert.equal(olderTalk.plan.sentences[0].en, 'What do you see?');
+  const olderPrompt = buildTalkRequest(olderTalk).messages[0].content;
+  assert.match(olderPrompt, /孩子当前为30个月（30–36个月阶段）/);
+  assert.match(olderPrompt, /整段回复最多一个问号/);
+  assert.throws(() => validateTalkInput({ plan: olderPlan, history: [], state: 'model', ageMonths: 23 }), /没有合规的英文句子/);
+  const tooYoung = validatePlanInput({
+    ageMonths: 23,
+    date: '2026-12-20',
+    recentSentences: [],
+    sentenceCandidates: [{ id: 'q', en: 'What do you see?', zh: '你看见了什么？', isNew: true }],
+  });
+  assert.equal(tooYoung.sentenceCandidates, undefined);
+  assert.throws(() => normalizePlan(JSON.stringify({ scenario: '看书', sentences: [{ en: 'What do you see?', zh: '你看见了什么？' }], coreWords: [] }), tooYoung), /没有合规/);
 });

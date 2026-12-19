@@ -268,7 +268,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         });
         if (!response.ok) throw new Error('talk upstream failed');
         const data = await response.json();
-        return json(normalizeTalk(extractDialogueContent(data)));
+        return json(normalizeTalk(extractDialogueContent(data), input));
       } catch {
         return json(fallbackTalk(input.plan, input.history));
       }

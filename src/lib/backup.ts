@@ -6,6 +6,7 @@ import {
   SESSIONS_VERSION,
 } from './sessions.ts';
 import type { SessionRecord } from './sessions.ts';
+import { GUIDED_LESSON_STORAGE_KEY, migrateGuidedLessonProgress, type GuidedLessonProgress } from './guidedLesson.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
@@ -50,6 +51,7 @@ export interface Backup {
   dailyPlan: BackupDailyPlanStore;
   curriculum: BackupCurriculum;
   sessions: SessionRecord[];
+  guidedLessons?: GuidedLessonProgress;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -267,6 +269,29 @@ function validateSessions(value: unknown): void {
   });
 }
 
+function validateGuidedLessons(value: unknown): void {
+  const progress = objectValue(value);
+  if (!progress) throw new Error('备份字段 guidedLessons 类型错误，应为对象。');
+  expectVersion(progress, 'guidedLessons');
+  expectStringArray(required(progress, 'completedUnitIds', 'guidedLessons'), 'guidedLessons.completedUnitIds');
+  expectNonNegativeInteger(required(progress, 'sessionCount', 'guidedLessons'), 'guidedLessons.sessionCount');
+  if (required(progress, 'lastPlayedAt', 'guidedLessons') !== null) {
+    const playedAt = expectString(progress.lastPlayedAt, 'guidedLessons.lastPlayedAt');
+    if (!isIsoTimestamp(playedAt)) throw new Error('备份字段 guidedLessons.lastPlayedAt 必须是有效的 ISO 时间字符串。');
+  }
+  const summary = progress.lastSummary;
+  if (summary === null) return;
+  const raw = objectValue(summary);
+  if (!raw) throw new Error('备份字段 guidedLessons.lastSummary 类型错误，应为对象或 null。');
+  expectString(required(raw, 'unitId', 'guidedLessons.lastSummary'), 'guidedLessons.lastSummary.unitId');
+  for (const field of ['targetCount', 'independentCount', 'supportedCount', 'totalAttempts']) {
+    expectNonNegativeInteger(required(raw, field, 'guidedLessons.lastSummary'), `guidedLessons.lastSummary.${field}`);
+  }
+  if (typeof required(raw, 'finished', 'guidedLessons.lastSummary') !== 'boolean') {
+    throw new Error('备份字段 guidedLessons.lastSummary.finished 类型错误，应为布尔值。');
+  }
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -278,6 +303,7 @@ function validateBackup(value: unknown): Backup {
   validateDailyPlan(required(backup, 'dailyPlan', ''));
   validateCurriculum(required(backup, 'curriculum', ''));
   validateSessions(required(backup, 'sessions', ''));
+  if (Object.prototype.hasOwnProperty.call(backup, 'guidedLessons')) validateGuidedLessons(backup.guidedLessons);
   return backup as unknown as Backup;
 }
 
@@ -348,7 +374,8 @@ function learningForBackup(value: unknown): BackupLearningProfile {
 
 export function createBackup(storage: StorageLike | null, now = new Date()): Backup {
   if (Number.isNaN(now.getTime())) throw new Error('导出时间无效，无法创建备份。');
-  return {
+  const rawGuided = readJson(storage, GUIDED_LESSON_STORAGE_KEY);
+  const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
     settings: compatible(readJson(storage, SETTINGS_STORAGE_KEY) ?? null, () => null, validateSettings),
@@ -357,6 +384,9 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
     curriculum: compatible(readJson(storage, CURRICULUM_STORAGE_KEY), defaultCurriculum, validateCurriculum),
     sessions: loadSessions(storage),
   };
+  // 旧版本没有这项数据时保持旧备份形状；存在时随备份一起导出、校验与恢复。
+  if (rawGuided !== undefined) backup.guidedLessons = migrateGuidedLessonProgress(rawGuided);
+  return backup;
 }
 
 function serialized(value: unknown): string {
@@ -384,6 +414,7 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
     [CURRICULUM_STORAGE_KEY, serialized(backup.curriculum)],
     [SESSIONS_STORAGE_KEY, serialized({ version: SESSIONS_VERSION, sessions: backup.sessions })],
   ];
+  if (backup.guidedLessons) values.push([GUIDED_LESSON_STORAGE_KEY, serialized(backup.guidedLessons)]);
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
   try {
     for (const [key, value] of values) storage.setItem(key, value);

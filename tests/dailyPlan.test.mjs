@@ -156,3 +156,41 @@ test('plan creation limits new sentences to five and rejects incomplete response
   }), /今日句卡格式不完整/);
   assert.equal(loadDailyPlan('2026-12-15', storage), null);
 });
+
+test('getOrCreatePlan changes cards when age, unit, themes, or candidates change and still reuses the exact scope', async () => {
+  const storage = memoryStorage();
+  let requests = 0;
+  const candidates = [{ id: 'meal-more-milk', en: 'More milk.', zh: '再来点牛奶。', isNew: true }];
+  const fetchImpl = async (_url, init) => {
+    requests += 1;
+    const body = JSON.parse(init.body);
+    const candidate = body.sentenceCandidates[0];
+    return planResponse({
+      scenario: `第 ${requests} 张句卡`,
+      sentences: [{ en: candidate.en, zh: candidate.zh, isNew: candidate.isNew }],
+      coreWords: [],
+    });
+  };
+  const base = { storage, fetchImpl, ageMonths: 23, unitId: 'unit-23-meals', themes: ['吃饭'], sentenceCandidates: candidates };
+  const first = await getOrCreatePlan('2026-12-15', base);
+  assert.ok(first.scopeKey);
+  assert.equal((await getOrCreatePlan('2026-12-15', { ...base, sentenceCandidates: [...candidates] })).scenario, first.scenario);
+  assert.equal(requests, 1);
+
+  const nextAge = await getOrCreatePlan('2026-12-15', { ...base, ageMonths: 25 });
+  assert.notEqual(nextAge.scopeKey, first.scopeKey);
+  assert.equal(requests, 2);
+  const nextUnit = await getOrCreatePlan('2026-12-15', { ...base, unitId: 'unit-23-play' });
+  assert.notEqual(nextUnit.scopeKey, nextAge.scopeKey);
+  assert.equal(requests, 3);
+  const nextTheme = await getOrCreatePlan('2026-12-15', { ...base, themes: ['洗澡'] });
+  assert.notEqual(nextTheme.scopeKey, nextUnit.scopeKey);
+  assert.equal(requests, 4);
+  const nextCandidates = [{ id: 'meal-more-water', en: 'More water.', zh: '再来点水。', isNew: false }];
+  const nextWords = await getOrCreatePlan('2026-12-15', { ...base, sentenceCandidates: nextCandidates });
+  assert.notEqual(nextWords.scopeKey, nextTheme.scopeKey);
+  assert.equal(requests, 5);
+  assert.equal((await getOrCreatePlan('2026-12-15', { ...base, sentenceCandidates: nextCandidates })).scopeKey, nextWords.scopeKey);
+  assert.equal(requests, 5);
+  assert.equal(loadDailyPlan('2026-12-15', storage).scopeKey, nextWords.scopeKey);
+});

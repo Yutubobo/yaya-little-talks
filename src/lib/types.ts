@@ -171,6 +171,7 @@ export interface DailyPlanRequest {
   recentSentences: string[];
   ageMonths?: number;
   themes?: string[];
+  unitId?: string;
   sentenceCandidates?: DailyPlanCandidate[];
 }
 

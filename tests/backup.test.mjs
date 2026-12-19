@@ -249,3 +249,56 @@ test('every invalid field type is rejected before any storage write', () => {
     assert.equal(target.writes, writes);
   }
 });
+
+test('guided lesson progress is exported, validated, and restored when present', () => {
+  const GUIDED_KEY = 'yaya-guided-lessons-v1';
+  const progress = {
+    version: 1,
+    completedUnitIds: ['unit-23-meals'],
+    sessionCount: 2,
+    lastPlayedAt: '2026-11-21T08:00:00.000Z',
+    lastSummary: {
+      unitId: 'unit-23-play',
+      targetCount: 3,
+      independentCount: 3,
+      supportedCount: 0,
+      totalAttempts: 4,
+      finished: true,
+    },
+  };
+  const source = populatedStorage();
+  source.setItem(GUIDED_KEY, JSON.stringify(progress));
+  const backup = createBackup(source, NOW);
+  assert.deepEqual(backup.guidedLessons, progress);
+
+  const target = populatedStorage();
+  importAll(JSON.stringify(backup), target);
+  assert.deepEqual(JSON.parse(target.getItem(GUIDED_KEY)), progress);
+  assert.deepEqual(createBackup(target, NOW).guidedLessons, progress);
+
+  const oldTarget = populatedStorage();
+  const oldBackup = createBackup(oldTarget, NOW);
+  assert.equal('guidedLessons' in oldBackup, false);
+  importAll(oldBackup, oldTarget);
+  assert.equal(oldTarget.getItem(GUIDED_KEY), null);
+
+  const invalidCases = [
+    (value) => { value.version = 2; },
+    (value) => { value.completedUnitIds = 'unit-23-meals'; },
+    (value) => { value.sessionCount = -1; },
+    (value) => { value.lastPlayedAt = 'not-a-date'; },
+    (value) => { value.lastSummary.independentCount = '3'; },
+    (value) => { value.lastSummary.finished = 'yes'; },
+  ];
+  for (const mutate of invalidCases) {
+    const input = structuredClone(backup);
+    mutate(input.guidedLessons);
+    const destination = populatedStorage();
+    destination.setItem(GUIDED_KEY, JSON.stringify(progress));
+    const before = destination.snapshot();
+    const writes = destination.writes;
+    assert.throws(() => importAll(input, destination), /类型错误|版本不符|有效|整数/);
+    assert.deepEqual(destination.snapshot(), before);
+    assert.equal(destination.writes, writes);
+  }
+});

@@ -1,4 +1,5 @@
 import type { DailyPlanCandidate } from './types.ts';
+import { AGE_MONTHS, sentenceAllowedForAge } from './ageProfile.ts';
 
 export interface BookPhrase {
   readonly en: string;
@@ -254,13 +255,18 @@ export function parseParentThemes(themes: readonly string[]): ParsedParentTheme[
     });
 }
 
-export function themeSentenceCandidates(themes: readonly string[], recentSentences: readonly string[] = []): DailyPlanCandidate[] {
+export function themeSentenceCandidates(
+  themes: readonly string[],
+  recentSentences: readonly string[] = [],
+  ageMonths: number = AGE_MONTHS,
+): DailyPlanCandidate[] {
   const recent = new Set(recentSentences.map((sentence) => sentence.trim().toLowerCase()));
   const seen = new Set<string>();
   return parseParentThemes(themes).flatMap((item) => item.kind === 'book'
     ? item.patterns.flatMap((pattern, index) => {
       const normalized = pattern.en.toLowerCase();
       if (seen.has(normalized)) return [];
+      if (!sentenceAllowedForAge(pattern.en, ageMonths)) return [];
       seen.add(normalized);
       return [{
         id: `book-${item.book.id}-${index + 1}`,

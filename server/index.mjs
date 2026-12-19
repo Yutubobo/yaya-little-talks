@@ -302,7 +302,7 @@ app.post('/api/talk', talkLimiter, async (req, res) => {
     });
     if (!response.ok) throw new Error('talk upstream failed');
     const data = await response.json();
-    res.json(normalizeTalk(extractDialogueContent(data)));
+    res.json(normalizeTalk(extractDialogueContent(data), input));
   } catch {
     res.json(fallbackTalk(input.plan, input.history));
   }

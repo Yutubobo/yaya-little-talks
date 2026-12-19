@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Camera, Check, FlaskConical, Hand, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
+import { BookOpen, CalendarDays, Camera, Check, FlaskConical, Hand, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
 import { Brand } from './components/Brand';
 import { BookReader } from './components/BookReader';
+import { GuidedLesson } from './components/GuidedLesson';
 import { PassphraseGate } from './components/PassphraseGate';
 import { ChatPanel } from './components/ChatPanel';
 import { LearningStage } from './components/LearningStage';
@@ -34,6 +35,7 @@ import { parseWordCard } from './lib/tutor';
 import { advanceDialogueScaffold, applyGuideCandidate, createDialogueScaffold, extractObjectLabel, normalizeGuideSelection, reportScaffold } from './lib/rag';
 import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, recordPointAttempt, saveLearningProfile, startLearningSession } from './lib/learning';
 import { POINT_GAME_POOL, type PointGameItem } from './lib/pointGame';
+import { getGuidedLesson, loadGuidedLessonProgress, recordGuidedLessonProgress, saveGuidedLessonProgress, selectGuidedLessonUnit, type GuidedLesson as GuidedLessonModel, type GuidedLessonSummary } from './lib/guidedLesson';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -86,6 +88,8 @@ export default function App() {
   const [celebrating, setCelebrating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [pointGameOpen, setPointGameOpen] = useState(false);
+  const [guidedLesson, setGuidedLesson] = useState<GuidedLessonModel | null>(null);
+  const [guidedProgress, setGuidedProgress] = useState(loadGuidedLessonProgress);
   const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number } | null>(null);
   const bookManifest = useMemo(() => loadBookManifest(), []);
   const micBeforeSpeechRef = useRef(false);
@@ -140,6 +144,10 @@ export default function App() {
     saveCurriculumState(curriculum);
   }, [curriculum]);
 
+  useEffect(() => {
+    saveGuidedLessonProgress(guidedProgress);
+  }, [guidedProgress]);
+
   // 评级只记录"完整播放"；开启参与信号后，播放结束 4 秒内孩子有发声才记为 Easy
   function finishSentenceExposure(sentence: { id: string; en: string; zh: string }, playedAt: Date, childResponded: boolean) {
     const recorded = recordSentenceExposure(curriculumRef.current, sentence, playedAt, {
@@ -168,7 +176,7 @@ export default function App() {
       current,
       ageMonths,
       unit: getCurrentUnit(current),
-      candidates: selectDailySentences(current, new Date(), null),
+      candidates: selectDailySentences(current, new Date(), current.lastSelectedSentenceId),
     };
   }, [commitCurriculum]);
 
@@ -383,6 +391,8 @@ export default function App() {
     stopSpeech();
     clearPendingAssistantMessages();
     realtime.setLoopPaused(true);
+    setGuidedLesson(null);
+    setBookSession(null);
     setPointGameOpen(true);
   };
 
@@ -391,6 +401,33 @@ export default function App() {
     realtime.setLoopPaused(false);
   };
 
+  const guidedLessonOpen = guidedLesson !== null;
+  const openGuidedLesson = useCallback(() => {
+    const unitId = selectGuidedLessonUnit(getCurrentUnit(curriculumRef.current).stageId, guidedProgress);
+    const lesson = unitId ? getGuidedLesson(unitId) : null;
+    if (!lesson) {
+      showToast('这个阶段暂时没有可用的导学小课堂，请稍后再试。');
+      return;
+    }
+    cancelPendingIdentification();
+    stopSpeech();
+    clearPendingAssistantMessages();
+    realtime.setLoopPaused(true);
+    setPointGameOpen(false);
+    setBookSession(null);
+    setSettingsOpen(false);
+    setGuidedLesson(lesson);
+  }, [cancelPendingIdentification, clearPendingAssistantMessages, guidedProgress, realtime.setLoopPaused, showToast, stopSpeech]);
+
+  const closeGuidedLesson = useCallback(() => {
+    setGuidedLesson(null);
+    realtime.setLoopPaused(false);
+  }, [realtime.setLoopPaused]);
+
+  const completeGuidedLesson = useCallback((summary: GuidedLessonSummary) => {
+    setGuidedProgress((current) => recordGuidedLessonProgress(current, summary));
+  }, []);
+
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number) => {
     cancelPendingIdentification();
@@ -398,6 +435,7 @@ export default function App() {
     clearPendingAssistantMessages();
     realtime.setLoopPaused(true);
     setPointGameOpen(false);
+    setGuidedLesson(null);
     setSettingsOpen(false);
     setBookSession({ book, pageIndex });
   }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.setLoopPaused, stopSpeech]);
@@ -454,6 +492,7 @@ export default function App() {
         date,
         recentSentences: recentDailyPlanSentences(date),
         ageMonths: prepared.ageMonths,
+        unitId: prepared.unit.id,
         themes: settings.weeklyThemes.length ? settings.weeklyThemes : [prepared.unit.theme],
         sentenceCandidates: prepared.candidates.map((sentence) => ({
           id: sentence.sentenceId,
@@ -631,6 +670,7 @@ export default function App() {
     setWord(null);
     setPoint(null);
     setBbox(null);
+    setGuidedLesson(null);
     setMessages([{ id: `mode-${Date.now()}`, role: 'assistant', text: next === 'live' ? '准备好你发现的物品，开始后指给芽芽看吧！' : INITIAL_MESSAGE }]);
   };
 
@@ -702,6 +742,7 @@ export default function App() {
       commitCurriculum(loadCurriculumState());
       setDailyPlan(loadDailyPlan(localDate()));
       setSessions(loadSessions());
+      setGuidedProgress(loadGuidedLessonProgress());
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -781,6 +822,16 @@ export default function App() {
               configured={Boolean(config?.configured)}
               onClose={closeBook}
             />
+          ) : guidedLessonOpen && guidedLesson ? (
+            <GuidedLesson
+              key={guidedLesson.unitId}
+              lesson={guidedLesson}
+              voice={settings.voice}
+              speed={settings.speed}
+              configured={Boolean(config?.configured)}
+              onComplete={completeGuidedLesson}
+              onClose={closeGuidedLesson}
+            />
           ) : pointGameOpen ? (
             <ListenAndPoint
               pool={POINT_GAME_POOL}
@@ -827,6 +878,9 @@ export default function App() {
                 </button>
                 <button type="button" className="point-game-button" onClick={openPointGame}>
                   <Hand size={20} /><span>听词点图</span>
+                </button>
+                <button type="button" className="guided-lesson-button" onClick={openGuidedLesson}>
+                  <BookOpen size={20} /><span>跟芽芽上课</span>
                 </button>
                 {(starting || realtime.active) && (
                   <button type="button" className="stop-button" onClick={() => { flushAssistantMessages(); cancelPendingIdentification(); realtime.stop(); stopSpeech(); }} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>

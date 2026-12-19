@@ -89,7 +89,7 @@ test('plan reports an upstream timeout', async () => {
   assert.match((await response.json()).error, /超时/);
 });
 
-test('talk returns one short sentence from TALKER_MODEL', async () => {
+test('talk only returns canonical English and Chinese from the current plan', async () => {
   const handler = createHandler(getEnv, async (url, options) => {
     const payload = JSON.parse(options.body);
     assert.equal(String(url).includes('llm-dialogue-test.cn-beijing.maas.aliyuncs.com'), true);
@@ -97,11 +97,18 @@ test('talk returns one short sentence from TALKER_MODEL', async () => {
     assert.deepEqual(payload.modalities, ['text']);
     assert.deepEqual(payload.response_format, { type: 'json_object' });
     assert.equal(JSON.parse(payload.messages[1].content).childUtterance, '苹果');
-    return modelResponse({ en: 'I see apples.', zh: '我看见苹果。', state: 'recast' });
+    return modelResponse({ en: 'i like  apples.', zh: '模型自己改的译文。', state: 'recast' });
   });
   const response = await handler(post('talk', talkInput));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { en: 'I see apples.', zh: '我看见苹果。', state: 'recast' });
+  assert.deepEqual(await response.json(), { en: 'I like apples.', zh: '我喜欢苹果。', state: 'recast' });
+});
+
+test('talk rejects off-plan model output and falls back to a plan sentence', async () => {
+  const handler = createHandler(getEnv, async () => modelResponse({ en: 'I see apples.', zh: '我看见苹果。', state: 'recast' }));
+  const response = await handler(post('talk', talkInput));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { en: 'Hello there.', zh: '你好。', state: 'next' });
 });
 
 test('talk falls back to the plan for malformed model JSON', async () => {

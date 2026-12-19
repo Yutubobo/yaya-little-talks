@@ -371,11 +371,17 @@ export function createCurriculumState(birthDate: DateInput | null = null, now: D
 
 export function syncStageForAge(state: CurriculumState, ageMonths: number): CurriculumState {
   const stage = stageForAge(ageMonths);
-  if (getCurrentUnit(state).stageId === stage.id) return state;
+  const currentUnit = getCurrentUnit(state);
+  const stageUnits = unitsForStage(stage.id);
+  if (currentUnit.stageId === stage.id) {
+    if (!state.completedUnitIds.includes(currentUnit.id)) return state;
+    const nextUnit = stageUnits.find((unit) => !state.completedUnitIds.includes(unit.id));
+    return nextUnit ? { ...state, currentUnitId: nextUnit.id, lastSelectedSentenceId: null } : state;
+  }
+  const nextUnit = stageUnits.find((unit) => !state.completedUnitIds.includes(unit.id)) || stageUnits[0];
   return {
     ...state,
-    currentUnitId: unitsForStage(stage.id)[0].id,
-    reviewSentenceIds: [],
+    currentUnitId: nextUnit.id,
     lastSelectedSentenceId: null,
   };
 }
@@ -596,8 +602,9 @@ export function advanceUnitIfComplete(state: CurriculumState, now: DateInput = n
   const timestamp = timestampOrNull(now);
   if (!timestamp || !isUnitComplete(state)) return state;
   const unit = getCurrentUnit(state);
-  const unitIndex = UNITS.findIndex((candidate) => candidate.id === unit.id);
-  const nextUnit = UNITS[unitIndex + 1] || null;
+  const stageUnits = unitsForStage(unit.stageId);
+  const unitIndex = stageUnits.findIndex((candidate) => candidate.id === unit.id);
+  const nextUnit = stageUnits.slice(unitIndex + 1).find((candidate) => !state.completedUnitIds.includes(candidate.id)) || null;
   if (!nextUnit && state.completedUnitIds.includes(unit.id)) return state;
 
   const records = new Map(state.records.map((record) => [record.sentenceId, record]));
@@ -609,15 +616,20 @@ export function advanceUnitIfComplete(state: CurriculumState, now: DateInput = n
   const completedUnitIds = state.completedUnitIds.includes(unit.id)
     ? state.completedUnitIds
     : [...state.completedUnitIds, unit.id];
+  const milestones = {
+    ...state.milestones,
+    firstUnitCompletedAt: state.milestones.firstUnitCompletedAt || timestamp,
+  };
+  // 一个阶段的内容全部完成时留在本单元复习；等孩子实际月龄进入下一阶段再切课，避免刚推进就被年龄同步拨回去。
+  if (!nextUnit) {
+    return { ...state, completedUnitIds, milestones };
+  }
   return {
     ...state,
-    currentUnitId: nextUnit?.id || unit.id,
+    currentUnitId: nextUnit.id,
     reviewSentenceIds: carryIds,
     completedUnitIds,
-    milestones: {
-      ...state.milestones,
-      firstUnitCompletedAt: state.milestones.firstUnitCompletedAt || timestamp,
-    },
+    milestones,
   };
 }
 

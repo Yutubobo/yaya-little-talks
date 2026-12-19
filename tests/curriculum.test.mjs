@@ -312,12 +312,29 @@ test('unit completion needs every core sentence in FSRS review state with three 
   assert.ok(advanced.reviewSentenceIds.every((id) => nextCard.some((sentence) => sentence.sentenceId === id && !sentence.isNew)));
 });
 
-test('finishing the last unit of a stage advances to the next stage', () => {
+test('finishing the last unit of a stage stays in review until the child enters the next stage', () => {
   const finalUnit = unitsForStage('stage-23-25').at(-1);
   const state = completedState(finalUnit.id);
   const advanced = advanceUnitIfComplete(state, '2026-12-10T08:00:00.000Z');
-  assert.equal(advanced.currentUnitId, unitsForStage('stage-25-27')[0].id);
+  assert.equal(advanced.currentUnitId, finalUnit.id);
   assert.ok(advanced.completedUnitIds.includes(finalUnit.id));
+  assert.equal(advanced.milestones.firstUnitCompletedAt, '2026-12-10T08:00:00.000Z');
+  assert.deepEqual(advanceUnitIfComplete(advanced, '2026-12-11T08:00:00.000Z'), advanced);
+
+  const nextStageUnits = unitsForStage('stage-25-27');
+  const switched = syncStageForAge({
+    ...advanced,
+    reviewSentenceIds: [finalUnit.targetSentences[0].id],
+  }, 25);
+  assert.equal(switched.currentUnitId, nextStageUnits[0].id);
+  assert.deepEqual(switched.reviewSentenceIds, [finalUnit.targetSentences[0].id]);
+  assert.ok(switched.completedUnitIds.includes(finalUnit.id));
+  const skippedCompleted = syncStageForAge({
+    ...switched,
+    completedUnitIds: [...switched.completedUnitIds, nextStageUnits[0].id],
+  }, 26);
+  assert.equal(skippedCompleted.currentUnitId, nextStageUnits[1].id);
+
   const unfinished = {
     ...state,
     records: state.records.map((record, index) => index === 0 ? { ...record, reps: 2 } : record),

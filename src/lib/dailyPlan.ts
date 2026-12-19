@@ -23,6 +23,8 @@ export interface DailyPlan {
   sentences: DailySentence[];
   coreWords: Array<{ en: string; zh: string }>;
   themes?: string[];
+  // 当天的年龄阶段、课程单元、主题和候选句指纹；任一变化都会换一张新句卡。
+  scopeKey?: string;
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
@@ -40,6 +42,7 @@ export interface GetOrCreatePlanOptions {
   recentSentences?: string[];
   ageMonths?: number;
   themes?: string[];
+  unitId?: string;
   sentenceCandidates?: DailyPlanCandidate[];
 }
 
@@ -88,7 +91,28 @@ function sanitizePlan(value: unknown): DailyPlan | null {
     return en && zh ? [{ en, zh }] : [];
   }).slice(0, 12);
   const themes = (Array.isArray(raw.themes) ? raw.themes : []).map((theme) => text(theme, 40)).filter(Boolean).slice(0, 3);
-  return { date, scenario, sentences, coreWords, ...(themes.length ? { themes } : {}) };
+  const scopeKey = text(raw.scopeKey, 8_000);
+  return { date, scenario, sentences, coreWords, ...(themes.length ? { themes } : {}), ...(scopeKey ? { scopeKey } : {}) };
+}
+
+function dailyPlanScopeKey(input: {
+  ageMonths: number;
+  unitId: string;
+  themes: string[];
+  candidates: DailyPlanCandidate[] | null;
+}): string {
+  return JSON.stringify({
+    version: 1,
+    ageMonths: input.ageMonths,
+    unitId: input.unitId,
+    themes: input.themes,
+    candidates: input.candidates?.map((candidate) => [
+      candidate.id,
+      candidate.en.trim().toLowerCase(),
+      candidate.zh.trim(),
+      candidate.isNew === true,
+    ]) || null,
+  });
 }
 
 function loadDailyPlans(storage: StorageLike | null): DailyPlan[] {
@@ -149,15 +173,17 @@ export function recentDailyPlanSentences(date: string, storage: StorageLike | nu
 
 export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOptions = {}): Promise<DailyPlan> {
   const storage = options.storage === undefined ? browserStorage() : options.storage;
-  const existing = loadDailyPlan(date, storage);
-  if (existing) return existing;
   const normalizedDate = validDate(date);
   if (!normalizedDate) throw new Error('句卡日期不正确。');
   const ageMonths = options.ageMonths ?? AGE_MONTHS;
   const recentSentences = options.recentSentences || recentDailyPlanSentences(normalizedDate, storage);
   const themes = parseParentThemes(options.themes || []).map((theme) => theme.theme);
   const curriculumCandidates = options.sentenceCandidates?.length ? options.sentenceCandidates.slice(0, MAX_SENTENCES) : null;
-  const candidates = [...themeSentenceCandidates(themes, recentSentences), ...curriculumCandidates || []]
+  const unitId = text(options.unitId, 100);
+  const scopeKey = dailyPlanScopeKey({ ageMonths, unitId, themes, candidates: curriculumCandidates });
+  const existing = loadDailyPlan(normalizedDate, storage);
+  if (existing && existing.scopeKey === scopeKey) return existing;
+  const candidates = [...themeSentenceCandidates(themes, recentSentences, ageMonths), ...curriculumCandidates || []]
     .filter((candidate, index, all) => all.findIndex((item) => item.en.toLowerCase() === candidate.en.toLowerCase()) === index)
     .slice(0, MAX_SENTENCES);
   const allowedCandidates = candidates.length ? candidates : null;
@@ -176,7 +202,7 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
   reportAppPassphraseRejected(response);
   const data = await response.json() as Partial<DailyPlan> & { error?: string };
   if (!response.ok) throw new Error(data.error || '今日句卡暂时没有准备好，请再试一次。');
-  const plan = sanitizePlan({ ...data, date: normalizedDate, themes });
+  const plan = sanitizePlan({ ...data, date: normalizedDate, themes, scopeKey });
   if (!plan) throw new Error('今日句卡格式不完整，请再试一次。');
   const alignedPlan = allowedCandidates ? (() => {
     const usedIds = new Set<string>();

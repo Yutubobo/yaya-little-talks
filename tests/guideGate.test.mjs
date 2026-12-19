@@ -144,9 +144,10 @@ test('the talker prompt carries server-retrieved candidates and the scaffolding 
   const guide = buildTalkGuide(input);
   assert.ok(guide.candidates.length > 0 && guide.candidates.length <= 3);
   const prompt = buildTalkRequest(input, guide).messages[0].content;
-  assert.match(prompt, /优先从候选里选一句/);
-  assert.match(prompt, /只能输出候选句或今日句卡里的句子，不得改写成新的问句/);
-  assert.match(prompt, /level 1–2 时整段回复最多一个问号，level 1 允许没有问号/);
+  assert.match(prompt, /引导句参考/);
+  assert.match(prompt, /参考句不是最终输出/);
+  assert.match(prompt, /最终输出的 en 和 zh 都必须逐字来自今日句卡 plan\.sentences/);
+  assert.match(prompt, /整段回复不使用问号，也不把参考句改写成问句/);
   assert.match(prompt, /连续无回应 ≥2 次时只用最短的命名类短语/);
   assert.match(prompt, /当前连续无回应：2 次/);
   for (const candidate of guide.candidates) assert.ok(prompt.includes(candidate.text), candidate.text);

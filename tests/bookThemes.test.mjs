@@ -67,16 +67,17 @@ test('Brown Bear endpoint normalization drops invented book sentences', () => {
   const validated = validatePlanInput(input(['brown-bear']));
   const request = buildPlanRequest(validated);
   assert.match(request.messages[0].content, /内置绘本只使用 themes 中提供的 patterns/);
-  assert.ok(validated.sentenceCandidates.some((item) => item.en === 'What do you see?'));
+  assert.ok(validated.sentenceCandidates.some((item) => item.en === 'I see a dog.'));
+  assert.equal(validated.sentenceCandidates.some((item) => item.en === 'What do you see?'), false, '23 个月不使用 wh 问句');
   const normalized = normalizePlan(JSON.stringify({
     scenario: '动物',
     sentences: [
-      { en: 'What do you see?', zh: '你看见了什么？', isNew: false },
+      { en: 'I see a dog.', zh: '我看见一只狗。', isNew: false },
       { en: 'I see a wizard.', zh: '我看见巫师。', isNew: true },
     ],
     coreWords: [],
   }), validated);
-  assert.deepEqual(normalized.sentences, [{ id: 'book-brown-bear-2', en: 'What do you see?', zh: '你看见了什么？', isNew: true }]);
+  assert.deepEqual(normalized.sentences, [{ id: 'book-brown-bear-1', en: 'I see a dog.', zh: '我看见一只狗。', isNew: true }]);
 });
 
 test('weekly themes migrate from old settings and persist at most three entries', () => {
