@@ -1,0 +1,95 @@
+{
+  "id": "bed",
+  "reviewed": false,
+  "milestone": "m-home",
+  "en": "bed",
+  "zh": "床",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White bed.",
+      "Blue bed.",
+      "Brown bed."
+    ],
+    "shape": [
+      "Big bed.",
+      "Small bed.",
+      "Long bed."
+    ],
+    "action": [
+      "Make the bed.",
+      "Lie on the bed.",
+      "Get in bed."
+    ],
+    "sound": [
+      "Rustle, rustle!",
+      "Bounce, bounce!"
+    ],
+    "use": [
+      "Time for bed.",
+      "Put the teddy in bed."
+    ],
+    "count": [
+      "One bed.",
+      "Two beds.",
+      "My bed."
+    ]
+  },
+  "scenes": [
+    {
+      "id": "bed-s1",
+      "setup": "卧室里有一张小床。",
+      "lines": [
+        "Bed!"
+      ],
+      "invite": "Say bed!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bed-s2",
+      "setup": "孩子把小熊放到床上。",
+      "lines": [
+        "Put the teddy in bed."
+      ],
+      "invite": "Say bed!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bed-s3",
+      "setup": "孩子钻进被窝。",
+      "lines": [
+        "Get in bed."
+      ],
+      "invite": "Say bed!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bed-s4",
+      "setup": "睡前，家长给孩子盖好被子。",
+      "lines": [
+        "Time for bed."
+      ],
+      "invite": "Say bed!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bed-s5",
+      "setup": "早上起来，把被子铺平。",
+      "lines": [
+        "Make the bed."
+      ],
+      "invite": "Say bed!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Bed!",
+    "Time for bed.",
+    "My bed."
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "bread",
+  "reviewed": false,
+  "milestone": "m-eating",
+  "en": "bread",
+  "zh": "面包",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White bread.",
+      "Brown bread."
+    ],
+    "shape": [
+      "Square bread.",
+      "Thick bread.",
+      "Thin bread."
+    ],
+    "action": [
+      "Cut the bread.",
+      "Toast the bread.",
+      "Butter the bread."
+    ],
+    "sound": [
+      "Crunch, crunch!",
+      "Crumble, crumble!"
+    ],
+    "use": [
+      "Eat the bread.",
+      "Dip the bread."
+    ],
+    "count": [
+      "One slice.",
+      "Two slices.",
+      "More bread!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "bread-s1",
+      "setup": "早餐桌上放着一片吐司。",
+      "lines": [
+        "Bread!"
+      ],
+      "invite": "Say bread!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bread-s2",
+      "setup": "家长把面包切成小块。",
+      "lines": [
+        "Cut the bread."
+      ],
+      "invite": "Say bread!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bread-s3",
+      "setup": "孩子把面包泡进牛奶里。",
+      "lines": [
+        "Dip the bread."
+      ],
+      "invite": "Say bread!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bread-s4",
+      "setup": "孩子自己拿着面包啃。",
+      "lines": [
+        "Crunch, crunch!"
+      ],
+      "invite": "Say bread!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bread-s5",
+      "setup": "面包屑掉在桌上，孩子用手指蘸起来。",
+      "lines": [
+        "More bread!"
+      ],
+      "invite": "Say bread!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Bread!",
+    "Brown bread.",
+    "Eat the bread."
+  ]
+}

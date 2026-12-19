@@ -10,9 +10,31 @@ export function withSecurityHeaders(response) {
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 
-export function isSameOriginRequest(request) {
-  if (request.headers.get('sec-fetch-site')?.toLowerCase() === 'cross-site') return false;
+export function parseAllowedOrigins(value) {
+  const origins = new Set();
+  for (const entry of String(value || '').split(',').map((item) => item.trim()).filter(Boolean)) {
+    try {
+      const url = new URL(entry);
+      if (['http:', 'https:'].includes(url.protocol) && !url.username && !url.password) origins.add(url.origin);
+    } catch {
+      // 无法解析的条目不进入白名单，配置错误不会放大访问范围。
+    }
+  }
+  return origins;
+}
+
+export function isAllowedOrigin(origin, allowedOrigins) {
+  try {
+    return allowedOrigins.has(new URL(origin).origin);
+  } catch {
+    return false;
+  }
+}
+
+export function isSameOriginRequest(request, allowedOrigins = new Set()) {
   const origin = request.headers.get('origin');
+  if (origin && isAllowedOrigin(origin, allowedOrigins)) return true;
+  if (request.headers.get('sec-fetch-site')?.toLowerCase() === 'cross-site') return false;
   if (!origin) return true;
   try {
     const requestUrl = new URL(request.url);

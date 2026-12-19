@@ -10,6 +10,8 @@
     "dev": "node server/index.mjs",
     "dev:https": "node server/index.mjs --https",
     "books:build": "node scripts/build-books.mjs",
+    "content:extract": "node scripts/extract-bookdash.mjs",
+    "content:build": "node scripts/build-content.mjs",
     "prebuild": "node scripts/build-books.mjs",
     "build": "tsc --noEmit && vite build",
     "prebuild:sites": "node scripts/build-books.mjs",

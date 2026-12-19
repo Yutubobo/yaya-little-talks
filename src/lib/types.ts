@@ -202,6 +202,7 @@ export interface TalkResult {
 export interface AppConfig {
   configured: boolean;
   passphraseRequired?: boolean;
+  deploymentMode?: 'local' | 'netlify';
   region: string;
   realtimeModel: string;
   visionModel: string;

@@ -1,0 +1,95 @@
+{
+  "id": "book",
+  "reviewed": false,
+  "milestone": "m-books",
+  "en": "book",
+  "zh": "书",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red book.",
+      "Blue book.",
+      "Yellow book."
+    ],
+    "shape": [
+      "Big book.",
+      "Small book.",
+      "Thick book."
+    ],
+    "action": [
+      "Open the book.",
+      "Read the book.",
+      "Close the book."
+    ],
+    "sound": [
+      "Flip, flip!",
+      "Rustle, rustle!"
+    ],
+    "use": [
+      "Read together.",
+      "Find your book."
+    ],
+    "count": [
+      "One book.",
+      "Two books.",
+      "More books!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "book-s1",
+      "setup": "书架上抽出一本红皮书。",
+      "lines": [
+        "Book!"
+      ],
+      "invite": "Say book!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "book-s2",
+      "setup": "家长和孩子一起翻开书。",
+      "lines": [
+        "Open the book."
+      ],
+      "invite": "Say book!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "book-s3",
+      "setup": "孩子指着书上的小狗。",
+      "lines": [
+        "I see a dog."
+      ],
+      "invite": "Say book!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "book-s4",
+      "setup": "孩子自己翻页。",
+      "lines": [
+        "Flip, flip!"
+      ],
+      "invite": "Say book!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "book-s5",
+      "setup": "读完把书合上放回去。",
+      "lines": [
+        "Close the book."
+      ],
+      "invite": "Say book!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Book!",
+    "Open the book.",
+    "Read it again."
+  ]
+}

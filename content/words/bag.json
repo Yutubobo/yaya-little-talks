@@ -1,0 +1,95 @@
+{
+  "id": "bag",
+  "reviewed": false,
+  "milestone": "m-dressing",
+  "en": "bag",
+  "zh": "包",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red bag.",
+      "Blue bag.",
+      "Yellow bag."
+    ],
+    "shape": [
+      "Small bag.",
+      "Big bag.",
+      "Round bag."
+    ],
+    "action": [
+      "Open the bag.",
+      "Carry the bag.",
+      "Pack the bag."
+    ],
+    "sound": [
+      "Zip, zip!",
+      "Snap, snap!"
+    ],
+    "use": [
+      "Carry the bag.",
+      "Put it in the bag."
+    ],
+    "count": [
+      "One bag.",
+      "Two bags.",
+      "More bags!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "bag-s1",
+      "setup": "门口挂着一个红色小包。",
+      "lines": [
+        "Bag!"
+      ],
+      "invite": "Say bag!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bag-s2",
+      "setup": "孩子把水壶放进包里。",
+      "lines": [
+        "Put it in the bag."
+      ],
+      "invite": "Say bag!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bag-s3",
+      "setup": "孩子自己背上包。",
+      "lines": [
+        "Carry the bag."
+      ],
+      "invite": "Say bag!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bag-s4",
+      "setup": "孩子拉开拉链找东西。",
+      "lines": [
+        "Zip, zip!"
+      ],
+      "invite": "Say bag!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bag-s5",
+      "setup": "回家后，包放回钩子上。",
+      "lines": [
+        "Put it away."
+      ],
+      "invite": "Say bag!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Bag!",
+    "Small bag.",
+    "Carry the bag."
+  ]
+}

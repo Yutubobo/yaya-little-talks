@@ -162,6 +162,8 @@ npm run dev:https
 | `DASHSCOPE_API_KEY` | 真实 AI 必需 | 无 | 百炼 API Key，仅服务端使用。 |
 | `DASHSCOPE_WORKSPACE_ID` | 真实 AI 必需 | 无 | 百炼业务空间 ID，也用于构造百炼服务地址。 |
 | `DASHSCOPE_REGION` | 可选 | `cn-beijing` | 百炼地域；只支持 `cn-beijing`、`ap-southeast-1`。 |
+| `DEPLOYMENT_MODE` | 可选 | Node 为 `local`，Functions 为 `netlify` | 只支持 `local`、`netlify`；Vite 构建时据此选择同源 `/api` 或 `/functions/v1/app`，改后需重新构建。 |
+| `ALLOWED_ORIGINS` | 可选 | 空 | 逗号分隔的额外可信 Origin；空白名单拒绝所有跨源请求，同源请求不受影响。 |
 | `PLANNER_MODEL` | 可选 | `qwen4-max` | 覆盖规划层模型，对应 `shared/models.mjs` 的 `PLANNER_MODEL`。 |
 | `TALKER_MODEL` | 可选 | `qwen3.8-omni-flash` | 覆盖对话决策模型，对应 `TALKER_MODEL`；默认取 `VISION_MODEL`。 |
 | `EMBEDDING_MODEL` | 可选 | `text-embedding-v4` | 覆盖引导句向量兜底模型，对应 `shared/models.mjs` 的 `EMBEDDING_MODEL`；向量表维度由 `shared/guideVectors.json` 决定。 |
@@ -176,7 +178,7 @@ npm run dev:https
 | `HTTPS_KEY_FILE` | 可选 | 无 | 受信任 HTTPS 私钥文件路径，必须与 `HTTPS_CERT_FILE` 成对设置。 |
 | `HTTPS_CERT_FILE` | 可选 | 无 | 受信任 HTTPS 证书链文件路径，必须与 `HTTPS_KEY_FILE` 成对设置。 |
 
-`APP_PASSPHRASE` 应是独立于百炼密钥和后台密码的长口令。`/config` 只返回是否启用，不回传口令；儿童端把家长输入的口令保存在当前浏览器并随接口请求发送，401 时要求重新输入。它只能减少陌生人随手调用，不是强认证：能访问该设备或页面的人仍可能读取口令，不能替代 HTTPS、平台访问控制和限流，也不会包含在学习备份中。
+`APP_PASSPHRASE` 应是独立于百炼密钥和后台密码的长口令。`/config` 和 `/health` 只返回公开运行状态，不回传口令；儿童端把家长输入的口令保存在当前浏览器并随接口请求发送，401 时要求重新输入。它只能减少陌生人随手调用，不是强认证：能访问该设备或页面的人仍可能读取口令，不能替代 HTTPS、平台访问控制和限流，也不会包含在学习备份中。
 
 `PLAYWRIGHT` 测试还识别可选的 `CHROME_PATH`，用于指定本机 Chromium/Edge 可执行文件；它不是应用运行配置。
 
@@ -295,7 +297,7 @@ node --env-file=.env scripts/talk-eval.mjs --models qwen3.8-flash,qwen3.7-plus
 
 ## 部署
 
-三种方式共用前端源码和函数业务逻辑。`sites` 构建模式把 API 基础路径从 `/api` 切换为 `/functions/v1/app`。
+三种方式共用前端源码和函数业务逻辑。Vite 构建时读取 `DEPLOYMENT_MODE`：`local` 使用同源 `/api`，`netlify` 使用 `/functions/v1/app`；普通构建默认 `local`，`sites` 构建模式默认 `netlify`，因此现有 Netlify、Cloudflare 和 Sites 构建路径保持不变。
 
 ### Node.js Server
 
@@ -304,7 +306,7 @@ npm run build
 npm start
 ```
 
-`server/index.mjs --production` 同源提供 `dist` 静态文件和 `/api`。在进程环境中配置上述变量，并通过受信任 HTTPS 证书或反向代理提供 TLS。只有在代理拓扑明确时才设置 `TRUST_PROXY=1`。
+`server/index.mjs --production` 同源提供 `dist` 静态文件和 `/api`，并为未匹配的前端 GET 路径回退到 `index.html`。`/api/health` 返回进程存活、运行秒数、磁盘剩余字节、部署模式和当前模型名，不返回密钥。家庭笔记本的电源、自启、Cloudflare Tunnel 和手机外网验收步骤见 [`deploy/local/README.md`](deploy/local/README.md)。只有通过受信任 HTTPS 入口访问，不能对外使用自签证书或直接暴露公网端口；只有在代理拓扑明确时才设置 `TRUST_PROXY=1`。
 
 ### Netlify
 

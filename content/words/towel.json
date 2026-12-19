@@ -1,0 +1,95 @@
+{
+  "id": "towel",
+  "reviewed": false,
+  "milestone": "m-bath",
+  "en": "towel",
+  "zh": "毛巾",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White towel.",
+      "Blue towel.",
+      "Yellow towel."
+    ],
+    "shape": [
+      "Long towel.",
+      "Square towel.",
+      "Big towel."
+    ],
+    "action": [
+      "Dry with the towel.",
+      "Fold the towel.",
+      "Wrap the towel."
+    ],
+    "sound": [
+      "Rub, rub!",
+      "Flap, flap!"
+    ],
+    "use": [
+      "Dry your hands.",
+      "Dry your hair."
+    ],
+    "count": [
+      "One towel.",
+      "Two towels.",
+      "More towels!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "towel-s1",
+      "setup": "浴盆边挂着一条白毛巾。",
+      "lines": [
+        "Towel!"
+      ],
+      "invite": "Say towel!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "towel-s2",
+      "setup": "家长用毛巾把孩子裹起来。",
+      "lines": [
+        "Wrap the towel."
+      ],
+      "invite": "Say towel!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "towel-s3",
+      "setup": "孩子自己擦手。",
+      "lines": [
+        "Dry your hands."
+      ],
+      "invite": "Say towel!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "towel-s4",
+      "setup": "孩子把毛巾搭在头上。",
+      "lines": [
+        "Soft towel."
+      ],
+      "invite": "Say towel!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "towel-s5",
+      "setup": "家长把毛巾叠好放回去。",
+      "lines": [
+        "Fold the towel."
+      ],
+      "invite": "Say towel!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Towel!",
+    "Soft towel.",
+    "Dry off."
+  ]
+}

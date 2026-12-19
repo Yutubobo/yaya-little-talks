@@ -1,0 +1,95 @@
+{
+  "id": "car",
+  "reviewed": false,
+  "milestone": "m-play",
+  "en": "car",
+  "zh": "车",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red car.",
+      "Blue car.",
+      "Yellow car."
+    ],
+    "shape": [
+      "Small car.",
+      "Big car.",
+      "Long car."
+    ],
+    "action": [
+      "Push the car.",
+      "Drive the car.",
+      "Park the car."
+    ],
+    "sound": [
+      "Beep, beep!",
+      "Vroom, vroom!"
+    ],
+    "use": [
+      "Drive the car.",
+      "Go to the park."
+    ],
+    "count": [
+      "One car.",
+      "Two cars.",
+      "More cars!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "car-s1",
+      "setup": "地垫上停着一辆红色小车。",
+      "lines": [
+        "Car!"
+      ],
+      "invite": "Say car!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "car-s2",
+      "setup": "孩子用手推着小车走。",
+      "lines": [
+        "Push the car."
+      ],
+      "invite": "Say car!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "car-s3",
+      "setup": "小车撞到积木。",
+      "lines": [
+        "Beep, beep!"
+      ],
+      "invite": "Say car!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "car-s4",
+      "setup": "孩子把车停进玩具车库。",
+      "lines": [
+        "Park the car."
+      ],
+      "invite": "Say car!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "car-s5",
+      "setup": "出门坐车，孩子坐进安全座椅。",
+      "lines": [
+        "In the car."
+      ],
+      "invite": "Say car!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Car!",
+    "Red car.",
+    "Beep, beep!"
+  ]
+}

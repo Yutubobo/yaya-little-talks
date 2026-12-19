@@ -1,0 +1,95 @@
+{
+  "id": "fish",
+  "reviewed": false,
+  "milestone": "m-animals",
+  "en": "fish",
+  "zh": "小鱼",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red fish.",
+      "Blue fish.",
+      "Yellow fish."
+    ],
+    "shape": [
+      "Small fish.",
+      "Big fish.",
+      "Long fish."
+    ],
+    "action": [
+      "Feed the fish.",
+      "Swim, fish!",
+      "Look at the fish."
+    ],
+    "sound": [
+      "Blub, blub!",
+      "Splash, splash!"
+    ],
+    "use": [
+      "Feed the fish.",
+      "Look at the fish."
+    ],
+    "count": [
+      "One fish.",
+      "Two fish.",
+      "More fish!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "fish-s1",
+      "setup": "鱼缸里游着一条红色小鱼。",
+      "lines": [
+        "Fish!"
+      ],
+      "invite": "Say fish!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "fish-s2",
+      "setup": "小鱼吐泡泡。",
+      "lines": [
+        "Blub, blub!"
+      ],
+      "invite": "Say fish!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "fish-s3",
+      "setup": "孩子撒了一点鱼食。",
+      "lines": [
+        "Feed the fish."
+      ],
+      "invite": "Say fish!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "fish-s4",
+      "setup": "小鱼游到另一边。",
+      "lines": [
+        "Swim, fish!"
+      ],
+      "invite": "Say fish!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "fish-s5",
+      "setup": "孩子数了数小鱼。",
+      "lines": [
+        "Two fish."
+      ],
+      "invite": "Say fish!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Fish!",
+    "Blub, blub!",
+    "Red fish."
+  ]
+}

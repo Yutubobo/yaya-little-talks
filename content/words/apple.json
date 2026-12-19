@@ -1,0 +1,95 @@
+{
+  "id": "apple",
+  "reviewed": false,
+  "milestone": "m-fruit",
+  "en": "apple",
+  "zh": "苹果",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red apple.",
+      "Green apple.",
+      "Yellow apple."
+    ],
+    "shape": [
+      "Round apple.",
+      "Big apple.",
+      "Small apple."
+    ],
+    "action": [
+      "Bite the apple.",
+      "Wash the apple.",
+      "Cut the apple."
+    ],
+    "sound": [
+      "Crunch, crunch!",
+      "Munch, munch!"
+    ],
+    "use": [
+      "Eat the apple.",
+      "Share the apple."
+    ],
+    "count": [
+      "One apple.",
+      "Two apples.",
+      "More apples!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "apple-s1",
+      "setup": "早餐时，家长把苹果切成小块放在孩子面前。",
+      "lines": [
+        "Apple!"
+      ],
+      "invite": "Say apple!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "apple-s2",
+      "setup": "孩子自己捧着一个红苹果。",
+      "lines": [
+        "Big red apple."
+      ],
+      "invite": "Say apple!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "apple-s3",
+      "setup": "洗苹果的时候，水龙头哗哗流。",
+      "lines": [
+        "Wash the apple."
+      ],
+      "invite": "Say apple!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "apple-s4",
+      "setup": "孩子咬了一口，嘴边都是汁。",
+      "lines": [
+        "Crunch, crunch!"
+      ],
+      "invite": "Say apple!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "apple-s5",
+      "setup": "孩子把苹果分给家长一半。",
+      "lines": [
+        "Share the apple."
+      ],
+      "invite": "Say apple!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Apple!",
+    "Red apple.",
+    "Crunch, crunch!"
+  ]
+}

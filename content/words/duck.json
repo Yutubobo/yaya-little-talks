@@ -1,0 +1,95 @@
+{
+  "id": "duck",
+  "reviewed": false,
+  "milestone": "m-animals",
+  "en": "duck",
+  "zh": "鸭子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Yellow duck.",
+      "White duck.",
+      "Brown duck."
+    ],
+    "shape": [
+      "Small duck.",
+      "Big duck.",
+      "Round duck."
+    ],
+    "action": [
+      "Feed the duck.",
+      "Swim, duck!",
+      "Look at the duck."
+    ],
+    "sound": [
+      "Quack, quack!",
+      "Splash, splash!"
+    ],
+    "use": [
+      "Feed the duck.",
+      "Look at the duck."
+    ],
+    "count": [
+      "One duck.",
+      "Two ducks.",
+      "More ducks!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "duck-s1",
+      "setup": "池塘边游来一只黄鸭子。",
+      "lines": [
+        "Duck!"
+      ],
+      "invite": "Say duck!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "duck-s2",
+      "setup": "鸭子嘎嘎叫。",
+      "lines": [
+        "Quack, quack!"
+      ],
+      "invite": "Say duck!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "duck-s3",
+      "setup": "孩子把面包屑撒给鸭子。",
+      "lines": [
+        "Feed the duck."
+      ],
+      "invite": "Say duck!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "duck-s4",
+      "setup": "鸭子扑进水里。",
+      "lines": [
+        "Splash, splash!"
+      ],
+      "invite": "Say duck!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "duck-s5",
+      "setup": "孩子数了数鸭子。",
+      "lines": [
+        "Two ducks."
+      ],
+      "invite": "Say duck!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Duck!",
+    "Quack, quack!",
+    "Yellow duck."
+  ]
+}

@@ -5,6 +5,7 @@ import { LISTEN_ONLY_PAUSE_BONUS_MS, requiresVision } from '../lib/listenOnly';
 import { AUTO_IDENTIFY_AFTER_MS, AUTO_IDENTIFY_TALK_FAILURES, shouldAutoIdentifyAfterLoopFailures } from '../lib/teaching';
 import { canRequestTalk, createLifecycleState, resolveLifecycleSignal, type LifecycleSignal, type LifecycleState } from '../lib/lifecycle';
 import { buildQuickReply } from '../lib/quickReply';
+import { pickSpeechPraise } from '../lib/praise';
 import { retryAfterSeconds, waitForRetry } from '../lib/retry';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from '../lib/access';
 import {
@@ -22,6 +23,9 @@ import type { GuideScaffoldReport } from '../lib/rag';
 import type { SessionMove } from '../lib/sessions';
 import { isTalkResult, resolveTalkMove, talkOutcome } from '../lib/talkMove';
 import type { DailyPlanRequest, IdentificationToolResult, IdentificationTrigger, SessionPhase, TalkHistoryItem, TalkResult, TalkState, TutorSettings, VisionTaskIdentity } from '../lib/types';
+import { ChildClipRecorder } from '../lib/childClipRecorder';
+import { enqueueRecording } from '../lib/recordingService';
+import type { RecordingConsent } from '../lib/recordingPrivacy';
 
 export interface TalkContext {
   objectLabel: string;
@@ -48,6 +52,7 @@ interface RealtimeCallbacks {
   onChildTranscript: (text: string) => void;
   onChildNoResponse: () => void;
   onChildSpeechStart: () => void;
+  onPraiseUsed: (id: string) => void;
   onMove: (move: SessionMove) => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string, playback: AssistantPlayback) => void;
@@ -167,6 +172,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   const channelsRef = useRef(new Set<RTCDataChannel>());
   const audioSenderRef = useRef<RTCRtpSender | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const clipRecorderRef = useRef<ChildClipRecorder | null>(null);
   const remoteStreamRef = useRef<MediaStream | null>(null);
   const sessionTimerRef = useRef<number | null>(null);
   const sessionCreatedRef = useRef(false);
@@ -256,6 +262,8 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     pcRef.current?.close();
     pcRef.current = null;
     audioSenderRef.current = null;
+    clipRecorderRef.current?.dispose();
+    clipRecorderRef.current = null;
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     localStreamRef.current = null;
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
@@ -318,6 +326,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
 
   const setMicrophoneMuted = useCallback((next: boolean) => {
     mutedRef.current = next;
+    clipRecorderRef.current?.reset();
     runtimeRef.current?.setLoopMuted(next);
     setMuted(next);
     localStreamRef.current?.getAudioTracks().forEach((track) => {
@@ -354,7 +363,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     runtimeRef.current?.setLoopPaused(paused);
   }, []);
 
-  const start = useCallback(async (settings: TutorSettings, planRequest: DailyPlanRequest) => {
+  const start = useCallback(async (settings: TutorSettings, planRequest: DailyPlanRequest, recordingConsent?: RecordingConsent) => {
     stop();
     const generation = generationRef.current;
     const sessionId = `session_${generation}_${Date.now().toString(36)}`;
@@ -444,6 +453,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       let lastTalkEnglish = '';
       let lastTalkZh = '';
       let recastCount = 0;
+      const usedPraiseIds: string[] = [];
 
       pcStartedAt = performance.now();
       const pc = new RTCPeerConnection({ iceServers: [] });
@@ -602,13 +612,19 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         if (mutedRef.current || !speakText(text, { translation: SESSION_END_TRANSLATION })) notifySessionEnd();
       }
 
-      // 快路径：孩子刚说完先用本地模板接住这一轮，不等 /api/talk 回来。
+      // 快路径：孩子刚说完先用本地模板和一条具体夸奖接住这一轮，不等 /api/talk 回来。
       function speakQuickReply(childUtterance: string) {
-        const text = buildQuickReply(childUtterance, speechSpeed);
+        const quickReply = buildQuickReply(childUtterance, speechSpeed);
+        const praise = pickSpeechPraise(childUtterance, plan.coreWords.map((word) => word.en), usedPraiseIds);
+        const text = praise ? `${quickReply} ${praise.text}` : quickReply;
         if (!speakText(text, { childTurn: true })) return false;
+        if (praise) {
+          usedPraiseIds.push(praise.id);
+          callbacksRef.current.onPraiseUsed(praise.id);
+        }
         talkHistory = [...talkHistory, { role: 'child' as const, text: childUtterance }, { role: 'assistant' as const, text, quick: true }].slice(-20);
         // 模板先算“上一句”：后台决策回来时不会把它再读一遍。
-        lastTalkEnglish = text;
+        lastTalkEnglish = quickReply;
         lastTalkZh = '';
         return true;
       }
@@ -1046,8 +1062,8 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
             sessionUpdatedRecorded = true;
             recordPerformance({ metric: 'realtime.session_updated', durationMs: performance.now() - sessionUpdatedStartedAt, status: 'ok', requestId, sessionId });
           }
+          const audioTrack = localStream.getAudioTracks()[0];
           try {
-            const audioTrack = localStream.getAudioTracks()[0];
             if (audioSenderRef.current && audioTrack) {
               audioTrack.enabled = !mutedRef.current;
               await audioSenderRef.current.replaceTrack(audioTrack);
@@ -1057,6 +1073,22 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
             return;
           }
           if (!isCurrentSession()) return;
+          if (recordingConsent && audioTrack) {
+            try {
+              const recorder = new ChildClipRecorder({
+                stream: new MediaStream([audioTrack]),
+                sessionId,
+                date: planRequest.date,
+                consent: recordingConsent,
+                onClip: enqueueRecording,
+                onError: (message) => callbacksRef.current.onError(message),
+              });
+              recorder.start();
+              clipRecorderRef.current = recorder;
+            } catch (error) {
+              callbacksRef.current.onError(error instanceof Error ? error.message : '本地录音未能开启。');
+            }
+          }
           if (sessionTimerRef.current) window.clearTimeout(sessionTimerRef.current);
           sessionTimerRef.current = null;
           activeRef.current = true;
@@ -1072,12 +1104,14 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         } else if (type === 'input_audio_buffer.speech_started') {
           // 只记下孩子出声，不取消在播朗读；等真实转写回来再由新句子接管，噪声就不会把句子截断。
           childSpeakingRef.current = true;
+          clipRecorderRef.current?.speechStarted();
           dispatchLoop({ type: 'childSpeechStarted', now: Date.now() });
           callbacksRef.current.onChildSpeechStart();
           cancelPendingTalk();
           if (!activeResponseRef.current) updatePhase('listening');
         } else if (type === 'input_audio_buffer.speech_stopped') {
           childSpeakingRef.current = false;
+          clipRecorderRef.current?.speechStopped();
           dispatchLoop({ type: 'childSpeechStopped', now: Date.now() });
           speechStoppedAt = activeResponseRef.current ? null : performance.now();
           if (pendingTeachingRef.current) window.setTimeout(flushTeaching, 1500);

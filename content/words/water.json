@@ -1,0 +1,91 @@
+{
+  "id": "water",
+  "reviewed": false,
+  "milestone": "m-eating",
+  "en": "water",
+  "zh": "水",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [],
+    "action": [
+      "Pour the water.",
+      "Drink the water.",
+      "Splash the water."
+    ],
+    "sound": [
+      "Drip, drop!",
+      "Splash, splash!"
+    ],
+    "use": [
+      "Drink the water.",
+      "Wash your hands."
+    ],
+    "count": [
+      "One cup of water.",
+      "Two cups of water.",
+      "More water!"
+    ]
+  },
+  "facetNotes": {
+    "color": "水没有自己的颜色，透明就是它的样子；看到的颜色来自杯子。",
+    "shape": "水没有固定形状，装进什么容器就是什么形状。"
+  },
+  "scenes": [
+    {
+      "id": "water-s1",
+      "setup": "家长打开水龙头，水哗哗流进杯子。",
+      "lines": [
+        "Water!"
+      ],
+      "invite": "Say water!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "water-s2",
+      "setup": "孩子捧着杯子喝水。",
+      "lines": [
+        "Drink the water."
+      ],
+      "invite": "Say water!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "water-s3",
+      "setup": "孩子在水池边玩水，水花溅起来。",
+      "lines": [
+        "Splash, splash!"
+      ],
+      "invite": "Say water!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "water-s4",
+      "setup": "洗手的时候，水从手指间流过。",
+      "lines": [
+        "Wash your hands."
+      ],
+      "invite": "Say water!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "water-s5",
+      "setup": "杯子里只剩一点水。",
+      "lines": [
+        "More water?"
+      ],
+      "invite": "Say water!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Water!",
+    "More water.",
+    "Drink the water."
+  ]
+}

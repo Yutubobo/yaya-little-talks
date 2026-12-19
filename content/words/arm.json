@@ -1,0 +1,94 @@
+{
+  "id": "arm",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "arm",
+  "zh": "胳膊",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [
+      "Little arm.",
+      "Big arm.",
+      "Long arm."
+    ],
+    "action": [
+      "Arms in.",
+      "Arms up.",
+      "Hug with your arms."
+    ],
+    "sound": [
+      "Pat, pat!",
+      "Swoosh!"
+    ],
+    "use": [
+      "Hug the teddy.",
+      "Carry the bag."
+    ],
+    "count": [
+      "One arm.",
+      "Two arms.",
+      "Two little arms."
+    ]
+  },
+  "facetNotes": {
+    "color": "胳膊的颜色就是肤色，写出来对认胳膊没有帮助。"
+  },
+  "scenes": [
+    {
+      "id": "arm-s1",
+      "setup": "家长指指自己的胳膊。",
+      "lines": [
+        "Arm!"
+      ],
+      "invite": "Say arm!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "arm-s2",
+      "setup": "穿衣服时，胳膊伸进袖子。",
+      "lines": [
+        "Arms in."
+      ],
+      "invite": "Say arm!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "arm-s3",
+      "setup": "孩子举起双臂。",
+      "lines": [
+        "Arms up."
+      ],
+      "invite": "Say arm!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "arm-s4",
+      "setup": "孩子用胳膊抱住小熊。",
+      "lines": [
+        "Hug the teddy."
+      ],
+      "invite": "Say arm!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "arm-s5",
+      "setup": "孩子帮家长提小包。",
+      "lines": [
+        "Carry the bag."
+      ],
+      "invite": "Say arm!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Arm!",
+    "Arms in.",
+    "Two arms."
+  ]
+}

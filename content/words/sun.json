@@ -1,0 +1,81 @@
+{
+  "id": "sun",
+  "reviewed": false,
+  "milestone": "m-nature",
+  "en": "sun",
+  "zh": "太阳",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Yellow sun.",
+      "Orange sun."
+    ],
+    "shape": [
+      "Round sun.",
+      "Big sun."
+    ],
+    "action": [
+      "Look at the sun.",
+      "Wave to the sun."
+    ],
+    "sound": [],
+    "use": [
+      "Wear your hat.",
+      "Play in the sun."
+    ],
+    "count": [
+      "One sun.",
+      "One big sun."
+    ]
+  },
+  "facetNotes": {
+    "sound": "太阳没有声音，硬凑一个会让孩子把别的声音记到太阳头上。"
+  },
+  "scenes": [
+    {
+      "id": "sun-s1",
+      "setup": "早晨拉开窗帘，太阳出来了。",
+      "lines": [
+        "Sun!"
+      ],
+      "invite": "Say sun!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "sun-s2",
+      "setup": "孩子指着天上的太阳。",
+      "lines": [
+        "Look at the sun."
+      ],
+      "invite": "Say sun!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "sun-s3",
+      "setup": "太阳很亮，孩子戴上帽子。",
+      "lines": [
+        "Hat on."
+      ],
+      "invite": "Say sun!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "sun-s4",
+      "setup": "孩子在阳光下跑一跑。",
+      "lines": [
+        "Play in the sun."
+      ],
+      "invite": "Say sun!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Sun!",
+    "Round sun.",
+    "Look at the sun."
+  ]
+}

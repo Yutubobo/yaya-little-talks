@@ -1,0 +1,95 @@
+{
+  "id": "bowl",
+  "reviewed": false,
+  "milestone": "m-eating",
+  "en": "bowl",
+  "zh": "碗",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White bowl.",
+      "Green bowl.",
+      "Blue bowl."
+    ],
+    "shape": [
+      "Round bowl.",
+      "Deep bowl.",
+      "Big bowl."
+    ],
+    "action": [
+      "Hold the bowl.",
+      "Fill the bowl.",
+      "Lick the bowl."
+    ],
+    "sound": [
+      "Clink, clink!",
+      "Tap, tap!"
+    ],
+    "use": [
+      "Eat from the bowl.",
+      "Put it in the bowl."
+    ],
+    "count": [
+      "One bowl.",
+      "Two bowls.",
+      "Three bowls."
+    ]
+  },
+  "scenes": [
+    {
+      "id": "bowl-s1",
+      "setup": "餐桌上放着一只白碗。",
+      "lines": [
+        "Bowl!"
+      ],
+      "invite": "Say bowl!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bowl-s2",
+      "setup": "家长往碗里盛饭。",
+      "lines": [
+        "Fill the bowl."
+      ],
+      "invite": "Say bowl!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bowl-s3",
+      "setup": "孩子捧着碗吃饭。",
+      "lines": [
+        "Eat from the bowl."
+      ],
+      "invite": "Say bowl!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bowl-s4",
+      "setup": "孩子用勺子敲碗边。",
+      "lines": [
+        "Clink, clink!"
+      ],
+      "invite": "Say bowl!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bowl-s5",
+      "setup": "孩子把碗里的饭吃得干干净净。",
+      "lines": [
+        "All gone!"
+      ],
+      "invite": "Say bowl!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Bowl!",
+    "White bowl.",
+    "Fill the bowl."
+  ]
+}

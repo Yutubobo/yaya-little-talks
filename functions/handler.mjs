@@ -1,6 +1,6 @@
 import { adminOverview, createAdminHandler } from './admin.mjs';
 import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from './access.mjs';
-import { isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
+import { isSameOriginRequest, normalizeAliyunAudioUrl, parseAllowedOrigins, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
 import { performanceRequestId, recordGuideFallback, recordTalkDecision, withPerformanceHeaders } from './performance.mjs';
 import { EMBEDDING_MODEL, PLANNER_MODEL, REALTIME_MODEL, REGIONS, TALKER_MODEL, TTS_MODEL, VISION_MODEL, resolveTalkerModel } from '../shared/models.mjs';
@@ -27,6 +27,15 @@ import {
   validateImageInput,
 } from './validation.mjs';
 import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
+import { handleRecordingRequest, isRecordingPath } from './recordingRoutes.mjs';
+
+const STORAGE_MODULE_URL = new URL('./storage.mjs', import.meta.url).href;
+let sharedRecordingStorage = null;
+
+function nodeRecordingStorage() {
+  sharedRecordingStorage ??= import(STORAGE_MODULE_URL).then(({ LocalDisk }) => new LocalDisk());
+  return sharedRecordingStorage;
+}
 
 function json(value, status = 200, headers = {}) {
   return new Response(JSON.stringify(value), {
@@ -59,11 +68,15 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     const workspaceId = getEnv('DASHSCOPE_WORKSPACE_ID')?.trim() || '';
     const region = getEnv('DASHSCOPE_REGION')?.trim() || 'cn-beijing';
     const appPassphrase = readAppPassphrase(getEnv('APP_PASSPHRASE'));
+    const deploymentMode = getEnv('DEPLOYMENT_MODE')?.trim() || 'netlify';
+    if (!['local', 'netlify'].includes(deploymentMode)) throw new Error('DEPLOYMENT_MODE 仅支持 local 或 netlify。');
     return {
       apiKey,
       workspaceId,
       region,
       appPassphrase,
+      deploymentMode,
+      allowedOrigins: parseAllowedOrigins(getEnv('ALLOWED_ORIGINS')),
       configured: Boolean(apiKey && workspaceId),
       configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
     };
@@ -109,11 +122,37 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     const route = pathname.split('/').filter(Boolean).at(-1) || '';
     const config = configuration();
 
+    if (!isSameOriginRequest(request, config.allowedOrigins)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
+
+    if (route === 'health') {
+      if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
+      try {
+        // 不静态导入 node:fs，避免不支持 Node 内置模块的 Workers 入口整体加载失败。
+        const fs = globalThis.process?.getBuiltinModule?.('node:fs/promises');
+        if (!fs?.statfs) throw new Error('disk stats unavailable');
+        const stats = await fs.statfs(process.cwd());
+        return json({
+          status: 'ok',
+          uptimeSeconds: Math.floor(process.uptime()),
+          diskFreeBytes: Number(stats.bavail) * Number(stats.bsize),
+          deploymentMode: config.deploymentMode,
+          realtimeModel: REALTIME_MODEL,
+          visionModel: VISION_MODEL,
+          ttsModel: TTS_MODEL,
+          plannerModel: PLANNER_MODEL,
+          talkerModel: TALKER_MODEL,
+        });
+      } catch {
+        return json({ error: '健康检查暂时不可用。' }, 503);
+      }
+    }
+
     if (route === 'config') {
       if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
       return json({
         configured: config.configured,
         passphraseRequired: Boolean(config.appPassphrase),
+        deploymentMode: config.deploymentMode,
         region: config.region,
         realtimeModel: REALTIME_MODEL,
         visionModel: VISION_MODEL,
@@ -126,9 +165,25 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       });
     }
 
-    if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
+    const recordingRequest = isRecordingPath(pathname);
+    if (recordingRequest && !config.appPassphrase) {
+      return json({ error: '录音功能需要先在服务端配置家庭访问口令。' }, 503);
+    }
     const accessDenied = await requireAppPassphrase(request, config);
     if (accessDenied) return accessDenied;
+
+    if (recordingRequest) {
+      let storage = options.recordingStorage || null;
+      if (!storage && config.deploymentMode === 'local') {
+        try {
+          storage = await nodeRecordingStorage();
+        } catch {
+          storage = null;
+        }
+      }
+      if (!storage) return json({ error: '当前部署没有本机录音存储，请使用笔记本 Node 服务。' }, 503);
+      return handleRecordingRequest(request, storage);
+    }
 
     if (!['realtime', 'identify', 'speak', 'plan', 'talk', 'guides'].includes(route)) {
       if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {

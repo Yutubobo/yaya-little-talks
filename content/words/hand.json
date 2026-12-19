@@ -1,0 +1,96 @@
+{
+  "id": "hand",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "hand",
+  "zh": "手",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [
+      "Little hand.",
+      "Big hand.",
+      "Flat hand."
+    ],
+    "action": [
+      "Wave your hand.",
+      "Clap your hands.",
+      "Wash your hands.",
+      "Hold my hand."
+    ],
+    "sound": [
+      "Clap, clap!",
+      "Pat, pat!"
+    ],
+    "use": [
+      "Wash your hands.",
+      "Hold my hand.",
+      "Wave!"
+    ],
+    "count": [
+      "One hand.",
+      "Two hands.",
+      "Two little hands."
+    ]
+  },
+  "facetNotes": {
+    "color": "手的颜色就是肤色，写出来对认手没有帮助。"
+  },
+  "scenes": [
+    {
+      "id": "hand-s1",
+      "setup": "孩子举起一只手。",
+      "lines": [
+        "Hand!"
+      ],
+      "invite": "Say hand!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hand-s2",
+      "setup": "家长和孩子一起洗手。",
+      "lines": [
+        "Wash your hands."
+      ],
+      "invite": "Say hand!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hand-s3",
+      "setup": "孩子拍拍手。",
+      "lines": [
+        "Clap, clap!"
+      ],
+      "invite": "Say hand!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hand-s4",
+      "setup": "出门过马路，牵着手。",
+      "lines": [
+        "Hold my hand."
+      ],
+      "invite": "Say hand!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hand-s5",
+      "setup": "孩子挥手说再见。",
+      "lines": [
+        "Wave!"
+      ],
+      "invite": "Say hand!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Hand!",
+    "Wash your hands.",
+    "Wave!"
+  ]
+}

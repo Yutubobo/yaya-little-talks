@@ -1,0 +1,95 @@
+{
+  "id": "bird",
+  "reviewed": false,
+  "milestone": "m-animals",
+  "en": "bird",
+  "zh": "小鸟",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Blue bird.",
+      "Red bird.",
+      "Yellow bird."
+    ],
+    "shape": [
+      "Small bird.",
+      "Little bird.",
+      "Round bird."
+    ],
+    "action": [
+      "Look at the bird.",
+      "Feed the bird.",
+      "Fly, bird!"
+    ],
+    "sound": [
+      "Tweet, tweet!",
+      "Chirp, chirp!"
+    ],
+    "use": [
+      "Look at the bird.",
+      "Listen to the bird."
+    ],
+    "count": [
+      "One bird.",
+      "Two birds.",
+      "More birds!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "bird-s1",
+      "setup": "树上落着一只蓝色小鸟。",
+      "lines": [
+        "Bird!"
+      ],
+      "invite": "Say bird!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bird-s2",
+      "setup": "小鸟叽叽喳喳叫。",
+      "lines": [
+        "Tweet, tweet!"
+      ],
+      "invite": "Say bird!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bird-s3",
+      "setup": "孩子抬头看小鸟。",
+      "lines": [
+        "Look at the bird."
+      ],
+      "invite": "Say bird!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bird-s4",
+      "setup": "小鸟扑棱棱飞走了。",
+      "lines": [
+        "Fly, bird!"
+      ],
+      "invite": "Say bird!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bird-s5",
+      "setup": "孩子给小鸟撒了一把米。",
+      "lines": [
+        "Feed the bird."
+      ],
+      "invite": "Say bird!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Bird!",
+    "Tweet, tweet!",
+    "Look at the bird."
+  ]
+}

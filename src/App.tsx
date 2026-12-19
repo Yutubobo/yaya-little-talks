@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarDays, Camera, Check, FlaskConical, Hand, Headphones, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
+import { Baby, CalendarDays, Camera, Check, FlaskConical, Hand, Headphones, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
 import { Brand } from './components/Brand';
 import { AudioLessonPanel } from './components/AudioLessonPanel';
 import { BookReader } from './components/BookReader';
@@ -8,6 +8,7 @@ import { ChatPanel } from './components/ChatPanel';
 import { LearningStage } from './components/LearningStage';
 import { ListenAndPoint } from './components/ListenAndPoint';
 import { SettingsSheet } from './components/SettingsSheet';
+import { SpritePanel } from './components/SpritePanel';
 import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
@@ -32,13 +33,25 @@ import { captureVisibleFrame } from './lib/media';
 import { httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
+import { loadRecordingConsent, saveRecordingConsent } from './lib/recordingPrivacy';
+import { flushRecordingQueue } from './lib/recordingService';
+import { loadSpriteConsent, saveSpriteConsent } from './lib/spritePrivacy';
 import { parseWordCard } from './lib/tutor';
 import { advanceDialogueScaffold, applyGuideCandidate, createDialogueScaffold, extractObjectLabel, normalizeGuideSelection, reportScaffold } from './lib/rag';
 import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, recordPointAttempt, saveLearningProfile, startLearningSession } from './lib/learning';
 import { POINT_GAME_POOL, type PointGameItem } from './lib/pointGame';
 import { getOrCreatePlan, loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import type { TalkerModel } from './lib/modelInfo';
-import { appendSession, createMoveCounts, loadSessions } from './lib/sessions';
+import { appendSession, createMoveCounts, loadSessions, saveSessions, type SessionRecord, type SpeakEvent } from './lib/sessions';
+import {
+  appendSessionSpeakEvent,
+  classifySpeechTranscript,
+  localDateKey,
+  prepareSessionRecord,
+  reviseSessionSpeakEvent,
+  targetWordIdsInText,
+  wordId,
+} from './lib/milestones';
 import { exportAll, importAll } from './lib/backup';
 import { VisionTaskManager } from './lib/visionTasks';
 import type { AppConfig, BoundingBox, ChatMessage, DefaultPlayMode, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, LessonSentenceCount, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
@@ -59,17 +72,30 @@ export default function App() {
   const [appPassphrase, setAppPassphrase] = useState(loadAppPassphrase);
   const [appPassphraseError, setAppPassphraseError] = useState('');
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
+  const [product, setProduct] = useState<'tutor' | 'sprite'>('tutor');
+  const [spriteConsent, setSpriteConsent] = useState(loadSpriteConsent);
   const [settings, setSettings] = useState<TutorSettings>(loadTutorSettings);
   const [parentConsent, setParentConsent] = useState(loadParentConsent);
+  const [recordingConsent, setRecordingConsent] = useState(loadRecordingConsent);
   const [learningProfile, setLearningProfile] = useState<LearningProfile>(loadLearningProfile);
   const [curriculum, setCurriculum] = useState<CurriculumState>(loadCurriculumState);
   const curriculumRef = useRef(curriculum);
   const [dailyPlan, setDailyPlan] = useState<DailyPlan | null>(() => loadDailyPlan(localDate()));
+  const dailyPlanRef = useRef(dailyPlan);
+  dailyPlanRef.current = dailyPlan;
   const [sessions, setSessions] = useState(loadSessions);
+  const sessionsRef = useRef(sessions);
+  const [sessionCorrectionBackup, setSessionCorrectionBackup] = useState<SessionRecord[] | null>(null);
   const sessionStartedAtRef = useRef<number | null>(null);
   const sessionTurnsRef = useRef(0);
   const sessionChildUtterancesRef = useRef(0);
   const sessionMoveCountsRef = useRef(createMoveCounts());
+  const sessionUsedPraiseIdsRef = useRef<string[]>([]);
+  const sessionWordIdsRef = useRef<string[]>([]);
+  const sessionSpeakEventsRef = useRef<SpeakEvent[]>([]);
+  const pendingSpeechEventIdsRef = useRef<string[]>([]);
+  const speechEventSequenceRef = useRef(0);
+  const lessonWordIdsRef = useRef<string[]>([]);
   const sessionAgeMonthsRef = useRef<number | null>(null);
   const lastObjectLabelRef = useRef('');
   const dialogueScaffoldRef = useRef<DialogueScaffoldState>(createDialogueScaffold());
@@ -79,6 +105,12 @@ export default function App() {
     dialogueScaffoldRef.current = createDialogueScaffold();
   }
   const [settingsOpen, setSettingsOpen] = useState(false);
+  useEffect(() => {
+    const retry = () => { void flushRecordingQueue().catch(() => undefined); };
+    retry();
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, []);
   const [messages, setMessages] = useState<ChatMessage[]>([{ id: 'welcome', role: 'assistant', text: INITIAL_MESSAGE }]);
   const pendingAssistantMessagesRef = useRef(new Map<string, { text: string; translation?: string; pending: boolean }>());
   const assistantFrameRef = useRef<number | null>(null);
@@ -104,6 +136,16 @@ export default function App() {
   const participationRef = useRef<{ sentence: { id: string; en: string; zh: string }; playedAt: number; timer: number } | null>(null);
 
   const showToast = useCallback((message: string) => setToast(message), []);
+  const commitSessions = useCallback((next: SessionRecord[]) => {
+    sessionsRef.current = next;
+    setSessions(next);
+  }, []);
+  const rememberPlanWords = useCallback((text: string, destination: string[]) => {
+    const targets = dailyPlanRef.current?.coreWords.map((item) => item.en) || [];
+    for (const id of targetWordIdsInText(text, targets)) {
+      if (!destination.includes(id)) destination.push(id);
+    }
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 4800);
@@ -171,9 +213,10 @@ export default function App() {
   const recordAudioLessonExposure = useCallback((sentence: { id: string; en: string; zh: string }) => {
     const playedAt = new Date();
     if (lessonSessionRef.current) lessonSessionRef.current.sentences += 1;
+    rememberPlanWords(sentence.en, lessonWordIdsRef.current);
     const recorded = recordSentenceExposure(curriculumRef.current, sentence, playedAt, { childResponded: false, participationSignal: false });
     commitCurriculum(advanceUnitIfComplete(recorded, playedAt));
-  }, [commitCurriculum]);
+  }, [commitCurriculum, rememberPlanWords]);
 
   const prepareCurriculum = useCallback((currentSettings: TutorSettings) => {
     const ageMonths = calculateAgeMonths(currentSettings.birthDate || null, new Date());
@@ -240,26 +283,37 @@ export default function App() {
     const startedAt = sessionStartedAtRef.current;
     if (startedAt === null) return;
     sessionStartedAtRef.current = null;
-    setSessions(appendSession({
+    const record = prepareSessionRecord(sessionsRef.current, {
       startedAt: new Date(startedAt).toISOString(),
       durationMs: Math.max(0, Date.now() - startedAt),
       turns: sessionTurnsRef.current,
       childUtterances: sessionChildUtterancesRef.current,
       moveCounts: { ...sessionMoveCountsRef.current },
       mode: 'realtime',
-    }));
-  }, []);
+      usedPraiseIds: [...sessionUsedPraiseIdsRef.current],
+      words: [...sessionWordIdsRef.current],
+      firstSpoken: [],
+      speakEvents: sessionSpeakEventsRef.current.map((event) => ({ ...event, wordIds: [...event.wordIds] })),
+    });
+    commitSessions(appendSession(record));
+    pendingSpeechEventIdsRef.current = [];
+    setSessionCorrectionBackup(null);
+  }, [commitSessions]);
 
   // 音频课和实时会话互斥：两边各自留一条会话汇总，先结束的一方先落盘。
   const beginLessonRecord = useCallback(() => {
+    lessonWordIdsRef.current = [];
     lessonSessionRef.current = beginAudioLessonSession(Date.now());
   }, []);
 
   const finishLessonRecord = useCallback(() => {
     const record = finishAudioLessonSession(lessonSessionRef.current, Date.now());
     lessonSessionRef.current = null;
-    if (record) setSessions(appendSession(record));
-  }, []);
+    if (record) {
+      commitSessions(appendSession({ ...record, words: [...lessonWordIdsRef.current] }));
+      setSessionCorrectionBackup(null);
+    }
+  }, [commitSessions]);
 
   const sessionAgeMonths = useCallback(
     () => sessionAgeMonthsRef.current ?? calculateAgeMonths(settings.birthDate || null, new Date()),
@@ -268,7 +322,24 @@ export default function App() {
 
   const realtime = useRealtimeTutor({
     onChildTranscript: (text) => {
-      sessionChildUtterancesRef.current += 1;
+      const classified = classifySpeechTranscript(text, dailyPlanRef.current?.coreWords.map((item) => item.en) || []);
+      const pendingId = pendingSpeechEventIdsRef.current.pop();
+      const pendingIndex = pendingId
+        ? sessionSpeakEventsRef.current.findIndex((event) => event.id === pendingId)
+        : -1;
+      if (pendingIndex >= 0) {
+        sessionSpeakEventsRef.current = sessionSpeakEventsRef.current.map((event, index) => (
+          index === pendingIndex ? { ...event, ...classified } : event
+        ));
+      } else {
+        const now = new Date();
+        sessionSpeakEventsRef.current.push({
+          id: `speech-${now.getTime().toString(36)}-${speechEventSequenceRef.current++}`,
+          at: now.toISOString(),
+          ...classified,
+        });
+      }
+      sessionChildUtterancesRef.current = sessionSpeakEventsRef.current.length;
       dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'child_output', text });
       setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
       commitCurriculum(recordChildUtterance(curriculumRef.current, text, new Date()));
@@ -296,10 +367,16 @@ export default function App() {
       // 被打断的朗读只收尾气泡，不算完整播放，不记曝光。
       if (playback.interrupted) return;
       sessionTurnsRef.current += 1;
-      if (playback.learningCardId) recordCardExposure(playback.learningCardId);
+      if (playback.learningCardId) {
+        recordCardExposure(playback.learningCardId);
+        const card = learningProfileRef.current.cards.find((item) => item.id === playback.learningCardId);
+        const id = card ? wordId(card.english) : '';
+        if (id && !sessionWordIdsRef.current.includes(id)) sessionWordIdsRef.current.push(id);
+      }
       if (playback.sentenceId) {
         const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
         if (sentence) {
+          rememberPlanWords(sentence.en, sessionWordIdsRef.current);
           const now = new Date();
           if (!settings.participationSignal) {
             finishSentenceExposure(sentence, now, false);
@@ -318,7 +395,17 @@ export default function App() {
       }
       if (playback.childTurn) celebrateChildRecast();
     },
-    onChildSpeechStart: () => stopSpeech(),
+    onChildSpeechStart: () => {
+      stopSpeech();
+      const now = new Date();
+      const id = `speech-${now.getTime().toString(36)}-${speechEventSequenceRef.current++}`;
+      sessionSpeakEventsRef.current.push({ id, at: now.toISOString(), kind: 'vocalized', wordIds: [] });
+      pendingSpeechEventIdsRef.current.push(id);
+      sessionChildUtterancesRef.current = sessionSpeakEventsRef.current.length;
+    },
+    onPraiseUsed: (id) => {
+      sessionUsedPraiseIdsRef.current.push(id);
+    },
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: (sessionId) => {
       cancelPendingIdentification(sessionId);
@@ -492,6 +579,11 @@ export default function App() {
     sessionTurnsRef.current = 0;
     sessionChildUtterancesRef.current = 0;
     sessionMoveCountsRef.current = createMoveCounts();
+    sessionUsedPraiseIdsRef.current = [];
+    sessionWordIdsRef.current = [];
+    sessionSpeakEventsRef.current = [];
+    pendingSpeechEventIdsRef.current = [];
+    speechEventSequenceRef.current = 0;
     sessionAgeMonthsRef.current = prepared.ageMonths;
     lastObjectLabelRef.current = '';
     resetDialogueScaffold();
@@ -510,7 +602,7 @@ export default function App() {
           zh: sentence.zh,
           isNew: sentence.isNew,
         })),
-      });
+      }, recordingConsent && config && config.deploymentMode !== 'netlify' && config.passphraseRequired === true ? recordingConsent : undefined);
     } catch (error) {
       showToast(error instanceof Error ? error.message : '启动失败，请再试一次。');
     }
@@ -807,6 +899,35 @@ export default function App() {
     showToast('已撤销实时学习授权，摄像头和麦克风已停止。');
   };
 
+  const updateRecordingConsent = (accepted: boolean) => {
+    const consent = saveRecordingConsent(accepted);
+    setRecordingConsent(consent);
+    if (accepted) return Boolean(consent);
+    realtime.stop();
+    return true;
+  };
+
+  const openSprite = () => {
+    clearPendingAssistantMessages();
+    cancelPendingIdentification();
+    realtime.stop();
+    stopSpeech();
+    finishSessionRecord();
+    finishLessonRecord();
+    setLessonOpen(false);
+    setPointGameOpen(false);
+    setBookSession(null);
+    setModePromptOpen(false);
+    setSettingsOpen(false);
+    setProduct('sprite');
+  };
+
+  const updateSpriteConsent = (accepted: boolean) => {
+    const next = saveSpriteConsent(accepted);
+    setSpriteConsent(next);
+    return next;
+  };
+
   const exportBackup = () => {
     try {
       exportAll();
@@ -829,7 +950,8 @@ export default function App() {
       commitLearningProfile(loadLearningProfile());
       commitCurriculum(loadCurriculumState());
       setDailyPlan(loadDailyPlan(localDate()));
-      setSessions(loadSessions());
+      commitSessions(loadSessions());
+      setSessionCorrectionBackup(null);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -837,6 +959,50 @@ export default function App() {
     } catch (error) {
       showToast(error instanceof Error ? error.message : '备份文件不正确，未修改现有数据。');
     }
+  };
+
+  const saveSpeechCorrection = (next: SessionRecord[]) => {
+    const previous = sessionsRef.current;
+    if (next === previous) return;
+    if (!saveSessions(next)) {
+      showToast('这次修正没有保存成功，请检查浏览器存储空间。');
+      return;
+    }
+    setSessionCorrectionBackup(previous);
+    commitSessions(next);
+    showToast('开口记录已修正，可以撤销上次修正。');
+  };
+
+  const reviseSpeech = (startedAt: string, eventId: string, action: 'remove' | 'vocalized') => {
+    saveSpeechCorrection(reviseSessionSpeakEvent(sessionsRef.current, startedAt, eventId, action));
+  };
+
+  const addParentSpeech = () => {
+    const today = localDate();
+    const target = [...sessionsRef.current].reverse().find((session) => (
+      session.speakEvents && localDateKey(session.startedAt) === today
+    ));
+    if (!target) {
+      showToast('今天还没有可补记的实时会话记录。');
+      return;
+    }
+    const now = new Date();
+    saveSpeechCorrection(appendSessionSpeakEvent(sessionsRef.current, target.startedAt, {
+      id: `parent-${now.getTime().toString(36)}-${speechEventSequenceRef.current++}`,
+      at: now.toISOString(),
+      kind: 'vocalized',
+      wordIds: [],
+    }));
+  };
+
+  const undoSpeechCorrection = () => {
+    if (!sessionCorrectionBackup || !saveSessions(sessionCorrectionBackup)) {
+      if (sessionCorrectionBackup) showToast('撤销没有保存成功，请检查浏览器存储空间。');
+      return;
+    }
+    commitSessions(sessionCorrectionBackup);
+    setSessionCorrectionBackup(null);
+    showToast('已撤销上次开口记录修正。');
   };
 
   const clearLearning = () => {
@@ -878,22 +1044,26 @@ export default function App() {
       <header className="app-header">
         <Brand />
         <div className="header-actions">
-          {config?.configured && (
+          {product === 'tutor' && config?.configured && (
             <div className="mode-switch" aria-label="学习模式">
               <button type="button" className={mode === 'demo' && !lessonOpen ? 'selected' : ''} onClick={() => changeMode('demo')}><FlaskConical size={15} />演示</button>
               <button type="button" className={mode === 'live' && !lessonOpen ? 'selected' : ''} onClick={() => changeMode('live')}><Camera size={15} />实时</button>
               <button type="button" className={lessonOpen ? 'selected' : ''} onClick={() => void openAudioLesson()}><Headphones size={15} />音频课</button>
             </div>
           )}
-          <span className={`connection-pill ${realtime.active ? 'is-connected' : ''}`}>
-            {mode === 'demo' ? <FlaskConical size={14} /> : <i />}
-            {mode === 'demo' ? '体验演示' : realtime.active ? '实时对话中' : config ? '百炼已就绪' : '检查配置中'}
+          <span className={`connection-pill ${realtime.active && product === 'tutor' ? 'is-connected' : ''}`}>
+            {product === 'sprite' ? <Baby size={14} /> : mode === 'demo' ? <FlaskConical size={14} /> : <i />}
+            {product === 'sprite' ? '萌宝精灵 · 独立模式' : mode === 'demo' ? '体验演示' : realtime.active ? '实时对话中' : config ? '百炼已就绪' : '检查配置中'}
           </span>
-          <a href="/admin" className="parent-settings-button" aria-label="打开调试后台" title="打开调试后台"><Wrench size={19} /><span>调试后台</span></a>
-          <button type="button" className="parent-settings-button" onClick={() => setSettingsOpen(true)} aria-label="家长设置"><Settings2 size={19} /><span>家长设置</span></button>
+          {product === 'tutor' && <button type="button" className="parent-settings-button sprite-entry" onClick={openSprite} aria-label="打开萌宝精灵"><Baby size={19} /><span>萌宝精灵</span></button>}
+          {product === 'tutor' && <a href="/admin" className="parent-settings-button" aria-label="打开调试后台" title="打开调试后台"><Wrench size={19} /><span>调试后台</span></a>}
+          {product === 'tutor' && <button type="button" className="parent-settings-button" onClick={() => setSettingsOpen(true)} aria-label="家长设置"><Settings2 size={19} /><span>家长设置</span></button>}
         </div>
       </header>
 
+      {product === 'sprite' ? (
+        <SpritePanel config={config} consent={spriteConsent} onConsent={updateSpriteConsent} onExit={() => setProduct('tutor')} />
+      ) : (
       <main className="app-main">
         <section className="discovery-column">
           <div className="section-heading">
@@ -1010,8 +1180,9 @@ export default function App() {
           <div className="kind-note"><Check size={14} /><span>每一次尝试，都值得鼓励</span></div>
         </aside>
       </main>
+      )}
 
-      <footer className="app-footer"><span>芽芽 · 让好奇心开出语言的小芽</span><span>AI 也会看错，请陪孩子一起确认</span></footer>
+      <footer className="app-footer">{product === 'sprite' ? <><span>萌宝精灵 · 仅前台常亮时进行本机粗判</span><span>不是安全保证，不能替代看护</span></> : <><span>芽芽 · 让好奇心开出语言的小芽</span><span>AI 也会看错，请陪孩子一起确认</span></>}</footer>
       <audio ref={realtime.audioRef} autoPlay playsInline aria-hidden="true" />
 
       <PassphraseGate
@@ -1039,6 +1210,8 @@ export default function App() {
         learningCardCount={learningProfile.cards.length}
         parentConsent={parentConsent}
         onParentConsent={updateParentConsent}
+        recordingConsent={recordingConsent}
+        onRecordingConsent={updateRecordingConsent}
         onClearLearning={clearLearning}
         onClose={() => setSettingsOpen(false)}
         onVoice={updateVoice}
@@ -1057,6 +1230,10 @@ export default function App() {
         curriculum={curriculum}
         dailyPlan={dailyPlan}
         sessions={sessions}
+        onReviseSpeech={reviseSpeech}
+        onAddParentSpeech={addParentSpeech}
+        onUndoSpeechCorrection={undoSpeechCorrection}
+        canUndoSpeechCorrection={Boolean(sessionCorrectionBackup)}
         ageMonths={ageMonths}
         onExportBackup={exportBackup}
         onImportBackup={(file) => void importBackup(file)}

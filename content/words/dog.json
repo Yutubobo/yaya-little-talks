@@ -1,0 +1,95 @@
+{
+  "id": "dog",
+  "reviewed": false,
+  "milestone": "m-animals",
+  "en": "dog",
+  "zh": "小狗",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Brown dog.",
+      "White dog.",
+      "Black dog."
+    ],
+    "shape": [
+      "Big dog.",
+      "Small dog.",
+      "Fluffy dog."
+    ],
+    "action": [
+      "Pet the dog.",
+      "Walk the dog.",
+      "Feed the dog."
+    ],
+    "sound": [
+      "Woof, woof!",
+      "Arf, arf!"
+    ],
+    "use": [
+      "Pet the dog.",
+      "Say hello to the dog."
+    ],
+    "count": [
+      "One dog.",
+      "Two dogs.",
+      "More dogs!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "dog-s1",
+      "setup": "公园里跑过一只棕色小狗。",
+      "lines": [
+        "Dog!"
+      ],
+      "invite": "Say dog!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "dog-s2",
+      "setup": "孩子蹲下来摸小狗。",
+      "lines": [
+        "Pet the dog."
+      ],
+      "invite": "Say dog!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "dog-s3",
+      "setup": "小狗汪汪叫。",
+      "lines": [
+        "Woof, woof!"
+      ],
+      "invite": "Say dog!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "dog-s4",
+      "setup": "家长牵着狗绳散步。",
+      "lines": [
+        "Walk the dog."
+      ],
+      "invite": "Say dog!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "dog-s5",
+      "setup": "小狗摇着尾巴吃食。",
+      "lines": [
+        "Good dog!"
+      ],
+      "invite": "Say dog!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Dog!",
+    "Woof, woof!",
+    "Big brown dog."
+  ]
+}

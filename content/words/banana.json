@@ -1,0 +1,94 @@
+{
+  "id": "banana",
+  "reviewed": false,
+  "milestone": "m-fruit",
+  "en": "banana",
+  "zh": "香蕉",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Yellow banana.",
+      "Green banana.",
+      "Brown banana."
+    ],
+    "shape": [
+      "Long banana.",
+      "Curved banana."
+    ],
+    "action": [
+      "Peel the banana.",
+      "Break the banana.",
+      "Eat the banana."
+    ],
+    "sound": [
+      "Snap, snap!",
+      "Munch, munch!"
+    ],
+    "use": [
+      "Eat the banana.",
+      "Mash the banana."
+    ],
+    "count": [
+      "One banana.",
+      "Two bananas.",
+      "More banana!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "banana-s1",
+      "setup": "水果盘里放着一根黄香蕉。",
+      "lines": [
+        "Banana!"
+      ],
+      "invite": "Say banana!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "banana-s2",
+      "setup": "家长把香蕉皮剥开，递给孩子。",
+      "lines": [
+        "Peel the banana."
+      ],
+      "invite": "Say banana!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "banana-s3",
+      "setup": "孩子把香蕉掰成两段。",
+      "lines": [
+        "Snap, snap!"
+      ],
+      "invite": "Say banana!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "banana-s4",
+      "setup": "孩子用勺子把香蕉压成泥。",
+      "lines": [
+        "Mash the banana."
+      ],
+      "invite": "Say banana!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "banana-s5",
+      "setup": "出门前，孩子自己拿了一根香蕉。",
+      "lines": [
+        "My banana."
+      ],
+      "invite": "Say banana!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Banana!",
+    "Yellow banana.",
+    "Peel the banana."
+  ]
+}

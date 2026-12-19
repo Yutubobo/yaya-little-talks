@@ -1,0 +1,44 @@
+{
+  "slug": "bathtub-safari",
+  "title": "Bathtub Safari",
+  "author": "Tracy Chemaly",
+  "illustrator": "Robert McEwan",
+  "designer": "Sarah-Jane Williams",
+  "editor": "",
+  "source": "https://bookdash.org/books/bathtub-safari/",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Bathtub Safari — written by Tracy Chemaly, illustrated by Robert McEwan, designed by Sarah-Jane Williams. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+  "pages": [
+    {
+      "number": 1,
+      "image": "/books/bathtub-safari/page-1.jpg",
+      "en": "And then…",
+      "zh": "然后呢……"
+    },
+    {
+      "number": 2,
+      "image": "/books/bathtub-safari/page-2.jpg",
+      "en": "It's going up",
+      "zh": "它在往上升。"
+    },
+    {
+      "number": 3,
+      "image": "/books/bathtub-safari/page-3.jpg",
+      "en": "SPLASH!",
+      "zh": "哗啦！"
+    },
+    {
+      "number": 4,
+      "image": "/books/bathtub-safari/page-4.jpg",
+      "en": "It's time to…",
+      "zh": "该……了"
+    },
+    {
+      "number": 5,
+      "image": "/books/bathtub-safari/page-5.jpg",
+      "en": "ROAR!",
+      "zh": "吼——！"
+    }
+  ]
+}

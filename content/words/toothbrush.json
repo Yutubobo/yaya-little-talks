@@ -1,0 +1,94 @@
+{
+  "id": "toothbrush",
+  "reviewed": false,
+  "milestone": "m-bath",
+  "en": "toothbrush",
+  "zh": "牙刷",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Blue toothbrush.",
+      "Pink toothbrush.",
+      "Green toothbrush."
+    ],
+    "shape": [
+      "Long toothbrush.",
+      "Thin toothbrush.",
+      "Small toothbrush."
+    ],
+    "action": [
+      "Brush your teeth.",
+      "Hold the toothbrush.",
+      "Rinse the toothbrush."
+    ],
+    "sound": [
+      "Brush, brush!",
+      "Scrub, scrub!"
+    ],
+    "use": [
+      "Brush your teeth.",
+      "Rinse your mouth."
+    ],
+    "count": [
+      "One toothbrush.",
+      "Two toothbrushes."
+    ]
+  },
+  "scenes": [
+    {
+      "id": "toothbrush-s1",
+      "setup": "洗手台上放着一把牙刷。",
+      "lines": [
+        "Toothbrush!"
+      ],
+      "invite": "Say toothbrush!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toothbrush-s2",
+      "setup": "家长挤上一点牙膏。",
+      "lines": [
+        "My toothbrush."
+      ],
+      "invite": "Say toothbrush!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toothbrush-s3",
+      "setup": "孩子自己刷了刷门牙。",
+      "lines": [
+        "Brush, brush!"
+      ],
+      "invite": "Say toothbrush!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toothbrush-s4",
+      "setup": "孩子把牙刷放进杯子里。",
+      "lines": [
+        "Put it in the cup."
+      ],
+      "invite": "Say toothbrush!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toothbrush-s5",
+      "setup": "晚上睡觉前，再刷一次。",
+      "lines": [
+        "Brush your teeth."
+      ],
+      "invite": "Say toothbrush!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Toothbrush!",
+    "My toothbrush.",
+    "Brush your teeth."
+  ]
+}

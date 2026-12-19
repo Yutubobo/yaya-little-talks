@@ -4,11 +4,12 @@ import { rateLimit } from 'express-rate-limit';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { readFileSync, existsSync } from 'node:fs';
+import { statfs } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import selfsigned from 'selfsigned';
 import { adminOverview, createAdminHandler } from '../functions/admin.mjs';
 import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from '../functions/access.mjs';
-import { CONTENT_SECURITY_POLICY, normalizeAliyunAudioUrl, redactSecrets } from '../functions/security.mjs';
+import { CONTENT_SECURITY_POLICY, isAllowedOrigin, normalizeAliyunAudioUrl, parseAllowedOrigins, redactSecrets } from '../functions/security.mjs';
 import { createVoiceHandler } from '../functions/voice.mjs';
 import { loadGuideVectors } from '../functions/guideVectors.mjs';
 import { attachExpressPerformance, recordGuideFallback, recordTalkDecision } from '../functions/performance.mjs';
@@ -36,6 +37,9 @@ import {
   validateImageInput,
 } from './validation.mjs';
 import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
+import { LocalDisk } from '../functions/storage.mjs';
+import { handleRecordingRequest, RECORDING_RATE_LIMIT } from '../functions/recordingRoutes.mjs';
+import { RECORDING_CLIP_LIMIT_BYTES, scheduleRecordingCleanup } from '../functions/recordingMaintenance.mjs';
 
 const region = process.env.DASHSCOPE_REGION || 'cn-beijing';
 if (!Object.hasOwn(REGIONS, region)) throw new Error('DASHSCOPE_REGION 仅支持 cn-beijing 或 ap-southeast-1。');
@@ -48,6 +52,10 @@ const configured = Boolean(apiKey && workspaceId);
 const guideProvider = createGuideProvider((name) => process.env[name], { onFallback: recordGuideFallback });
 const guideVectorTable = normalizeVectorTable(loadGuideVectors());
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
+const recordingStorage = new LocalDisk(process.env.DATA_DIR || './data');
+const deploymentMode = process.env.DEPLOYMENT_MODE?.trim() || 'local';
+if (!['local', 'netlify'].includes(deploymentMode)) throw new Error('DEPLOYMENT_MODE 仅支持 local 或 netlify。');
+const allowedOrigins = parseAllowedOrigins(process.env.ALLOWED_ORIGINS);
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 const useHttps = process.argv.includes('--https') || Boolean(process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE);
 const port = Number(process.env.PORT || 5173);
@@ -81,8 +89,9 @@ app.use((req, res, next) => {
 });
 app.use('/api', (req, res, next) => {
   attachExpressPerformance(req, res);
-  if (req.get('sec-fetch-site')?.toLowerCase() === 'cross-site') return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
   const origin = req.get('origin');
+  if (origin && isAllowedOrigin(origin, allowedOrigins)) return next();
+  if (req.get('sec-fetch-site')?.toLowerCase() === 'cross-site') return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
   if (!origin) return next();
   try {
     if (new URL(origin).origin !== `${req.protocol}://${req.get('host')}`) return res.status(403).json({ error: '请从芽芽应用页面发起请求。' });
@@ -92,7 +101,7 @@ app.use('/api', (req, res, next) => {
   next();
 });
 app.use('/api', async (req, res, next) => {
-  if (!appPassphrase || req.path === '/config' || req.path.startsWith('/admin')) return next();
+  if (!appPassphrase || req.path === '/config' || req.path === '/health' || req.path.startsWith('/admin')) return next();
   if (!validAppPassphrase(appPassphrase)) return res.status(503).json({ error: '访问口令的服务端配置不正确。' });
   try {
     if (await appPassphraseMatches(req.get('X-App-Passphrase') || '', appPassphrase)) return next();
@@ -101,6 +110,11 @@ app.use('/api', async (req, res, next) => {
     next(error);
   }
 });
+app.use('/api/recordings', (req, res, next) => {
+  if (!appPassphrase) return res.status(503).json({ error: '录音功能需要先在服务端配置家庭访问口令。' });
+  next();
+});
+app.use('/api/recordings', express.raw({ type: () => true, limit: RECORDING_CLIP_LIMIT_BYTES }));
 app.use('/api/realtime/offer', express.text({ type: () => true, limit: '64kb' }));
 app.use('/api/admin/voice', express.json({ limit: '15mb' }));
 app.use('/api/admin/login', express.json({ limit: '4kb' }));
@@ -153,11 +167,32 @@ const guideLimiter = aiLimiter(30);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const speakLimiter = aiLimiter(30);
+const recordingLimiter = aiLimiter(RECORDING_RATE_LIMIT);
+
+app.get('/api/health', async (req, res) => {
+  try {
+    const stats = await statfs(process.cwd());
+    res.json({
+      status: 'ok',
+      uptimeSeconds: Math.floor(process.uptime()),
+      diskFreeBytes: Number(stats.bavail) * Number(stats.bsize),
+      deploymentMode,
+      realtimeModel: REALTIME_MODEL,
+      visionModel: VISION_MODEL,
+      ttsModel: TTS_MODEL,
+      plannerModel: PLANNER_MODEL,
+      talkerModel: TALKER_MODEL,
+    });
+  } catch {
+    res.status(503).json({ error: '健康检查暂时不可用。' });
+  }
+});
 
 app.get('/api/config', (req, res) => {
   res.json({
     configured,
     passphraseRequired: Boolean(appPassphrase),
+    deploymentMode,
     region,
     realtimeModel: REALTIME_MODEL,
     visionModel: VISION_MODEL,
@@ -347,10 +382,31 @@ app.post('/api/speak', speakLimiter, async (req, res) => {
   }
 });
 
+app.use('/api/recordings', recordingLimiter, async (req, res, next) => {
+  try {
+    const headers = new Headers();
+    for (const name of ['content-type', 'content-length']) {
+      const value = req.get(name);
+      if (value) headers.set(name, value);
+    }
+    const method = req.method.toUpperCase();
+    const request = new Request(new URL(req.originalUrl, `${req.protocol}://${req.get('host')}`), {
+      method,
+      headers,
+      body: ['GET', 'HEAD'].includes(method) ? undefined : req.body || new Uint8Array(),
+    });
+    const response = await handleRecordingRequest(request, recordingStorage);
+    for (const [name, value] of response.headers) res.setHeader(name, value);
+    res.status(response.status).send(Buffer.from(await response.arrayBuffer()));
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.use('/api', (req, res) => res.status(404).json({ error: '接口不存在。' }));
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
-  if (error?.type === 'entity.too.large') return res.status(413).json({ error: '上传的画面太大，请重新拍摄。' });
+  if (error?.type === 'entity.too.large') return res.status(413).json({ error: req.path.startsWith('/api/recordings') ? '录音片段不能超过 8 MiB。' : '上传的画面太大，请重新拍摄。' });
   if (error instanceof SyntaxError) return res.status(400).json({ error: '请求格式不正确。' });
   console.error('Request failed:', redactSecrets(error?.message || 'unknown error', { apiKey, workspaceId }));
   res.status(500).json({ error: '服务暂时开小差了，请再试一次。' });
@@ -363,13 +419,13 @@ if (!production) {
     next();
   });
 } else {
-  const dist = resolve('dist');
+  const dist = resolve(process.env.DIST_DIR || 'dist');
   if (!existsSync(dist)) throw new Error('没有找到 dist，请先运行 npm run build。');
   app.use(express.static(dist, {
     index: false,
     setHeaders(res, filePath) {
       if (filePath.endsWith('sw.js') || filePath.endsWith('index.html')) res.setHeader('Cache-Control', 'no-cache');
-      else if (filePath.includes(`${resolve('dist', 'assets')}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      else if (filePath.includes(resolve(dist, 'assets'))) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     },
   }));
   app.use((req, res, next) => {
@@ -407,6 +463,11 @@ if (!production) {
     appType: 'spa',
   });
 }
+
+const recordingCleanup = production ? scheduleRecordingCleanup(recordingStorage, {
+  onError: () => console.error('录音自动清理失败，请检查 DATA_DIR 权限。'),
+}) : null;
+void recordingCleanup;
 
 server.listen(port, '0.0.0.0', () => {
   const protocol = useHttps ? 'https' : 'http';

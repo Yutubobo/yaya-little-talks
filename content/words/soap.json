@@ -1,0 +1,94 @@
+{
+  "id": "soap",
+  "reviewed": false,
+  "milestone": "m-bath",
+  "en": "soap",
+  "zh": "肥皂",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White soap.",
+      "Pink soap.",
+      "Yellow soap."
+    ],
+    "shape": [
+      "Round soap.",
+      "Square soap.",
+      "Small soap."
+    ],
+    "action": [
+      "Rub the soap.",
+      "Wash with soap.",
+      "Squeeze the soap."
+    ],
+    "sound": [
+      "Bubble, bubble!",
+      "Squish, squish!"
+    ],
+    "use": [
+      "Wash your hands.",
+      "Make bubbles."
+    ],
+    "count": [
+      "One bar of soap.",
+      "More soap!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "soap-s1",
+      "setup": "洗手池边放着一块肥皂。",
+      "lines": [
+        "Soap!"
+      ],
+      "invite": "Say soap!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "soap-s2",
+      "setup": "家长把肥皂打湿，搓出泡泡。",
+      "lines": [
+        "Rub the soap."
+      ],
+      "invite": "Say soap!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "soap-s3",
+      "setup": "孩子手上全是泡泡。",
+      "lines": [
+        "Bubble, bubble!"
+      ],
+      "invite": "Say soap!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "soap-s4",
+      "setup": "孩子搓搓手，冲干净。",
+      "lines": [
+        "Wash your hands."
+      ],
+      "invite": "Say soap!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "soap-s5",
+      "setup": "肥皂用完了一半。",
+      "lines": [
+        "More soap!"
+      ],
+      "invite": "Say soap!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Soap!",
+    "Soap on.",
+    "Wash your hands."
+  ]
+}

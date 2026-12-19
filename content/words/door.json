@@ -1,0 +1,95 @@
+{
+  "id": "door",
+  "reviewed": false,
+  "milestone": "m-home",
+  "en": "door",
+  "zh": "门",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White door.",
+      "Brown door.",
+      "Blue door."
+    ],
+    "shape": [
+      "Big door.",
+      "Small door.",
+      "Tall door."
+    ],
+    "action": [
+      "Open the door.",
+      "Close the door.",
+      "Knock on the door."
+    ],
+    "sound": [
+      "Knock, knock!",
+      "Click!"
+    ],
+    "use": [
+      "Open the door, please.",
+      "Come in."
+    ],
+    "count": [
+      "One door.",
+      "Two doors.",
+      "More doors!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "door-s1",
+      "setup": "房间门口有一扇白色的门。",
+      "lines": [
+        "Door!"
+      ],
+      "invite": "Say door!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "door-s2",
+      "setup": "孩子敲了敲门。",
+      "lines": [
+        "Knock, knock!"
+      ],
+      "invite": "Say door!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "door-s3",
+      "setup": "家长把门打开。",
+      "lines": [
+        "Open the door."
+      ],
+      "invite": "Say door!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "door-s4",
+      "setup": "孩子出门后把门带上。",
+      "lines": [
+        "Close the door."
+      ],
+      "invite": "Say door!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "door-s5",
+      "setup": "孩子帮忙开门。",
+      "lines": [
+        "Open the door, please."
+      ],
+      "invite": "Say door!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Door!",
+    "Open the door.",
+    "Knock, knock!"
+  ]
+}

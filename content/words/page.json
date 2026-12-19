@@ -1,0 +1,94 @@
+{
+  "id": "page",
+  "reviewed": false,
+  "milestone": "m-books",
+  "en": "page",
+  "zh": "页",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White page.",
+      "Yellow page."
+    ],
+    "shape": [
+      "Square page.",
+      "Big page.",
+      "Thin page."
+    ],
+    "action": [
+      "Turn the page.",
+      "Touch the page.",
+      "Point to the page."
+    ],
+    "sound": [
+      "Flip, flip!",
+      "Rustle, rustle!"
+    ],
+    "use": [
+      "Turn the page.",
+      "Look at this."
+    ],
+    "count": [
+      "One page.",
+      "Two pages.",
+      "More pages!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "page-s1",
+      "setup": "家长翻开一页新的。",
+      "lines": [
+        "Page!"
+      ],
+      "invite": "Say page!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "page-s2",
+      "setup": "孩子用手指点着这一页。",
+      "lines": [
+        "Point to it."
+      ],
+      "invite": "Say page!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "page-s3",
+      "setup": "孩子自己翻到下一页。",
+      "lines": [
+        "Turn the page."
+      ],
+      "invite": "Say page!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "page-s4",
+      "setup": "孩子摸了摸书页。",
+      "lines": [
+        "Touch it."
+      ],
+      "invite": "Say page!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "page-s5",
+      "setup": "翻到最后一页。",
+      "lines": [
+        "The end!"
+      ],
+      "invite": "Say page!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Page!",
+    "Turn the page.",
+    "More pages!"
+  ]
+}

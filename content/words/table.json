@@ -1,0 +1,94 @@
+{
+  "id": "table",
+  "reviewed": false,
+  "milestone": "m-home",
+  "en": "table",
+  "zh": "桌子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Brown table.",
+      "White table."
+    ],
+    "shape": [
+      "Big table.",
+      "Small table.",
+      "Round table."
+    ],
+    "action": [
+      "Set the table.",
+      "Wipe the table.",
+      "Put it on the table."
+    ],
+    "sound": [
+      "Tap, tap!",
+      "Clack!"
+    ],
+    "use": [
+      "Set the table.",
+      "Eat at the table."
+    ],
+    "count": [
+      "One table.",
+      "Two tables.",
+      "More tables!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "table-s1",
+      "setup": "餐厅里摆着一张棕色桌子。",
+      "lines": [
+        "Table!"
+      ],
+      "invite": "Say table!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "table-s2",
+      "setup": "孩子帮忙摆碗筷。",
+      "lines": [
+        "Set the table."
+      ],
+      "invite": "Say table!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "table-s3",
+      "setup": "吃饭时，全家围坐在桌边。",
+      "lines": [
+        "Eat at the table."
+      ],
+      "invite": "Say table!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "table-s4",
+      "setup": "孩子把杯子放到桌上。",
+      "lines": [
+        "Put it on the table."
+      ],
+      "invite": "Say table!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "table-s5",
+      "setup": "吃完饭，孩子用抹布擦桌子。",
+      "lines": [
+        "Wipe the table."
+      ],
+      "invite": "Say table!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Table!",
+    "Set the table.",
+    "Put it on the table."
+  ]
+}

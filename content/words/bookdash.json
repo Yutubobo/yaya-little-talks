@@ -1,0 +1,507 @@
+{
+  "words": [
+    {
+      "id": "egg",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "egg",
+      "zh": "蛋",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White egg.",
+          "Brown egg.",
+          "Speckled egg."
+        ],
+        "shape": [
+          "Round egg.",
+          "Big egg.",
+          "Small egg."
+        ],
+        "action": [
+          "Tap the egg.",
+          "Roll the egg.",
+          "Crack the egg."
+        ],
+        "sound": [
+          "Tap, tap!",
+          "Crack!"
+        ],
+        "use": [
+          "Eat the egg.",
+          "Sit on the egg."
+        ],
+        "count": [
+          "One egg.",
+          "Two eggs."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "egg-p1",
+          "setup": "沙丘上有一枚带斑点的白色大蛋，一只瓢虫在旁边爬。",
+          "lines": [
+            "Egg"
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 1,
+            "image": "/books/egg/page-1.jpg",
+            "zh": "蛋。"
+          }
+        },
+        {
+          "id": "egg-p2",
+          "setup": "鳄鱼看着蛋，脑子里是小鳄鱼破壳的样子。",
+          "lines": [
+            "My egg?"
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 2,
+            "image": "/books/egg/page-2.jpg",
+            "zh": "我的蛋？"
+          }
+        },
+        {
+          "id": "egg-p3",
+          "setup": "鳄鱼走开了，蛋还留在沙丘上。",
+          "lines": [
+            "Not my egg."
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 3,
+            "image": "/books/egg/page-3.jpg",
+            "zh": "不是我的蛋。"
+          }
+        },
+        {
+          "id": "egg-p4",
+          "setup": "企鹅看着蛋，脑子里是小企鹅破壳的样子。",
+          "lines": [
+            "My egg?"
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 4,
+            "image": "/books/egg/page-4.jpg",
+            "zh": "我的蛋？"
+          }
+        },
+        {
+          "id": "egg-p5",
+          "setup": "企鹅也走开了，蛋还留在沙丘上。",
+          "lines": [
+            "Not my egg."
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 5,
+            "image": "/books/egg/page-5.jpg",
+            "zh": "不是我的蛋。"
+          }
+        },
+        {
+          "id": "egg-p6",
+          "setup": "一只大鸟趴在蛋上，另一只大鸟站在旁边，瓢虫飞过。",
+          "lines": [
+            "Our egg."
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 6,
+            "image": "/books/egg/page-6.jpg",
+            "zh": "我们的蛋。"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Egg!",
+        "My egg?",
+        "Our egg."
+      ],
+      "credits": [
+        {
+          "book": "egg",
+          "title": "Egg",
+          "author": "Mirna Lawrence",
+          "illustrator": "Megan Naudé",
+          "source": "https://bookdash.org/books/egg/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Egg — written by Mirna Lawrence, illustrated by Megan Naudé, designed by Georgia Demertzis, edited by Nabeela Kalla. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ]
+    },
+    {
+      "id": "peas",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "peas",
+      "zh": "豌豆",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Green peas.",
+          "Yellow peas."
+        ],
+        "shape": [
+          "Round peas.",
+          "Small peas."
+        ],
+        "action": [
+          "Scoop the peas.",
+          "Eat the peas."
+        ],
+        "sound": [
+          "Pop, pop!",
+          "Munch, munch!"
+        ],
+        "use": [
+          "Eat the peas.",
+          "Share the peas."
+        ],
+        "count": [
+          "One pea.",
+          "Two peas.",
+          "More peas!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "peas-p1",
+          "setup": "宝宝举着手、张着嘴，勺子里盛着青豆。",
+          "lines": [
+            "More peas!"
+          ],
+          "invite": "Say peas!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 1,
+            "image": "/books/baby-babble/page-1.jpg",
+            "zh": "还要豌豆！"
+          }
+        },
+        {
+          "id": "peas-p2",
+          "setup": "宝宝拍着饱饱的肚子，豌豆吃光了。",
+          "lines": [
+            "All gone!"
+          ],
+          "invite": "Say peas!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 2,
+            "image": "/books/baby-babble/page-2.jpg",
+            "zh": "吃光啦！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Peas!",
+        "More peas!",
+        "Green peas."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ]
+    },
+    {
+      "id": "ice",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "ice",
+      "zh": "冰",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White ice.",
+          "Pink ice.",
+          "Brown ice."
+        ],
+        "shape": [
+          "Round scoop.",
+          "Big scoop.",
+          "Small scoop."
+        ],
+        "action": [
+          "Hold the ice.",
+          "Lick the ice.",
+          "Eat the ice."
+        ],
+        "sound": [
+          "Crunch, crunch!",
+          "Slurp, slurp!"
+        ],
+        "use": [
+          "Eat the ice.",
+          "Share the ice."
+        ],
+        "count": [
+          "One scoop.",
+          "Two scoops.",
+          "More ice!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "ice-p3",
+          "setup": "宝宝抱着一个正在融化的冰淇淋甜筒。",
+          "lines": [
+            "Ice is nice."
+          ],
+          "invite": "Say ice!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 3,
+            "image": "/books/baby-babble/page-3.jpg",
+            "zh": "冰块真舒服。"
+          }
+        },
+        {
+          "id": "ice-p2",
+          "setup": "宝宝拍着饱饱的肚子，冰淇淋吃光了。",
+          "lines": [
+            "All gone!"
+          ],
+          "invite": "Say ice!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 2,
+            "image": "/books/baby-babble/page-2.jpg",
+            "zh": "吃光啦！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Ice!",
+        "Ice is nice.",
+        "Cold ice."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ]
+    },
+    {
+      "id": "teddy",
+      "reviewed": false,
+      "milestone": "m-play",
+      "en": "teddy",
+      "zh": "泰迪熊",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown teddy.",
+          "White teddy."
+        ],
+        "shape": [
+          "Soft, round teddy.",
+          "Small teddy.",
+          "Big teddy."
+        ],
+        "action": [
+          "Hug the teddy.",
+          "Hold the teddy.",
+          "Kiss the teddy."
+        ],
+        "sound": [
+          "Squeak, squeak!",
+          "Shh, shh!"
+        ],
+        "use": [
+          "Sleep with teddy.",
+          "Put teddy in bed."
+        ],
+        "count": [
+          "One teddy.",
+          "Two teddies."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "teddy-p4",
+          "setup": "宝宝抱着一只棕色的小熊。",
+          "lines": [
+            "Teddy bear!"
+          ],
+          "invite": "Say teddy!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 4,
+            "image": "/books/baby-babble/page-4.jpg",
+            "zh": "小熊！"
+          }
+        },
+        {
+          "id": "teddy-p6",
+          "setup": "宝宝盖着被子睡着了，怀里抱着小熊。",
+          "lines": [
+            "Night night!"
+          ],
+          "invite": "Say teddy!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 6,
+            "image": "/books/baby-babble/page-6.jpg",
+            "zh": "晚安！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Teddy!",
+        "Teddy bear!",
+        "Hug the teddy."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ]
+    },
+    {
+      "id": "bear",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "bear",
+      "zh": "熊",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown bear.",
+          "White bear.",
+          "Black bear."
+        ],
+        "shape": [
+          "Big bear.",
+          "Small bear.",
+          "Round bear."
+        ],
+        "action": [
+          "Hug the bear.",
+          "Feed the bear.",
+          "Look at the bear."
+        ],
+        "sound": [
+          "Growl, growl!",
+          "Roar!"
+        ],
+        "use": [
+          "Hug the bear.",
+          "Find the bear."
+        ],
+        "count": [
+          "One bear.",
+          "Two bears.",
+          "More bears!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bear-p4",
+          "setup": "宝宝抱着一只棕色的小熊。",
+          "lines": [
+            "Teddy bear!"
+          ],
+          "invite": "Say bear!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 4,
+            "image": "/books/baby-babble/page-4.jpg",
+            "zh": "小熊！"
+          }
+        },
+        {
+          "id": "bear-p6",
+          "setup": "宝宝盖着被子睡着了，怀里抱着小熊。",
+          "lines": [
+            "Night night!"
+          ],
+          "invite": "Say bear!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 6,
+            "image": "/books/baby-babble/page-6.jpg",
+            "zh": "晚安！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Bear!",
+        "Teddy bear!",
+        "Big brown bear."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ]
+    }
+  ]
+}

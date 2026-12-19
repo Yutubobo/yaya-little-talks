@@ -1,0 +1,94 @@
+{
+  "id": "pear",
+  "reviewed": false,
+  "milestone": "m-fruit",
+  "en": "pear",
+  "zh": "梨",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Green pear.",
+      "Yellow pear."
+    ],
+    "shape": [
+      "Round pear.",
+      "Tall pear.",
+      "Soft pear."
+    ],
+    "action": [
+      "Bite the pear.",
+      "Cut the pear.",
+      "Wash the pear."
+    ],
+    "sound": [
+      "Crunch, crunch!",
+      "Slurp, slurp!"
+    ],
+    "use": [
+      "Eat the pear.",
+      "Share the pear."
+    ],
+    "count": [
+      "One pear.",
+      "Two pears.",
+      "More pears!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "pear-s1",
+      "setup": "家长从水果篮里拿出一个梨。",
+      "lines": [
+        "Pear!"
+      ],
+      "invite": "Say pear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "pear-s2",
+      "setup": "孩子摸了摸梨，说它有点凉。",
+      "lines": [
+        "Cold pear."
+      ],
+      "invite": "Say pear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "pear-s3",
+      "setup": "家长把梨切成小块。",
+      "lines": [
+        "Cut the pear."
+      ],
+      "invite": "Say pear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "pear-s4",
+      "setup": "孩子咬了一口，梨汁流下来。",
+      "lines": [
+        "Yummy pear."
+      ],
+      "invite": "Say pear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "pear-s5",
+      "setup": "孩子把梨分给家长一块。",
+      "lines": [
+        "Share the pear."
+      ],
+      "invite": "Say pear!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Pear!",
+    "Green pear.",
+    "Bite the pear."
+  ]
+}

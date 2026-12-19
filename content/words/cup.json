@@ -1,0 +1,95 @@
+{
+  "id": "cup",
+  "reviewed": false,
+  "milestone": "m-eating",
+  "en": "cup",
+  "zh": "杯子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Blue cup.",
+      "Red cup.",
+      "White cup."
+    ],
+    "shape": [
+      "Round cup.",
+      "Small cup.",
+      "Big cup."
+    ],
+    "action": [
+      "Hold the cup.",
+      "Fill the cup.",
+      "Lift the cup."
+    ],
+    "sound": [
+      "Clink, clink!",
+      "Tap, tap!"
+    ],
+    "use": [
+      "Drink from the cup.",
+      "Put it in the cup."
+    ],
+    "count": [
+      "One cup.",
+      "Two cups.",
+      "Three cups."
+    ]
+  },
+  "scenes": [
+    {
+      "id": "cup-s1",
+      "setup": "餐桌上摆着一个蓝色杯子。",
+      "lines": [
+        "Cup!"
+      ],
+      "invite": "Say cup!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cup-s2",
+      "setup": "孩子双手捧起杯子。",
+      "lines": [
+        "Hold the cup."
+      ],
+      "invite": "Say cup!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cup-s3",
+      "setup": "家长往杯子里倒水。",
+      "lines": [
+        "Fill the cup."
+      ],
+      "invite": "Say cup!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cup-s4",
+      "setup": "孩子用勺子敲杯子。",
+      "lines": [
+        "Clink, clink!"
+      ],
+      "invite": "Say cup!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cup-s5",
+      "setup": "孩子把杯子放回桌上。",
+      "lines": [
+        "Put it down."
+      ],
+      "invite": "Say cup!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Cup!",
+    "Blue cup.",
+    "Hold the cup."
+  ]
+}

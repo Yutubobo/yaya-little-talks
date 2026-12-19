@@ -1,0 +1,20 @@
+{
+  "slug": "baby-babble",
+  "title": "Baby Babble",
+  "author": "Katherine Graham",
+  "illustrator": "Nicola Anne Smith",
+  "designer": "Sarah Slater",
+  "editor": "Nicola Rijsdijk",
+  "source": "https://bookdash.org/books/baby-babble/",
+  "license": "CC BY 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+  "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+  "pages": [
+    {
+      "number": 5,
+      "image": "/books/baby-babble/page-5.jpg",
+      "en": "Time to wash.",
+      "zh": "该洗澡啦。"
+    }
+  ]
+}

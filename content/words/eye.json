@@ -1,0 +1,95 @@
+{
+  "id": "eye",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "eye",
+  "zh": "眼睛",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Brown eyes.",
+      "Blue eyes.",
+      "Green eyes."
+    ],
+    "shape": [
+      "Round eyes.",
+      "Big eyes.",
+      "Little eyes."
+    ],
+    "action": [
+      "Close your eyes.",
+      "Open your eyes.",
+      "Look at me."
+    ],
+    "sound": [],
+    "use": [
+      "Look at the bird.",
+      "Look at me."
+    ],
+    "count": [
+      "One eye.",
+      "Two eyes.",
+      "Two little eyes."
+    ]
+  },
+  "facetNotes": {
+    "sound": "眼睛没有声音，硬凑一个会让孩子把别的声音记到眼睛上。"
+  },
+  "scenes": [
+    {
+      "id": "eye-s1",
+      "setup": "家长指指自己的眼睛。",
+      "lines": [
+        "Eye!"
+      ],
+      "invite": "Say eye!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "eye-s2",
+      "setup": "孩子眨眨眼。",
+      "lines": [
+        "Blink, blink!"
+      ],
+      "invite": "Say eye!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "eye-s3",
+      "setup": "孩子闭上眼睛玩躲猫猫。",
+      "lines": [
+        "Close your eyes."
+      ],
+      "invite": "Say eye!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "eye-s4",
+      "setup": "孩子睁开眼睛找妈妈。",
+      "lines": [
+        "Open your eyes."
+      ],
+      "invite": "Say eye!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "eye-s5",
+      "setup": "出门看到一只小鸟。",
+      "lines": [
+        "Look at the bird."
+      ],
+      "invite": "Say eye!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Eye!",
+    "Two eyes.",
+    "Close your eyes."
+  ]
+}

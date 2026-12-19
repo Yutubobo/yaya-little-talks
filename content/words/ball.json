@@ -1,0 +1,96 @@
+{
+  "id": "ball",
+  "reviewed": false,
+  "milestone": "m-play",
+  "en": "ball",
+  "zh": "球",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red ball.",
+      "Blue ball.",
+      "Yellow ball."
+    ],
+    "shape": [
+      "Round ball.",
+      "Big ball.",
+      "Small ball."
+    ],
+    "action": [
+      "Roll the ball.",
+      "Throw the ball.",
+      "Kick the ball.",
+      "Catch the ball."
+    ],
+    "sound": [
+      "Bounce, bounce!",
+      "Boing, boing!"
+    ],
+    "use": [
+      "Play with the ball.",
+      "Play with me."
+    ],
+    "count": [
+      "One ball.",
+      "Two balls.",
+      "More balls!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "ball-s1",
+      "setup": "地垫上放着一个红球。",
+      "lines": [
+        "Ball!"
+      ],
+      "invite": "Say ball!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ball-s2",
+      "setup": "家长把球滚给孩子。",
+      "lines": [
+        "Roll the ball."
+      ],
+      "invite": "Say ball!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ball-s3",
+      "setup": "孩子把球踢出去。",
+      "lines": [
+        "Kick the ball."
+      ],
+      "invite": "Say ball!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ball-s4",
+      "setup": "球弹起来，孩子去接。",
+      "lines": [
+        "Catch the ball."
+      ],
+      "invite": "Say ball!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ball-s5",
+      "setup": "孩子把球放回玩具筐。",
+      "lines": [
+        "Put it away."
+      ],
+      "invite": "Say ball!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Ball!",
+    "Roll the ball.",
+    "My turn."
+  ]
+}

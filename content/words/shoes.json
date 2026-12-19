@@ -1,0 +1,94 @@
+{
+  "id": "shoes",
+  "reviewed": false,
+  "milestone": "m-dressing",
+  "en": "shoes",
+  "zh": "鞋子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red shoes.",
+      "Blue shoes.",
+      "White shoes."
+    ],
+    "shape": [
+      "Small shoes.",
+      "Big shoes."
+    ],
+    "action": [
+      "Shoes on.",
+      "Shoes off.",
+      "Tie your shoes."
+    ],
+    "sound": [
+      "Tap, tap!",
+      "Stomp, stomp!"
+    ],
+    "use": [
+      "Put on your shoes.",
+      "Walk outside."
+    ],
+    "count": [
+      "One shoe.",
+      "Two shoes.",
+      "Two little shoes."
+    ]
+  },
+  "scenes": [
+    {
+      "id": "shoes-s1",
+      "setup": "玄关地上摆着一双小红鞋。",
+      "lines": [
+        "Shoes!"
+      ],
+      "invite": "Say shoes!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shoes-s2",
+      "setup": "孩子坐下来穿鞋。",
+      "lines": [
+        "Shoes on."
+      ],
+      "invite": "Say shoes!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shoes-s3",
+      "setup": "孩子穿着鞋在地板上走。",
+      "lines": [
+        "Tap, tap!"
+      ],
+      "invite": "Say shoes!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shoes-s4",
+      "setup": "孩子把鞋脱下来放好。",
+      "lines": [
+        "Shoes off."
+      ],
+      "invite": "Say shoes!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shoes-s5",
+      "setup": "出门前，家长提醒再检查一遍。",
+      "lines": [
+        "Put on your shoes."
+      ],
+      "invite": "Say shoes!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Shoes!",
+    "Shoes on.",
+    "Two shoes."
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "foot",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "foot",
+  "zh": "脚",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [
+      "Little foot.",
+      "Big foot.",
+      "Bare foot."
+    ],
+    "action": [
+      "Stomp your foot.",
+      "Kick the ball.",
+      "Wash your feet."
+    ],
+    "sound": [
+      "Stomp, stomp!",
+      "Tap, tap!"
+    ],
+    "use": [
+      "Walk with me.",
+      "Jump!"
+    ],
+    "count": [
+      "One foot.",
+      "Two feet.",
+      "Two little feet."
+    ]
+  },
+  "facetNotes": {
+    "color": "脚的颜色就是肤色，写出来对认脚没有帮助。"
+  },
+  "scenes": [
+    {
+      "id": "foot-s1",
+      "setup": "孩子光着脚站在地板上。",
+      "lines": [
+        "Foot!"
+      ],
+      "invite": "Say foot!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "foot-s2",
+      "setup": "孩子跺跺脚。",
+      "lines": [
+        "Stomp, stomp!"
+      ],
+      "invite": "Say foot!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "foot-s3",
+      "setup": "孩子用脚踢球。",
+      "lines": [
+        "Kick the ball."
+      ],
+      "invite": "Say foot!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "foot-s4",
+      "setup": "家长和孩子一起洗脚。",
+      "lines": [
+        "Wash your feet."
+      ],
+      "invite": "Say foot!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "foot-s5",
+      "setup": "穿好鞋，出门走一走。",
+      "lines": [
+        "Walk with me."
+      ],
+      "invite": "Say foot!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Foot!",
+    "Stomp, stomp!",
+    "Two feet."
+  ]
+}

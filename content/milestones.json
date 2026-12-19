@@ -1,0 +1,94 @@
+{
+  "milestones": [
+    {
+      "id": "m-fruit",
+      "title": "水果",
+      "order": 1,
+      "ageMonths": 23,
+      "words": ["apple", "banana", "pear"],
+      "planned": ["orange", "grape", "peach", "strawberry", "watermelon", "lemon"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-eating",
+      "title": "吃饭",
+      "order": 2,
+      "ageMonths": 23,
+      "words": ["bread", "milk", "water", "cup", "spoon", "bowl", "egg", "peas", "ice"],
+      "planned": ["fork", "plate", "napkin", "bottle", "rice", "noodles", "soup", "cheese", "juice", "cookie", "cake"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-play",
+      "title": "玩",
+      "order": 3,
+      "ageMonths": 23,
+      "words": ["ball", "toy", "blocks", "car", "teddy"],
+      "planned": ["doll", "kite", "bubble", "swing", "slide", "drum", "balloon", "bus", "train", "bike", "plane", "boat", "jump", "run", "walk", "clap", "dance", "sing"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-body",
+      "title": "身体",
+      "order": 4,
+      "ageMonths": 23,
+      "words": ["hand", "foot", "nose", "mouth", "eye", "ear", "arm"],
+      "planned": ["leg", "head", "hair", "tooth", "tummy", "finger", "knee", "happy", "sad", "angry", "sleepy", "scared"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-animals",
+      "title": "动物",
+      "order": 5,
+      "ageMonths": 23,
+      "words": ["dog", "cat", "bird", "duck", "fish", "bear"],
+      "planned": ["cow", "pig", "sheep", "horse", "rabbit", "monkey", "elephant", "tiger", "frog", "bee"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-home",
+      "title": "家里",
+      "order": 6,
+      "ageMonths": 23,
+      "words": ["door", "bed", "light", "table"],
+      "planned": ["chair", "sofa", "window", "floor", "wall", "clock", "mirror", "key"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-bath",
+      "title": "洗澡",
+      "order": 7,
+      "ageMonths": 25,
+      "words": ["bath", "soap", "towel", "toothbrush"],
+      "planned": ["shampoo", "sponge", "comb", "toothpaste", "sink"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-dressing",
+      "title": "穿衣",
+      "order": 8,
+      "ageMonths": 25,
+      "words": ["shoes", "hat", "shirt", "bag"],
+      "planned": ["socks", "pants", "coat", "dress", "scarf", "gloves"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-books",
+      "title": "看书",
+      "order": 9,
+      "ageMonths": 27,
+      "words": ["book", "page", "shelf"],
+      "planned": ["story", "picture", "crayon", "pencil", "paper"],
+      "prerequisite": null
+    },
+    {
+      "id": "m-nature",
+      "title": "自然",
+      "order": 10,
+      "ageMonths": 27,
+      "words": ["tree", "flower", "sun", "rain"],
+      "planned": ["cloud", "wind", "snow", "rainbow", "moon", "star", "sky"],
+      "prerequisite": null
+    }
+  ]
+}

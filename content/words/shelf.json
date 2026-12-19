@@ -1,0 +1,82 @@
+{
+  "id": "shelf",
+  "reviewed": false,
+  "milestone": "m-books",
+  "en": "shelf",
+  "zh": "架子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "White shelf.",
+      "Brown shelf."
+    ],
+    "shape": [
+      "Tall shelf.",
+      "Long shelf.",
+      "Big shelf."
+    ],
+    "action": [
+      "Put it on the shelf.",
+      "Take it off the shelf."
+    ],
+    "sound": [
+      "Thump!",
+      "Slide, slide!"
+    ],
+    "use": [
+      "Put the books away.",
+      "Find your book."
+    ],
+    "count": [
+      "One shelf.",
+      "Two shelves."
+    ]
+  },
+  "scenes": [
+    {
+      "id": "shelf-s1",
+      "setup": "墙角立着一个白色的架子。",
+      "lines": [
+        "Shelf!"
+      ],
+      "invite": "Say shelf!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shelf-s2",
+      "setup": "孩子把书放回架子上。",
+      "lines": [
+        "Put it on the shelf."
+      ],
+      "invite": "Say shelf!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shelf-s3",
+      "setup": "孩子从架子上抽出一本书。",
+      "lines": [
+        "Take it off the shelf."
+      ],
+      "invite": "Say shelf!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shelf-s4",
+      "setup": "架子上的书排得整整齐齐。",
+      "lines": [
+        "Tidy up."
+      ],
+      "invite": "Say shelf!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Shelf!",
+    "Put it on the shelf.",
+    "My book."
+  ]
+}

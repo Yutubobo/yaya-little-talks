@@ -12,7 +12,8 @@ const ROUTE_LIMITERS = {
 };
 
 async function enforceRateLimit(request, env, pathname) {
-  const bindingName = ROUTE_LIMITERS[pathname];
+  const recordingPath = pathname === '/functions/v1/app/recordings' || pathname.startsWith('/functions/v1/app/recordings/');
+  const bindingName = ROUTE_LIMITERS[pathname] || (recordingPath ? 'YAYA_RECORDING_LIMITER' : null);
   if (!bindingName) return null;
   const limiter = env[bindingName];
   if (typeof limiter?.limit !== 'function') {

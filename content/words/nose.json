@@ -1,0 +1,93 @@
+{
+  "id": "nose",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "nose",
+  "zh": "鼻子",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [
+      "Little nose.",
+      "Big nose.",
+      "Round nose."
+    ],
+    "action": [
+      "Touch your nose.",
+      "Wipe your nose.",
+      "Smell the flower."
+    ],
+    "sound": [
+      "Sniff, sniff!",
+      "Ah-choo!"
+    ],
+    "use": [
+      "Smell the flower.",
+      "Breathe with your nose."
+    ],
+    "count": [
+      "One nose.",
+      "One little nose."
+    ]
+  },
+  "facetNotes": {
+    "color": "鼻子的颜色就是肤色，写出来对认鼻子没有帮助。"
+  },
+  "scenes": [
+    {
+      "id": "nose-s1",
+      "setup": "家长指指自己的鼻子。",
+      "lines": [
+        "Nose!"
+      ],
+      "invite": "Say nose!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "nose-s2",
+      "setup": "孩子用手指点点鼻子。",
+      "lines": [
+        "Touch your nose."
+      ],
+      "invite": "Say nose!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "nose-s3",
+      "setup": "孩子闻一朵花。",
+      "lines": [
+        "Smell the flower."
+      ],
+      "invite": "Say nose!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "nose-s4",
+      "setup": "孩子流鼻涕，自己擦一擦。",
+      "lines": [
+        "Wipe your nose."
+      ],
+      "invite": "Say nose!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "nose-s5",
+      "setup": "孩子打了个喷嚏。",
+      "lines": [
+        "Ah-choo!"
+      ],
+      "invite": "Say nose!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Nose!",
+    "Touch your nose.",
+    "Sniff, sniff!"
+  ]
+}

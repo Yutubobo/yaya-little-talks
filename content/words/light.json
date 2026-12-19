@@ -1,0 +1,93 @@
+{
+  "id": "light",
+  "reviewed": false,
+  "milestone": "m-home",
+  "en": "light",
+  "zh": "灯",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Yellow light.",
+      "White light."
+    ],
+    "shape": [],
+    "action": [
+      "Turn on the light.",
+      "Turn off the light.",
+      "Look at the light."
+    ],
+    "sound": [
+      "Click!",
+      "Click, clack!"
+    ],
+    "use": [
+      "Light on.",
+      "Light off."
+    ],
+    "count": [
+      "One light.",
+      "Two lights.",
+      "More lights!"
+    ]
+  },
+  "facetNotes": {
+    "shape": "灯的光没有形状，孩子看到的是亮起来的那一片；灯罩的形状另说。"
+  },
+  "scenes": [
+    {
+      "id": "light-s1",
+      "setup": "房间里有一盏亮着的灯。",
+      "lines": [
+        "Light!"
+      ],
+      "invite": "Say light!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "light-s2",
+      "setup": "家长按下开关。",
+      "lines": [
+        "Click!"
+      ],
+      "invite": "Say light!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "light-s3",
+      "setup": "灯亮了，房间变亮堂。",
+      "lines": [
+        "Light on."
+      ],
+      "invite": "Say light!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "light-s4",
+      "setup": "睡前，家长把灯关掉。",
+      "lines": [
+        "Light off."
+      ],
+      "invite": "Say light!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "light-s5",
+      "setup": "孩子自己按了一下开关。",
+      "lines": [
+        "My turn."
+      ],
+      "invite": "Say light!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Light!",
+    "Light on.",
+    "Light off."
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "id": "toy",
+  "reviewed": false,
+  "milestone": "m-play",
+  "en": "toy",
+  "zh": "玩具",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red toy.",
+      "Blue toy.",
+      "Yellow toy."
+    ],
+    "shape": [
+      "Small toy.",
+      "Big toy.",
+      "Round toy."
+    ],
+    "action": [
+      "Play with the toy.",
+      "Put the toy away.",
+      "Share the toy."
+    ],
+    "sound": [
+      "Beep, beep!",
+      "Squeak, squeak!"
+    ],
+    "use": [
+      "Play with the toy.",
+      "Put it on the shelf."
+    ],
+    "count": [
+      "One toy.",
+      "Two toys.",
+      "More toys!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "toy-s1",
+      "setup": "玩具筐里露出一个红色玩具。",
+      "lines": [
+        "Toy!"
+      ],
+      "invite": "Say toy!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toy-s2",
+      "setup": "孩子把玩具倒出来。",
+      "lines": [
+        "More toys!"
+      ],
+      "invite": "Say toy!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toy-s3",
+      "setup": "孩子和家长轮流玩。",
+      "lines": [
+        "My turn."
+      ],
+      "invite": "Say toy!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toy-s4",
+      "setup": "孩子把玩具递给小伙伴。",
+      "lines": [
+        "Share the toy."
+      ],
+      "invite": "Say toy!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "toy-s5",
+      "setup": "玩完了，玩具回家。",
+      "lines": [
+        "Put it away."
+      ],
+      "invite": "Say toy!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Toy!",
+    "My toy.",
+    "Put it away."
+  ]
+}

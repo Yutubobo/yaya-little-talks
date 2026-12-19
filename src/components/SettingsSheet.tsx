@@ -10,8 +10,11 @@ import type { AppConfig, DefaultPlayMode, LessonSentenceCount, SessionMinutes, S
 import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
-import { SESSION_MOVES, type SessionMode, type SessionMove, type SessionMoveCounts, type SessionRecord } from '../lib/sessions';
+import { SESSION_MOVES, type SessionMode, type SessionMove, type SessionMoveCounts, type SessionRecord, type SpeakEventKind } from '../lib/sessions';
+import { cumulativeMilestones, sevenDayTrend, summarizeToday, wordId } from '../lib/milestones';
 import { getPerformanceRecords, talkFallbackStats, type PerformanceRecord } from '../lib/performance';
+import { RecordingSettings } from './RecordingSettings';
+import type { RecordingConsent } from '../lib/recordingPrivacy';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
   js: '纯 JS 关键词检索',
@@ -31,6 +34,7 @@ const MOVE_LABEL: Record<SessionMove, string> = {
 };
 
 const MODE_LABEL: Record<SessionMode, string> = { realtime: '实时对话', audio: '音频课' };
+const SPEAK_KIND_LABEL: Record<SpeakEventKind, string> = { target: '目标词', other: '其他词', vocalized: '出声' };
 
 // 只列出真正发生过的动作；线上没有独立产出的动作不占位。
 function describeMoves(counts: SessionMoveCounts | undefined): string {
@@ -48,6 +52,8 @@ interface SettingsSheetProps {
   learningCardCount: number;
   parentConsent: boolean;
   onParentConsent: (accepted: boolean) => void;
+  recordingConsent: RecordingConsent | null;
+  onRecordingConsent: (accepted: boolean) => boolean;
   onClearLearning: () => void;
   onClose: () => void;
   onVoice: (voice: VoiceId) => void;
@@ -66,13 +72,17 @@ interface SettingsSheetProps {
   curriculum: CurriculumState;
   dailyPlan: DailyPlan | null;
   sessions: readonly SessionRecord[];
+  onReviseSpeech: (startedAt: string, eventId: string, action: 'remove' | 'vocalized') => void;
+  onAddParentSpeech: () => void;
+  onUndoSpeechCorrection: () => void;
+  canUndoSpeechCorrection: boolean;
   ageMonths: number;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, onListenOnly, onDefaultMode, onLessonSentenceCount, onTalkerModel, bookOptions, onOpenBook, books, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, recordingConsent, onRecordingConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, onListenOnly, onDefaultMode, onLessonSentenceCount, onTalkerModel, bookOptions, onOpenBook, books, curriculum, dailyPlan, sessions, onReviseSpeech, onAddParentSpeech, onUndoSpeechCorrection, canUndoSpeechCorrection, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const [bookSlug, setBookSlug] = useState('');
@@ -102,6 +112,16 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
   const childUtterances = weekSessions.reduce((total, session) => total + session.childUtterances, 0);
   const sessionDurationMs = weekSessions.reduce((total, session) => total + session.durationMs, 0);
   const recentSessions = [...sessions].slice(-10).reverse();
+  const now = new Date();
+  const today = summarizeToday(sessions, now);
+  const trend = sevenDayTrend(sessions, now);
+  const cumulative = cumulativeMilestones(sessions, curriculum.records, now);
+  const maxTrendUtterances = Math.max(1, ...trend.map((day) => day.childUtterances));
+  const wordLabels = new Map((dailyPlan?.coreWords || []).map((word) => [wordId(word.en), `${word.en} · ${word.zh}`]));
+  const labelWord = (id: string) => wordLabels.get(id) || id.replaceAll('-', ' ');
+  const wordChips = (ids: readonly string[], empty: string) => ids.length
+    ? <div className="parent-word-chips">{ids.map((id) => <span key={id}>{labelWord(id)}</span>)}</div>
+    : <p className="parent-dashboard-empty">{empty}</p>;
   const weekSentences = new Map(curriculum.records
     .filter((record) => record.heardDates.some((date) => date >= weekStartDate))
     .map((record) => [record.sentenceId, { en: record.en, zh: record.zh, exposureCount: record.exposureCount }]));
@@ -190,6 +210,65 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
               </>
             ) : <p className="book-picker-credit">现在没有适合这个月龄的绘本页。</p>}
           </div>
+        </section>
+
+        <section className="settings-section parent-dashboard" aria-label="今日开口与学习里程碑">
+          <div className="setting-title-row"><div><h3>今天开口与学习</h3><p>只给家长看；记录接触和开口事实，不代表掌握</p></div></div>
+          <div className="today-progress-grid">
+            <span><small>今天开口</small><strong>{today.childUtterances} 次</strong></span>
+            <span><small>连续学习</small><strong>{cumulative.streakDays} 天</strong></span>
+            <span><small>累计开口</small><strong>{cumulative.totalChildUtterances} 次</strong></span>
+            <span><small>已进入复习的词</small><strong>{cumulative.reviewWordIds.length} 个</strong></span>
+          </div>
+          <div className="parent-word-summary">
+            <div><strong>今天学的词</strong>{wordChips(today.words, '今天还没有完整播放中的目标词记录。')}</div>
+            <div><strong>今天说出的词</strong>{wordChips(today.spokenWords, '今天还没有识别到可记录的英文词。')}</div>
+            <div><strong>今天第一次说出的词</strong>{wordChips(today.firstSpoken, '今天还没有第一次说出的词。')}</div>
+          </div>
+          <div className="seven-day-progress">
+            <strong>近 7 天开口与学习时长</strong>
+            <div className="speech-trend">
+              {trend.map((day) => (
+                <div className="trend-day" key={day.date}>
+                  <small>{day.date.slice(5).replace('-', '/')}</small>
+                  <strong>{day.childUtterances} 次</strong>
+                  <div className="trend-meter" aria-hidden="true"><i style={{ width: `${Math.max(day.childUtterances ? 8 : 0, day.childUtterances / maxTrendUtterances * 100)}%` }} /></div>
+                  <span>{(day.durationMs / 60_000).toFixed(1)} 分钟</span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <p className="today-moves">今天的引导动作：{describeMoves(today.moveCounts) || '还没有对话动作记录'}</p>
+          <div className="cumulative-first-words">
+            <strong>累计首次说出的词</strong>
+            {cumulative.firstSpoken.length ? (
+              <ul>{cumulative.firstSpoken.slice(-8).reverse().map((item) => (
+                <li key={item.wordId}><span>{labelWord(item.wordId)}</span><small>{new Date(item.at).toLocaleDateString()}</small></li>
+              ))}</ul>
+            ) : <p>有转写词后会在这里留下第一次说出的日期。</p>}
+          </div>
+          <details className="speech-corrections">
+            <summary>修正今天的开口记录</summary>
+            <p>自动记录宁多勿漏。误记可以移出，词认偏了可以只保留出声；也可补记漏掉的一次出声。修正会同步更新总数和首次说词。</p>
+            <div className="speech-correction-actions">
+              <button type="button" onClick={onAddParentSpeech} disabled={!today.hasSpeakEvents}>补记一次出声</button>
+              <button type="button" onClick={onUndoSpeechCorrection} disabled={!canUndoSpeechCorrection}>撤销上次修正</button>
+            </div>
+            {today.speakEvents.length ? (
+              <ul>
+                {today.speakEvents.map(({ sessionStartedAt, event }) => (
+                  <li key={`${sessionStartedAt}-${event.id}`}>
+                    <div><strong>{new Date(event.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })} · {SPEAK_KIND_LABEL[event.kind]}</strong><span>{event.wordIds.map(labelWord).join('、') || '没有可辨认的词'}</span></div>
+                    <div>
+                      {event.wordIds.length > 0 && <button type="button" onClick={() => onReviseSpeech(sessionStartedAt, event.id, 'vocalized')}>只保留出声</button>}
+                      <button type="button" onClick={() => onReviseSpeech(sessionStartedAt, event.id, 'remove')}>移出记录</button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="parent-dashboard-empty">{today.childUtterances ? '旧记录只有开口总数，没有可逐条修正的事件。' : '今天还没有逐次开口事件。'}</p>}
+            <small>只保存事件时间、类别和词 id，不保存孩子原话或完整对话。</small>
+          </details>
         </section>
 
         <section className="settings-section learning-progress" aria-label="学习进度">
@@ -325,6 +404,8 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           <p className="book-picker-credit">{describeModel('talker', settings.talkerModel)}</p>
         </section>
 
+        <RecordingSettings open={open} config={config} parentConsent={parentConsent} consent={recordingConsent} onConsent={onRecordingConsent} />
+
         <section className="settings-section backup-section">
           <div className="setting-title-row"><div><h3>本机数据备份</h3><p>包含设置、句卡、课程和会话汇总；不包含原始音视频或完整对话</p></div></div>
           <div className="backup-actions">
@@ -351,8 +432,8 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <span><strong>我是家长或监护人，同意为孩子开启实时学习</strong><p>摄像头用于拍摄孩子主动展示的物品，麦克风用于实时对话和跟读。未勾选时不会请求这些设备权限；撤销授权会结束当前实时学习。</p></span>
           </label>
           <div className="info-row"><ShieldCheck size={20} /><div><strong>{secure ? '当前是安全连接' : '当前未启用 HTTPS'}</strong><p>{secure ? '结束学习会停止本设备的摄像头、麦克风采集和实时发送。' : 'iPhone / iPad 真机需要 HTTPS 才能开启摄像头和麦克风。'}</p></div></div>
-          <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理。本应用不主动把儿童原始音视频保存到自有数据库；百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
-          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、播放次数和学习状态；当前有 {learningCardCount} 张，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
+          <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理。未单独开启“宝贝短录音”时，本应用不把儿童原始音视频保存到笔记本；开启后仅按上方授权保存出声前后各 5 秒的片段。百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
+          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、播放次数和学习状态；当前有 {learningCardCount} 张，不保存完整对话。经单独授权的短录音使用 IndexedDB 队列和笔记本硬盘，不写入文字学习记忆。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
           <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>
           <div className="info-row"><Plus size={20} /><div><strong>添加到 iPhone / iPad 主屏幕</strong><p className="inline-help">在 Safari 点 <Share size={15} /> 分享，再选“添加到主屏幕”。横屏、竖屏都可以使用。</p></div></div>
           <div className="info-row"><Search size={20} /><div><strong>当前检索模式：{config?.guideMode ? GUIDE_MODE_LABEL[config.guideMode] : '未知'}</strong></div></div>

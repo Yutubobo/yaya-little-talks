@@ -89,6 +89,55 @@ test('move counts and mode round-trip as copies, and malformed values are droppe
   assert.deepEqual(loadSessions(negative), [{ ...session(3), mode: 'audio' }]);
 });
 
+test('used praise ids round-trip in order and malformed ids are dropped', () => {
+  const storage = memoryStorage();
+  const usedPraiseIds = ['vocalized-01', 'said-target-02', 'vocalized-01'];
+  const record = { ...session(4), usedPraiseIds };
+  appendSession(record, storage);
+  assert.deepEqual(loadSessions(storage), [record]);
+  assert.notEqual(loadSessions(storage)[0].usedPraiseIds, usedPraiseIds, '会话记录必须拷贝 id 数组');
+  assert.doesNotMatch(storage.getItem(SESSIONS_STORAGE_KEY), /transcript|audio|孩子原话/);
+
+  const malformed = memoryStorage();
+  appendSession({ ...session(5), usedPraiseIds: ['not a valid id'] }, malformed);
+  assert.deepEqual(loadSessions(malformed), [session(5)]);
+});
+
+test('word milestones and speech events round-trip without inventing fields for old records', () => {
+  const storage = memoryStorage();
+  const record = {
+    ...session(6),
+    words: ['milk', 'more'],
+    firstSpoken: ['milk'],
+    speakEvents: [
+      { id: 'speech-1', at: '2026-01-01T00:00:06.010Z', kind: 'target', wordIds: ['milk'] },
+      { id: 'speech-2', at: '2026-01-01T00:00:06.020Z', kind: 'vocalized', wordIds: [] },
+    ],
+  };
+  appendSession(record, storage);
+  const loaded = loadSessions(storage);
+  assert.deepEqual(loaded, [record]);
+  assert.notEqual(loaded[0].speakEvents, record.speakEvents);
+  assert.notEqual(loaded[0].speakEvents[0].wordIds, record.speakEvents[0].wordIds);
+  assert.doesNotMatch(storage.getItem(SESSIONS_STORAGE_KEY), /transcript|audio|孩子原话/);
+
+  const oldStorage = memoryStorage();
+  appendSession(session(7), oldStorage);
+  assert.deepEqual(loadSessions(oldStorage), [session(7)]);
+  assert.equal('words' in loadSessions(oldStorage)[0], false);
+  assert.equal('firstSpoken' in loadSessions(oldStorage)[0], false);
+  assert.equal('speakEvents' in loadSessions(oldStorage)[0], false);
+
+  const damaged = memoryStorage();
+  appendSession({
+    ...session(8),
+    words: ['milk'],
+    firstSpoken: ['not a word id'],
+    speakEvents: [{ id: 'speech-1', at: 'bad-time', kind: 'target', wordIds: ['milk'] }],
+  }, damaged);
+  assert.deepEqual(loadSessions(damaged), [{ ...session(8), words: ['milk'] }]);
+});
+
 test('invalid new records and unavailable storage never corrupt existing sessions', () => {
   const storage = memoryStorage();
   assert.equal(saveSessions([session()], storage), true);

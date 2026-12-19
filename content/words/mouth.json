@@ -1,0 +1,93 @@
+{
+  "id": "mouth",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "mouth",
+  "zh": "嘴巴",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [
+      "Big mouth.",
+      "Little mouth.",
+      "Round mouth."
+    ],
+    "action": [
+      "Open wide.",
+      "Close your mouth.",
+      "Brush your teeth."
+    ],
+    "sound": [
+      "Yum, yum!",
+      "Mwah!"
+    ],
+    "use": [
+      "Eat with your mouth.",
+      "Eat your food."
+    ],
+    "count": [
+      "One mouth.",
+      "One little mouth."
+    ]
+  },
+  "facetNotes": {
+    "color": "嘴巴的颜色就是唇色，写出来对认嘴巴没有帮助。"
+  },
+  "scenes": [
+    {
+      "id": "mouth-s1",
+      "setup": "家长指指自己的嘴巴。",
+      "lines": [
+        "Mouth!"
+      ],
+      "invite": "Say mouth!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "mouth-s2",
+      "setup": "吃饭前，孩子张大嘴。",
+      "lines": [
+        "Open wide."
+      ],
+      "invite": "Say mouth!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "mouth-s3",
+      "setup": "孩子吃了一口，嚼一嚼。",
+      "lines": [
+        "Yum, yum!"
+      ],
+      "invite": "Say mouth!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "mouth-s4",
+      "setup": "刷牙的时候，嘴巴张开。",
+      "lines": [
+        "Brush your teeth."
+      ],
+      "invite": "Say mouth!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "mouth-s5",
+      "setup": "孩子给家长一个飞吻。",
+      "lines": [
+        "Mwah!"
+      ],
+      "invite": "Say mouth!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Mouth!",
+    "Open wide.",
+    "Yum, yum!"
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "said_target": [
+    { "id": "said-target-01", "text": "You said {word}!" },
+    { "id": "said-target-02", "text": "I heard you say {word}!" },
+    { "id": "said-target-03", "text": "You used the word {word}!" },
+    { "id": "said-target-04", "text": "You said {word} out loud!" },
+    { "id": "said-target-05", "text": "Your voice said {word}!" },
+    { "id": "said-target-06", "text": "You just said {word}!" }
+  ],
+  "said_other": [
+    { "id": "said-other-01", "text": "You chose the word {word}!" },
+    { "id": "said-other-02", "text": "You shared {word} with me!" },
+    { "id": "said-other-03", "text": "I heard your word: {word}!" },
+    { "id": "said-other-04", "text": "Your word was {word}!" },
+    { "id": "said-other-05", "text": "You gave me the word {word}!" },
+    { "id": "said-other-06", "text": "You said another word: {word}!" }
+  ],
+  "vocalized": [
+    { "id": "vocalized-01", "text": "You made a sound!" },
+    { "id": "vocalized-02", "text": "I heard your voice!" },
+    { "id": "vocalized-03", "text": "You used your voice!" },
+    { "id": "vocalized-04", "text": "You made your own sound!" },
+    { "id": "vocalized-05", "text": "I heard that sound from you!" },
+    { "id": "vocalized-06", "text": "Your voice joined in!" }
+  ],
+  "pointed": [
+    { "id": "pointed-01", "text": "You pointed to the picture!" },
+    { "id": "pointed-02", "text": "You showed me which one!" },
+    { "id": "pointed-03", "text": "Your finger found the picture!" },
+    { "id": "pointed-04", "text": "You pointed all by yourself!" },
+    { "id": "pointed-05", "text": "You showed me where to look!" },
+    { "id": "pointed-06", "text": "You used your finger to show me!" }
+  ],
+  "persisted": [
+    { "id": "persisted-01", "text": "You listened to the whole sentence!" },
+    { "id": "persisted-02", "text": "You stayed and listened!" },
+    { "id": "persisted-03", "text": "You waited for the last word!" },
+    { "id": "persisted-04", "text": "You listened all the way through!" },
+    { "id": "persisted-05", "text": "You kept listening to the story!" },
+    { "id": "persisted-06", "text": "You heard every word!" }
+  ]
+}

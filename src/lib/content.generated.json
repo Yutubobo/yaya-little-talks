@@ -1,0 +1,5034 @@
+{
+  "milestones": [
+    {
+      "id": "m-fruit",
+      "title": "水果",
+      "order": 1,
+      "ageMonths": 23,
+      "words": [
+        "apple",
+        "banana",
+        "pear"
+      ],
+      "planned": [
+        "orange",
+        "grape",
+        "peach",
+        "strawberry",
+        "watermelon",
+        "lemon"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-eating",
+      "title": "吃饭",
+      "order": 2,
+      "ageMonths": 23,
+      "words": [
+        "bread",
+        "milk",
+        "water",
+        "cup",
+        "spoon",
+        "bowl",
+        "egg",
+        "peas",
+        "ice"
+      ],
+      "planned": [
+        "fork",
+        "plate",
+        "napkin",
+        "bottle",
+        "rice",
+        "noodles",
+        "soup",
+        "cheese",
+        "juice",
+        "cookie",
+        "cake"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-play",
+      "title": "玩",
+      "order": 3,
+      "ageMonths": 23,
+      "words": [
+        "ball",
+        "toy",
+        "blocks",
+        "car",
+        "teddy"
+      ],
+      "planned": [
+        "doll",
+        "kite",
+        "bubble",
+        "swing",
+        "slide",
+        "drum",
+        "balloon",
+        "bus",
+        "train",
+        "bike",
+        "plane",
+        "boat",
+        "jump",
+        "run",
+        "walk",
+        "clap",
+        "dance",
+        "sing"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-body",
+      "title": "身体",
+      "order": 4,
+      "ageMonths": 23,
+      "words": [
+        "hand",
+        "foot",
+        "nose",
+        "mouth",
+        "eye",
+        "ear",
+        "arm"
+      ],
+      "planned": [
+        "leg",
+        "head",
+        "hair",
+        "tooth",
+        "tummy",
+        "finger",
+        "knee",
+        "happy",
+        "sad",
+        "angry",
+        "sleepy",
+        "scared"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-animals",
+      "title": "动物",
+      "order": 5,
+      "ageMonths": 23,
+      "words": [
+        "dog",
+        "cat",
+        "bird",
+        "duck",
+        "fish",
+        "bear"
+      ],
+      "planned": [
+        "cow",
+        "pig",
+        "sheep",
+        "horse",
+        "rabbit",
+        "monkey",
+        "elephant",
+        "tiger",
+        "frog",
+        "bee"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-home",
+      "title": "家里",
+      "order": 6,
+      "ageMonths": 23,
+      "words": [
+        "door",
+        "bed",
+        "light",
+        "table"
+      ],
+      "planned": [
+        "chair",
+        "sofa",
+        "window",
+        "floor",
+        "wall",
+        "clock",
+        "mirror",
+        "key"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-bath",
+      "title": "洗澡",
+      "order": 7,
+      "ageMonths": 25,
+      "words": [
+        "bath",
+        "soap",
+        "towel",
+        "toothbrush"
+      ],
+      "planned": [
+        "shampoo",
+        "sponge",
+        "comb",
+        "toothpaste",
+        "sink"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-dressing",
+      "title": "穿衣",
+      "order": 8,
+      "ageMonths": 25,
+      "words": [
+        "shoes",
+        "hat",
+        "shirt",
+        "bag"
+      ],
+      "planned": [
+        "socks",
+        "pants",
+        "coat",
+        "dress",
+        "scarf",
+        "gloves"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-books",
+      "title": "看书",
+      "order": 9,
+      "ageMonths": 27,
+      "words": [
+        "book",
+        "page",
+        "shelf"
+      ],
+      "planned": [
+        "story",
+        "picture",
+        "crayon",
+        "pencil",
+        "paper"
+      ],
+      "prerequisite": null
+    },
+    {
+      "id": "m-nature",
+      "title": "自然",
+      "order": 10,
+      "ageMonths": 27,
+      "words": [
+        "tree",
+        "flower",
+        "sun",
+        "rain"
+      ],
+      "planned": [
+        "cloud",
+        "wind",
+        "snow",
+        "rainbow",
+        "moon",
+        "star",
+        "sky"
+      ],
+      "prerequisite": null
+    }
+  ],
+  "words": [
+    {
+      "id": "apple",
+      "reviewed": false,
+      "milestone": "m-fruit",
+      "en": "apple",
+      "zh": "苹果",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red apple.",
+          "Green apple.",
+          "Yellow apple."
+        ],
+        "shape": [
+          "Round apple.",
+          "Big apple.",
+          "Small apple."
+        ],
+        "action": [
+          "Bite the apple.",
+          "Wash the apple.",
+          "Cut the apple."
+        ],
+        "sound": [
+          "Crunch, crunch!",
+          "Munch, munch!"
+        ],
+        "use": [
+          "Eat the apple.",
+          "Share the apple."
+        ],
+        "count": [
+          "One apple.",
+          "Two apples.",
+          "More apples!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "apple-s1",
+          "setup": "早餐时，家长把苹果切成小块放在孩子面前。",
+          "lines": [
+            "Apple!"
+          ],
+          "invite": "Say apple!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "apple-s2",
+          "setup": "孩子自己捧着一个红苹果。",
+          "lines": [
+            "Big red apple."
+          ],
+          "invite": "Say apple!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "apple-s3",
+          "setup": "洗苹果的时候，水龙头哗哗流。",
+          "lines": [
+            "Wash the apple."
+          ],
+          "invite": "Say apple!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "apple-s4",
+          "setup": "孩子咬了一口，嘴边都是汁。",
+          "lines": [
+            "Crunch, crunch!"
+          ],
+          "invite": "Say apple!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "apple-s5",
+          "setup": "孩子把苹果分给家长一半。",
+          "lines": [
+            "Share the apple."
+          ],
+          "invite": "Say apple!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Apple!",
+        "Red apple.",
+        "Crunch, crunch!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "arm",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "arm",
+      "zh": "胳膊",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [
+          "Little arm.",
+          "Big arm.",
+          "Long arm."
+        ],
+        "action": [
+          "Arms in.",
+          "Arms up.",
+          "Hug with your arms."
+        ],
+        "sound": [
+          "Pat, pat!",
+          "Swoosh!"
+        ],
+        "use": [
+          "Hug the teddy.",
+          "Carry the bag."
+        ],
+        "count": [
+          "One arm.",
+          "Two arms.",
+          "Two little arms."
+        ]
+      },
+      "facetNotes": {
+        "color": "胳膊的颜色就是肤色，写出来对认胳膊没有帮助。"
+      },
+      "scenes": [
+        {
+          "id": "arm-s1",
+          "setup": "家长指指自己的胳膊。",
+          "lines": [
+            "Arm!"
+          ],
+          "invite": "Say arm!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "arm-s2",
+          "setup": "穿衣服时，胳膊伸进袖子。",
+          "lines": [
+            "Arms in."
+          ],
+          "invite": "Say arm!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "arm-s3",
+          "setup": "孩子举起双臂。",
+          "lines": [
+            "Arms up."
+          ],
+          "invite": "Say arm!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "arm-s4",
+          "setup": "孩子用胳膊抱住小熊。",
+          "lines": [
+            "Hug the teddy."
+          ],
+          "invite": "Say arm!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "arm-s5",
+          "setup": "孩子帮家长提小包。",
+          "lines": [
+            "Carry the bag."
+          ],
+          "invite": "Say arm!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Arm!",
+        "Arms in.",
+        "Two arms."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "bag",
+      "reviewed": false,
+      "milestone": "m-dressing",
+      "en": "bag",
+      "zh": "包",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red bag.",
+          "Blue bag.",
+          "Yellow bag."
+        ],
+        "shape": [
+          "Small bag.",
+          "Big bag.",
+          "Round bag."
+        ],
+        "action": [
+          "Open the bag.",
+          "Carry the bag.",
+          "Pack the bag."
+        ],
+        "sound": [
+          "Zip, zip!",
+          "Snap, snap!"
+        ],
+        "use": [
+          "Carry the bag.",
+          "Put it in the bag."
+        ],
+        "count": [
+          "One bag.",
+          "Two bags.",
+          "More bags!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bag-s1",
+          "setup": "门口挂着一个红色小包。",
+          "lines": [
+            "Bag!"
+          ],
+          "invite": "Say bag!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bag-s2",
+          "setup": "孩子把水壶放进包里。",
+          "lines": [
+            "Put it in the bag."
+          ],
+          "invite": "Say bag!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bag-s3",
+          "setup": "孩子自己背上包。",
+          "lines": [
+            "Carry the bag."
+          ],
+          "invite": "Say bag!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bag-s4",
+          "setup": "孩子拉开拉链找东西。",
+          "lines": [
+            "Zip, zip!"
+          ],
+          "invite": "Say bag!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bag-s5",
+          "setup": "回家后，包放回钩子上。",
+          "lines": [
+            "Put it away."
+          ],
+          "invite": "Say bag!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Bag!",
+        "Small bag.",
+        "Carry the bag."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "ball",
+      "reviewed": false,
+      "milestone": "m-play",
+      "en": "ball",
+      "zh": "球",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red ball.",
+          "Blue ball.",
+          "Yellow ball."
+        ],
+        "shape": [
+          "Round ball.",
+          "Big ball.",
+          "Small ball."
+        ],
+        "action": [
+          "Roll the ball.",
+          "Throw the ball.",
+          "Kick the ball.",
+          "Catch the ball."
+        ],
+        "sound": [
+          "Bounce, bounce!",
+          "Boing, boing!"
+        ],
+        "use": [
+          "Play with the ball.",
+          "Play with me."
+        ],
+        "count": [
+          "One ball.",
+          "Two balls.",
+          "More balls!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "ball-s1",
+          "setup": "地垫上放着一个红球。",
+          "lines": [
+            "Ball!"
+          ],
+          "invite": "Say ball!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ball-s2",
+          "setup": "家长把球滚给孩子。",
+          "lines": [
+            "Roll the ball."
+          ],
+          "invite": "Say ball!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ball-s3",
+          "setup": "孩子把球踢出去。",
+          "lines": [
+            "Kick the ball."
+          ],
+          "invite": "Say ball!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ball-s4",
+          "setup": "球弹起来，孩子去接。",
+          "lines": [
+            "Catch the ball."
+          ],
+          "invite": "Say ball!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ball-s5",
+          "setup": "孩子把球放回玩具筐。",
+          "lines": [
+            "Put it away."
+          ],
+          "invite": "Say ball!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Ball!",
+        "Roll the ball.",
+        "My turn."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "banana",
+      "reviewed": false,
+      "milestone": "m-fruit",
+      "en": "banana",
+      "zh": "香蕉",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Yellow banana.",
+          "Green banana.",
+          "Brown banana."
+        ],
+        "shape": [
+          "Long banana.",
+          "Curved banana."
+        ],
+        "action": [
+          "Peel the banana.",
+          "Break the banana.",
+          "Eat the banana."
+        ],
+        "sound": [
+          "Snap, snap!",
+          "Munch, munch!"
+        ],
+        "use": [
+          "Eat the banana.",
+          "Mash the banana."
+        ],
+        "count": [
+          "One banana.",
+          "Two bananas.",
+          "More banana!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "banana-s1",
+          "setup": "水果盘里放着一根黄香蕉。",
+          "lines": [
+            "Banana!"
+          ],
+          "invite": "Say banana!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "banana-s2",
+          "setup": "家长把香蕉皮剥开，递给孩子。",
+          "lines": [
+            "Peel the banana."
+          ],
+          "invite": "Say banana!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "banana-s3",
+          "setup": "孩子把香蕉掰成两段。",
+          "lines": [
+            "Snap, snap!"
+          ],
+          "invite": "Say banana!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "banana-s4",
+          "setup": "孩子用勺子把香蕉压成泥。",
+          "lines": [
+            "Mash the banana."
+          ],
+          "invite": "Say banana!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "banana-s5",
+          "setup": "出门前，孩子自己拿了一根香蕉。",
+          "lines": [
+            "My banana."
+          ],
+          "invite": "Say banana!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Banana!",
+        "Yellow banana.",
+        "Peel the banana."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "bath",
+      "reviewed": false,
+      "milestone": "m-bath",
+      "en": "bath",
+      "zh": "洗澡",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [],
+        "action": [
+          "Run the bath.",
+          "Get in the bath.",
+          "Splash in the bath."
+        ],
+        "sound": [
+          "Splash, splash!",
+          "Bubble, bubble!"
+        ],
+        "use": [
+          "Take a bath.",
+          "Wash your hair.",
+          "Play in the bath."
+        ],
+        "count": [
+          "One bath.",
+          "Two baths."
+        ]
+      },
+      "facetNotes": {
+        "color": "洗澡说的是一件事，不是一件带颜色的东西；要讲颜色就去看浴盆和毛巾。",
+        "shape": "洗澡没有形状，孩子看到的是浴盆和泡泡。"
+      },
+      "scenes": [
+        {
+          "id": "bath-s1",
+          "setup": "家长放水，浴盆里的水慢慢升高。",
+          "lines": [
+            "Bath!"
+          ],
+          "invite": "Say bath!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bath-s2",
+          "setup": "孩子脱好衣服，爬进浴盆。",
+          "lines": [
+            "Get in the bath."
+          ],
+          "invite": "Say bath!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bath-s3",
+          "setup": "孩子在浴盆里拍水。",
+          "lines": [
+            "Splash, splash!"
+          ],
+          "invite": "Say bath!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bath-s4",
+          "setup": "家长给孩子洗头发。",
+          "lines": [
+            "Wash your hair."
+          ],
+          "invite": "Say bath!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bath-s5",
+          "setup": "洗完了，家长把孩子抱出来。",
+          "lines": [
+            "All done!"
+          ],
+          "invite": "Say bath!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Bath!",
+        "Time for bath.",
+        "Splash, splash!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "bed",
+      "reviewed": false,
+      "milestone": "m-home",
+      "en": "bed",
+      "zh": "床",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White bed.",
+          "Blue bed.",
+          "Brown bed."
+        ],
+        "shape": [
+          "Big bed.",
+          "Small bed.",
+          "Long bed."
+        ],
+        "action": [
+          "Make the bed.",
+          "Lie on the bed.",
+          "Get in bed."
+        ],
+        "sound": [
+          "Rustle, rustle!",
+          "Bounce, bounce!"
+        ],
+        "use": [
+          "Time for bed.",
+          "Put the teddy in bed."
+        ],
+        "count": [
+          "One bed.",
+          "Two beds.",
+          "My bed."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bed-s1",
+          "setup": "卧室里有一张小床。",
+          "lines": [
+            "Bed!"
+          ],
+          "invite": "Say bed!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bed-s2",
+          "setup": "孩子把小熊放到床上。",
+          "lines": [
+            "Put the teddy in bed."
+          ],
+          "invite": "Say bed!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bed-s3",
+          "setup": "孩子钻进被窝。",
+          "lines": [
+            "Get in bed."
+          ],
+          "invite": "Say bed!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bed-s4",
+          "setup": "睡前，家长给孩子盖好被子。",
+          "lines": [
+            "Time for bed."
+          ],
+          "invite": "Say bed!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bed-s5",
+          "setup": "早上起来，把被子铺平。",
+          "lines": [
+            "Make the bed."
+          ],
+          "invite": "Say bed!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Bed!",
+        "Time for bed.",
+        "My bed."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "bird",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "bird",
+      "zh": "小鸟",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Blue bird.",
+          "Red bird.",
+          "Yellow bird."
+        ],
+        "shape": [
+          "Small bird.",
+          "Little bird.",
+          "Round bird."
+        ],
+        "action": [
+          "Look at the bird.",
+          "Feed the bird.",
+          "Fly, bird!"
+        ],
+        "sound": [
+          "Tweet, tweet!",
+          "Chirp, chirp!"
+        ],
+        "use": [
+          "Look at the bird.",
+          "Listen to the bird."
+        ],
+        "count": [
+          "One bird.",
+          "Two birds.",
+          "More birds!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bird-s1",
+          "setup": "树上落着一只蓝色小鸟。",
+          "lines": [
+            "Bird!"
+          ],
+          "invite": "Say bird!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bird-s2",
+          "setup": "小鸟叽叽喳喳叫。",
+          "lines": [
+            "Tweet, tweet!"
+          ],
+          "invite": "Say bird!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bird-s3",
+          "setup": "孩子抬头看小鸟。",
+          "lines": [
+            "Look at the bird."
+          ],
+          "invite": "Say bird!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bird-s4",
+          "setup": "小鸟扑棱棱飞走了。",
+          "lines": [
+            "Fly, bird!"
+          ],
+          "invite": "Say bird!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bird-s5",
+          "setup": "孩子给小鸟撒了一把米。",
+          "lines": [
+            "Feed the bird."
+          ],
+          "invite": "Say bird!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Bird!",
+        "Tweet, tweet!",
+        "Look at the bird."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "blocks",
+      "reviewed": false,
+      "milestone": "m-play",
+      "en": "blocks",
+      "zh": "积木",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red blocks.",
+          "Blue blocks.",
+          "Yellow blocks."
+        ],
+        "shape": [
+          "Square blocks.",
+          "Round blocks.",
+          "Big blocks."
+        ],
+        "action": [
+          "Stack the blocks.",
+          "Build with blocks.",
+          "Put the blocks away."
+        ],
+        "sound": [
+          "Clack, clack!",
+          "Crash!"
+        ],
+        "use": [
+          "Build a tower.",
+          "Put the blocks away."
+        ],
+        "count": [
+          "One block.",
+          "Two blocks.",
+          "More blocks!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "blocks-s1",
+          "setup": "地垫上散着几块彩色积木。",
+          "lines": [
+            "Blocks!"
+          ],
+          "invite": "Say blocks!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "blocks-s2",
+          "setup": "孩子把积木一块块叠起来。",
+          "lines": [
+            "Stack the blocks."
+          ],
+          "invite": "Say blocks!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "blocks-s3",
+          "setup": "塔倒了。",
+          "lines": [
+            "Crash!"
+          ],
+          "invite": "Say blocks!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "blocks-s4",
+          "setup": "孩子再搭一次。",
+          "lines": [
+            "More blocks!"
+          ],
+          "invite": "Say blocks!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "blocks-s5",
+          "setup": "收玩具，积木回筐里。",
+          "lines": [
+            "Put the blocks away."
+          ],
+          "invite": "Say blocks!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Blocks!",
+        "Stack the blocks.",
+        "Put the blocks away."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "book",
+      "reviewed": false,
+      "milestone": "m-books",
+      "en": "book",
+      "zh": "书",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red book.",
+          "Blue book.",
+          "Yellow book."
+        ],
+        "shape": [
+          "Big book.",
+          "Small book.",
+          "Thick book."
+        ],
+        "action": [
+          "Open the book.",
+          "Read the book.",
+          "Close the book."
+        ],
+        "sound": [
+          "Flip, flip!",
+          "Rustle, rustle!"
+        ],
+        "use": [
+          "Read together.",
+          "Find your book."
+        ],
+        "count": [
+          "One book.",
+          "Two books.",
+          "More books!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "book-s1",
+          "setup": "书架上抽出一本红皮书。",
+          "lines": [
+            "Book!"
+          ],
+          "invite": "Say book!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "book-s2",
+          "setup": "家长和孩子一起翻开书。",
+          "lines": [
+            "Open the book."
+          ],
+          "invite": "Say book!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "book-s3",
+          "setup": "孩子指着书上的小狗。",
+          "lines": [
+            "I see a dog."
+          ],
+          "invite": "Say book!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "book-s4",
+          "setup": "孩子自己翻页。",
+          "lines": [
+            "Flip, flip!"
+          ],
+          "invite": "Say book!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "book-s5",
+          "setup": "读完把书合上放回去。",
+          "lines": [
+            "Close the book."
+          ],
+          "invite": "Say book!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Book!",
+        "Open the book.",
+        "Read it again."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "egg",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "egg",
+      "zh": "蛋",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White egg.",
+          "Brown egg.",
+          "Speckled egg."
+        ],
+        "shape": [
+          "Round egg.",
+          "Big egg.",
+          "Small egg."
+        ],
+        "action": [
+          "Tap the egg.",
+          "Roll the egg.",
+          "Crack the egg."
+        ],
+        "sound": [
+          "Tap, tap!",
+          "Crack!"
+        ],
+        "use": [
+          "Eat the egg.",
+          "Sit on the egg."
+        ],
+        "count": [
+          "One egg.",
+          "Two eggs."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "egg-p1",
+          "setup": "沙丘上有一枚带斑点的白色大蛋，一只瓢虫在旁边爬。",
+          "lines": [
+            "Egg"
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 1,
+            "image": "/books/egg/page-1.jpg",
+            "zh": "蛋。"
+          }
+        },
+        {
+          "id": "egg-p2",
+          "setup": "鳄鱼看着蛋，脑子里是小鳄鱼破壳的样子。",
+          "lines": [
+            "My egg?"
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 2,
+            "image": "/books/egg/page-2.jpg",
+            "zh": "我的蛋？"
+          }
+        },
+        {
+          "id": "egg-p3",
+          "setup": "鳄鱼走开了，蛋还留在沙丘上。",
+          "lines": [
+            "Not my egg."
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 3,
+            "image": "/books/egg/page-3.jpg",
+            "zh": "不是我的蛋。"
+          }
+        },
+        {
+          "id": "egg-p4",
+          "setup": "企鹅看着蛋，脑子里是小企鹅破壳的样子。",
+          "lines": [
+            "My egg?"
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 4,
+            "image": "/books/egg/page-4.jpg",
+            "zh": "我的蛋？"
+          }
+        },
+        {
+          "id": "egg-p5",
+          "setup": "企鹅也走开了，蛋还留在沙丘上。",
+          "lines": [
+            "Not my egg."
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 5,
+            "image": "/books/egg/page-5.jpg",
+            "zh": "不是我的蛋。"
+          }
+        },
+        {
+          "id": "egg-p6",
+          "setup": "一只大鸟趴在蛋上，另一只大鸟站在旁边，瓢虫飞过。",
+          "lines": [
+            "Our egg."
+          ],
+          "invite": "Say egg!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "egg",
+            "number": 6,
+            "image": "/books/egg/page-6.jpg",
+            "zh": "我们的蛋。"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Egg!",
+        "My egg?",
+        "Our egg."
+      ],
+      "credits": [
+        {
+          "book": "egg",
+          "title": "Egg",
+          "author": "Mirna Lawrence",
+          "illustrator": "Megan Naudé",
+          "source": "https://bookdash.org/books/egg/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Egg — written by Mirna Lawrence, illustrated by Megan Naudé, designed by Georgia Demertzis, edited by Nabeela Kalla. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "peas",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "peas",
+      "zh": "豌豆",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Green peas.",
+          "Yellow peas."
+        ],
+        "shape": [
+          "Round peas.",
+          "Small peas."
+        ],
+        "action": [
+          "Scoop the peas.",
+          "Eat the peas."
+        ],
+        "sound": [
+          "Pop, pop!",
+          "Munch, munch!"
+        ],
+        "use": [
+          "Eat the peas.",
+          "Share the peas."
+        ],
+        "count": [
+          "One pea.",
+          "Two peas.",
+          "More peas!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "peas-p1",
+          "setup": "宝宝举着手、张着嘴，勺子里盛着青豆。",
+          "lines": [
+            "More peas!"
+          ],
+          "invite": "Say peas!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 1,
+            "image": "/books/baby-babble/page-1.jpg",
+            "zh": "还要豌豆！"
+          }
+        },
+        {
+          "id": "peas-p2",
+          "setup": "宝宝拍着饱饱的肚子，豌豆吃光了。",
+          "lines": [
+            "All gone!"
+          ],
+          "invite": "Say peas!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 2,
+            "image": "/books/baby-babble/page-2.jpg",
+            "zh": "吃光啦！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Peas!",
+        "More peas!",
+        "Green peas."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ],
+      "needsMoreScenes": true
+    },
+    {
+      "id": "ice",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "ice",
+      "zh": "冰",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White ice.",
+          "Pink ice.",
+          "Brown ice."
+        ],
+        "shape": [
+          "Round scoop.",
+          "Big scoop.",
+          "Small scoop."
+        ],
+        "action": [
+          "Hold the ice.",
+          "Lick the ice.",
+          "Eat the ice."
+        ],
+        "sound": [
+          "Crunch, crunch!",
+          "Slurp, slurp!"
+        ],
+        "use": [
+          "Eat the ice.",
+          "Share the ice."
+        ],
+        "count": [
+          "One scoop.",
+          "Two scoops.",
+          "More ice!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "ice-p3",
+          "setup": "宝宝抱着一个正在融化的冰淇淋甜筒。",
+          "lines": [
+            "Ice is nice."
+          ],
+          "invite": "Say ice!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 3,
+            "image": "/books/baby-babble/page-3.jpg",
+            "zh": "冰块真舒服。"
+          }
+        },
+        {
+          "id": "ice-p2",
+          "setup": "宝宝拍着饱饱的肚子，冰淇淋吃光了。",
+          "lines": [
+            "All gone!"
+          ],
+          "invite": "Say ice!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 2,
+            "image": "/books/baby-babble/page-2.jpg",
+            "zh": "吃光啦！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Ice!",
+        "Ice is nice.",
+        "Cold ice."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ],
+      "needsMoreScenes": true
+    },
+    {
+      "id": "teddy",
+      "reviewed": false,
+      "milestone": "m-play",
+      "en": "teddy",
+      "zh": "泰迪熊",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown teddy.",
+          "White teddy."
+        ],
+        "shape": [
+          "Soft, round teddy.",
+          "Small teddy.",
+          "Big teddy."
+        ],
+        "action": [
+          "Hug the teddy.",
+          "Hold the teddy.",
+          "Kiss the teddy."
+        ],
+        "sound": [
+          "Squeak, squeak!",
+          "Shh, shh!"
+        ],
+        "use": [
+          "Sleep with teddy.",
+          "Put teddy in bed."
+        ],
+        "count": [
+          "One teddy.",
+          "Two teddies."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "teddy-p4",
+          "setup": "宝宝抱着一只棕色的小熊。",
+          "lines": [
+            "Teddy bear!"
+          ],
+          "invite": "Say teddy!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 4,
+            "image": "/books/baby-babble/page-4.jpg",
+            "zh": "小熊！"
+          }
+        },
+        {
+          "id": "teddy-p6",
+          "setup": "宝宝盖着被子睡着了，怀里抱着小熊。",
+          "lines": [
+            "Night night!"
+          ],
+          "invite": "Say teddy!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 6,
+            "image": "/books/baby-babble/page-6.jpg",
+            "zh": "晚安！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Teddy!",
+        "Teddy bear!",
+        "Hug the teddy."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ],
+      "needsMoreScenes": true
+    },
+    {
+      "id": "bear",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "bear",
+      "zh": "熊",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown bear.",
+          "White bear.",
+          "Black bear."
+        ],
+        "shape": [
+          "Big bear.",
+          "Small bear.",
+          "Round bear."
+        ],
+        "action": [
+          "Hug the bear.",
+          "Feed the bear.",
+          "Look at the bear."
+        ],
+        "sound": [
+          "Growl, growl!",
+          "Roar!"
+        ],
+        "use": [
+          "Hug the bear.",
+          "Find the bear."
+        ],
+        "count": [
+          "One bear.",
+          "Two bears.",
+          "More bears!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bear-p4",
+          "setup": "宝宝抱着一只棕色的小熊。",
+          "lines": [
+            "Teddy bear!"
+          ],
+          "invite": "Say bear!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 4,
+            "image": "/books/baby-babble/page-4.jpg",
+            "zh": "小熊！"
+          }
+        },
+        {
+          "id": "bear-p6",
+          "setup": "宝宝盖着被子睡着了，怀里抱着小熊。",
+          "lines": [
+            "Night night!"
+          ],
+          "invite": "Say bear!",
+          "waitMs": 4000,
+          "source": "bookdash",
+          "page": {
+            "book": "baby-babble",
+            "number": 6,
+            "image": "/books/baby-babble/page-6.jpg",
+            "zh": "晚安！"
+          }
+        }
+      ],
+      "reviewLines": [
+        "Bear!",
+        "Teddy bear!",
+        "Big brown bear."
+      ],
+      "credits": [
+        {
+          "book": "baby-babble",
+          "title": "Baby Babble",
+          "author": "Katherine Graham",
+          "illustrator": "Nicola Anne Smith",
+          "source": "https://bookdash.org/books/baby-babble/",
+          "license": "CC BY 4.0",
+          "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+          "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0."
+        }
+      ],
+      "needsMoreScenes": true
+    },
+    {
+      "id": "bowl",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "bowl",
+      "zh": "碗",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White bowl.",
+          "Green bowl.",
+          "Blue bowl."
+        ],
+        "shape": [
+          "Round bowl.",
+          "Deep bowl.",
+          "Big bowl."
+        ],
+        "action": [
+          "Hold the bowl.",
+          "Fill the bowl.",
+          "Lick the bowl."
+        ],
+        "sound": [
+          "Clink, clink!",
+          "Tap, tap!"
+        ],
+        "use": [
+          "Eat from the bowl.",
+          "Put it in the bowl."
+        ],
+        "count": [
+          "One bowl.",
+          "Two bowls.",
+          "Three bowls."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bowl-s1",
+          "setup": "餐桌上放着一只白碗。",
+          "lines": [
+            "Bowl!"
+          ],
+          "invite": "Say bowl!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bowl-s2",
+          "setup": "家长往碗里盛饭。",
+          "lines": [
+            "Fill the bowl."
+          ],
+          "invite": "Say bowl!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bowl-s3",
+          "setup": "孩子捧着碗吃饭。",
+          "lines": [
+            "Eat from the bowl."
+          ],
+          "invite": "Say bowl!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bowl-s4",
+          "setup": "孩子用勺子敲碗边。",
+          "lines": [
+            "Clink, clink!"
+          ],
+          "invite": "Say bowl!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bowl-s5",
+          "setup": "孩子把碗里的饭吃得干干净净。",
+          "lines": [
+            "All gone!"
+          ],
+          "invite": "Say bowl!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Bowl!",
+        "White bowl.",
+        "Fill the bowl."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "bread",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "bread",
+      "zh": "面包",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White bread.",
+          "Brown bread."
+        ],
+        "shape": [
+          "Square bread.",
+          "Thick bread.",
+          "Thin bread."
+        ],
+        "action": [
+          "Cut the bread.",
+          "Toast the bread.",
+          "Butter the bread."
+        ],
+        "sound": [
+          "Crunch, crunch!",
+          "Crumble, crumble!"
+        ],
+        "use": [
+          "Eat the bread.",
+          "Dip the bread."
+        ],
+        "count": [
+          "One slice.",
+          "Two slices.",
+          "More bread!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "bread-s1",
+          "setup": "早餐桌上放着一片吐司。",
+          "lines": [
+            "Bread!"
+          ],
+          "invite": "Say bread!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bread-s2",
+          "setup": "家长把面包切成小块。",
+          "lines": [
+            "Cut the bread."
+          ],
+          "invite": "Say bread!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bread-s3",
+          "setup": "孩子把面包泡进牛奶里。",
+          "lines": [
+            "Dip the bread."
+          ],
+          "invite": "Say bread!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bread-s4",
+          "setup": "孩子自己拿着面包啃。",
+          "lines": [
+            "Crunch, crunch!"
+          ],
+          "invite": "Say bread!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "bread-s5",
+          "setup": "面包屑掉在桌上，孩子用手指蘸起来。",
+          "lines": [
+            "More bread!"
+          ],
+          "invite": "Say bread!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Bread!",
+        "Brown bread.",
+        "Eat the bread."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "car",
+      "reviewed": false,
+      "milestone": "m-play",
+      "en": "car",
+      "zh": "车",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red car.",
+          "Blue car.",
+          "Yellow car."
+        ],
+        "shape": [
+          "Small car.",
+          "Big car.",
+          "Long car."
+        ],
+        "action": [
+          "Push the car.",
+          "Drive the car.",
+          "Park the car."
+        ],
+        "sound": [
+          "Beep, beep!",
+          "Vroom, vroom!"
+        ],
+        "use": [
+          "Drive the car.",
+          "Go to the park."
+        ],
+        "count": [
+          "One car.",
+          "Two cars.",
+          "More cars!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "car-s1",
+          "setup": "地垫上停着一辆红色小车。",
+          "lines": [
+            "Car!"
+          ],
+          "invite": "Say car!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "car-s2",
+          "setup": "孩子用手推着小车走。",
+          "lines": [
+            "Push the car."
+          ],
+          "invite": "Say car!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "car-s3",
+          "setup": "小车撞到积木。",
+          "lines": [
+            "Beep, beep!"
+          ],
+          "invite": "Say car!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "car-s4",
+          "setup": "孩子把车停进玩具车库。",
+          "lines": [
+            "Park the car."
+          ],
+          "invite": "Say car!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "car-s5",
+          "setup": "出门坐车，孩子坐进安全座椅。",
+          "lines": [
+            "In the car."
+          ],
+          "invite": "Say car!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Car!",
+        "Red car.",
+        "Beep, beep!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "cat",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "cat",
+      "zh": "小猫",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Black cat.",
+          "White cat.",
+          "Orange cat."
+        ],
+        "shape": [
+          "Small cat.",
+          "Big cat.",
+          "Soft cat."
+        ],
+        "action": [
+          "Pet the cat.",
+          "Feed the cat.",
+          "Hug the cat."
+        ],
+        "sound": [
+          "Meow, meow!",
+          "Purr, purr!"
+        ],
+        "use": [
+          "Pet the cat.",
+          "Find the cat."
+        ],
+        "count": [
+          "One cat.",
+          "Two cats.",
+          "More cats!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "cat-s1",
+          "setup": "沙发上趴着一只小猫。",
+          "lines": [
+            "Cat!"
+          ],
+          "invite": "Say cat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cat-s2",
+          "setup": "小猫喵喵叫。",
+          "lines": [
+            "Meow, meow!"
+          ],
+          "invite": "Say cat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cat-s3",
+          "setup": "孩子轻轻摸小猫。",
+          "lines": [
+            "Pet the cat."
+          ],
+          "invite": "Say cat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cat-s4",
+          "setup": "小猫躲在窗帘后面。",
+          "lines": [
+            "Find the cat."
+          ],
+          "invite": "Say cat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cat-s5",
+          "setup": "小猫蜷着身子睡觉。",
+          "lines": [
+            "Purr, purr!"
+          ],
+          "invite": "Say cat!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Cat!",
+        "Meow, meow!",
+        "Soft cat."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "cup",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "cup",
+      "zh": "杯子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Blue cup.",
+          "Red cup.",
+          "White cup."
+        ],
+        "shape": [
+          "Round cup.",
+          "Small cup.",
+          "Big cup."
+        ],
+        "action": [
+          "Hold the cup.",
+          "Fill the cup.",
+          "Lift the cup."
+        ],
+        "sound": [
+          "Clink, clink!",
+          "Tap, tap!"
+        ],
+        "use": [
+          "Drink from the cup.",
+          "Put it in the cup."
+        ],
+        "count": [
+          "One cup.",
+          "Two cups.",
+          "Three cups."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "cup-s1",
+          "setup": "餐桌上摆着一个蓝色杯子。",
+          "lines": [
+            "Cup!"
+          ],
+          "invite": "Say cup!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cup-s2",
+          "setup": "孩子双手捧起杯子。",
+          "lines": [
+            "Hold the cup."
+          ],
+          "invite": "Say cup!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cup-s3",
+          "setup": "家长往杯子里倒水。",
+          "lines": [
+            "Fill the cup."
+          ],
+          "invite": "Say cup!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cup-s4",
+          "setup": "孩子用勺子敲杯子。",
+          "lines": [
+            "Clink, clink!"
+          ],
+          "invite": "Say cup!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "cup-s5",
+          "setup": "孩子把杯子放回桌上。",
+          "lines": [
+            "Put it down."
+          ],
+          "invite": "Say cup!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Cup!",
+        "Blue cup.",
+        "Hold the cup."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "dog",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "dog",
+      "zh": "小狗",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown dog.",
+          "White dog.",
+          "Black dog."
+        ],
+        "shape": [
+          "Big dog.",
+          "Small dog.",
+          "Fluffy dog."
+        ],
+        "action": [
+          "Pet the dog.",
+          "Walk the dog.",
+          "Feed the dog."
+        ],
+        "sound": [
+          "Woof, woof!",
+          "Arf, arf!"
+        ],
+        "use": [
+          "Pet the dog.",
+          "Say hello to the dog."
+        ],
+        "count": [
+          "One dog.",
+          "Two dogs.",
+          "More dogs!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "dog-s1",
+          "setup": "公园里跑过一只棕色小狗。",
+          "lines": [
+            "Dog!"
+          ],
+          "invite": "Say dog!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "dog-s2",
+          "setup": "孩子蹲下来摸小狗。",
+          "lines": [
+            "Pet the dog."
+          ],
+          "invite": "Say dog!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "dog-s3",
+          "setup": "小狗汪汪叫。",
+          "lines": [
+            "Woof, woof!"
+          ],
+          "invite": "Say dog!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "dog-s4",
+          "setup": "家长牵着狗绳散步。",
+          "lines": [
+            "Walk the dog."
+          ],
+          "invite": "Say dog!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "dog-s5",
+          "setup": "小狗摇着尾巴吃食。",
+          "lines": [
+            "Good dog!"
+          ],
+          "invite": "Say dog!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Dog!",
+        "Woof, woof!",
+        "Big brown dog."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "door",
+      "reviewed": false,
+      "milestone": "m-home",
+      "en": "door",
+      "zh": "门",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White door.",
+          "Brown door.",
+          "Blue door."
+        ],
+        "shape": [
+          "Big door.",
+          "Small door.",
+          "Tall door."
+        ],
+        "action": [
+          "Open the door.",
+          "Close the door.",
+          "Knock on the door."
+        ],
+        "sound": [
+          "Knock, knock!",
+          "Click!"
+        ],
+        "use": [
+          "Open the door, please.",
+          "Come in."
+        ],
+        "count": [
+          "One door.",
+          "Two doors.",
+          "More doors!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "door-s1",
+          "setup": "房间门口有一扇白色的门。",
+          "lines": [
+            "Door!"
+          ],
+          "invite": "Say door!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "door-s2",
+          "setup": "孩子敲了敲门。",
+          "lines": [
+            "Knock, knock!"
+          ],
+          "invite": "Say door!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "door-s3",
+          "setup": "家长把门打开。",
+          "lines": [
+            "Open the door."
+          ],
+          "invite": "Say door!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "door-s4",
+          "setup": "孩子出门后把门带上。",
+          "lines": [
+            "Close the door."
+          ],
+          "invite": "Say door!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "door-s5",
+          "setup": "孩子帮忙开门。",
+          "lines": [
+            "Open the door, please."
+          ],
+          "invite": "Say door!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Door!",
+        "Open the door.",
+        "Knock, knock!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "duck",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "duck",
+      "zh": "鸭子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Yellow duck.",
+          "White duck.",
+          "Brown duck."
+        ],
+        "shape": [
+          "Small duck.",
+          "Big duck.",
+          "Round duck."
+        ],
+        "action": [
+          "Feed the duck.",
+          "Swim, duck!",
+          "Look at the duck."
+        ],
+        "sound": [
+          "Quack, quack!",
+          "Splash, splash!"
+        ],
+        "use": [
+          "Feed the duck.",
+          "Look at the duck."
+        ],
+        "count": [
+          "One duck.",
+          "Two ducks.",
+          "More ducks!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "duck-s1",
+          "setup": "池塘边游来一只黄鸭子。",
+          "lines": [
+            "Duck!"
+          ],
+          "invite": "Say duck!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "duck-s2",
+          "setup": "鸭子嘎嘎叫。",
+          "lines": [
+            "Quack, quack!"
+          ],
+          "invite": "Say duck!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "duck-s3",
+          "setup": "孩子把面包屑撒给鸭子。",
+          "lines": [
+            "Feed the duck."
+          ],
+          "invite": "Say duck!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "duck-s4",
+          "setup": "鸭子扑进水里。",
+          "lines": [
+            "Splash, splash!"
+          ],
+          "invite": "Say duck!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "duck-s5",
+          "setup": "孩子数了数鸭子。",
+          "lines": [
+            "Two ducks."
+          ],
+          "invite": "Say duck!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Duck!",
+        "Quack, quack!",
+        "Yellow duck."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "ear",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "ear",
+      "zh": "耳朵",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [
+          "Little ear.",
+          "Big ear.",
+          "Round ear."
+        ],
+        "action": [
+          "Touch your ear.",
+          "Cover your ears.",
+          "Listen!"
+        ],
+        "sound": [
+          "I hear you.",
+          "Ding, dong!"
+        ],
+        "use": [
+          "Listen to the bird.",
+          "I hear you."
+        ],
+        "count": [
+          "One ear.",
+          "Two ears.",
+          "Two little ears."
+        ]
+      },
+      "facetNotes": {
+        "color": "耳朵的颜色就是肤色，写出来对认耳朵没有帮助。"
+      },
+      "scenes": [
+        {
+          "id": "ear-s1",
+          "setup": "家长指指自己的耳朵。",
+          "lines": [
+            "Ear!"
+          ],
+          "invite": "Say ear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ear-s2",
+          "setup": "孩子用手指点点耳朵。",
+          "lines": [
+            "Touch your ear."
+          ],
+          "invite": "Say ear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ear-s3",
+          "setup": "外面有鸟叫，孩子转头听。",
+          "lines": [
+            "Listen to the bird."
+          ],
+          "invite": "Say ear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ear-s4",
+          "setup": "孩子捂住耳朵。",
+          "lines": [
+            "Cover your ears."
+          ],
+          "invite": "Say ear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "ear-s5",
+          "setup": "家长叫孩子，孩子听见了。",
+          "lines": [
+            "I hear you."
+          ],
+          "invite": "Say ear!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Ear!",
+        "Two ears.",
+        "I hear you."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "eye",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "eye",
+      "zh": "眼睛",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown eyes.",
+          "Blue eyes.",
+          "Green eyes."
+        ],
+        "shape": [
+          "Round eyes.",
+          "Big eyes.",
+          "Little eyes."
+        ],
+        "action": [
+          "Close your eyes.",
+          "Open your eyes.",
+          "Look at me."
+        ],
+        "sound": [],
+        "use": [
+          "Look at the bird.",
+          "Look at me."
+        ],
+        "count": [
+          "One eye.",
+          "Two eyes.",
+          "Two little eyes."
+        ]
+      },
+      "facetNotes": {
+        "sound": "眼睛没有声音，硬凑一个会让孩子把别的声音记到眼睛上。"
+      },
+      "scenes": [
+        {
+          "id": "eye-s1",
+          "setup": "家长指指自己的眼睛。",
+          "lines": [
+            "Eye!"
+          ],
+          "invite": "Say eye!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "eye-s2",
+          "setup": "孩子眨眨眼。",
+          "lines": [
+            "Blink, blink!"
+          ],
+          "invite": "Say eye!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "eye-s3",
+          "setup": "孩子闭上眼睛玩躲猫猫。",
+          "lines": [
+            "Close your eyes."
+          ],
+          "invite": "Say eye!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "eye-s4",
+          "setup": "孩子睁开眼睛找妈妈。",
+          "lines": [
+            "Open your eyes."
+          ],
+          "invite": "Say eye!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "eye-s5",
+          "setup": "出门看到一只小鸟。",
+          "lines": [
+            "Look at the bird."
+          ],
+          "invite": "Say eye!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Eye!",
+        "Two eyes.",
+        "Close your eyes."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "fish",
+      "reviewed": false,
+      "milestone": "m-animals",
+      "en": "fish",
+      "zh": "小鱼",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red fish.",
+          "Blue fish.",
+          "Yellow fish."
+        ],
+        "shape": [
+          "Small fish.",
+          "Big fish.",
+          "Long fish."
+        ],
+        "action": [
+          "Feed the fish.",
+          "Swim, fish!",
+          "Look at the fish."
+        ],
+        "sound": [
+          "Blub, blub!",
+          "Splash, splash!"
+        ],
+        "use": [
+          "Feed the fish.",
+          "Look at the fish."
+        ],
+        "count": [
+          "One fish.",
+          "Two fish.",
+          "More fish!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "fish-s1",
+          "setup": "鱼缸里游着一条红色小鱼。",
+          "lines": [
+            "Fish!"
+          ],
+          "invite": "Say fish!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "fish-s2",
+          "setup": "小鱼吐泡泡。",
+          "lines": [
+            "Blub, blub!"
+          ],
+          "invite": "Say fish!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "fish-s3",
+          "setup": "孩子撒了一点鱼食。",
+          "lines": [
+            "Feed the fish."
+          ],
+          "invite": "Say fish!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "fish-s4",
+          "setup": "小鱼游到另一边。",
+          "lines": [
+            "Swim, fish!"
+          ],
+          "invite": "Say fish!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "fish-s5",
+          "setup": "孩子数了数小鱼。",
+          "lines": [
+            "Two fish."
+          ],
+          "invite": "Say fish!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Fish!",
+        "Blub, blub!",
+        "Red fish."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "flower",
+      "reviewed": false,
+      "milestone": "m-nature",
+      "en": "flower",
+      "zh": "花",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red flower.",
+          "Yellow flower.",
+          "Pink flower."
+        ],
+        "shape": [
+          "Small flower.",
+          "Big flower.",
+          "Round flower."
+        ],
+        "action": [
+          "Smell the flower.",
+          "Touch the flower.",
+          "Water the flower."
+        ],
+        "sound": [],
+        "use": [
+          "Smell the flower.",
+          "Give the flower."
+        ],
+        "count": [
+          "One flower.",
+          "Two flowers.",
+          "More flowers!"
+        ]
+      },
+      "facetNotes": {
+        "sound": "花本身没有声音，风吹花瓣的声音很轻，硬写会让孩子记错。"
+      },
+      "scenes": [
+        {
+          "id": "flower-s1",
+          "setup": "花盆里开了一朵红花。",
+          "lines": [
+            "Flower!"
+          ],
+          "invite": "Say flower!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "flower-s2",
+          "setup": "孩子凑过去闻一闻。",
+          "lines": [
+            "Smell the flower."
+          ],
+          "invite": "Say flower!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "flower-s3",
+          "setup": "孩子用手指碰了碰花瓣。",
+          "lines": [
+            "Touch the flower."
+          ],
+          "invite": "Say flower!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "flower-s4",
+          "setup": "家长和孩子给花浇水。",
+          "lines": [
+            "Water the flower."
+          ],
+          "invite": "Say flower!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "flower-s5",
+          "setup": "孩子把花送给妈妈。",
+          "lines": [
+            "A flower for you."
+          ],
+          "invite": "Say flower!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Flower!",
+        "Smell the flower.",
+        "Red flower."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "foot",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "foot",
+      "zh": "脚",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [
+          "Little foot.",
+          "Big foot.",
+          "Bare foot."
+        ],
+        "action": [
+          "Stomp your foot.",
+          "Kick the ball.",
+          "Wash your feet."
+        ],
+        "sound": [
+          "Stomp, stomp!",
+          "Tap, tap!"
+        ],
+        "use": [
+          "Walk with me.",
+          "Jump!"
+        ],
+        "count": [
+          "One foot.",
+          "Two feet.",
+          "Two little feet."
+        ]
+      },
+      "facetNotes": {
+        "color": "脚的颜色就是肤色，写出来对认脚没有帮助。"
+      },
+      "scenes": [
+        {
+          "id": "foot-s1",
+          "setup": "孩子光着脚站在地板上。",
+          "lines": [
+            "Foot!"
+          ],
+          "invite": "Say foot!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "foot-s2",
+          "setup": "孩子跺跺脚。",
+          "lines": [
+            "Stomp, stomp!"
+          ],
+          "invite": "Say foot!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "foot-s3",
+          "setup": "孩子用脚踢球。",
+          "lines": [
+            "Kick the ball."
+          ],
+          "invite": "Say foot!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "foot-s4",
+          "setup": "家长和孩子一起洗脚。",
+          "lines": [
+            "Wash your feet."
+          ],
+          "invite": "Say foot!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "foot-s5",
+          "setup": "穿好鞋，出门走一走。",
+          "lines": [
+            "Walk with me."
+          ],
+          "invite": "Say foot!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Foot!",
+        "Stomp, stomp!",
+        "Two feet."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "hand",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "hand",
+      "zh": "手",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [
+          "Little hand.",
+          "Big hand.",
+          "Flat hand."
+        ],
+        "action": [
+          "Wave your hand.",
+          "Clap your hands.",
+          "Wash your hands.",
+          "Hold my hand."
+        ],
+        "sound": [
+          "Clap, clap!",
+          "Pat, pat!"
+        ],
+        "use": [
+          "Wash your hands.",
+          "Hold my hand.",
+          "Wave!"
+        ],
+        "count": [
+          "One hand.",
+          "Two hands.",
+          "Two little hands."
+        ]
+      },
+      "facetNotes": {
+        "color": "手的颜色就是肤色，写出来对认手没有帮助。"
+      },
+      "scenes": [
+        {
+          "id": "hand-s1",
+          "setup": "孩子举起一只手。",
+          "lines": [
+            "Hand!"
+          ],
+          "invite": "Say hand!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hand-s2",
+          "setup": "家长和孩子一起洗手。",
+          "lines": [
+            "Wash your hands."
+          ],
+          "invite": "Say hand!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hand-s3",
+          "setup": "孩子拍拍手。",
+          "lines": [
+            "Clap, clap!"
+          ],
+          "invite": "Say hand!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hand-s4",
+          "setup": "出门过马路，牵着手。",
+          "lines": [
+            "Hold my hand."
+          ],
+          "invite": "Say hand!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hand-s5",
+          "setup": "孩子挥手说再见。",
+          "lines": [
+            "Wave!"
+          ],
+          "invite": "Say hand!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Hand!",
+        "Wash your hands.",
+        "Wave!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "hat",
+      "reviewed": false,
+      "milestone": "m-dressing",
+      "en": "hat",
+      "zh": "帽子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red hat.",
+          "Yellow hat.",
+          "Blue hat."
+        ],
+        "shape": [
+          "Round hat.",
+          "Big hat.",
+          "Small hat."
+        ],
+        "action": [
+          "Hat on.",
+          "Take off the hat.",
+          "Wave the hat."
+        ],
+        "sound": [],
+        "use": [
+          "Wear the hat.",
+          "Go in the sun."
+        ],
+        "count": [
+          "One hat.",
+          "Two hats.",
+          "More hats!"
+        ]
+      },
+      "facetNotes": {
+        "sound": "帽子戴在头上没有声音，硬凑一个只会让孩子学错。"
+      },
+      "scenes": [
+        {
+          "id": "hat-s1",
+          "setup": "帽子挂在门边的钩子上。",
+          "lines": [
+            "Hat!"
+          ],
+          "invite": "Say hat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hat-s2",
+          "setup": "孩子把帽子扣在头上。",
+          "lines": [
+            "Hat on."
+          ],
+          "invite": "Say hat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hat-s3",
+          "setup": "帽檐有点大，遮住了眼睛。",
+          "lines": [
+            "Big hat."
+          ],
+          "invite": "Say hat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hat-s4",
+          "setup": "孩子把帽子摘下来拿在手里。",
+          "lines": [
+            "Take off the hat."
+          ],
+          "invite": "Say hat!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "hat-s5",
+          "setup": "太阳很大，出门要戴帽子。",
+          "lines": [
+            "Wear the hat."
+          ],
+          "invite": "Say hat!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Hat!",
+        "Hat on.",
+        "My hat."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "light",
+      "reviewed": false,
+      "milestone": "m-home",
+      "en": "light",
+      "zh": "灯",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Yellow light.",
+          "White light."
+        ],
+        "shape": [],
+        "action": [
+          "Turn on the light.",
+          "Turn off the light.",
+          "Look at the light."
+        ],
+        "sound": [
+          "Click!",
+          "Click, clack!"
+        ],
+        "use": [
+          "Light on.",
+          "Light off."
+        ],
+        "count": [
+          "One light.",
+          "Two lights.",
+          "More lights!"
+        ]
+      },
+      "facetNotes": {
+        "shape": "灯的光没有形状，孩子看到的是亮起来的那一片；灯罩的形状另说。"
+      },
+      "scenes": [
+        {
+          "id": "light-s1",
+          "setup": "房间里有一盏亮着的灯。",
+          "lines": [
+            "Light!"
+          ],
+          "invite": "Say light!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "light-s2",
+          "setup": "家长按下开关。",
+          "lines": [
+            "Click!"
+          ],
+          "invite": "Say light!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "light-s3",
+          "setup": "灯亮了，房间变亮堂。",
+          "lines": [
+            "Light on."
+          ],
+          "invite": "Say light!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "light-s4",
+          "setup": "睡前，家长把灯关掉。",
+          "lines": [
+            "Light off."
+          ],
+          "invite": "Say light!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "light-s5",
+          "setup": "孩子自己按了一下开关。",
+          "lines": [
+            "My turn."
+          ],
+          "invite": "Say light!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Light!",
+        "Light on.",
+        "Light off."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "milk",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "milk",
+      "zh": "牛奶",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [],
+        "action": [
+          "Pour the milk.",
+          "Drink the milk.",
+          "Splash the milk."
+        ],
+        "sound": [
+          "Glug, glug!",
+          "Splash!"
+        ],
+        "use": [
+          "Drink the milk.",
+          "Share the milk."
+        ],
+        "count": [
+          "One cup of milk.",
+          "Two cups of milk.",
+          "More milk!"
+        ]
+      },
+      "facetNotes": {
+        "color": "牛奶只有白色一种，写不出第二句；颜色这件事让孩子自己看一眼就够了。",
+        "shape": "牛奶是液体，没有固定形状，倒进杯子才是杯子的形状。"
+      },
+      "scenes": [
+        {
+          "id": "milk-s1",
+          "setup": "家长往杯子里倒牛奶。",
+          "lines": [
+            "Milk!"
+          ],
+          "invite": "Say milk!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "milk-s2",
+          "setup": "孩子双手捧着杯子喝。",
+          "lines": [
+            "Drink the milk."
+          ],
+          "invite": "Say milk!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "milk-s3",
+          "setup": "孩子喝完，把空杯子举起来。",
+          "lines": [
+            "All gone!"
+          ],
+          "invite": "Say milk!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "milk-s4",
+          "setup": "孩子还想再喝一点。",
+          "lines": [
+            "More milk."
+          ],
+          "invite": "Say milk!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "milk-s5",
+          "setup": "牛奶洒了一点在桌上，家长和孩子一起擦。",
+          "lines": [
+            "Splash!"
+          ],
+          "invite": "Say milk!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Milk!",
+        "More milk.",
+        "Drink the milk."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "mouth",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "mouth",
+      "zh": "嘴巴",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [
+          "Big mouth.",
+          "Little mouth.",
+          "Round mouth."
+        ],
+        "action": [
+          "Open wide.",
+          "Close your mouth.",
+          "Brush your teeth."
+        ],
+        "sound": [
+          "Yum, yum!",
+          "Mwah!"
+        ],
+        "use": [
+          "Eat with your mouth.",
+          "Eat your food."
+        ],
+        "count": [
+          "One mouth.",
+          "One little mouth."
+        ]
+      },
+      "facetNotes": {
+        "color": "嘴巴的颜色就是唇色，写出来对认嘴巴没有帮助。"
+      },
+      "scenes": [
+        {
+          "id": "mouth-s1",
+          "setup": "家长指指自己的嘴巴。",
+          "lines": [
+            "Mouth!"
+          ],
+          "invite": "Say mouth!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "mouth-s2",
+          "setup": "吃饭前，孩子张大嘴。",
+          "lines": [
+            "Open wide."
+          ],
+          "invite": "Say mouth!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "mouth-s3",
+          "setup": "孩子吃了一口，嚼一嚼。",
+          "lines": [
+            "Yum, yum!"
+          ],
+          "invite": "Say mouth!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "mouth-s4",
+          "setup": "刷牙的时候，嘴巴张开。",
+          "lines": [
+            "Brush your teeth."
+          ],
+          "invite": "Say mouth!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "mouth-s5",
+          "setup": "孩子给家长一个飞吻。",
+          "lines": [
+            "Mwah!"
+          ],
+          "invite": "Say mouth!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Mouth!",
+        "Open wide.",
+        "Yum, yum!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "nose",
+      "reviewed": false,
+      "milestone": "m-body",
+      "en": "nose",
+      "zh": "鼻子",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [
+          "Little nose.",
+          "Big nose.",
+          "Round nose."
+        ],
+        "action": [
+          "Touch your nose.",
+          "Wipe your nose.",
+          "Smell the flower."
+        ],
+        "sound": [
+          "Sniff, sniff!",
+          "Ah-choo!"
+        ],
+        "use": [
+          "Smell the flower.",
+          "Breathe with your nose."
+        ],
+        "count": [
+          "One nose.",
+          "One little nose."
+        ]
+      },
+      "facetNotes": {
+        "color": "鼻子的颜色就是肤色，写出来对认鼻子没有帮助。"
+      },
+      "scenes": [
+        {
+          "id": "nose-s1",
+          "setup": "家长指指自己的鼻子。",
+          "lines": [
+            "Nose!"
+          ],
+          "invite": "Say nose!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "nose-s2",
+          "setup": "孩子用手指点点鼻子。",
+          "lines": [
+            "Touch your nose."
+          ],
+          "invite": "Say nose!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "nose-s3",
+          "setup": "孩子闻一朵花。",
+          "lines": [
+            "Smell the flower."
+          ],
+          "invite": "Say nose!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "nose-s4",
+          "setup": "孩子流鼻涕，自己擦一擦。",
+          "lines": [
+            "Wipe your nose."
+          ],
+          "invite": "Say nose!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "nose-s5",
+          "setup": "孩子打了个喷嚏。",
+          "lines": [
+            "Ah-choo!"
+          ],
+          "invite": "Say nose!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Nose!",
+        "Touch your nose.",
+        "Sniff, sniff!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "page",
+      "reviewed": false,
+      "milestone": "m-books",
+      "en": "page",
+      "zh": "页",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White page.",
+          "Yellow page."
+        ],
+        "shape": [
+          "Square page.",
+          "Big page.",
+          "Thin page."
+        ],
+        "action": [
+          "Turn the page.",
+          "Touch the page.",
+          "Point to the page."
+        ],
+        "sound": [
+          "Flip, flip!",
+          "Rustle, rustle!"
+        ],
+        "use": [
+          "Turn the page.",
+          "Look at this."
+        ],
+        "count": [
+          "One page.",
+          "Two pages.",
+          "More pages!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "page-s1",
+          "setup": "家长翻开一页新的。",
+          "lines": [
+            "Page!"
+          ],
+          "invite": "Say page!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "page-s2",
+          "setup": "孩子用手指点着这一页。",
+          "lines": [
+            "Point to it."
+          ],
+          "invite": "Say page!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "page-s3",
+          "setup": "孩子自己翻到下一页。",
+          "lines": [
+            "Turn the page."
+          ],
+          "invite": "Say page!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "page-s4",
+          "setup": "孩子摸了摸书页。",
+          "lines": [
+            "Touch it."
+          ],
+          "invite": "Say page!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "page-s5",
+          "setup": "翻到最后一页。",
+          "lines": [
+            "The end!"
+          ],
+          "invite": "Say page!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Page!",
+        "Turn the page.",
+        "More pages!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "pear",
+      "reviewed": false,
+      "milestone": "m-fruit",
+      "en": "pear",
+      "zh": "梨",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Green pear.",
+          "Yellow pear."
+        ],
+        "shape": [
+          "Round pear.",
+          "Tall pear.",
+          "Soft pear."
+        ],
+        "action": [
+          "Bite the pear.",
+          "Cut the pear.",
+          "Wash the pear."
+        ],
+        "sound": [
+          "Crunch, crunch!",
+          "Slurp, slurp!"
+        ],
+        "use": [
+          "Eat the pear.",
+          "Share the pear."
+        ],
+        "count": [
+          "One pear.",
+          "Two pears.",
+          "More pears!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "pear-s1",
+          "setup": "家长从水果篮里拿出一个梨。",
+          "lines": [
+            "Pear!"
+          ],
+          "invite": "Say pear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "pear-s2",
+          "setup": "孩子摸了摸梨，说它有点凉。",
+          "lines": [
+            "Cold pear."
+          ],
+          "invite": "Say pear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "pear-s3",
+          "setup": "家长把梨切成小块。",
+          "lines": [
+            "Cut the pear."
+          ],
+          "invite": "Say pear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "pear-s4",
+          "setup": "孩子咬了一口，梨汁流下来。",
+          "lines": [
+            "Yummy pear."
+          ],
+          "invite": "Say pear!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "pear-s5",
+          "setup": "孩子把梨分给家长一块。",
+          "lines": [
+            "Share the pear."
+          ],
+          "invite": "Say pear!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Pear!",
+        "Green pear.",
+        "Bite the pear."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "rain",
+      "reviewed": false,
+      "milestone": "m-nature",
+      "en": "rain",
+      "zh": "雨",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [],
+        "action": [
+          "Splash in the rain.",
+          "Listen to the rain."
+        ],
+        "sound": [
+          "Drip, drop!",
+          "Pitter, patter!"
+        ],
+        "use": [
+          "Open the umbrella.",
+          "Splash in the rain."
+        ],
+        "count": [
+          "One drop.",
+          "Two drops.",
+          "More rain!"
+        ]
+      },
+      "facetNotes": {
+        "color": "雨没有颜色，孩子看到的是灰色的天和透明的雨线。",
+        "shape": "雨没有固定形状，一滴一滴落下来。"
+      },
+      "scenes": [
+        {
+          "id": "rain-s1",
+          "setup": "窗外下雨了，雨点打在玻璃上。",
+          "lines": [
+            "Rain!"
+          ],
+          "invite": "Say rain!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "rain-s2",
+          "setup": "孩子趴在窗边听雨声。",
+          "lines": [
+            "Drip, drop!"
+          ],
+          "invite": "Say rain!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "rain-s3",
+          "setup": "家长撑开伞，孩子站在伞下。",
+          "lines": [
+            "Open the umbrella."
+          ],
+          "invite": "Say rain!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "rain-s4",
+          "setup": "雨停了，孩子踩水坑。",
+          "lines": [
+            "Splash, splash!"
+          ],
+          "invite": "Say rain!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "rain-s5",
+          "setup": "孩子伸手接了一滴雨。",
+          "lines": [
+            "One drop."
+          ],
+          "invite": "Say rain!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Rain!",
+        "Drip, drop!",
+        "More rain!"
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "shelf",
+      "reviewed": false,
+      "milestone": "m-books",
+      "en": "shelf",
+      "zh": "架子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White shelf.",
+          "Brown shelf."
+        ],
+        "shape": [
+          "Tall shelf.",
+          "Long shelf.",
+          "Big shelf."
+        ],
+        "action": [
+          "Put it on the shelf.",
+          "Take it off the shelf."
+        ],
+        "sound": [
+          "Thump!",
+          "Slide, slide!"
+        ],
+        "use": [
+          "Put the books away.",
+          "Find your book."
+        ],
+        "count": [
+          "One shelf.",
+          "Two shelves."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "shelf-s1",
+          "setup": "墙角立着一个白色的架子。",
+          "lines": [
+            "Shelf!"
+          ],
+          "invite": "Say shelf!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shelf-s2",
+          "setup": "孩子把书放回架子上。",
+          "lines": [
+            "Put it on the shelf."
+          ],
+          "invite": "Say shelf!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shelf-s3",
+          "setup": "孩子从架子上抽出一本书。",
+          "lines": [
+            "Take it off the shelf."
+          ],
+          "invite": "Say shelf!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shelf-s4",
+          "setup": "架子上的书排得整整齐齐。",
+          "lines": [
+            "Tidy up."
+          ],
+          "invite": "Say shelf!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Shelf!",
+        "Put it on the shelf.",
+        "My book."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "shirt",
+      "reviewed": false,
+      "milestone": "m-dressing",
+      "en": "shirt",
+      "zh": "上衣",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Blue shirt.",
+          "Red shirt.",
+          "White shirt."
+        ],
+        "shape": [
+          "Long shirt.",
+          "Short shirt.",
+          "Big shirt."
+        ],
+        "action": [
+          "Put on the shirt.",
+          "Arms in.",
+          "Zip up."
+        ],
+        "sound": [
+          "Zip, zip!",
+          "Rustle, rustle!"
+        ],
+        "use": [
+          "Wear the shirt.",
+          "Keep warm."
+        ],
+        "count": [
+          "One shirt.",
+          "Two shirts.",
+          "More shirts!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "shirt-s1",
+          "setup": "床上放着一件蓝色上衣。",
+          "lines": [
+            "Shirt!"
+          ],
+          "invite": "Say shirt!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shirt-s2",
+          "setup": "家长帮孩子把胳膊伸进袖子。",
+          "lines": [
+            "Arms in."
+          ],
+          "invite": "Say shirt!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shirt-s3",
+          "setup": "孩子自己拉上拉链。",
+          "lines": [
+            "Zip up."
+          ],
+          "invite": "Say shirt!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shirt-s4",
+          "setup": "孩子把衣服拉平。",
+          "lines": [
+            "Shirt on."
+          ],
+          "invite": "Say shirt!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shirt-s5",
+          "setup": "衣服小了，妈妈收起来。",
+          "lines": [
+            "Small shirt."
+          ],
+          "invite": "Say shirt!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Shirt!",
+        "Shirt on.",
+        "Arms in."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "shoes",
+      "reviewed": false,
+      "milestone": "m-dressing",
+      "en": "shoes",
+      "zh": "鞋子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red shoes.",
+          "Blue shoes.",
+          "White shoes."
+        ],
+        "shape": [
+          "Small shoes.",
+          "Big shoes."
+        ],
+        "action": [
+          "Shoes on.",
+          "Shoes off.",
+          "Tie your shoes."
+        ],
+        "sound": [
+          "Tap, tap!",
+          "Stomp, stomp!"
+        ],
+        "use": [
+          "Put on your shoes.",
+          "Walk outside."
+        ],
+        "count": [
+          "One shoe.",
+          "Two shoes.",
+          "Two little shoes."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "shoes-s1",
+          "setup": "玄关地上摆着一双小红鞋。",
+          "lines": [
+            "Shoes!"
+          ],
+          "invite": "Say shoes!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shoes-s2",
+          "setup": "孩子坐下来穿鞋。",
+          "lines": [
+            "Shoes on."
+          ],
+          "invite": "Say shoes!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shoes-s3",
+          "setup": "孩子穿着鞋在地板上走。",
+          "lines": [
+            "Tap, tap!"
+          ],
+          "invite": "Say shoes!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shoes-s4",
+          "setup": "孩子把鞋脱下来放好。",
+          "lines": [
+            "Shoes off."
+          ],
+          "invite": "Say shoes!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "shoes-s5",
+          "setup": "出门前，家长提醒再检查一遍。",
+          "lines": [
+            "Put on your shoes."
+          ],
+          "invite": "Say shoes!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Shoes!",
+        "Shoes on.",
+        "Two shoes."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "soap",
+      "reviewed": false,
+      "milestone": "m-bath",
+      "en": "soap",
+      "zh": "肥皂",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White soap.",
+          "Pink soap.",
+          "Yellow soap."
+        ],
+        "shape": [
+          "Round soap.",
+          "Square soap.",
+          "Small soap."
+        ],
+        "action": [
+          "Rub the soap.",
+          "Wash with soap.",
+          "Squeeze the soap."
+        ],
+        "sound": [
+          "Bubble, bubble!",
+          "Squish, squish!"
+        ],
+        "use": [
+          "Wash your hands.",
+          "Make bubbles."
+        ],
+        "count": [
+          "One bar of soap.",
+          "More soap!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "soap-s1",
+          "setup": "洗手池边放着一块肥皂。",
+          "lines": [
+            "Soap!"
+          ],
+          "invite": "Say soap!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "soap-s2",
+          "setup": "家长把肥皂打湿，搓出泡泡。",
+          "lines": [
+            "Rub the soap."
+          ],
+          "invite": "Say soap!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "soap-s3",
+          "setup": "孩子手上全是泡泡。",
+          "lines": [
+            "Bubble, bubble!"
+          ],
+          "invite": "Say soap!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "soap-s4",
+          "setup": "孩子搓搓手，冲干净。",
+          "lines": [
+            "Wash your hands."
+          ],
+          "invite": "Say soap!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "soap-s5",
+          "setup": "肥皂用完了一半。",
+          "lines": [
+            "More soap!"
+          ],
+          "invite": "Say soap!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Soap!",
+        "Soap on.",
+        "Wash your hands."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "spoon",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "spoon",
+      "zh": "勺子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Silver spoon.",
+          "Blue spoon."
+        ],
+        "shape": [
+          "Long spoon.",
+          "Small spoon.",
+          "Round spoon."
+        ],
+        "action": [
+          "Hold the spoon.",
+          "Scoop with the spoon.",
+          "Stir with the spoon."
+        ],
+        "sound": [
+          "Clink, clink!",
+          "Scrape, scrape!"
+        ],
+        "use": [
+          "Eat with the spoon.",
+          "Stir the milk."
+        ],
+        "count": [
+          "One spoon.",
+          "Two spoons.",
+          "More spoons!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "spoon-s1",
+          "setup": "孩子手里握着一把勺子。",
+          "lines": [
+            "Spoon!"
+          ],
+          "invite": "Say spoon!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "spoon-s2",
+          "setup": "孩子用勺子舀豌豆。",
+          "lines": [
+            "Scoop the peas."
+          ],
+          "invite": "Say spoon!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "spoon-s3",
+          "setup": "孩子用勺子搅牛奶。",
+          "lines": [
+            "Stir the milk."
+          ],
+          "invite": "Say spoon!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "spoon-s4",
+          "setup": "勺子碰到碗边。",
+          "lines": [
+            "Clink, clink!"
+          ],
+          "invite": "Say spoon!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "spoon-s5",
+          "setup": "吃完饭，孩子把勺子放进碗里。",
+          "lines": [
+            "Put it in the bowl."
+          ],
+          "invite": "Say spoon!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Spoon!",
+        "Small spoon.",
+        "Hold the spoon."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "sun",
+      "reviewed": false,
+      "milestone": "m-nature",
+      "en": "sun",
+      "zh": "太阳",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Yellow sun.",
+          "Orange sun."
+        ],
+        "shape": [
+          "Round sun.",
+          "Big sun."
+        ],
+        "action": [
+          "Look at the sun.",
+          "Wave to the sun."
+        ],
+        "sound": [],
+        "use": [
+          "Wear your hat.",
+          "Play in the sun."
+        ],
+        "count": [
+          "One sun.",
+          "One big sun."
+        ]
+      },
+      "facetNotes": {
+        "sound": "太阳没有声音，硬凑一个会让孩子把别的声音记到太阳头上。"
+      },
+      "scenes": [
+        {
+          "id": "sun-s1",
+          "setup": "早晨拉开窗帘，太阳出来了。",
+          "lines": [
+            "Sun!"
+          ],
+          "invite": "Say sun!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "sun-s2",
+          "setup": "孩子指着天上的太阳。",
+          "lines": [
+            "Look at the sun."
+          ],
+          "invite": "Say sun!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "sun-s3",
+          "setup": "太阳很亮，孩子戴上帽子。",
+          "lines": [
+            "Hat on."
+          ],
+          "invite": "Say sun!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "sun-s4",
+          "setup": "孩子在阳光下跑一跑。",
+          "lines": [
+            "Play in the sun."
+          ],
+          "invite": "Say sun!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Sun!",
+        "Round sun.",
+        "Look at the sun."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "table",
+      "reviewed": false,
+      "milestone": "m-home",
+      "en": "table",
+      "zh": "桌子",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Brown table.",
+          "White table."
+        ],
+        "shape": [
+          "Big table.",
+          "Small table.",
+          "Round table."
+        ],
+        "action": [
+          "Set the table.",
+          "Wipe the table.",
+          "Put it on the table."
+        ],
+        "sound": [
+          "Tap, tap!",
+          "Clack!"
+        ],
+        "use": [
+          "Set the table.",
+          "Eat at the table."
+        ],
+        "count": [
+          "One table.",
+          "Two tables.",
+          "More tables!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "table-s1",
+          "setup": "餐厅里摆着一张棕色桌子。",
+          "lines": [
+            "Table!"
+          ],
+          "invite": "Say table!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "table-s2",
+          "setup": "孩子帮忙摆碗筷。",
+          "lines": [
+            "Set the table."
+          ],
+          "invite": "Say table!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "table-s3",
+          "setup": "吃饭时，全家围坐在桌边。",
+          "lines": [
+            "Eat at the table."
+          ],
+          "invite": "Say table!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "table-s4",
+          "setup": "孩子把杯子放到桌上。",
+          "lines": [
+            "Put it on the table."
+          ],
+          "invite": "Say table!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "table-s5",
+          "setup": "吃完饭，孩子用抹布擦桌子。",
+          "lines": [
+            "Wipe the table."
+          ],
+          "invite": "Say table!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Table!",
+        "Set the table.",
+        "Put it on the table."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "toothbrush",
+      "reviewed": false,
+      "milestone": "m-bath",
+      "en": "toothbrush",
+      "zh": "牙刷",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Blue toothbrush.",
+          "Pink toothbrush.",
+          "Green toothbrush."
+        ],
+        "shape": [
+          "Long toothbrush.",
+          "Thin toothbrush.",
+          "Small toothbrush."
+        ],
+        "action": [
+          "Brush your teeth.",
+          "Hold the toothbrush.",
+          "Rinse the toothbrush."
+        ],
+        "sound": [
+          "Brush, brush!",
+          "Scrub, scrub!"
+        ],
+        "use": [
+          "Brush your teeth.",
+          "Rinse your mouth."
+        ],
+        "count": [
+          "One toothbrush.",
+          "Two toothbrushes."
+        ]
+      },
+      "scenes": [
+        {
+          "id": "toothbrush-s1",
+          "setup": "洗手台上放着一把牙刷。",
+          "lines": [
+            "Toothbrush!"
+          ],
+          "invite": "Say toothbrush!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toothbrush-s2",
+          "setup": "家长挤上一点牙膏。",
+          "lines": [
+            "My toothbrush."
+          ],
+          "invite": "Say toothbrush!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toothbrush-s3",
+          "setup": "孩子自己刷了刷门牙。",
+          "lines": [
+            "Brush, brush!"
+          ],
+          "invite": "Say toothbrush!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toothbrush-s4",
+          "setup": "孩子把牙刷放进杯子里。",
+          "lines": [
+            "Put it in the cup."
+          ],
+          "invite": "Say toothbrush!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toothbrush-s5",
+          "setup": "晚上睡觉前，再刷一次。",
+          "lines": [
+            "Brush your teeth."
+          ],
+          "invite": "Say toothbrush!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Toothbrush!",
+        "My toothbrush.",
+        "Brush your teeth."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "towel",
+      "reviewed": false,
+      "milestone": "m-bath",
+      "en": "towel",
+      "zh": "毛巾",
+      "level": 1,
+      "facets": {
+        "color": [
+          "White towel.",
+          "Blue towel.",
+          "Yellow towel."
+        ],
+        "shape": [
+          "Long towel.",
+          "Square towel.",
+          "Big towel."
+        ],
+        "action": [
+          "Dry with the towel.",
+          "Fold the towel.",
+          "Wrap the towel."
+        ],
+        "sound": [
+          "Rub, rub!",
+          "Flap, flap!"
+        ],
+        "use": [
+          "Dry your hands.",
+          "Dry your hair."
+        ],
+        "count": [
+          "One towel.",
+          "Two towels.",
+          "More towels!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "towel-s1",
+          "setup": "浴盆边挂着一条白毛巾。",
+          "lines": [
+            "Towel!"
+          ],
+          "invite": "Say towel!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "towel-s2",
+          "setup": "家长用毛巾把孩子裹起来。",
+          "lines": [
+            "Wrap the towel."
+          ],
+          "invite": "Say towel!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "towel-s3",
+          "setup": "孩子自己擦手。",
+          "lines": [
+            "Dry your hands."
+          ],
+          "invite": "Say towel!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "towel-s4",
+          "setup": "孩子把毛巾搭在头上。",
+          "lines": [
+            "Soft towel."
+          ],
+          "invite": "Say towel!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "towel-s5",
+          "setup": "家长把毛巾叠好放回去。",
+          "lines": [
+            "Fold the towel."
+          ],
+          "invite": "Say towel!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Towel!",
+        "Soft towel.",
+        "Dry off."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "toy",
+      "reviewed": false,
+      "milestone": "m-play",
+      "en": "toy",
+      "zh": "玩具",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Red toy.",
+          "Blue toy.",
+          "Yellow toy."
+        ],
+        "shape": [
+          "Small toy.",
+          "Big toy.",
+          "Round toy."
+        ],
+        "action": [
+          "Play with the toy.",
+          "Put the toy away.",
+          "Share the toy."
+        ],
+        "sound": [
+          "Beep, beep!",
+          "Squeak, squeak!"
+        ],
+        "use": [
+          "Play with the toy.",
+          "Put it on the shelf."
+        ],
+        "count": [
+          "One toy.",
+          "Two toys.",
+          "More toys!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "toy-s1",
+          "setup": "玩具筐里露出一个红色玩具。",
+          "lines": [
+            "Toy!"
+          ],
+          "invite": "Say toy!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toy-s2",
+          "setup": "孩子把玩具倒出来。",
+          "lines": [
+            "More toys!"
+          ],
+          "invite": "Say toy!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toy-s3",
+          "setup": "孩子和家长轮流玩。",
+          "lines": [
+            "My turn."
+          ],
+          "invite": "Say toy!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toy-s4",
+          "setup": "孩子把玩具递给小伙伴。",
+          "lines": [
+            "Share the toy."
+          ],
+          "invite": "Say toy!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "toy-s5",
+          "setup": "玩完了，玩具回家。",
+          "lines": [
+            "Put it away."
+          ],
+          "invite": "Say toy!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Toy!",
+        "My toy.",
+        "Put it away."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "tree",
+      "reviewed": false,
+      "milestone": "m-nature",
+      "en": "tree",
+      "zh": "树",
+      "level": 1,
+      "facets": {
+        "color": [
+          "Green tree.",
+          "Brown tree."
+        ],
+        "shape": [
+          "Tall tree.",
+          "Big tree.",
+          "Small tree."
+        ],
+        "action": [
+          "Look at the tree.",
+          "Touch the tree.",
+          "Hug the tree."
+        ],
+        "sound": [
+          "Rustle, rustle!",
+          "Swish, swish!"
+        ],
+        "use": [
+          "Stand under the tree.",
+          "I see a tree."
+        ],
+        "count": [
+          "One tree.",
+          "Two trees.",
+          "More trees!"
+        ]
+      },
+      "scenes": [
+        {
+          "id": "tree-s1",
+          "setup": "路边站着一棵大树。",
+          "lines": [
+            "Tree!"
+          ],
+          "invite": "Say tree!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "tree-s2",
+          "setup": "孩子抬头看树叶。",
+          "lines": [
+            "Look at the tree."
+          ],
+          "invite": "Say tree!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "tree-s3",
+          "setup": "风吹过来，树叶沙沙响。",
+          "lines": [
+            "Rustle, rustle!"
+          ],
+          "invite": "Say tree!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "tree-s4",
+          "setup": "孩子伸手摸了摸树干。",
+          "lines": [
+            "Touch the tree."
+          ],
+          "invite": "Say tree!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "tree-s5",
+          "setup": "孩子指着远处的树。",
+          "lines": [
+            "I see a tree."
+          ],
+          "invite": "Say tree!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Tree!",
+        "Big tree.",
+        "I see a tree."
+      ],
+      "needsMoreScenes": false
+    },
+    {
+      "id": "water",
+      "reviewed": false,
+      "milestone": "m-eating",
+      "en": "water",
+      "zh": "水",
+      "level": 1,
+      "facets": {
+        "color": [],
+        "shape": [],
+        "action": [
+          "Pour the water.",
+          "Drink the water.",
+          "Splash the water."
+        ],
+        "sound": [
+          "Drip, drop!",
+          "Splash, splash!"
+        ],
+        "use": [
+          "Drink the water.",
+          "Wash your hands."
+        ],
+        "count": [
+          "One cup of water.",
+          "Two cups of water.",
+          "More water!"
+        ]
+      },
+      "facetNotes": {
+        "color": "水没有自己的颜色，透明就是它的样子；看到的颜色来自杯子。",
+        "shape": "水没有固定形状，装进什么容器就是什么形状。"
+      },
+      "scenes": [
+        {
+          "id": "water-s1",
+          "setup": "家长打开水龙头，水哗哗流进杯子。",
+          "lines": [
+            "Water!"
+          ],
+          "invite": "Say water!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "water-s2",
+          "setup": "孩子捧着杯子喝水。",
+          "lines": [
+            "Drink the water."
+          ],
+          "invite": "Say water!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "water-s3",
+          "setup": "孩子在水池边玩水，水花溅起来。",
+          "lines": [
+            "Splash, splash!"
+          ],
+          "invite": "Say water!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "water-s4",
+          "setup": "洗手的时候，水从手指间流过。",
+          "lines": [
+            "Wash your hands."
+          ],
+          "invite": "Say water!",
+          "waitMs": 4000,
+          "source": "seed"
+        },
+        {
+          "id": "water-s5",
+          "setup": "杯子里只剩一点水。",
+          "lines": [
+            "More water?"
+          ],
+          "invite": "Say water!",
+          "waitMs": 4000,
+          "source": "seed"
+        }
+      ],
+      "reviewLines": [
+        "Water!",
+        "More water.",
+        "Drink the water."
+      ],
+      "needsMoreScenes": false
+    }
+  ],
+  "stories": [
+    {
+      "slug": "baby-babble",
+      "title": "Baby Babble",
+      "author": "Katherine Graham",
+      "illustrator": "Nicola Anne Smith",
+      "designer": "Sarah Slater",
+      "editor": "Nicola Rijsdijk",
+      "source": "https://bookdash.org/books/baby-babble/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Baby Babble — written by Katherine Graham, illustrated by Nicola Anne Smith, designed by Sarah Slater, edited by Nicola Rijsdijk. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        {
+          "number": 5,
+          "image": "/books/baby-babble/page-5.jpg",
+          "en": "Time to wash.",
+          "zh": "该洗澡啦。"
+        }
+      ]
+    },
+    {
+      "slug": "babys-first-family-photo",
+      "title": "Baby's First Family Photo",
+      "author": "Edem Torkornoo",
+      "illustrator": "Megan Andrews",
+      "designer": "Nadene Kriel",
+      "editor": "Glynis Lloyd",
+      "source": "https://bookdash.org/books/babys-first-family-photo/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Baby's First Family Photo — written by Edem Torkornoo, illustrated by Megan Andrews, designed by Nadene Kriel, edited by Glynis Lloyd. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        {
+          "number": 1,
+          "image": "/books/babys-first-family-photo/page-1.jpg",
+          "en": "It is mine!",
+          "zh": "是我的！"
+        },
+        {
+          "number": 2,
+          "image": "/books/babys-first-family-photo/page-2.jpg",
+          "en": "Mama twirls.",
+          "zh": "妈妈转圈圈。"
+        },
+        {
+          "number": 3,
+          "image": "/books/babys-first-family-photo/page-3.jpg",
+          "en": "Papa bows.",
+          "zh": "爸爸鞠个躬。"
+        },
+        {
+          "number": 4,
+          "image": "/books/babys-first-family-photo/page-4.jpg",
+          "en": "Gogo jiggles.",
+          "zh": "奶奶扭一扭。"
+        },
+        {
+          "number": 5,
+          "image": "/books/babys-first-family-photo/page-5.jpg",
+          "en": "We are ready.",
+          "zh": "我们准备好啦。"
+        }
+      ]
+    },
+    {
+      "slug": "bathtub-safari",
+      "title": "Bathtub Safari",
+      "author": "Tracy Chemaly",
+      "illustrator": "Robert McEwan",
+      "designer": "Sarah-Jane Williams",
+      "editor": "",
+      "source": "https://bookdash.org/books/bathtub-safari/",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "Bathtub Safari — written by Tracy Chemaly, illustrated by Robert McEwan, designed by Sarah-Jane Williams. Published by Book Dash (bookdash.org) under CC BY 4.0.",
+      "pages": [
+        {
+          "number": 1,
+          "image": "/books/bathtub-safari/page-1.jpg",
+          "en": "And then…",
+          "zh": "然后呢……"
+        },
+        {
+          "number": 2,
+          "image": "/books/bathtub-safari/page-2.jpg",
+          "en": "It's going up",
+          "zh": "它在往上升。"
+        },
+        {
+          "number": 3,
+          "image": "/books/bathtub-safari/page-3.jpg",
+          "en": "SPLASH!",
+          "zh": "哗啦！"
+        },
+        {
+          "number": 4,
+          "image": "/books/bathtub-safari/page-4.jpg",
+          "en": "It's time to…",
+          "zh": "该……了"
+        },
+        {
+          "number": 5,
+          "image": "/books/bathtub-safari/page-5.jpg",
+          "en": "ROAR!",
+          "zh": "吼——！"
+        }
+      ]
+    }
+  ]
+}

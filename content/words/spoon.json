@@ -1,0 +1,94 @@
+{
+  "id": "spoon",
+  "reviewed": false,
+  "milestone": "m-eating",
+  "en": "spoon",
+  "zh": "勺子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Silver spoon.",
+      "Blue spoon."
+    ],
+    "shape": [
+      "Long spoon.",
+      "Small spoon.",
+      "Round spoon."
+    ],
+    "action": [
+      "Hold the spoon.",
+      "Scoop with the spoon.",
+      "Stir with the spoon."
+    ],
+    "sound": [
+      "Clink, clink!",
+      "Scrape, scrape!"
+    ],
+    "use": [
+      "Eat with the spoon.",
+      "Stir the milk."
+    ],
+    "count": [
+      "One spoon.",
+      "Two spoons.",
+      "More spoons!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "spoon-s1",
+      "setup": "孩子手里握着一把勺子。",
+      "lines": [
+        "Spoon!"
+      ],
+      "invite": "Say spoon!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "spoon-s2",
+      "setup": "孩子用勺子舀豌豆。",
+      "lines": [
+        "Scoop the peas."
+      ],
+      "invite": "Say spoon!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "spoon-s3",
+      "setup": "孩子用勺子搅牛奶。",
+      "lines": [
+        "Stir the milk."
+      ],
+      "invite": "Say spoon!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "spoon-s4",
+      "setup": "勺子碰到碗边。",
+      "lines": [
+        "Clink, clink!"
+      ],
+      "invite": "Say spoon!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "spoon-s5",
+      "setup": "吃完饭，孩子把勺子放进碗里。",
+      "lines": [
+        "Put it in the bowl."
+      ],
+      "invite": "Say spoon!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Spoon!",
+    "Small spoon.",
+    "Hold the spoon."
+  ]
+}

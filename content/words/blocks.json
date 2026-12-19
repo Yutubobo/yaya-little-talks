@@ -1,0 +1,95 @@
+{
+  "id": "blocks",
+  "reviewed": false,
+  "milestone": "m-play",
+  "en": "blocks",
+  "zh": "积木",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red blocks.",
+      "Blue blocks.",
+      "Yellow blocks."
+    ],
+    "shape": [
+      "Square blocks.",
+      "Round blocks.",
+      "Big blocks."
+    ],
+    "action": [
+      "Stack the blocks.",
+      "Build with blocks.",
+      "Put the blocks away."
+    ],
+    "sound": [
+      "Clack, clack!",
+      "Crash!"
+    ],
+    "use": [
+      "Build a tower.",
+      "Put the blocks away."
+    ],
+    "count": [
+      "One block.",
+      "Two blocks.",
+      "More blocks!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "blocks-s1",
+      "setup": "地垫上散着几块彩色积木。",
+      "lines": [
+        "Blocks!"
+      ],
+      "invite": "Say blocks!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "blocks-s2",
+      "setup": "孩子把积木一块块叠起来。",
+      "lines": [
+        "Stack the blocks."
+      ],
+      "invite": "Say blocks!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "blocks-s3",
+      "setup": "塔倒了。",
+      "lines": [
+        "Crash!"
+      ],
+      "invite": "Say blocks!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "blocks-s4",
+      "setup": "孩子再搭一次。",
+      "lines": [
+        "More blocks!"
+      ],
+      "invite": "Say blocks!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "blocks-s5",
+      "setup": "收玩具，积木回筐里。",
+      "lines": [
+        "Put the blocks away."
+      ],
+      "invite": "Say blocks!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Blocks!",
+    "Stack the blocks.",
+    "Put the blocks away."
+  ]
+}

@@ -1,0 +1,94 @@
+{
+  "id": "tree",
+  "reviewed": false,
+  "milestone": "m-nature",
+  "en": "tree",
+  "zh": "树",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Green tree.",
+      "Brown tree."
+    ],
+    "shape": [
+      "Tall tree.",
+      "Big tree.",
+      "Small tree."
+    ],
+    "action": [
+      "Look at the tree.",
+      "Touch the tree.",
+      "Hug the tree."
+    ],
+    "sound": [
+      "Rustle, rustle!",
+      "Swish, swish!"
+    ],
+    "use": [
+      "Stand under the tree.",
+      "I see a tree."
+    ],
+    "count": [
+      "One tree.",
+      "Two trees.",
+      "More trees!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "tree-s1",
+      "setup": "路边站着一棵大树。",
+      "lines": [
+        "Tree!"
+      ],
+      "invite": "Say tree!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "tree-s2",
+      "setup": "孩子抬头看树叶。",
+      "lines": [
+        "Look at the tree."
+      ],
+      "invite": "Say tree!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "tree-s3",
+      "setup": "风吹过来，树叶沙沙响。",
+      "lines": [
+        "Rustle, rustle!"
+      ],
+      "invite": "Say tree!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "tree-s4",
+      "setup": "孩子伸手摸了摸树干。",
+      "lines": [
+        "Touch the tree."
+      ],
+      "invite": "Say tree!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "tree-s5",
+      "setup": "孩子指着远处的树。",
+      "lines": [
+        "I see a tree."
+      ],
+      "invite": "Say tree!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Tree!",
+    "Big tree.",
+    "I see a tree."
+  ]
+}

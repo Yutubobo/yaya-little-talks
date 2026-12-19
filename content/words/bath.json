@@ -1,0 +1,91 @@
+{
+  "id": "bath",
+  "reviewed": false,
+  "milestone": "m-bath",
+  "en": "bath",
+  "zh": "洗澡",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [],
+    "action": [
+      "Run the bath.",
+      "Get in the bath.",
+      "Splash in the bath."
+    ],
+    "sound": [
+      "Splash, splash!",
+      "Bubble, bubble!"
+    ],
+    "use": [
+      "Take a bath.",
+      "Wash your hair.",
+      "Play in the bath."
+    ],
+    "count": [
+      "One bath.",
+      "Two baths."
+    ]
+  },
+  "facetNotes": {
+    "color": "洗澡说的是一件事，不是一件带颜色的东西；要讲颜色就去看浴盆和毛巾。",
+    "shape": "洗澡没有形状，孩子看到的是浴盆和泡泡。"
+  },
+  "scenes": [
+    {
+      "id": "bath-s1",
+      "setup": "家长放水，浴盆里的水慢慢升高。",
+      "lines": [
+        "Bath!"
+      ],
+      "invite": "Say bath!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bath-s2",
+      "setup": "孩子脱好衣服，爬进浴盆。",
+      "lines": [
+        "Get in the bath."
+      ],
+      "invite": "Say bath!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bath-s3",
+      "setup": "孩子在浴盆里拍水。",
+      "lines": [
+        "Splash, splash!"
+      ],
+      "invite": "Say bath!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bath-s4",
+      "setup": "家长给孩子洗头发。",
+      "lines": [
+        "Wash your hair."
+      ],
+      "invite": "Say bath!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "bath-s5",
+      "setup": "洗完了，家长把孩子抱出来。",
+      "lines": [
+        "All done!"
+      ],
+      "invite": "Say bath!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Bath!",
+    "Time for bath.",
+    "Splash, splash!"
+  ]
+}

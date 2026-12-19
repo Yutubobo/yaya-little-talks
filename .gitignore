@@ -21,6 +21,7 @@ eval/
 .netlify
 
 # Python RAG local runtime
+data/
 .venv/
 __pycache__/
 *.pyc

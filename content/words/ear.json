@@ -1,0 +1,94 @@
+{
+  "id": "ear",
+  "reviewed": false,
+  "milestone": "m-body",
+  "en": "ear",
+  "zh": "耳朵",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [
+      "Little ear.",
+      "Big ear.",
+      "Round ear."
+    ],
+    "action": [
+      "Touch your ear.",
+      "Cover your ears.",
+      "Listen!"
+    ],
+    "sound": [
+      "I hear you.",
+      "Ding, dong!"
+    ],
+    "use": [
+      "Listen to the bird.",
+      "I hear you."
+    ],
+    "count": [
+      "One ear.",
+      "Two ears.",
+      "Two little ears."
+    ]
+  },
+  "facetNotes": {
+    "color": "耳朵的颜色就是肤色，写出来对认耳朵没有帮助。"
+  },
+  "scenes": [
+    {
+      "id": "ear-s1",
+      "setup": "家长指指自己的耳朵。",
+      "lines": [
+        "Ear!"
+      ],
+      "invite": "Say ear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ear-s2",
+      "setup": "孩子用手指点点耳朵。",
+      "lines": [
+        "Touch your ear."
+      ],
+      "invite": "Say ear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ear-s3",
+      "setup": "外面有鸟叫，孩子转头听。",
+      "lines": [
+        "Listen to the bird."
+      ],
+      "invite": "Say ear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ear-s4",
+      "setup": "孩子捂住耳朵。",
+      "lines": [
+        "Cover your ears."
+      ],
+      "invite": "Say ear!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "ear-s5",
+      "setup": "家长叫孩子，孩子听见了。",
+      "lines": [
+        "I hear you."
+      ],
+      "invite": "Say ear!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Ear!",
+    "Two ears.",
+    "I hear you."
+  ]
+}

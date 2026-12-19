@@ -1,0 +1,91 @@
+{
+  "id": "milk",
+  "reviewed": false,
+  "milestone": "m-eating",
+  "en": "milk",
+  "zh": "牛奶",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [],
+    "action": [
+      "Pour the milk.",
+      "Drink the milk.",
+      "Splash the milk."
+    ],
+    "sound": [
+      "Glug, glug!",
+      "Splash!"
+    ],
+    "use": [
+      "Drink the milk.",
+      "Share the milk."
+    ],
+    "count": [
+      "One cup of milk.",
+      "Two cups of milk.",
+      "More milk!"
+    ]
+  },
+  "facetNotes": {
+    "color": "牛奶只有白色一种，写不出第二句；颜色这件事让孩子自己看一眼就够了。",
+    "shape": "牛奶是液体，没有固定形状，倒进杯子才是杯子的形状。"
+  },
+  "scenes": [
+    {
+      "id": "milk-s1",
+      "setup": "家长往杯子里倒牛奶。",
+      "lines": [
+        "Milk!"
+      ],
+      "invite": "Say milk!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "milk-s2",
+      "setup": "孩子双手捧着杯子喝。",
+      "lines": [
+        "Drink the milk."
+      ],
+      "invite": "Say milk!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "milk-s3",
+      "setup": "孩子喝完，把空杯子举起来。",
+      "lines": [
+        "All gone!"
+      ],
+      "invite": "Say milk!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "milk-s4",
+      "setup": "孩子还想再喝一点。",
+      "lines": [
+        "More milk."
+      ],
+      "invite": "Say milk!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "milk-s5",
+      "setup": "牛奶洒了一点在桌上，家长和孩子一起擦。",
+      "lines": [
+        "Splash!"
+      ],
+      "invite": "Say milk!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Milk!",
+    "More milk.",
+    "Drink the milk."
+  ]
+}

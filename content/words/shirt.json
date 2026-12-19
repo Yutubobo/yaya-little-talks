@@ -1,0 +1,95 @@
+{
+  "id": "shirt",
+  "reviewed": false,
+  "milestone": "m-dressing",
+  "en": "shirt",
+  "zh": "上衣",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Blue shirt.",
+      "Red shirt.",
+      "White shirt."
+    ],
+    "shape": [
+      "Long shirt.",
+      "Short shirt.",
+      "Big shirt."
+    ],
+    "action": [
+      "Put on the shirt.",
+      "Arms in.",
+      "Zip up."
+    ],
+    "sound": [
+      "Zip, zip!",
+      "Rustle, rustle!"
+    ],
+    "use": [
+      "Wear the shirt.",
+      "Keep warm."
+    ],
+    "count": [
+      "One shirt.",
+      "Two shirts.",
+      "More shirts!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "shirt-s1",
+      "setup": "床上放着一件蓝色上衣。",
+      "lines": [
+        "Shirt!"
+      ],
+      "invite": "Say shirt!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shirt-s2",
+      "setup": "家长帮孩子把胳膊伸进袖子。",
+      "lines": [
+        "Arms in."
+      ],
+      "invite": "Say shirt!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shirt-s3",
+      "setup": "孩子自己拉上拉链。",
+      "lines": [
+        "Zip up."
+      ],
+      "invite": "Say shirt!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shirt-s4",
+      "setup": "孩子把衣服拉平。",
+      "lines": [
+        "Shirt on."
+      ],
+      "invite": "Say shirt!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "shirt-s5",
+      "setup": "衣服小了，妈妈收起来。",
+      "lines": [
+        "Small shirt."
+      ],
+      "invite": "Say shirt!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Shirt!",
+    "Shirt on.",
+    "Arms in."
+  ]
+}

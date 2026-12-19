@@ -1,0 +1,95 @@
+{
+  "id": "flower",
+  "reviewed": false,
+  "milestone": "m-nature",
+  "en": "flower",
+  "zh": "花",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red flower.",
+      "Yellow flower.",
+      "Pink flower."
+    ],
+    "shape": [
+      "Small flower.",
+      "Big flower.",
+      "Round flower."
+    ],
+    "action": [
+      "Smell the flower.",
+      "Touch the flower.",
+      "Water the flower."
+    ],
+    "sound": [],
+    "use": [
+      "Smell the flower.",
+      "Give the flower."
+    ],
+    "count": [
+      "One flower.",
+      "Two flowers.",
+      "More flowers!"
+    ]
+  },
+  "facetNotes": {
+    "sound": "花本身没有声音，风吹花瓣的声音很轻，硬写会让孩子记错。"
+  },
+  "scenes": [
+    {
+      "id": "flower-s1",
+      "setup": "花盆里开了一朵红花。",
+      "lines": [
+        "Flower!"
+      ],
+      "invite": "Say flower!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "flower-s2",
+      "setup": "孩子凑过去闻一闻。",
+      "lines": [
+        "Smell the flower."
+      ],
+      "invite": "Say flower!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "flower-s3",
+      "setup": "孩子用手指碰了碰花瓣。",
+      "lines": [
+        "Touch the flower."
+      ],
+      "invite": "Say flower!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "flower-s4",
+      "setup": "家长和孩子给花浇水。",
+      "lines": [
+        "Water the flower."
+      ],
+      "invite": "Say flower!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "flower-s5",
+      "setup": "孩子把花送给妈妈。",
+      "lines": [
+        "A flower for you."
+      ],
+      "invite": "Say flower!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Flower!",
+    "Smell the flower.",
+    "Red flower."
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "id": "rain",
+  "reviewed": false,
+  "milestone": "m-nature",
+  "en": "rain",
+  "zh": "雨",
+  "level": 1,
+  "facets": {
+    "color": [],
+    "shape": [],
+    "action": [
+      "Splash in the rain.",
+      "Listen to the rain."
+    ],
+    "sound": [
+      "Drip, drop!",
+      "Pitter, patter!"
+    ],
+    "use": [
+      "Open the umbrella.",
+      "Splash in the rain."
+    ],
+    "count": [
+      "One drop.",
+      "Two drops.",
+      "More rain!"
+    ]
+  },
+  "facetNotes": {
+    "color": "雨没有颜色，孩子看到的是灰色的天和透明的雨线。",
+    "shape": "雨没有固定形状，一滴一滴落下来。"
+  },
+  "scenes": [
+    {
+      "id": "rain-s1",
+      "setup": "窗外下雨了，雨点打在玻璃上。",
+      "lines": [
+        "Rain!"
+      ],
+      "invite": "Say rain!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "rain-s2",
+      "setup": "孩子趴在窗边听雨声。",
+      "lines": [
+        "Drip, drop!"
+      ],
+      "invite": "Say rain!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "rain-s3",
+      "setup": "家长撑开伞，孩子站在伞下。",
+      "lines": [
+        "Open the umbrella."
+      ],
+      "invite": "Say rain!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "rain-s4",
+      "setup": "雨停了，孩子踩水坑。",
+      "lines": [
+        "Splash, splash!"
+      ],
+      "invite": "Say rain!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "rain-s5",
+      "setup": "孩子伸手接了一滴雨。",
+      "lines": [
+        "One drop."
+      ],
+      "invite": "Say rain!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Rain!",
+    "Drip, drop!",
+    "More rain!"
+  ]
+}

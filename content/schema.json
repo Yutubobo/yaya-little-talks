@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://yaya-little-talks.local/content/schema.json",
+  "title": "芽芽内容库",
+  "description": "全站统一的内容结构：里程碑、词条、场景、故事。scripts/build-content.mjs 按本文件校验 content/ 下的全部 JSON，任何一条不合规都停止生成。",
+  "xRules": {
+    "sentence": {
+      "description": "所有英文句子（场景台词、邀请句、复习句、facets、故事页原句）都遵守月龄规则：现在时、祈使句或名词短语、1–5 个词、不出现 wh- 问句。",
+      "minWords": 1,
+      "maxWords": 5,
+      "whWords": ["what", "why", "how", "who", "when", "where", "which", "whose"]
+    },
+    "facets": {
+      "description": "每个维度 2–4 句；这个维度对这个词不适用时写空数组，并在词条的 facetNotes 里写明原因，不要硬凑。",
+      "min": 2,
+      "max": 4
+    },
+    "scenes": {
+      "description": "每个词 4–6 个场景；全部场景来自 Book Dash 的词允许只有 2 个，生成文件里会标记 needsMoreScenes。",
+      "min": 4,
+      "bookdashMin": 2,
+      "max": 6
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "description": "内容库里的唯一标识，只用小写字母、数字和连字符。"
+    },
+    "sentence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "一句英文，词数和问句规则见 xRules.sentence。"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sentences": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/sentence" },
+      "description": "同一个维度下的几句英文，数量规则见 xRules.facets。"
+    },
+    "milestone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "order", "ageMonths", "words", "prerequisite"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "order": { "type": "integer", "minimum": 1 },
+        "ageMonths": { "type": "integer", "minimum": 0, "maximum": 72 },
+        "words": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/id" } },
+        "planned": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/id" },
+          "description": "待生成的词表：scripts/generate-content.mjs 按这个列表逐个生成词条，生成成功后移到 words。"
+        },
+        "prerequisite": { "type": ["string", "null"], "pattern": "^[a-z0-9-]+$" }
+      }
+    },
+    "facets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color", "shape", "action", "sound", "use", "count"],
+      "properties": {
+        "color": { "$ref": "#/$defs/sentences" },
+        "shape": { "$ref": "#/$defs/sentences" },
+        "action": { "$ref": "#/$defs/sentences" },
+        "sound": { "$ref": "#/$defs/sentences" },
+        "use": { "$ref": "#/$defs/sentences" },
+        "count": { "$ref": "#/$defs/sentences" }
+      }
+    },
+    "facetNotes": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "某个维度写空数组时，在这里说明为什么这个维度对这个词不适用。",
+      "properties": {
+        "color": { "$ref": "#/$defs/text" },
+        "shape": { "$ref": "#/$defs/text" },
+        "action": { "$ref": "#/$defs/text" },
+        "sound": { "$ref": "#/$defs/text" },
+        "use": { "$ref": "#/$defs/text" },
+        "count": { "$ref": "#/$defs/text" }
+      }
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["book", "number", "image", "zh"],
+      "description": "场景指向的真实绘本页。",
+      "properties": {
+        "book": { "$ref": "#/$defs/id" },
+        "number": { "type": "integer", "minimum": 1 },
+        "image": { "type": "string", "pattern": "^/books/[a-z0-9-]+/page-[0-9]+\\.jpg$" },
+        "zh": { "$ref": "#/$defs/text" }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "setup", "lines", "invite", "waitMs", "source"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "setup": { "type": "string", "minLength": 1, "description": "用中文描述这一页的情境。" },
+        "lines": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/sentence" } },
+        "invite": { "$ref": "#/$defs/sentence" },
+        "waitMs": { "type": "integer", "minimum": 0 },
+        "source": { "enum": ["generated", "bookdash", "seed"] },
+        "page": { "$ref": "#/$defs/page" }
+      }
+    },
+    "credit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["book", "title", "author", "illustrator", "source", "license", "licenseUrl", "attribution"],
+      "description": "Book Dash 绘本的署名，CC BY 4.0 要求保留。",
+      "properties": {
+        "book": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "author": { "$ref": "#/$defs/text" },
+        "illustrator": { "$ref": "#/$defs/text" },
+        "source": { "type": "string", "pattern": "^https://bookdash\\.org/" },
+        "license": { "const": "CC BY 4.0" },
+        "licenseUrl": { "const": "https://creativecommons.org/licenses/by/4.0/" },
+        "attribution": { "$ref": "#/$defs/text" }
+      }
+    },
+    "word": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "reviewed", "milestone", "en", "zh", "level", "facets", "scenes", "reviewLines"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "reviewed": { "type": "boolean", "description": "人工审校通过后改成 true；false 的词只告警，家长界面不展示。" },
+        "milestone": { "$ref": "#/$defs/id" },
+        "en": { "$ref": "#/$defs/text" },
+        "zh": { "$ref": "#/$defs/text" },
+        "level": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "facets": { "$ref": "#/$defs/facets" },
+        "facetNotes": { "$ref": "#/$defs/facetNotes" },
+        "scenes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/scene" } },
+        "reviewLines": { "type": "array", "minItems": 2, "maxItems": 3, "items": { "$ref": "#/$defs/sentence" } },
+        "credits": { "type": "array", "items": { "$ref": "#/$defs/credit" } }
+      }
+    },
+    "storyPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["number", "image", "en", "zh"],
+      "properties": {
+        "number": { "type": "integer", "minimum": 1 },
+        "image": { "type": "string", "pattern": "^/books/[a-z0-9-]+/page-[0-9]+\\.jpg$" },
+        "en": { "$ref": "#/$defs/sentence" },
+        "zh": { "$ref": "#/$defs/text" }
+      }
+    },
+    "story": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slug", "title", "author", "illustrator", "source", "license", "licenseUrl", "attribution", "pages"],
+      "description": "没被词条用掉的绘本页，留给「发散讲故事」环节。",
+      "properties": {
+        "slug": { "$ref": "#/$defs/id" },
+        "title": { "$ref": "#/$defs/text" },
+        "author": { "$ref": "#/$defs/text" },
+        "illustrator": { "$ref": "#/$defs/text" },
+        "designer": { "type": "string" },
+        "editor": { "type": "string" },
+        "source": { "type": "string", "pattern": "^https://bookdash\\.org/" },
+        "license": { "const": "CC BY 4.0" },
+        "licenseUrl": { "const": "https://creativecommons.org/licenses/by/4.0/" },
+        "attribution": { "$ref": "#/$defs/text" },
+        "pages": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/storyPage" } }
+      }
+    }
+  }
+}

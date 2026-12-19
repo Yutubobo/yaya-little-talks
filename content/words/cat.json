@@ -1,0 +1,95 @@
+{
+  "id": "cat",
+  "reviewed": false,
+  "milestone": "m-animals",
+  "en": "cat",
+  "zh": "小猫",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Black cat.",
+      "White cat.",
+      "Orange cat."
+    ],
+    "shape": [
+      "Small cat.",
+      "Big cat.",
+      "Soft cat."
+    ],
+    "action": [
+      "Pet the cat.",
+      "Feed the cat.",
+      "Hug the cat."
+    ],
+    "sound": [
+      "Meow, meow!",
+      "Purr, purr!"
+    ],
+    "use": [
+      "Pet the cat.",
+      "Find the cat."
+    ],
+    "count": [
+      "One cat.",
+      "Two cats.",
+      "More cats!"
+    ]
+  },
+  "scenes": [
+    {
+      "id": "cat-s1",
+      "setup": "沙发上趴着一只小猫。",
+      "lines": [
+        "Cat!"
+      ],
+      "invite": "Say cat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cat-s2",
+      "setup": "小猫喵喵叫。",
+      "lines": [
+        "Meow, meow!"
+      ],
+      "invite": "Say cat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cat-s3",
+      "setup": "孩子轻轻摸小猫。",
+      "lines": [
+        "Pet the cat."
+      ],
+      "invite": "Say cat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cat-s4",
+      "setup": "小猫躲在窗帘后面。",
+      "lines": [
+        "Find the cat."
+      ],
+      "invite": "Say cat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "cat-s5",
+      "setup": "小猫蜷着身子睡觉。",
+      "lines": [
+        "Purr, purr!"
+      ],
+      "invite": "Say cat!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Cat!",
+    "Meow, meow!",
+    "Soft cat."
+  ]
+}

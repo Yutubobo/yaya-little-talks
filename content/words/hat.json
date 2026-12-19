@@ -1,0 +1,95 @@
+{
+  "id": "hat",
+  "reviewed": false,
+  "milestone": "m-dressing",
+  "en": "hat",
+  "zh": "帽子",
+  "level": 1,
+  "facets": {
+    "color": [
+      "Red hat.",
+      "Yellow hat.",
+      "Blue hat."
+    ],
+    "shape": [
+      "Round hat.",
+      "Big hat.",
+      "Small hat."
+    ],
+    "action": [
+      "Hat on.",
+      "Take off the hat.",
+      "Wave the hat."
+    ],
+    "sound": [],
+    "use": [
+      "Wear the hat.",
+      "Go in the sun."
+    ],
+    "count": [
+      "One hat.",
+      "Two hats.",
+      "More hats!"
+    ]
+  },
+  "facetNotes": {
+    "sound": "帽子戴在头上没有声音，硬凑一个只会让孩子学错。"
+  },
+  "scenes": [
+    {
+      "id": "hat-s1",
+      "setup": "帽子挂在门边的钩子上。",
+      "lines": [
+        "Hat!"
+      ],
+      "invite": "Say hat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hat-s2",
+      "setup": "孩子把帽子扣在头上。",
+      "lines": [
+        "Hat on."
+      ],
+      "invite": "Say hat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hat-s3",
+      "setup": "帽檐有点大，遮住了眼睛。",
+      "lines": [
+        "Big hat."
+      ],
+      "invite": "Say hat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hat-s4",
+      "setup": "孩子把帽子摘下来拿在手里。",
+      "lines": [
+        "Take off the hat."
+      ],
+      "invite": "Say hat!",
+      "waitMs": 4000,
+      "source": "seed"
+    },
+    {
+      "id": "hat-s5",
+      "setup": "太阳很大，出门要戴帽子。",
+      "lines": [
+        "Wear the hat."
+      ],
+      "invite": "Say hat!",
+      "waitMs": 4000,
+      "source": "seed"
+    }
+  ],
+  "reviewLines": [
+    "Hat!",
+    "Hat on.",
+    "My hat."
+  ]
+}
