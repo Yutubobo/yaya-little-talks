@@ -22,6 +22,12 @@ jobs:
           gh api repos/Yutubobo/yaya-little-talks/actions/artifacts/17366737504/zip > ci-diagnostics/report.zip 2> ci-diagnostics/artifact-error.txt || true
           ls -lh ci-diagnostics > ci-diagnostics/sizes.txt
           unzip -l ci-diagnostics/report.zip > ci-diagnostics/zip-list.txt 2>&1 || true
+          unzip -q ci-diagnostics/report.zip 'test-results/*' -d ci-diagnostics/extracted || true
+          cp 'ci-diagnostics/extracted/test-results/ui-automatic-object-change-2a6dc--never-invents-child-speech/error-context.md' ci-diagnostics/error-context.md || true
+          unzip -q 'ci-diagnostics/extracted/test-results/ui-automatic-object-change-2a6dc--never-invents-child-speech/trace.zip' -d ci-diagnostics/trace || true
+          grep -RhoE '"error"[^}]{0,1500}' ci-diagnostics/trace 2>/dev/null | head -c 12000 > ci-diagnostics/trace-errors.txt || true
+          unzip -p ci-diagnostics/report.zip 'playwright-report/index.html' | grep -oE '.{0,200}automatic object change.{0,600}' | head -c 12000 > ci-diagnostics/report-index-grep.txt || true
+          unzip -l 'ci-diagnostics/extracted/test-results/ui-automatic-object-change-2a6dc--never-invents-child-speech/trace.zip' > ci-diagnostics/trace-list.txt 2>&1 || true
           head -c 1000 ci-diagnostics/log-error.txt > ci-diagnostics/errors.txt || true
           echo "--- artifact ---" >> ci-diagnostics/errors.txt
           head -c 1000 ci-diagnostics/artifact-error.txt >> ci-diagnostics/errors.txt || true
@@ -29,7 +35,8 @@ jobs:
         run: |
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
-          git checkout -b ci-diagnostics-v2
+          git checkout -b ci-diagnostics-v3
           git add ci-diagnostics/*.txt
+          git add -f ci-diagnostics/error-context.md
           git commit -m "ci: capture failed Playwright job log"
-          git push origin ci-diagnostics-v2
+          git push origin ci-diagnostics-v3
