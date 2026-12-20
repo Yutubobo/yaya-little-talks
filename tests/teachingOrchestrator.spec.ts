@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.use({ timezoneId: 'Asia/Shanghai' });
+
 const REVIEW_KEY = 'unit-23-play::unit-23-play-lesson-1::unit-23-play-words';
 
 test('知识状态为需要再复习时，实际导学入口优先选择包含该概念的另一活动并记录决策理由', async ({ page }) => {
@@ -146,4 +148,59 @@ test('模型选择接口失败或返回候选外 ID 时，实际导学回退到�
       fallbackReason: 'invalid_choice_response',
     },
   });
+});
+
+test('侧栏展示结构化的下一课计划：目标活动、期望证据、时间预算与完成标准', async ({ page }) => {
+  await page.goto('/');
+  const plan = page.getByRole('region', { name: '下一课计划' });
+  await expect(plan).toHaveAttribute('data-status', 'planned');
+  await expect(plan).toContainText('8 分钟 · 3 步');
+  await expect(plan.locator('ol > li')).toHaveCount(3);
+  await expect(plan.locator('ol > li').first()).toContainText('期望证据：曝光');
+  await expect(plan.locator('ol > li').nth(1)).toContainText('期望证据：独立理解');
+  await expect(plan.locator('ol > li').first()).toHaveAttribute('data-readiness', 'start_now');
+  await expect(plan.locator('ol > li').nth(1)).toHaveAttribute('data-readiness', 'after_previous_step');
+  await plan.locator('summary').filter({ hasText: '完成标准' }).click();
+  await expect(plan).toContainText('曝光不构成理解或掌握证据');
+  await expect(page.getByRole('region', { name: '教材进度' })).toContainText('建议');
+});
+
+test('FSRS 到期复习进入下一课计划与导学入口，并在家长设置显示下次复习日期', async ({ page }) => {
+  const MEAL_KEY = 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-words';
+  await page.clock.install({ time: new Date('2026-12-20T12:00:00.000Z') });
+  await page.addInitScript((activityKey) => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 20);
+    };
+    localStorage.setItem('yaya-evidence-v1', JSON.stringify({
+      version: 1,
+      nextSeq: 2,
+      events: [{
+        id: 'evt-milk-due', at: '2026-12-10T08:00:00.000Z', kind: 'selection', context: 'guided_words',
+        activityKey, targetId: 'milk', outcome: 'hit', independent: true, supported: false, revealed: false,
+      }],
+    }));
+  }, MEAL_KEY);
+  await page.goto('/');
+  const progress = page.getByRole('region', { name: '教材进度' });
+  await expect(progress).toContainText('复习窗口已到');
+  await expect(progress).toContainText('不直接宣布掌握');
+  const plan = progress.getByRole('region', { name: '下一课计划' });
+  await expect(plan.locator('ol > li')).toHaveCount(1);
+  await expect(plan).toContainText('复习');
+  await expect(plan).toContainText('独立理解');
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const settings = page.getByRole('dialog');
+  await expect(settings).toContainText('下次复习 2026-12-13');
+  await settings.getByRole('button', { name: '完成', exact: true }).click();
+
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('吃饭与喝水 · 听词点图');
+  const entry = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.at(-1));
+  expect(entry.decision).toMatchObject({ action: 'review', strategyId: 'review-due', activityKey: MEAL_KEY });
+  expect(entry.decision.rationale).toContain('复习窗口已到');
+  expect(entry.selection).toMatchObject({ mode: 'rule-only', chosenCandidateId: 'c1', candidateIds: ['c1'] });
 });

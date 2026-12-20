@@ -9,6 +9,7 @@ import {
   evaluateKnowledgeStates,
   knowledgeStatusLabel,
 } from '../src/lib/learningEvidence.ts';
+import { nextReviewAtForConcept } from '../src/lib/knowledgeReview.ts';
 
 function append(ledger, draft, at) {
   const result = appendEvidence(ledger, draft, new Date(at));
@@ -70,7 +71,8 @@ test('跨活动、跨日期积累三次独立理解后才成为证据较充分�
   assert.ok(states[0].evidenceIds.includes(transferEvents[0].id));
   assert.equal(states[0].evidenceIds.length, states[0].evidenceCount);
   assert.ok(states[0].confidence >= 0.7);
-  assert.equal(states[0].nextReviewAt, null, '复习调度由独立适配器负责');
+  assert.equal(states[0].nextReviewAt, nextReviewAtForConcept(derivedEvents, 'word:apple'), 'FSRS 只提供 nextReviewAt 复习节奏，不改写上方掌握状态');
+  assert.ok(states[0].nextReviewAt && Number.isFinite(Date.parse(states[0].nextReviewAt)));
 
   ledger = append(ledger, {
     kind: 'selection', context: 'guided_words', activityKey: 'unit-b::l2::words-b', targetId: 'apple',

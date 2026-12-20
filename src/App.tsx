@@ -92,6 +92,7 @@ import {
   type TeachingDecisionSelection,
 } from './lib/teachingOrchestrator';
 import { chooseTeachingDecision } from './lib/teachingChoice';
+import { buildLessonPlan, LESSON_ACTION_LABELS, LESSON_EVIDENCE_LABELS } from './lib/lessonPlan';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -133,6 +134,7 @@ function safetyAlertText(kind: SafetyEvent['kind']): string {
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [appPassphrase, setAppPassphrase] = useState(loadAppPassphrase);
   const [appPassphraseError, setAppPassphraseError] = useState('');
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
@@ -294,6 +296,18 @@ export default function App() {
   useEffect(() => {
     saveTeachingDecisionLog(decisionLog);
   }, [decisionLog]);
+
+  useEffect(() => {
+    const refresh = () => setClockNow(Date.now());
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
 
   const recordTeachingDecision = useCallback((decision: ReturnType<typeof decideNextTeachingAction>, selection?: TeachingDecisionSelection) => {
     const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date(), selection);
@@ -660,6 +674,7 @@ export default function App() {
       progress: classroom,
       knowledgeStates,
       ageMonths,
+      nowMs: Date.now(),
       requestedMode: 'guided_words',
       remainingMs: settings.sessionMinutes * 60_000,
     } as const;
@@ -759,6 +774,7 @@ export default function App() {
       progress,
       knowledgeStates,
       ageMonths: prepared.ageMonths,
+      nowMs: Date.now(),
       requestedMode: 'live_dialogue',
       remainingMs: settings.sessionMinutes * 60_000,
     });
@@ -1175,8 +1191,17 @@ export default function App() {
     progress: classroom,
     knowledgeStates,
     ageMonths,
+    nowMs: clockNow,
     remainingMs: settings.sessionMinutes * 60_000,
-  }), [activeCourse, ageMonths, classroom, knowledgeStates, settings.sessionMinutes]);
+  }), [activeCourse, ageMonths, classroom, clockNow, knowledgeStates, settings.sessionMinutes]);
+  const nextLessonPlan = useMemo(() => buildLessonPlan({
+    course: activeCourse,
+    progress: classroom,
+    knowledgeStates,
+    ageMonths,
+    nowMs: clockNow,
+    sessionMinutes: settings.sessionMinutes,
+  }), [activeCourse, ageMonths, classroom, clockNow, knowledgeStates, settings.sessionMinutes]);
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
@@ -1363,6 +1388,34 @@ export default function App() {
             {classroomStatus.activeRef ? (
               <p className="course-progress-current"><span>当前</span>{classroomStatus.activeRef.unitTitle} · {classroomStatus.activeRef.activity.title}</p>
             ) : <p className="course-progress-current">全部活动都体验过了，可以任选模式复习。</p>}
+            <section className="lesson-plan-preview" aria-label="下一课计划" data-status={nextLessonPlan.status}>
+              <div className="lesson-plan-heading">
+                <strong>下一课计划</strong>
+                <small>{nextLessonPlan.status === 'planned'
+                  ? `${Math.max(1, Math.round(nextLessonPlan.timeBudgetMs / 60_000))} 分钟 · ${nextLessonPlan.steps.length} 步`
+                  : nextLessonPlan.status === 'wrap_up' ? '时间不足，温和收尾' : '当前没有可用活动'}</small>
+              </div>
+              {nextLessonPlan.status === 'planned' ? (
+                <ol>
+                  {nextLessonPlan.steps.map((step) => (
+                    <li key={step.stepId} data-readiness={step.readiness}>
+                      <strong>{step.order}. {step.activityTitle}</strong>
+                      <small>{LESSON_ACTION_LABELS[step.action]} · 期望证据：{step.expectedEvidence.map((evidence) => LESSON_EVIDENCE_LABELS[evidence]).join('、')}</small>
+                    </li>
+                  ))}
+                </ol>
+              ) : <p>{nextLessonPlan.completionCriteria[0]}</p>}
+              {nextLessonPlan.pendingReviewConceptIds.length > 0 && (
+                <p className="lesson-plan-pending">有 {nextLessonPlan.pendingReviewConceptIds.length} 个“需要再复习”概念未纳入本计划，不视为已复习。</p>
+              )}
+              {nextLessonPlan.pendingDueConceptIds.length > 0 && (
+                <p className="lesson-plan-pending">有 {nextLessonPlan.pendingDueConceptIds.length} 个已到期复习概念未纳入本计划，不视为已复习。</p>
+              )}
+              <details>
+                <summary>完成标准</summary>
+                <ul>{nextLessonPlan.completionCriteria.slice(0, 4).map((criterion) => <li key={criterion}>{criterion}</li>)}</ul>
+              </details>
+            </section>
             <p className="course-progress-next"><span>建议</span>{nextTeachingDecision.rationale}</p>
             <div className="evidence-mini" aria-label="证据摘要">
               <span>听过 <strong>{evidenceStats.exposures}</strong></span>

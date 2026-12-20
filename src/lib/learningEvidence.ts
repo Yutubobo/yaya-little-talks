@@ -1,4 +1,5 @@
 import type { EvidenceEvent, EvidenceLedger } from './evidence.ts';
+import { deriveKnowledgeReviewMap } from './knowledgeReview.ts';
 
 export type LearningEventType = 'exposure' | 'participation' | 'comprehension' | 'production' | 'transfer';
 export type LearningOutcome = 'success' | 'partial' | 'incorrect' | 'unknown';
@@ -28,7 +29,7 @@ export interface KnowledgeState {
   transferEvidenceCount: number;
   evidenceIds: string[];
   lastEvidenceAt: string | null;
-  nextReviewAt: null;
+  nextReviewAt: string | null;
   status: KnowledgeStatus;
   version: 1;
   updatedAt: string;
@@ -149,6 +150,8 @@ export function evaluateKnowledgeStates(
   policy: MasteryPolicy = MASTERY_POLICY,
 ): KnowledgeState[] {
   const events = dedupeLearningEvents(input);
+  // FSRS 只负责复习节奏：仅 comprehension 证据驱动，不参与上方掌握状态/掌握度判定。
+  const reviews = deriveKnowledgeReviewMap(events);
   const grouped = new Map<string, LearningEvent[]>();
   for (const event of events) {
     const group = grouped.get(event.conceptId) || [];
@@ -212,7 +215,7 @@ export function evaluateKnowledgeStates(
       transferEvidenceCount: successfulTransfer.length,
       evidenceIds: ordered.map((event) => event.id),
       lastEvidenceAt: last?.occurredAt || null,
-      nextReviewAt: null,
+      nextReviewAt: reviews.get(conceptId)?.nextReviewAt ?? null,
       status,
       version: 1,
       updatedAt: last?.occurredAt || new Date(0).toISOString(),

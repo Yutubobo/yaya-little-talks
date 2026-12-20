@@ -28,6 +28,12 @@ const SAFETY_KIND_LABEL: Record<SafetySignalKind, string> = {
   profanity_text: '转写出现成人不当用语',
 };
 
+function localDateLabel(value: string): string {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return value.slice(0, 10);
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
 interface SettingsSheetProps {
   open: boolean;
   settings: TutorSettings;
@@ -248,7 +254,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
               <ul className="knowledge-state-list">
                 {knowledgeStates.slice(0, 6).map((state) => (
                   <li key={state.conceptId} data-status={state.status}>
-                    <span><strong>{conceptDisplayName(state.conceptId)}</strong><small>理解成功 {state.comprehensionEvidenceCount} · 候选表达 {state.productionEvidenceCount} · 共 {state.evidenceCount} 条</small></span>
+                    <span><strong>{conceptDisplayName(state.conceptId)}</strong><small>理解成功 {state.comprehensionEvidenceCount} · 候选表达 {state.productionEvidenceCount} · 共 {state.evidenceCount} 条{state.nextReviewAt ? ` · 下次复习 ${localDateLabel(state.nextReviewAt)}` : ''}</small></span>
                     <em>{knowledgeStatusLabel(state.status)}</em>
                   </li>
                 ))}

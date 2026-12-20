@@ -15,6 +15,11 @@ const ACTIONS_BY_TYPE = {
   guided_reading: ['ask', 'review', 'change_strategy'],
 };
 const EVIDENCE_TYPES = ['exposure', 'participation', 'comprehension', 'production', 'transfer'];
+const EVIDENCE_BY_ACTIVITY = {
+  live_dialogue: new Set(['exposure', 'production']),
+  guided_words: new Set(['exposure', 'participation', 'comprehension', 'transfer']),
+  guided_reading: new Set(['exposure', 'participation', 'comprehension', 'transfer']),
+};
 const DIFFICULTIES = ['easier', 'same', 'harder'];
 const STRATEGY_ID = /^[a-z][a-z0-9-]{1,79}$/;
 
@@ -86,6 +91,10 @@ export function prepareTeachingChoiceInput(body) {
     if (!Array.isArray(raw.expectedEvidence) || raw.expectedEvidence.length < 1 || raw.expectedEvidence.length > 8
       || raw.expectedEvidence.some((item) => !EVIDENCE_TYPES.includes(item))) {
       invalid(`候选 ${candidateId} 的期望证据不正确。`);
+    }
+    const reachableEvidence = EVIDENCE_BY_ACTIVITY[ref.activity.type] || new Set();
+    if (raw.expectedEvidence.some((item) => !reachableEvidence.has(item))) {
+      invalid(`候选 ${candidateId} 的期望证据无法由 ${ref.activity.type} 产生。`);
     }
     const dedupeKey = `${activityKey}|${action}|${strategyId}`;
     if (seenKeys.has(dedupeKey)) invalid(`候选 ${candidateId} 与已有候选重复。`);

@@ -153,6 +153,71 @@ test('决策日志保留模型选择来源、候选集合与回退原因，并�
   assert.equal(bad.entries[0].selection, undefined);
 });
 
+function dueState(conceptId, nextReviewAt, status = 'developing') {
+  return {
+    conceptId,
+    masteryEstimate: 0.4,
+    confidence: 0.55,
+    evidenceCount: 3,
+    comprehensionEvidenceCount: 2,
+    productionEvidenceCount: 0,
+    transferEvidenceCount: 0,
+    evidenceIds: [`evidence-${conceptId}`],
+    lastEvidenceAt: '2026-12-18T08:00:00.000Z',
+    nextReviewAt,
+    status,
+    version: 1,
+    updatedAt: '2026-12-18T08:00:00.000Z',
+    policyVersion: 'yaya-learning-policy-v1',
+  };
+}
+
+test('独立复习排期到期时，规则总控先安排 review-due；未到期时不打扰自然推进', () => {
+  const states = [dueState('word:milk', '2026-12-20T08:00:00.000Z')];
+  const progress = createClassroomProgress(pkg);
+  const beforeDue = decideNextTeachingAction({
+    course: pkg, progress, knowledgeStates: states, ageMonths: 23, requestedMode: 'guided_words',
+    nowMs: Date.parse('2026-12-20T07:59:59.000Z'),
+  });
+  assert.equal(beforeDue.action, 'guide');
+  assert.equal(beforeDue.strategyId, 'guided-word-practice');
+
+  const due = decideNextTeachingAction({
+    course: pkg, progress, knowledgeStates: states, ageMonths: 23, requestedMode: 'guided_words',
+    nowMs: Date.parse('2026-12-20T08:00:00.000Z'),
+  });
+  assert.equal(due.action, 'review');
+  assert.equal(due.strategyId, 'review-due');
+  assert.equal(due.activityKey, wordsRef.key);
+  assert.equal(due.conceptIds.includes('word:milk'), true);
+  assert.equal(due.evidenceIds.includes('evidence-word:milk'), true);
+  assert.match(due.rationale, /复习窗口已到/);
+  assert.match(due.rationale, /不直接宣布掌握/);
+
+  const needsReviewStillFirst = decideNextTeachingAction({
+    course: pkg, progress,
+    knowledgeStates: [dueState('word:milk', '2026-12-20T08:00:00.000Z', 'needs_review')],
+    ageMonths: 23, requestedMode: 'guided_words', nowMs: Date.parse('2026-12-20T09:00:00.000Z'),
+  });
+  assert.equal(needsReviewStillFirst.strategyId, 'review-needs');
+});
+
+test('到期复习可形成多个合法复习候选，仍不接受跳过复习的候选', () => {
+  const states = [
+    dueState('word:milk', '2026-12-20T08:00:00.000Z'),
+    dueState('word:toy', '2026-12-20T08:30:00.000Z'),
+  ];
+  const candidates = proposeTeachingCandidates({
+    course: pkg, progress: createClassroomProgress(pkg), knowledgeStates: states,
+    ageMonths: 23, requestedMode: 'guided_words', nowMs: Date.parse('2026-12-20T09:00:00.000Z'),
+  });
+  assert.equal(candidates.length, 2);
+  assert.ok(candidates.every((candidate) => candidate.decision.strategyId === 'review-due'));
+  assert.ok(candidates.every((candidate) => candidate.decision.action === 'review'));
+  assert.ok(candidates.some((candidate) => candidate.decision.conceptIds.includes('word:toy')));
+  assert.equal(new Set(candidates.map((candidate) => candidate.decision.activityKey)).size, 2);
+});
+
 test('教学决策日志保留可追溯条件、可持久化并过滤损坏记录', () => {
   const now = new Date('2026-12-20T12:00:00.000Z');
   const decision = decideNextTeachingAction({

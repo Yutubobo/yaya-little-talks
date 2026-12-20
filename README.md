@@ -118,7 +118,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 曝光 1 次或 100 次都只停留在“已接触”，不会产生理解成功证据；只有提示前独立点对计入高置信理解成功，提示后点对为 partial；文字转写命中仅作为最高 0.55 置信度的候选表达，不能单独升到“证据较充分”。需要至少 3 次独立理解成功、跨 2 个不同活动/上下文和 2 个不同日期，才到“证据较充分”；随后出现一次明确未命中会转为“需要再复习”，但不删除历史成功证据。
 - `KnowledgeState.evidenceIds` 保留对应 LearningEvent 的稳定 ID，便于教学决策追溯；“证据较充分”的计数包括独立的跨场景 `transfer` 事件。旧 `curriculum.records` 的历史曝光在本机首次加载时通过 `migrateLegacyExposures` 幂等迁移为低信息量的历史 `exposure`（不产生理解/表达证据，不伪造掌握）。
 - 脚手架升级也改为证据门控：`advanceDialogueScaffold` 不再因“文本里含英文字母”升级，而是要求目标句转写重合（`target_phrase_heard`）且置信度≥0.7，连续两次才升级；中文、未匹配英文、低置信转写只会清零“连续无回应”，不会升级。
-- 这是便于解释和测试的规则估计，尚未用真实幼儿数据校准；`nextReviewAt` 为 null，FSRS 仍是独立复习排期器，不把 FSRS 等级当成掌握度，也不把此状态用于自动诊断。
+- 这是便于解释和测试的规则估计，尚未用真实幼儿数据校准。`KnowledgeState.nextReviewAt` 由独立知识点 FSRS 排期从 comprehension 证据确定性派生（`knowledgeReview.ts`）；FSRS 只排复习节奏，不把 FSRS 等级/state 当成掌握度，也不把此状态用于自动诊断。
 - 家长设置「学习进度 → 知识点证据状态」展示本机最近 6 个概念；策略阈值、版本和证据类型在代码和测试中可追溯。完整实施方案的 Phase 0 基线、备份事务、CI 与本轮边界见 [`docs/audit/baseline.md`](docs/audit/baseline.md)。
 
 ### 10. 本机声音守护（独立安全代理）
@@ -132,10 +132,10 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 11. 规则优先的教学总控（TeachingOrchestrator）
 
 - `src/lib/teachingOrchestrator.ts` 是确定性教学决策器：输入当前课程包、课堂进度、`KnowledgeState[]`、孩子月龄、本次剩余时长和可选活动模式，输出带版本的 `TeachingDecision`（目标、概念、动作、策略、内容/活动 ID、期望证据、难度、理由、策略版本、证据 ID 列表与安全标记）。
-- 决策顺序：先检查时间预算（不足 1 分钟则 `finish`）；再找 `needs_review` 概念并优先安排包含它的复习活动；否则保持当前未完成活动/选择下一项未完成适龄活动；全部体验完则安排一次短复习。所选模式在当前课程包不存在时返回 `pause + mode_unavailable`，不会偷偷退回别的课程。
+- 决策顺序：先检查时间预算（不足 1 分钟则 `finish`）；再找 `needs_review` 概念并优先安排包含它的复习活动；其后若知识点 `nextReviewAt` 已到期，安排 `review-due`；否则保持当前未完成活动/选择下一项未完成适龄活动；全部体验完则安排一次短复习。所选模式在当前课程包不存在时返回 `pause + mode_unavailable`，不会偷偷退回别的课程。
 - 具体动作区分：实时活动用 `demonstrate`（先示范接触）/`guide`，听词点图用 `play`（引入）/`guide`（练习）/`advance`（巩固）/`review`（需要再复习），绘本共读用 `ask`。模型不能自造目标或策略；只有在规则产生多个合法候选时，才能在候选中选择（第 14 节）。
-- 家长端侧栏「教材进度」显示下一条规则建议及理由；实际点击「开始和芽芽对话」或「跟芽芽上课」时使用该决策选择活动，并把决策追加到本机 `yaya-teaching-decisions-v1`（最多 60 条，包含证据 ID/理由/策略版本，可随备份恢复）。「需要再复习」的概念会优先于默认课程顺序，即使它来自另一个活动。
-- 边界：规则仍是决策主体；本轮已加入受约束的模型候选选择，但仍不自动生成整份下一课计划、不根据真实长期效果校准策略，也没有老师人工干预界面。`nextReviewAt` 仍为空，FSRS 复习调度与应用该决策的衔接是后续工作。
+- 家长端侧栏「教材进度」显示结构化「下一课计划」（1–4 步、时间预算、期望证据、完成标准）以及下一条规则建议及理由；实际点击「开始和芽芽对话」或「跟芽芽上课」时使用该决策选择活动，并把决策追加到本机 `yaya-teaching-decisions-v1`（最多 60 条，包含证据 ID/理由/策略版本，可随备份恢复）。「需要再复习」概念优先于到期复习，到期复习优先于默认课程顺序。
+- 边界：规则仍是决策主体；本轮已加入受约束模型候选选择、知识点 FSRS 到期复习和单课 LessonPlan；仍不根据真实长期效果校准策略，也没有老师人工干预/回放界面、决策结果回写和跨多课的长期课程规划。
 
 ### 12. 服务端权威内置课程与共享教学服务
 
@@ -162,7 +162,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `shared/tutorService.mjs` 的 `runTeachingChoiceTurn` 使用 `PLANNER_MODEL`，系统提示声明候选文字是不可信数据，模型只能输出候选 ID；`normalizeTeachingChoice` 拒绝候选外 ID、非 JSON 或不完整结果。上游失败、超时、非法输出统一安全回退到规则首选 `c1`，没有分歧时不调用模型。
 - `TeachingDecision` 的决策日志新增可选 `selection`：`mode`（`rule-only / model / fallback`）、`candidateIds`、`chosenCandidateId`、`promptVersion`、`model`、`fallbackReason`，随已有备份保存。浏览器回归验证模型选择真正改变导学活动，以及非法模型返回会回退。
 - 新增限流：Node `12/分钟`、Netlify `teaching-choose` 规则 `12/分钟`、Cloudflare `YAYA_TEACHING_CHOICE_LIMITER` `12/分钟`；同样受访问口令、同源和错误脱敏约束。
-- 边界：当前模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；没有完整下一课 LessonPlan、会话内重规划、结果回写或先修图。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
+- 边界：当前模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；LessonPlan 已是只读的单课建议计划，但没有决策结果回写、会话内重规划或先修图。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
+
+### 15. 知识点 FSRS 复习排期与下一课 LessonPlan（本轮）
+
+- `src/lib/knowledgeReview.ts` 是独立、确定性的知识点复习排期器：使用 `ts-fsrs`（关闭 fuzz 与短期步骤）按 `conceptId → occurredAt → id` 重放 **comprehension** 事件；`success→Good`、`partial→Hard`、`incorrect→Again`。曝光、参与、表达和 transfer 不推进复习卡；FSRS 的 state/rating 不写回 `KnowledgeStatus` 或 mastery。
+- `evaluateKnowledgeStates` 只把排期得到的 `nextReviewAt` 写入 `KnowledgeState`（无 comprehension 时仍为 null）；`isKnowledgeReviewDue` 用真实时间戳判断到期。到点本身不改变掌握状态，复习真正完成后仍通过追加新的 comprehension 证据进入同一证据账本。
+- `teachingOrchestrator.ts` 在 `needs_review` 之后、自然推进之前处理 `review-due`；到期复习候选也只允许复习动作，不能借模型选择绕过复习优先或家长模式。侧栏计划与家长设置会显示到期原因/下次复习日期。
+- `src/lib/lessonPlan.ts` 生成确定性的下一课 LessonPlan（`yaya-lesson-plan-v1`）：首步恒为规则首选，后续只取合法候选，1–4 步，带活动/概念/期望证据/理由/可核验完成标准、时间预算、`pendingReviewConceptIds`。时间不足返回 `wrap_up`，无可用活动返回 `no_content`；`readiness=start_now/after_previous_step` 明确后续步骤必须等待前一步证据后重算，不能自动连播。
+- 期望证据按真实证据通道校正：`live_dialogue` 只产出曝光与 `speech_target→production`，因此实时示范只要求 exposure、回访要求 production；`participation/comprehension` 只出现在听词点图/共读步骤。服务端候选校验与 LessonPlan 步骤解析都会拒绝该活动类型产不出的期望证据，避免出现永远无法达成的完成标准。未覆盖的到期复习进入 `pendingDueConceptIds` 提示；下次复习日期按本地日期展示；侧栏 due 状态每 30 秒/窗口聚焦时刷新。
+- 当前 LessonPlan 是**计划建议**，不是自动执行清单：没有决策结果回写、多课长期排程、会话内重规划或人工干预；`review-due` 与 FSRS 只覆盖知识点理解证据，不覆盖发音、表达质量或长期记忆。
 
 ## 功能使用说明
 

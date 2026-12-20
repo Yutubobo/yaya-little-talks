@@ -45,6 +45,7 @@ export interface TeachingDecisionInput {
   knowledgeStates: readonly KnowledgeState[];
   ageMonths: number;
   remainingMs?: number;
+  nowMs?: number;
   requestedMode?: CourseActivityRef['activity']['type'];
 }
 
@@ -98,6 +99,19 @@ function evidenceFor(concepts: readonly string[], states: Map<string, KnowledgeS
   return [...new Set(concepts.flatMap((conceptId) => states.get(conceptId)?.evidenceIds || []))];
 }
 
+function reviewDue(state: KnowledgeState, nowMs: number): boolean {
+  if (state.status === 'needs_review' || !state.nextReviewAt) return false;
+  const dueAt = Date.parse(state.nextReviewAt);
+  return Number.isFinite(dueAt) && dueAt <= nowMs;
+}
+
+function dueReviewStates(knowledgeStates: readonly KnowledgeState[], nowMs: number | undefined): KnowledgeState[] {
+  if (typeof nowMs !== 'number' || !Number.isFinite(nowMs)) return [];
+  return knowledgeStates
+    .filter((state) => reviewDue(state, nowMs))
+    .sort((a, b) => Date.parse(a.nextReviewAt || '') - Date.parse(b.nextReviewAt || '') || b.evidenceCount - a.evidenceCount || a.conceptId.localeCompare(b.conceptId));
+}
+
 function emptyDecision(input: {
   action: 'pause' | 'finish';
   objectiveId: string;
@@ -125,7 +139,7 @@ function emptyDecision(input: {
 function decideForRef(
   ref: CourseActivityRef,
   states: Map<string, KnowledgeState>,
-  reason: 'natural' | 'review-needs' | 'review-complete',
+  reason: 'natural' | 'review-needs' | 'review-due' | 'review-complete',
 ): TeachingDecision {
   const conceptIds = conceptsForActivityRef(ref);
   const relevant = conceptIds.map((conceptId) => states.get(conceptId)).filter((state): state is KnowledgeState => Boolean(state));
@@ -138,24 +152,32 @@ function decideForRef(
   let difficulty: TeachingDecision['difficulty'] = 'same';
   let expectedEvidence: LearningEventType[];
   let rationale: string;
+  const liveActivity = ref.activity.type === 'live_dialogue';
 
   if (reason === 'review-needs') {
     action = 'review';
     strategyId = 'review-needs';
     difficulty = 'easier';
-    expectedEvidence = ['comprehension'];
+    // 实时课没有三选一独立理解通道：只能观察完整播放曝光与候选表达，不能要求不存在的 participation/comprehension 证据。
+    expectedEvidence = liveActivity ? ['exposure', 'production'] : ['comprehension'];
     rationale = `${names} 最近一次明确理解未成功，先安排更轻的复习活动，不直接推进新内容。`;
+  } else if (reason === 'review-due') {
+    action = 'review';
+    strategyId = 'review-due';
+    difficulty = 'easier';
+    expectedEvidence = liveActivity ? ['exposure', 'production'] : ['comprehension'];
+    rationale = `${names} 的复习窗口已到，先按独立复习排程回访；这次表现只产生新证据，不直接宣布掌握。`;
   } else if (reason === 'review-complete') {
     action = 'review';
     strategyId = 'review-all-experienced';
-    expectedEvidence = ['comprehension'];
+    expectedEvidence = liveActivity ? ['exposure'] : ['comprehension'];
     rationale = `本阶段活动都已体验；用 ${names} 再做一次短复习，证据不足时仍保持不确定。`;
   } else if (ref.activity.type === 'live_dialogue') {
     action = allIntroducedOrUnknown ? 'demonstrate' : 'guide';
     strategyId = allIntroducedOrUnknown ? 'introduce-live' : 'extend-live';
-    expectedEvidence = allIntroducedOrUnknown ? ['exposure', 'participation'] : ['production', 'comprehension'];
+    expectedEvidence = allIntroducedOrUnknown ? ['exposure'] : ['production'];
     rationale = allIntroducedOrUnknown
-      ? `用实时示范接触 ${names}，先积累曝光和参与，不把它当成理解。`
+      ? `用实时示范接触 ${names}，先积累曝光；听过本身不增加理解证据。`
       : `继续用实时对话回访 ${names}，观察能否出现可追溯的回应证据。`;
   } else if (ref.activity.type === 'guided_words') {
     if (allIntroducedOrUnknown) {
@@ -172,7 +194,7 @@ function decideForRef(
     } else {
       action = 'advance';
       strategyId = 'guided-word-consolidate';
-      expectedEvidence = ['transfer'];
+      expectedEvidence = ['comprehension'];
       rationale = `${names} 已有多次证据，安排一次巩固；若能跨场景再次独立理解，再由策略评估迁移证据。`;
     }
   } else {
@@ -242,6 +264,11 @@ export function decideNextTeachingAction(input: TeachingDecisionInput): Teaching
     if (reviewRef) return decideForRef(reviewRef, states, 'review-needs');
   }
 
+  for (const state of dueReviewStates(knowledgeStates, input.nowMs)) {
+    const reviewRef = pool.find((ref) => conceptsForActivityRef(ref).includes(state.conceptId));
+    if (reviewRef) return decideForRef(reviewRef, states, 'review-due');
+  }
+
   if (requestedMode) {
     const ref = findActivityForMode(course, progress, requestedMode, ageMonths);
     if (ref) return decideForRef(ref, states, 'natural');
@@ -294,6 +321,14 @@ export function proposeTeachingCandidates(input: TeachingDecisionInput): Teachin
 
   // 只要规则首选是“需要再复习”，候选也只能是复习候选，不能让模型借选择绕过复习优先策略。
   if (primary.strategyId === 'review-needs') {
+    return decisions.map((decision, index) => ({ candidateId: `c${index + 1}`, decision }));
+  }
+  for (const state of dueReviewStates(input.knowledgeStates, input.nowMs)) {
+    for (const reviewRef of pool.filter((ref) => conceptsForActivityRef(ref).includes(state.conceptId))) {
+      add(decideForRef(reviewRef, states, 'review-due'));
+    }
+  }
+  if (primary.strategyId === 'review-due') {
     return decisions.map((decision, index) => ({ candidateId: `c${index + 1}`, decision }));
   }
   if (primary.action === 'review') return [{ candidateId: 'c1', decision: primary }];

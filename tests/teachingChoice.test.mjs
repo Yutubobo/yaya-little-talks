@@ -89,6 +89,12 @@ test('候选请求经服务端独立重验：只接受当前课程包、适龄�
   const wrongAction = choiceBody();
   wrongAction.candidates[0].action = 'demonstrate';
   assert.throws(() => prepareTeachingChoiceInput(wrongAction), /动作.*不适用/);
+  const liveCandidates = proposeTeachingCandidates({
+    course: pkg, progress: createClassroomProgress(pkg), knowledgeStates: [], ageMonths: 23, requestedMode: 'live_dialogue',
+  });
+  const unreachable = choiceBody(liveCandidates);
+  unreachable.candidates[0].expectedEvidence = ['comprehension'];
+  assert.throws(() => prepareTeachingChoiceInput(unreachable), /期望证据无法由 live_dialogue 产生/);
   const wrongConcept = choiceBody();
   wrongConcept.candidates[0].conceptIds = ['word:banana'];
   assert.throws(() => prepareTeachingChoiceInput(wrongConcept), /当前活动之外的概念/);
