@@ -60,6 +60,7 @@ function sanitizeSettings(value: unknown, version?: number): TutorSettings {
     birthDate: cleanText(raw.birthDate, 10),
     weeklyThemes: Array.isArray(raw.weeklyThemes) ? raw.weeklyThemes.map((theme) => cleanText(theme, 40)).filter(Boolean).slice(0, 3) : [],
     participationSignal: raw.participationSignal === true,
+    soundSafetyEnabled: raw.soundSafetyEnabled === true,
     persona: sanitizePersona(raw.persona, version),
   };
 }

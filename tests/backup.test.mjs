@@ -11,6 +11,7 @@ import { createBuiltinCoursePackage } from '../src/lib/builtinCourse.ts';
 import { COURSE_LIBRARY_STORAGE_KEY, createCoursePackageTemplate, emptyCourseLibrary, installCoursePackage } from '../src/lib/coursePackage.ts';
 import { CLASSROOM_STORAGE_KEY, completeClassroomActivity, createClassroomProgress, emptyClassroomStore, setClassroomProgress } from '../src/lib/classroom.ts';
 import { EVIDENCE_STORAGE_KEY, appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
+import { SAFETY_STORAGE_KEY, appendSafetyEvent, emptySafetyLog } from '../src/lib/safety.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -30,6 +31,7 @@ function memoryStorage() {
       writes += 1;
       values.set(key, String(value));
     },
+    removeItem: (key) => { values.delete(key); },
     snapshot: () => Object.fromEntries(values),
     get writes() { return writes; },
   };
@@ -320,17 +322,23 @@ test('course library, unified classroom progress, and evidence ledger round-trip
     kind: 'selection', context: 'guided_words', activityKey: key, targetId: 'milk', outcome: 'hit', independent: true, supported: false, revealed: false,
   }, NOW);
   source.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(appended.ledger));
+  const safety = appendSafetyEvent(emptySafetyLog(), {
+    kind: 'possible_cry_like', severity: 'pause', source: 'local_audio', durationMs: 2400, peakDbfs: -15,
+  }, NOW).log;
+  source.setItem(SAFETY_STORAGE_KEY, JSON.stringify(safety));
 
   const backup = createBackup(source, NOW);
   assert.deepEqual(backup.courseLibrary, library);
   assert.deepEqual(backup.classroom, classroom);
   assert.deepEqual(backup.evidence, appended.ledger);
+  assert.deepEqual(backup.safety, safety);
 
   const target = populatedStorage();
   importAll(JSON.stringify(backup), target);
   assert.deepEqual(JSON.parse(target.getItem(COURSE_LIBRARY_STORAGE_KEY)), library);
   assert.deepEqual(JSON.parse(target.getItem(CLASSROOM_STORAGE_KEY)), classroom);
   assert.deepEqual(JSON.parse(target.getItem(EVIDENCE_STORAGE_KEY)), appended.ledger);
+  assert.deepEqual(JSON.parse(target.getItem(SAFETY_STORAGE_KEY)), safety);
   assert.deepEqual(createBackup(target, NOW), backup);
 
   const bad = structuredClone(backup);
@@ -339,4 +347,44 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   const before = untouched.snapshot();
   assert.throws(() => importAll(bad, untouched), /classroom\.progresses\[0\]\.activities/);
   assert.deepEqual(untouched.snapshot(), before);
+});
+
+test('导入时任一存储写入失败都会回滚所有已写键，包括删除新建键', () => {
+  const backup = createBackup(populatedStorage(), NOW);
+  const failing = (failAt) => {
+    const base = memoryStorage();
+    let writes = 0;
+    return {
+      getItem: (key) => base.getItem(key),
+      setItem(key, value) {
+        writes += 1;
+        if (writes === failAt) throw new Error('disk full');
+        base.setItem(key, value);
+      },
+      removeItem(key) {
+        base.removeItem(key);
+      },
+      snapshot: () => base.snapshot(),
+    };
+  };
+
+  const existing = populatedStorage();
+  const target = memoryStorage();
+  for (const key of KEYS) target.setItem(key, existing.getItem(key));
+  target.setItem('unrelated-key', 'keep me');
+  const before = target.snapshot();
+  const writesFailAtThree = {
+    getItem: (key) => target.getItem(key),
+    setItem(key, value) {
+      if (key === KEYS[2]) throw new Error('disk full');
+      target.setItem(key, value);
+    },
+    removeItem(key) { target.removeItem(key); },
+  };
+  assert.throws(() => importAll(backup, writesFailAtThree), /已回滚到导入前状态/);
+  assert.deepEqual(target.snapshot(), before);
+
+  const emptyTarget = failing(2);
+  assert.throws(() => importAll(backup, emptyTarget), /已回滚到导入前状态/);
+  assert.deepEqual(emptyTarget.snapshot(), {});
 });

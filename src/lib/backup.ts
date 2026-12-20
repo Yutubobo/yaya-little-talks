@@ -10,10 +10,11 @@ import { GUIDED_LESSON_STORAGE_KEY, migrateGuidedLessonProgress, type GuidedLess
 import { COURSE_LIBRARY_STORAGE_KEY, migrateCourseLibrary, validateCoursePackage, type CourseLibrary } from './coursePackage.ts';
 import { CLASSROOM_STORAGE_KEY, migrateClassroomStore, type ClassroomStore } from './classroom.ts';
 import { EVIDENCE_STORAGE_KEY, migrateEvidenceLedger, type EvidenceLedger } from './evidence.ts';
+import { SAFETY_STORAGE_KEY, migrateSafetyLog, type SafetyLog } from './safety.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
-export type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+export type StorageLike = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
 
 type JsonObject = Record<string, unknown>;
 
@@ -58,6 +59,7 @@ export interface Backup {
   courseLibrary?: CourseLibrary;
   classroom?: ClassroomStore;
   evidence?: EvidenceLedger;
+  safety?: SafetyLog;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -156,6 +158,9 @@ function validateSettings(value: unknown): void {
   }
   if (Object.prototype.hasOwnProperty.call(settings, 'weeklyThemes')) {
     expectStringArray(settings.weeklyThemes, 'settings.weeklyThemes');
+  }
+  if (Object.prototype.hasOwnProperty.call(settings, 'soundSafetyEnabled') && typeof settings.soundSafetyEnabled !== 'boolean') {
+    throw new Error('备份字段 settings.soundSafetyEnabled 类型错误，应为布尔值。');
   }
   if (!Object.prototype.hasOwnProperty.call(settings, 'persona')) return;
   const persona = objectValue(settings.persona);
@@ -344,6 +349,21 @@ function validateEvidenceBackup(value: unknown): void {
   });
 }
 
+function validateSafetyBackup(value: unknown): void {
+  const log = objectValue(value);
+  if (!log) throw new Error('备份字段 safety 类型错误，应为对象。');
+  expectVersion(log, 'safety');
+  expectNonNegativeInteger(required(log, 'nextSeq', 'safety'), 'safety.nextSeq');
+  const events = required(log, 'events', 'safety');
+  if (!Array.isArray(events) || events.length > 60) throw new Error('备份字段 safety.events 类型错误，应为不超过 60 项的数组。');
+  events.forEach((item, index) => {
+    const event = objectValue(item);
+    if (!event || typeof event.id !== 'string' || typeof event.at !== 'string' || typeof event.kind !== 'string') {
+      throw new Error(`备份字段 safety.events[${index}] 类型错误。`);
+    }
+  });
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -359,6 +379,7 @@ function validateBackup(value: unknown): Backup {
   if (Object.prototype.hasOwnProperty.call(backup, 'courseLibrary')) validateCourseLibraryBackup(backup.courseLibrary);
   if (Object.prototype.hasOwnProperty.call(backup, 'classroom')) validateClassroomBackup(backup.classroom);
   if (Object.prototype.hasOwnProperty.call(backup, 'evidence')) validateEvidenceBackup(backup.evidence);
+  if (Object.prototype.hasOwnProperty.call(backup, 'safety')) validateSafetyBackup(backup.safety);
   return backup as unknown as Backup;
 }
 
@@ -433,6 +454,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   const rawCourseLibrary = readJson(storage, COURSE_LIBRARY_STORAGE_KEY);
   const rawClassroom = readJson(storage, CLASSROOM_STORAGE_KEY);
   const rawEvidence = readJson(storage, EVIDENCE_STORAGE_KEY);
+  const rawSafety = readJson(storage, SAFETY_STORAGE_KEY);
   const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
@@ -447,6 +469,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   if (rawCourseLibrary !== undefined) backup.courseLibrary = migrateCourseLibrary(rawCourseLibrary);
   if (rawClassroom !== undefined) backup.classroom = migrateClassroomStore(rawClassroom);
   if (rawEvidence !== undefined) backup.evidence = migrateEvidenceLedger(rawEvidence);
+  if (rawSafety !== undefined) backup.safety = migrateSafetyLog(rawSafety);
   return backup;
 }
 
@@ -479,11 +502,32 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
   if (backup.courseLibrary) values.push([COURSE_LIBRARY_STORAGE_KEY, serialized(backup.courseLibrary)]);
   if (backup.classroom) values.push([CLASSROOM_STORAGE_KEY, serialized(backup.classroom)]);
   if (backup.evidence) values.push([EVIDENCE_STORAGE_KEY, serialized(backup.evidence)]);
+  if (backup.safety) values.push([SAFETY_STORAGE_KEY, serialized(backup.safety)]);
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
+  const originals = values.map(([key]) => [key, storage.getItem(key)] as const);
+  const written: string[] = [];
   try {
-    for (const [key, value] of values) storage.setItem(key, value);
-  } catch {
-    throw new Error('本机存储写入失败，备份未能完整导入。');
+    for (const [key, value] of values) {
+      storage.setItem(key, value);
+      written.push(key);
+    }
+  } catch (error) {
+    let rollbackFailed = false;
+    for (const key of [...written].reverse()) {
+      const previous = originals.find(([candidate]) => candidate === key)?.[1] ?? null;
+      try {
+        if (previous === null) {
+          if (typeof storage.removeItem === 'function') storage.removeItem(key);
+          else storage.setItem(key, '');
+        } else {
+          storage.setItem(key, previous);
+        }
+      } catch {
+        rollbackFailed = true;
+      }
+    }
+    if (rollbackFailed) throw new Error('本机存储写入失败，部分数据回滚失败；请勿继续使用并检查浏览器存储。', { cause: error });
+    throw new Error('本机存储写入失败，已回滚到导入前状态。', { cause: error });
   }
   return backup;
 }

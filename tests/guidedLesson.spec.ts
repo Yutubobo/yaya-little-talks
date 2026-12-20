@@ -38,6 +38,14 @@ test('导学小课堂会听音点图、提示重试、再次练习，并在全�
   await expect(lesson).toContainText('All done!');
   await expect(lesson).toContainText('独立找对 3 / 3 个目标词');
   await expect(lesson).toContainText('不代表已经掌握、会说或发音正确');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const settings = page.getByRole('dialog');
+  const knowledge = settings.locator('.knowledge-state-box');
+  await expect(knowledge).toContainText('知识点证据状态');
+  await expect(knowledge).toContainText('milk');
+  await expect(knowledge).toContainText('正在积累证据');
+  await expect(knowledge).toContainText('曝光不会提升为“证据较充分”');
+  await settings.getByRole('button', { name: '完成', exact: true }).click();
   await expect.poll(() => page.evaluate(() => {
     const store = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
     const progress = store.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');

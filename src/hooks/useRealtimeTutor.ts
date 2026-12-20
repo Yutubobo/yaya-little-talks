@@ -153,6 +153,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   const [active, setActive] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [localAudioStream, setLocalAudioStream] = useState<MediaStream | null>(null);
 
   useEffect(() => {
     callbacksRef.current = callbacks;
@@ -202,6 +203,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     audioSenderRef.current = null;
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     localStreamRef.current = null;
+    setLocalAudioStream(null);
     remoteStreamRef.current?.getTracks().forEach((track) => track.stop());
     remoteStreamRef.current = null;
     sessionCreatedRef.current = false;
@@ -316,6 +318,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         return;
       }
       localStreamRef.current = localStream;
+      setLocalAudioStream(localStream);
       const video = videoRef.current;
       if (!video) throw new Error('视频区域还没有准备好，请刷新后重试。');
       video.srcObject = localStream;
@@ -1012,6 +1015,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     active,
     muted,
     cameraEnabled,
+    localAudioStream,
     start,
     stop,
     setMicrophoneMuted,

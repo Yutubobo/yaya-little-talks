@@ -11,6 +11,7 @@ import { SettingsSheet } from './components/SettingsSheet';
 import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
+import { useAudioSafetyAgent } from './hooks/useAudioSafetyAgent';
 import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
 import {
   calculateAgeMonths,
@@ -70,6 +71,17 @@ import {
   type EvidenceSummary,
 } from './lib/evidence';
 import { buildGuidedReadingScript, type GuidedReadingScript } from './lib/guidedReading';
+import { deriveKnowledgeStates } from './lib/learningEvidence';
+import {
+  acknowledgeSafetyEvent,
+  appendSafetyEvent,
+  classifyProfanity,
+  loadSafetyLog,
+  pendingSafetyEvents,
+  saveSafetyLog,
+  type SafetyEvent,
+  type SafetySignal,
+} from './lib/safety';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -87,6 +99,16 @@ function localDate(now = new Date()) {
 
 const PARTICIPATION_WINDOW_MS = 4000;
 const BUILTIN_COURSE = createBuiltinCoursePackage();
+
+function safetyAlertText(kind: SafetyEvent['kind']): string {
+  if (kind === 'possible_cry_like') {
+    return '本机检测到持续的高能人声样模式，可能是哭闹，也可能是笑声、玩具或电视声。课堂已暂停，请家长先看看孩子；这不是对情绪或行为的确认。';
+  }
+  if (kind === 'loud_sound') {
+    return '本机检测到持续较大声，请家长留意环境。课堂没有自动暂停；这只表示音量较大，不是对任何人的行为判断。';
+  }
+  return '实时转写里出现了成人不当用语。该条内容已从儿童聊天与教学中拦截并暂停课堂，原始转写不会保存；请家长确认后再继续。';
+}
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -138,6 +160,10 @@ export default function App() {
   classroomRef.current = classroom;
   const [evidenceLedger, setEvidenceLedger] = useState(loadEvidenceLedger);
   const evidenceLedgerRef = useRef(evidenceLedger);
+  const [safetyLog, setSafetyLog] = useState(loadSafetyLog);
+  const safetyLogRef = useRef(safetyLog);
+  const pauseForSafetyRef = useRef<() => void>(() => undefined);
+  const stopSpeechForSafetyRef = useRef<() => void>(() => undefined);
   const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
   const lastPlayedSentenceRef = useRef<{ id: string; en: string; zh: string } | null>(null);
   const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number; mode: 'free' | 'guided'; guidedScript: GuidedReadingScript | null } | null>(null);
@@ -227,6 +253,25 @@ export default function App() {
   const recordActivityEvidence = useCallback((activityKey: string, draft: EvidenceDraft) => {
     return commitEvidence({ ...draft, activityKey });
   }, [commitEvidence]);
+
+  useEffect(() => {
+    saveSafetyLog(safetyLog);
+  }, [safetyLog]);
+
+  const recordSafetySignal = useCallback((signal: SafetySignal) => {
+    const appended = appendSafetyEvent(safetyLogRef.current, signal, new Date());
+    if (!appended) return null;
+    safetyLogRef.current = appended.log;
+    setSafetyLog(appended.log);
+    if (appended.event.severity === 'pause') {
+      pauseForSafetyRef.current();
+      stopSpeechForSafetyRef.current();
+    }
+    showToast(appended.event.severity === 'pause'
+      ? '声音守护已暂停课堂，请家长先查看安全提醒。'
+      : '声音守护：检测到持续较大声，请家长留意环境。');
+    return appended.event;
+  }, [showToast]);
 
   // FSRS 只负责复习节奏；课程进度由课堂活动与证据账本分别记录，不再用曝光次数宣布单元完成。
   function finishSentenceExposure(sentence: { id: string; en: string; zh: string }, playedAt: Date, childResponded: boolean) {
@@ -330,6 +375,19 @@ export default function App() {
 
   const realtime = useRealtimeTutor({
     onChildTranscript: (text) => {
+      if (settings.soundSafetyEnabled) {
+        const profanity = classifyProfanity(text);
+        if (profanity.matched) {
+          recordSafetySignal({
+            kind: 'profanity_text',
+            severity: 'pause',
+            source: 'transcript',
+            categories: profanity.categories,
+          });
+          // 不当用语不进入儿童聊天、学习证据、FSRS 或 TALKER；随后到达的 childTranscript 会因麦克风静音被拦截。
+          return;
+        }
+      }
       sessionChildUtterancesRef.current += 1;
       dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'child_output', text });
       setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
@@ -425,6 +483,18 @@ export default function App() {
   useEffect(() => () => finishSessionRecord(), [finishSessionRecord]);
 
   const { speak, stop: stopSpeech, speaking } = useSpeech();
+  stopSpeechForSafetyRef.current = stopSpeech;
+  pauseForSafetyRef.current = () => {
+    if (realtime.active) realtime.setMicrophoneMuted(true);
+  };
+  const audioSafetyAgent = useAudioSafetyAgent({
+    enabled: settings.soundSafetyEnabled && parentConsent && realtime.active,
+    stream: realtime.localAudioStream,
+    onSignal: recordSafetySignal,
+  });
+  useEffect(() => {
+    if (audioSafetyAgent.error) showToast(audioSafetyAgent.error);
+  }, [audioSafetyAgent.error, showToast]);
 
   useEffect(() => {
     const reopenPassphraseGate = () => {
@@ -844,6 +914,11 @@ export default function App() {
   const updateParticipationSignal = (participationSignal: boolean) => {
     setSettings((current) => ({ ...current, participationSignal }));
   };
+  const updateSoundSafety = (soundSafetyEnabled: boolean) => {
+    setSettings((current) => ({ ...current, soundSafetyEnabled }));
+    if (soundSafetyEnabled && realtime.active) showToast('声音守护已开启，正在本机分析当前麦克风。');
+    if (!soundSafetyEnabled) showToast('声音守护已关闭；已有的本机安全记录仍保留。');
+  };
   const updateParentConsent = (accepted: boolean) => {
     setParentConsent(accepted);
     saveParentConsent(accepted);
@@ -886,6 +961,9 @@ export default function App() {
       const restoredEvidence = loadEvidenceLedger();
       evidenceLedgerRef.current = restoredEvidence;
       setEvidenceLedger(restoredEvidence);
+      const restoredSafety = loadSafetyLog();
+      safetyLogRef.current = restoredSafety;
+      setSafetyLog(restoredSafety);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -972,6 +1050,9 @@ export default function App() {
     .filter((option) => option.pages.length > 0), [bookManifest, bookLevel]);
   const classroomStatus = useMemo<ClassroomSummary>(() => classroomSummary(activeCourse, classroom, ageMonths), [activeCourse, ageMonths, classroom]);
   const evidenceStats = useMemo<EvidenceSummary>(() => evidenceSummary(evidenceLedger), [evidenceLedger]);
+  const knowledgeStates = useMemo(() => deriveKnowledgeStates(evidenceLedger), [evidenceLedger]);
+  const pendingSafety = pendingSafetyEvents(safetyLog);
+  const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
   const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
@@ -1002,6 +1083,28 @@ export default function App() {
           <button type="button" className="parent-settings-button" onClick={() => setSettingsOpen(true)} aria-label="家长设置"><Settings2 size={19} /><span>家长设置</span></button>
         </div>
       </header>
+
+      {latestSafety && (
+        <section className="safety-alert-banner" role="alert" aria-label="家长安全提醒">
+          <Info size={20} />
+          <div>
+            <strong>家长安全提醒{pendingSafety.length > 1 ? `（另有 ${pendingSafety.length - 1} 条待查看）` : ''}</strong>
+            <p>{safetyAlertText(latestSafety.kind)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const next = acknowledgeSafetyEvent(safetyLogRef.current, latestSafety.id);
+              safetyLogRef.current = next;
+              setSafetyLog(next);
+              if (latestSafety.severity === 'pause' && realtime.active && realtime.muted) realtime.setMicrophoneMuted(false);
+              showToast(latestSafety.severity === 'pause' ? '已由家长确认，课堂可以继续。' : '已确认安全提醒。');
+            }}
+          >
+            {latestSafety.severity === 'pause' ? '家长确认，继续课堂' : '知道了'}
+          </button>
+        </section>
+      )}
 
       <main className="app-main">
         <section className="discovery-column">
@@ -1201,6 +1304,10 @@ export default function App() {
         coursePackages={allCoursePackages}
         classroom={classroomStatus}
         evidence={evidenceStats}
+        knowledgeStates={knowledgeStates}
+        soundSafetyMonitoring={audioSafetyAgent.monitoring}
+        safetyEvents={safetyLog.events}
+        onSoundSafety={updateSoundSafety}
         onActivateCourse={activateCoursePackage}
         onImportCourse={(file) => void importCourseFile(file)}
         onExportCourseTemplate={exportCourseTemplate}

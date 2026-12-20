@@ -7,6 +7,8 @@ import type { BookEntry, BookPage } from '../lib/books';
 import { flattenCourseActivities, type CoursePackage } from '../lib/coursePackage';
 import type { ClassroomSummary } from '../lib/classroom';
 import type { EvidenceSummary } from '../lib/evidence';
+import { conceptDisplayName, knowledgeStatusLabel, type KnowledgeState } from '../lib/learningEvidence';
+import type { SafetyEvent, SafetySignalKind } from '../lib/safety';
 import type { AppConfig, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
 import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
@@ -17,6 +19,12 @@ const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
   js: '纯 JS 关键词检索',
   python: '本机 Python 向量检索',
   remote: '远程向量检索服务',
+};
+
+const SAFETY_KIND_LABEL: Record<SafetySignalKind, string> = {
+  possible_cry_like: '疑似持续哭闹样声音',
+  loud_sound: '持续较大声',
+  profanity_text: '转写出现成人不当用语',
 };
 
 interface SettingsSheetProps {
@@ -43,6 +51,10 @@ interface SettingsSheetProps {
   coursePackages: readonly CoursePackage[];
   classroom: ClassroomSummary;
   evidence: EvidenceSummary;
+  knowledgeStates: readonly KnowledgeState[];
+  soundSafetyMonitoring: boolean;
+  safetyEvents: readonly SafetyEvent[];
+  onSoundSafety: (enabled: boolean) => void;
   onActivateCourse: (id: string) => void;
   onImportCourse: (file: File) => void;
   onExportCourseTemplate: () => void;
@@ -55,7 +67,7 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, onActivateCourse, onImportCourse, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const courseImportRef = useRef<HTMLInputElement>(null);
@@ -227,6 +239,20 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <div><small>转写样本</small><strong>{evidence.speechSamples}</strong><span>含目标词 {evidence.targetSpeechHits} · 部分重合 {evidence.partialSpeechHits} · 其他 {evidence.otherSpeechSamples}</span></div>
           </div>
           <p className="evidence-note">四类证据分账保存，不保存原始转写或音视频；任何一类单独出现都不等于掌握。</p>
+          <div className="knowledge-state-box" aria-label="知识点状态">
+            <strong>知识点证据状态（规则估计）</strong>
+            {knowledgeStates.length ? (
+              <ul className="knowledge-state-list">
+                {knowledgeStates.slice(0, 6).map((state) => (
+                  <li key={state.conceptId} data-status={state.status}>
+                    <span><strong>{conceptDisplayName(state.conceptId)}</strong><small>理解成功 {state.comprehensionEvidenceCount} · 候选表达 {state.productionEvidenceCount} · 共 {state.evidenceCount} 条</small></span>
+                    <em>{knowledgeStatusLabel(state.status)}</em>
+                  </li>
+                ))}
+              </ul>
+            ) : <p>完成听词点图或更多互动后，这里会显示基于本机证据的保守状态。</p>}
+            <p>曝光不会提升为“证据较充分”；需要跨活动、跨日期的多次独立理解证据，且不把 ASR 文字命中当作发音或掌握。规则版本 {knowledgeStates[0]?.policyVersion || 'yaya-learning-policy-v1'}。</p>
+          </div>
           {weekSentences.size ? (
             <ul className="progress-sentences">
               {[...weekSentences.entries()].map(([id, sentence]) => <li key={id}><div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div><small>曝光 {sentence.exposureCount} 次</small></li>)}
@@ -278,6 +304,24 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <input type="checkbox" checked={settings.participationSignal} onChange={(event) => onParticipationSignal(event.target.checked)} />
             <span><strong>播放后 4 秒内孩子有发声时，把这次播放的复习间隔排得更长</strong><p>这是参与信号，只表示孩子有出声，不代表说得对或掌握；关闭时所有完整播放的节奏完全一致。</p></span>
           </label>
+        </section>
+
+        <section className="settings-section safety-agent-section" aria-label="声音守护">
+          <div className="setting-title-row"><div><h3>声音守护（本机独立代理）</h3><p>仅在实时学习且麦克风开启时分析；不录音、不上传音频、不替家长作判断</p></div></div>
+          <label className="consent-row">
+            <input type="checkbox" checked={settings.soundSafetyEnabled} onChange={(event) => onSoundSafety(event.target.checked)} />
+            <span>
+              <strong>提醒疑似持续哭闹样声音、持续较大声与转写中的成人不当用语</strong>
+              <p>启用后，本机用音量、频谱与保守词表给出提示：疑似哭闹样声音或不当转写会暂停课堂并提醒家长，较大声只提醒。它是近似信号，可能漏报/误报，不能确认是谁、不能说孩子或家长“做错了”。{soundSafetyMonitoring ? ' 当前正在分析本机麦克风。' : ' 当前未在分析麦克风。'}</p>
+            </span>
+          </label>
+          {safetyEvents.length > 0 && (
+            <ul className="safety-history-list">
+              {[...safetyEvents].slice(-4).reverse().map((event) => (
+                <li key={event.id}><span>{SAFETY_KIND_LABEL[event.kind]}</span><small>{new Date(event.at).toLocaleTimeString()}{event.acknowledged ? ' · 已确认' : ' · 待查看'}</small></li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="settings-section backup-section">

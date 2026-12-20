@@ -29,6 +29,7 @@ export interface TutorSettings {
   birthDate: string;
   weeklyThemes: string[];
   participationSignal: boolean;
+  soundSafetyEnabled: boolean;
   persona: TutorPersona;
 }
 
