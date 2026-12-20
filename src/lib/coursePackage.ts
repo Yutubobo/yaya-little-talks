@@ -117,6 +117,15 @@ export interface CourseLibrary {
   imported: CoursePackage[];
 }
 
+export interface CourseContext {
+  source: 'builtin' | 'local';
+  packageId: string;
+  revision: number;
+  activityKey: string;
+  // 仅本机导入的课程包需要携带完整信封；服务端会重新校验，内置课程只接受目录 ID。
+  package?: CoursePackage;
+}
+
 export interface CourseActivityRef {
   key: string;
   packageId: string;

@@ -16,16 +16,11 @@ import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } fro
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
 import {
-  buildPlanRequest,
-  buildTalkGuideAsync,
-  buildTalkRequest,
-  extractDialogueContent,
-  fallbackTalk,
-  normalizePlan,
-  normalizeTalk,
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
+import { runPlanTurn, runTalkTurn } from '../shared/tutorService.mjs';
+import { builtinCourseDescriptor } from '../shared/courseAuthority.mjs';
 import {
   buildVisionRequest,
   extractMessageContent,
@@ -105,8 +100,8 @@ app.use('/api/admin/voice', express.json({ limit: '15mb' }));
 app.use('/api/admin/login', express.json({ limit: '4kb' }));
 app.use('/api/admin/logout', express.json({ limit: '4kb' }));
 app.use('/api/speak', express.json({ limit: '16kb' }));
-app.use('/api/plan', express.json({ limit: '64kb' }));
-app.use('/api/talk', express.json({ limit: '128kb' }));
+app.use('/api/plan', express.json({ limit: '256kb' }));
+app.use('/api/talk', express.json({ limit: '512kb' }));
 app.use('/api/guides', express.json({ limit: '16kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
@@ -164,6 +159,10 @@ app.get('/api/config', (req, res) => {
     guideMode: guideProvider.mode,
     configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
   });
+});
+
+app.get('/api/course-catalog', guideLimiter, (req, res) => {
+  res.json(builtinCourseDescriptor());
 });
 
 function requireConfiguration(res) {
@@ -264,25 +263,12 @@ app.post('/api/plan', planLimiter, async (req, res) => {
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
-  let response;
-  try {
-    response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildPlanRequest(input)),
-      signal: AbortSignal.timeout(45_000),
-    });
-  } catch (error) {
-    const message = error?.name === 'TimeoutError' ? '今日句卡生成超时，请再试一次。' : '今日句卡服务暂时不可用，请稍后重试。';
-    return res.status(502).json({ error: message });
-  }
-  if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '今日句卡生成失败') });
-  try {
-    const data = await response.json();
-    res.json(normalizePlan(extractDialogueContent(data), input));
-  } catch (error) {
-    res.status(400).json({ error: error instanceof Error ? error.message : '今日句卡返回格式异常，请重试。' });
-  }
+  const result = await runPlanTurn(input, {
+    config: { apiKey, workspaceId, region },
+    fetchImpl: fetch,
+    upstreamError: (response, fallback) => upstreamError(response, fallback),
+  });
+  res.status(result.status).json(result.body);
 });
 
 app.post('/api/talk', talkLimiter, async (req, res) => {
@@ -293,19 +279,12 @@ app.post('/api/talk', talkLimiter, async (req, res) => {
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
-  try {
-    const response = await fetch(`https://${workspaceId}.${region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(buildTalkRequest(input, await buildTalkGuideAsync(input, vectorGuideSearch()))),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (!response.ok) throw new Error('talk upstream failed');
-    const data = await response.json();
-    res.json(normalizeTalk(extractDialogueContent(data), input));
-  } catch {
-    res.json(fallbackTalk(input.plan, input.history));
-  }
+  const result = await runTalkTurn(input, {
+    config: { apiKey, workspaceId, region },
+    fetchImpl: fetch,
+    getGuideSearch: () => vectorGuideSearch(),
+  });
+  res.status(result.status).json(result.body);
 });
 
 app.post('/api/speak', speakLimiter, async (req, res) => {

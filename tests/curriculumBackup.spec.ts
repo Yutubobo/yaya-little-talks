@@ -13,7 +13,7 @@ test('curriculum exposure, session summary, progress, export and validated impor
   await page.clock.install({ time: new Date('2026-12-15T08:00:00.000Z') });
   await installRealtimeHarness(page);
   await page.addInitScript(() => localStorage.setItem('yaya-app-passphrase-v1', 'not-part-of-learning-backup'));
-  let planInput: { ageMonths?: number; themes?: string[]; sentenceCandidates?: Candidate[] } | null = null;
+  let planInput: { ageMonths?: number; themes?: string[]; sentenceCandidates?: Candidate[]; courseContext?: { source?: string; packageId?: string; revision?: number; activityKey?: string; package?: unknown } } | null = null;
   const talkBodies: string[] = [];
   await page.route('**/api/plan', async (route) => {
     planInput = route.request().postDataJSON();
@@ -44,6 +44,17 @@ test('curriculum exposure, session summary, progress, export and validated impor
   await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
   await expect.poll(() => talkBodies.length).toBe(1);
   expect(planInput).toMatchObject({ ageMonths: 23, themes: ['吃饭与喝水'] });
+  expect(planInput?.courseContext).toMatchObject({
+    source: 'builtin',
+    packageId: 'yaya-starter-23-36',
+    revision: 1,
+    activityKey: 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-live',
+  });
+  expect(planInput?.courseContext && 'package' in planInput.courseContext).toBe(false);
+  expect(JSON.parse(talkBodies[0]).courseContext).toMatchObject({
+    source: 'builtin',
+    activityKey: 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-live',
+  });
   expect(planInput?.sentenceCandidates?.length).toBeGreaterThan(0);
   expect(planInput?.sentenceCandidates?.length).toBeLessThanOrEqual(5);
   expect(planInput?.sentenceCandidates?.[0].id).toBe('meal-more-milk');

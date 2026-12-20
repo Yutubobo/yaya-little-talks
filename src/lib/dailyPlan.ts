@@ -2,6 +2,7 @@ import { AGE_MONTHS } from './ageProfile.ts';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from './access.ts';
 import type { DailyPlanCandidate } from './types.ts';
 import { parseParentThemes, themeSentenceCandidates } from './bookPatterns.ts';
+import type { CourseContext } from './coursePackage.ts';
 
 export const DAILY_PLAN_STORAGE_KEY = 'yaya-daily-plan-v1';
 const MAX_PLANS = 4;
@@ -43,6 +44,7 @@ export interface GetOrCreatePlanOptions {
   ageMonths?: number;
   themes?: string[];
   unitId?: string;
+  courseContext?: CourseContext;
   sentenceCandidates?: DailyPlanCandidate[];
 }
 
@@ -100,6 +102,7 @@ function dailyPlanScopeKey(input: {
   unitId: string;
   themes: string[];
   candidates: DailyPlanCandidate[] | null;
+  courseContextKey: string;
 }): string {
   return JSON.stringify({
     version: 1,
@@ -112,6 +115,7 @@ function dailyPlanScopeKey(input: {
       candidate.zh.trim(),
       candidate.isNew === true,
     ]) || null,
+    courseContextKey: input.courseContextKey,
   });
 }
 
@@ -180,7 +184,11 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
   const themes = parseParentThemes(options.themes || []).map((theme) => theme.theme);
   const curriculumCandidates = options.sentenceCandidates?.length ? options.sentenceCandidates.slice(0, MAX_SENTENCES) : null;
   const unitId = text(options.unitId, 260);
-  const scopeKey = dailyPlanScopeKey({ ageMonths, unitId, themes, candidates: curriculumCandidates });
+  const courseContext = options.courseContext;
+  const courseContextKey = courseContext
+    ? `${courseContext.source}:${courseContext.packageId}@${courseContext.revision}:${courseContext.activityKey}`
+    : '';
+  const scopeKey = dailyPlanScopeKey({ ageMonths, unitId, themes, candidates: curriculumCandidates, courseContextKey });
   const existing = loadDailyPlan(normalizedDate, storage);
   if (existing && existing.scopeKey === scopeKey) return existing;
   const candidates = [...themeSentenceCandidates(themes, recentSentences, ageMonths), ...curriculumCandidates || []]
@@ -196,6 +204,7 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
       recentSentences,
       ...(themes.length ? { themes } : {}),
       ...(curriculumCandidates ? { sentenceCandidates: curriculumCandidates } : {}),
+      ...(courseContext ? { courseContext } : {}),
     }),
     signal: options.signal,
   });

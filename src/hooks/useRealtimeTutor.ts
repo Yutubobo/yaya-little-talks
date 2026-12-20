@@ -15,11 +15,13 @@ import { assertSecureMediaContext, cameraErrorMessage } from '../lib/media';
 import { createPerformanceRequestId, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from '../lib/performance';
 import type { GuideScaffoldReport } from '../lib/rag';
 import type { DailyPlanRequest, IdentificationToolResult, IdentificationTrigger, SessionPhase, TalkHistoryItem, TalkResult, TalkState, TutorSettings, VisionTaskIdentity } from '../lib/types';
+import type { CourseContext } from '../lib/coursePackage';
 
 export interface TalkContext {
   objectLabel: string;
   ageMonths: number;
   scaffold: GuideScaffoldReport;
+  courseContext?: CourseContext | null;
 }
 
 interface AssistantPlayback {
@@ -329,6 +331,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         ageMonths: planRequest.ageMonths,
         themes: planRequest.themes,
         unitId: planRequest.unitId,
+        courseContext: planRequest.courseContext,
         sentenceCandidates: planRequest.sentenceCandidates,
         signal: controller.signal,
         endpoint: apiUrl('/plan'),
@@ -495,6 +498,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           objectLabel: context?.objectLabel ?? '',
           ageMonths: context?.ageMonths,
           scaffold: context?.scaffold,
+          courseContext: context?.courseContext,
         });
         let retried = false;
         pendingTeachingRef.current = null;

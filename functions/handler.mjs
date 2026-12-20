@@ -7,16 +7,11 @@ import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } fro
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
 import {
-  buildPlanRequest,
-  buildTalkGuideAsync,
-  buildTalkRequest,
-  extractDialogueContent,
-  fallbackTalk,
-  normalizePlan,
-  normalizeTalk,
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
+import { runPlanTurn, runTalkTurn } from '../shared/tutorService.mjs';
+import { builtinCourseDescriptor } from '../shared/courseAuthority.mjs';
 import {
   buildVisionRequest,
   extractMessageContent,
@@ -125,6 +120,10 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     const accessDenied = await requireAppPassphrase(request, config);
     if (accessDenied) return accessDenied;
 
+    if (route === 'course-catalog') {
+      if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
+      return json(builtinCourseDescriptor());
+    }
     if (!['realtime', 'identify', 'speak', 'plan', 'talk', 'guides'].includes(route)) {
       if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {
         return handleRealtime(request, config);
@@ -220,7 +219,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
 
     async function handlePlan(planRequest, planConfig) {
       if (planRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
-      const { body, error } = await readBody(planRequest, 65_536);
+      const { body, error } = await readBody(planRequest, 262_144);
       if (error) return error;
       let input;
       try {
@@ -228,30 +227,13 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       } catch (cause) {
         return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
       }
-      let response;
-      try {
-        response = await fetchImpl(`https://${planConfig.workspaceId}.${planConfig.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${planConfig.apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildPlanRequest(input)),
-          signal: AbortSignal.timeout(45_000),
-        });
-      } catch (cause) {
-        const message = cause?.name === 'TimeoutError' ? '今日句卡生成超时，请再试一次。' : '今日句卡服务暂时不可用，请稍后重试。';
-        return json({ error: message }, 502);
-      }
-      if (!response.ok) return json({ error: await upstreamError(response, '今日句卡生成失败', planConfig) }, response.status);
-      try {
-        const data = await response.json();
-        return json(normalizePlan(extractDialogueContent(data), input));
-      } catch (cause) {
-        return json({ error: cause instanceof Error ? cause.message : '今日句卡返回格式异常，请重试。' }, 400);
-      }
+      const result = await runPlanTurn(input, { config: planConfig, fetchImpl, upstreamError });
+      return json(result.body, result.status);
     }
 
     async function handleTalk(talkRequest, talkConfig) {
       if (talkRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
-      const { body, error } = await readBody(talkRequest, 131_072);
+      const { body, error } = await readBody(talkRequest, 524_288);
       if (error) return error;
       let input;
       try {
@@ -259,19 +241,12 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       } catch (cause) {
         return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
       }
-      try {
-        const response = await fetchImpl(`https://${talkConfig.workspaceId}.${talkConfig.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${talkConfig.apiKey}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify(buildTalkRequest(input, await buildTalkGuideAsync(input, vectorGuideSearch(talkConfig)))),
-          signal: AbortSignal.timeout(20_000),
-        });
-        if (!response.ok) throw new Error('talk upstream failed');
-        const data = await response.json();
-        return json(normalizeTalk(extractDialogueContent(data), input));
-      } catch {
-        return json(fallbackTalk(input.plan, input.history));
-      }
+      const result = await runTalkTurn(input, {
+        config: talkConfig,
+        fetchImpl,
+        getGuideSearch: vectorGuideSearch,
+      });
+      return json(result.body, result.status);
     }
 
     async function handleSpeak(speakRequest, speakConfig) {

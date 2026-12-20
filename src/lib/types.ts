@@ -173,6 +173,7 @@ export interface DailyPlanRequest {
   ageMonths?: number;
   themes?: string[];
   unitId?: string;
+  courseContext?: CourseContext;
   sentenceCandidates?: DailyPlanCandidate[];
 }
 
@@ -201,3 +202,4 @@ export interface Point {
   x: number;
   y: number;
 }
+import type { CourseContext } from './coursePackage.ts';

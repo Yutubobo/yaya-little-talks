@@ -9,6 +9,7 @@ import {
 } from '../src/lib/ageProfile.ts';
 import { parseParentThemes, themeSentenceCandidates } from '../src/lib/bookPatterns.ts';
 import { normalizeAgeMonths, normalizeScaffoldInput, queryDialogueGuides, queryDialogueGuidesAsync } from './guides.mjs';
+import { validateCourseContext } from './courseAuthority.mjs';
 
 export const TALK_STATES = ['model', 'wait', 'recast', 'next'];
 
@@ -80,12 +81,13 @@ export function validatePlanInput(body) {
   if (recentInput.length > 50 || recentInput.some((text) => typeof text !== 'string')) {
     throw new Error('最近句子格式不正确。');
   }
-  if (body?.sentenceCandidates !== undefined && (!Array.isArray(body.sentenceCandidates) || body.sentenceCandidates.length < 1 || body.sentenceCandidates.length > 20)) {
+  const courseContext = validateCourseContext(body?.courseContext);
+  if (!courseContext && body?.sentenceCandidates !== undefined && (!Array.isArray(body.sentenceCandidates) || body.sentenceCandidates.length < 1 || body.sentenceCandidates.length > 20)) {
     throw new Error('课程候选句格式不正确。');
   }
   const candidateIds = new Set();
   const candidateEnglish = new Set();
-  const curriculumCandidates = body?.sentenceCandidates?.map((item) => {
+  const curriculumCandidates = !courseContext && body?.sentenceCandidates?.map((item) => {
     const id = shortText(item?.id, 80);
     const en = shortText(item?.en, 60);
     const zh = shortText(item?.zh, 80);
@@ -119,6 +121,7 @@ export function validatePlanInput(body) {
     recentSentences,
     ...(themes.length ? { themes } : {}),
     ...(sentenceCandidates.length ? { sentenceCandidates } : {}),
+    ...(courseContext ? { courseContext } : {}),
   };
 }
 
@@ -145,6 +148,7 @@ export function normalizePlan(content, input) {
 
 export function validateTalkInput(body) {
   const ageMonths = normalizeAgeMonths(body?.ageMonths) ?? AGE_MONTHS;
+  const courseContext = validateCourseContext(body?.courseContext);
   const plan = normalizePlanValue(body?.plan, undefined, ageMonths);
   if (!Array.isArray(body?.history) || body.history.length > 20) throw new Error('对话历史格式不正确。');
   const history = body.history.map((item) => {
@@ -159,7 +163,7 @@ export function validateTalkInput(body) {
   const objectLabel = shortText(body?.objectLabel, 60);
   if (/[\u0000-\u001f]/.test(objectLabel)) throw new Error('物体标签不正确。');
   const scaffold = body?.scaffold === undefined || body?.scaffold === null ? null : normalizeScaffoldInput(body.scaffold);
-  return { plan, history, childUtterance, state, objectLabel, ageMonths, scaffold };
+  return { plan, history, childUtterance, state, objectLabel, ageMonths, scaffold, ...(courseContext ? { courseContext } : {}) };
 }
 
 // 候选由服务端自己检索，不接受前端传来的候选文本。

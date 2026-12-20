@@ -44,6 +44,7 @@ import {
   setActiveCourse,
   createCoursePackageTemplate,
   type CourseActivityRef,
+  type CourseContext,
   type CoursePackage,
 } from './lib/coursePackage';
 import {
@@ -174,6 +175,7 @@ export default function App() {
   const pauseForSafetyRef = useRef<() => void>(() => undefined);
   const stopSpeechForSafetyRef = useRef<() => void>(() => undefined);
   const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
+  const activeCourseContextRef = useRef<CourseContext | null>(null);
   const lastPlayedSentenceRef = useRef<{ id: string; en: string; zh: string } | null>(null);
   const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number; mode: 'free' | 'guided'; guidedScript: GuidedReadingScript | null } | null>(null);
   const bookManifest = useMemo(() => loadBookManifest(), []);
@@ -504,6 +506,7 @@ export default function App() {
     objectLabel: lastObjectLabelRef.current,
     ageMonths: sessionAgeMonths(),
     scaffold: reportScaffold(dialogueScaffoldRef.current),
+    courseContext: activeCourseContextRef.current,
   }));
   useEffect(() => {
     if (realtime.active) {
@@ -722,6 +725,15 @@ export default function App() {
     }
     recordTeachingDecision(decision);
     liveActivityRefRef.current = liveRef;
+    const isBuiltinCourse = pkg.id === BUILTIN_COURSE.id && pkg.revision === BUILTIN_COURSE.revision;
+    const courseContext: CourseContext = {
+      source: isBuiltinCourse ? 'builtin' : 'local',
+      packageId: pkg.id,
+      revision: pkg.revision,
+      activityKey: liveRef.key,
+      ...(!isBuiltinCourse ? { package: pkg } : {}),
+    };
+    activeCourseContextRef.current = courseContext;
     lastPlayedSentenceRef.current = null;
     const heardIds = new Set(curriculumRef.current.records.filter((record) => record.exposureCount > 0).map((record) => record.sentenceId));
     const heard = liveActivity.sentences.filter((sentence) => heardIds.has(sentence.id));
@@ -751,6 +763,7 @@ export default function App() {
         recentSentences: recentDailyPlanSentences(date),
         ageMonths: prepared.ageMonths,
         unitId: liveRef.key,
+        courseContext,
         themes: settings.weeklyThemes.length ? settings.weeklyThemes : [liveTheme],
         sentenceCandidates: liveCandidates.map((sentence) => ({
           id: sentence.sentenceId,
