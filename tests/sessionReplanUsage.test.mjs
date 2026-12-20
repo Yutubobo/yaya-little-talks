@@ -148,3 +148,34 @@ test('load/save：往返、异常/损坏存储安全；无浏览器环境不抛�
   assert.deepEqual(loadReplanUsageStore(null), emptyReplanUsageStore());
   assert.equal(saveReplanUsageStore(store, null), false);
 });
+
+test('selection：可记录模型/回退来源，校验后持久化；migrate 保留合法、丢弃坏 selection 但保留条目', () => {
+  const selection = {
+    mode: 'model', candidateIds: ['c1', 'c2'], chosenCandidateId: 'c2',
+    promptVersion: 'replan-p1', model: 'planner-test',
+  };
+  const recorded = recordReplanUsage(emptyReplanUsageStore(), {
+    strategyId: 'repeat_same_prompt', activityKey: 'k', decisionId: 'd-model', selection,
+  }, NOW);
+  assert.ok(recorded);
+  assert.deepEqual(recorded.entry.selection, selection);
+  const migrated = migrateReplanUsageStore(JSON.parse(JSON.stringify(recorded.store)));
+  assert.deepEqual(migrated, recorded.store);
+
+  for (const bad of [
+    { mode: 'unknown', candidateIds: ['c1'], chosenCandidateId: 'c1' },
+    { mode: 'model', candidateIds: ['c9'], chosenCandidateId: 'c9' },
+    { mode: 'model', candidateIds: ['c1'], chosenCandidateId: 'c2' },
+    { mode: 'model', candidateIds: ['c1', 'c1'], chosenCandidateId: 'c1' },
+    { mode: 'model', candidateIds: [], chosenCandidateId: 'c1' },
+  ]) {
+    assert.equal(recordReplanUsage(emptyReplanUsageStore(), {
+      strategyId: 'repeat_same_prompt', activityKey: 'k', decisionId: 'd-bad', selection: bad,
+    }, NOW), null, JSON.stringify(bad));
+  }
+
+  const dirty = { version: 1, entries: [{ ...recorded.entry, selection: { mode: 'bad' } }] };
+  const cleaned = migrateReplanUsageStore(dirty);
+  assert.equal(cleaned.entries.length, 1);
+  assert.equal('selection' in cleaned.entries[0], false);
+});

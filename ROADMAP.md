@@ -130,7 +130,14 @@
 - 未达标后再次进入导学且重规划首选 `show_visual_example`、活动匹配时，GuidedLesson 进入真实 `example` 阶段：展示目标词/示范句，点“看好了，开始练习”后才听辨；预览不调用 onEvidence、不产生曝光/理解/掌握证据。`repeat_same_prompt` 正常再导学（无预览）。
 - 新增 `sessionReplanUsage.ts`（`yaya-replan-usage-v1`）：只记 supported 策略、按 decisionId+strategyId+activityKey 幂等、最多 60 条、30 分钟窗口计数；`recentReplanRepeatCounts` 传入 `repeatCounts` 落实 `maxRepeats`，`show_visual_example` 用一次后自动回退 `repeat_same_prompt`，再耗尽暂停。`replanUsage` 纳入备份校验/导出/事务导入，坏策略/坏日期拒绝且不改数据。
 - `sessionReplan` 输出 activityKey；App 只在 action=change_strategy、activityKey 与新决策一致、strategy 为 guided 支持项时应用并记录 usage；修复策略使用记录只允许 supported。浏览器新增“未达标→再次导学先看示范→不直接可点选→开始后正常听辨→usage 记录”的完整场景。
-- 边界仍诚实：真实执行只覆盖导学两类策略，live/暂停仍只建议，parent/network 信号未接线；模型仍未在候选内选择，无 `/api/teaching/replan`；usage 窗口全局 30 分钟；本次未实现 `shorten_sentence` 等 planned。下一片 A-2b：模型候选/服务端重验、实时执行与家长/网络信号；A-3 其余路径。
+- 本片落盘时边界：真实执行只覆盖导学两类策略，live/暂停仍只建议，parent/network 信号未接线；模型候选/服务端重验由下一节 O 接入；无 `/api/teaching/replan`；usage 窗口全局 30 分钟；本次未实现 `shorten_sentence` 等 planned。
+
+### O. Phase A-2b-2：重规划候选受约束模型选择与服务端重验（v2.0 方案）
+
+- 新增 `replanChoice.ts`（ADR 0004）：把注册表重规划候选转为既有 `TeachingCandidate`（change_strategy、真实 expectedEvidence/concepts、easier），复用 `/api/teaching/choose`；未配置/单候选规则直出，模型只能在 c1/c2 中选，非法/超时/网络失败回退 c1；不新增 endpoint/密钥/限流规则。
+- 服务端允许 strategyId 下划线，同时对 change_strategy 加白名单：只允许当前有真实执行路径的 `show_visual_example`/`repeat_same_prompt`；planned/自造 strategyId 拒绝。既有活动/概念/动作/证据/安全/重复校验不变。
+- usage 增可选 `selection`（mode/candidateIds/chosenCandidateId/promptVersion/model/fallbackReason），清洗/迁移/备份；浏览器验证 configured 模型 c2=repeat 真实生效、无预览、usage selection=model c2。
+- Node 新增 4 项（replanChoice 3 + usage selection 1）；边界：live/pause/parent/network 未自动执行；仅在 guided 两策略、>1 候选且已配置时发起重规划请求（基础+重规划各 7s 上限，串行最坏约 14s 回退 c1）；进入导学有 in-flight 防双击保护；服务端 change_strategy 白名单与注册表两处手工同步；selection 只记 usage；无统一 Agent replan 服务。下一片：live/家长/网络信号 + A-3 路径。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -152,14 +159,14 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前生产 JS 约 655KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前生产 JS 约 658KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：407 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 4 项，以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：89 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因与可视化示范真实执行验证）。
+- `npm test`：411 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm run test:ui`：90 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行与重规划模型 c2 验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

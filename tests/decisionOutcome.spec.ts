@@ -417,3 +417,91 @@ test('未达标后再次进入导学先执行 show_visual_example 示范，并�
   // 示范本身不制造理解证据；此时仍未完成新的一次 outcome。
   expect((await readLatestDecision(page)).outcome).toBeUndefined();
 });
+
+test('重规划有两个合法策略候选时模型只能选候选，c2 选择真实生效并记录来源', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: '', visionModel: '', ttsModel: '', guideMode: 'js' }),
+  }));
+  const choiceBodies: Array<{ candidates?: Array<{ action?: string; strategyId?: string; expectedEvidence?: string[] }> }> = [];
+  await page.route('**/api/teaching/choose', async (route) => {
+    const body = route.request().postDataJSON();
+    choiceBodies.push(body);
+    const replan = Array.isArray(body.candidates) && body.candidates.some((candidate: { action?: string }) => candidate.action === 'change_strategy');
+    if (replan) await new Promise((resolve) => setTimeout(resolve, 250));
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        candidateId: replan ? 'c2' : 'c1',
+        selectedBy: 'model',
+        promptVersion: 'replan-p1',
+        model: 'planner-test',
+      }),
+    });
+  });
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  const pick = (name: string) => lesson.getByRole('button', { name, exact: true });
+
+  // 再制造一次 incomplete，让重规划产生 show_visual_example / repeat_same_prompt 两个合法候选。
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('milk').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('mouth')).toBeEnabled();
+  await pick('mouth').click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(lesson).toContainText('All done!');
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('incomplete');
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-strategy', 'show_visual_example');
+  await expect(advice).toContainText('2 个合法策略候选');
+  await lesson.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(lesson).toHaveCount(0);
+
+  // 双击：首击进入 in-flight；等待模型选择期间第二击不得重复发起模型请求/重复记 usage。
+  await page.getByRole('button', { name: '跟芽芽上课' }).dblclick();
+  const secondLesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(secondLesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(() => choiceBodies.filter((body) => body.candidates?.some((candidate) => candidate.action === 'change_strategy')).length).toBe(1);
+  await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0)).toBe(2);
+  const replanBody = choiceBodies.find((body) => body.candidates?.some((candidate) => candidate.action === 'change_strategy'));
+  expect(replanBody.candidates).toHaveLength(2);
+  expect(replanBody.candidates.map((candidate) => candidate.strategyId)).toEqual(['show_visual_example', 'repeat_same_prompt']);
+  expect(replanBody.candidates.every((candidate) => candidate.action === 'change_strategy')).toBe(true);
+  expect(replanBody.candidates.every((candidate) => candidate.expectedEvidence?.join(',') === 'comprehension')).toBe(true);
+
+  // 模型选择 c2=repeat_same_prompt：不出现示范预览，直接开始正常听辨。
+  await expect(secondLesson.getByRole('region', { name: '先看示范' })).toHaveCount(0);
+  await expect(secondLesson.getByRole('button', { name: 'milk', exact: true })).toBeEnabled();
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const secondDecision = await readLatestDecision(page);
+  const usage = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-replan-usage-v1') || '{}'));
+  expect(usage.entries).toHaveLength(1);
+  expect(usage.entries[0]).toMatchObject({
+    strategyId: 'repeat_same_prompt',
+    decisionId: secondDecision.id,
+    activityKey: secondDecision.decision.activityKey,
+    selection: {
+      mode: 'model',
+      candidateIds: ['c1', 'c2'],
+      chosenCandidateId: 'c2',
+      promptVersion: 'replan-p1',
+      model: 'planner-test',
+    },
+  });
+});

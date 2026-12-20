@@ -1,4 +1,5 @@
 import { getTeachingStrategy } from './teachingStrategies.ts';
+import type { TeachingChoiceMode, TeachingDecisionSelection } from './teachingOrchestrator.ts';
 
 export const SESSION_REPLAN_USAGE_STORAGE_KEY = 'yaya-replan-usage-v1';
 export const SESSION_REPLAN_USAGE_VERSION = 1 as const;
@@ -12,6 +13,30 @@ export interface ReplanUsageEntry {
   activityKey: string;
   decisionId: string | null;
   appliedAt: string;
+  selection?: TeachingDecisionSelection;
+}
+
+function sanitizeSelection(raw: unknown): TeachingDecisionSelection | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const value = raw as Record<string, unknown>;
+  const mode = value.mode;
+  if (mode !== 'rule-only' && mode !== 'model' && mode !== 'fallback') return null;
+  if (!Array.isArray(value.candidateIds) || value.candidateIds.length < 1 || value.candidateIds.length > 4) return null;
+  const candidateIds = value.candidateIds.filter((item): item is string => typeof item === 'string' && /^c[1-4]$/.test(item));
+  if (candidateIds.length !== value.candidateIds.length || new Set(candidateIds).size !== candidateIds.length) return null;
+  const chosenCandidateId = typeof value.chosenCandidateId === 'string' && candidateIds.includes(value.chosenCandidateId)
+    ? value.chosenCandidateId
+    : '';
+  if (!chosenCandidateId) return null;
+  const selection: TeachingDecisionSelection = {
+    mode: mode as TeachingChoiceMode,
+    candidateIds,
+    chosenCandidateId,
+  };
+  for (const key of ['promptVersion', 'model', 'fallbackReason'] as const) {
+    if (typeof value[key] === 'string' && value[key].trim()) selection[key] = value[key].trim().slice(0, 120);
+  }
+  return selection;
 }
 
 export interface ReplanUsageStore {
@@ -41,7 +66,7 @@ function cleanText(value: unknown, max: number): string {
  */
 export function recordReplanUsage(
   store: ReplanUsageStore,
-  usage: { strategyId: string; activityKey: string; decisionId?: string | null },
+  usage: { strategyId: string; activityKey: string; decisionId?: string | null; selection?: TeachingDecisionSelection | null },
   now = new Date(),
 ): { store: ReplanUsageStore; entry: ReplanUsageEntry; changed: boolean } | null {
   if (!store || store.version !== SESSION_REPLAN_USAGE_VERSION || !Array.isArray(store.entries)) return null;
@@ -55,6 +80,8 @@ export function recordReplanUsage(
     ? null
     : cleanText(usage.decisionId, 100);
   if (usage.decisionId !== undefined && usage.decisionId !== null && !decisionId) return null;
+  const selection = usage.selection === undefined || usage.selection === null ? undefined : sanitizeSelection(usage.selection);
+  if (usage.selection !== undefined && usage.selection !== null && !selection) return null;
 
   if (decisionId) {
     const existing = store.entries.find((entry) => entry.strategyId === strategy.strategyId
@@ -76,6 +103,7 @@ export function recordReplanUsage(
     activityKey,
     decisionId,
     appliedAt: now.toISOString(),
+    ...(selection ? { selection } : {}),
   };
   const entries = [...store.entries, entry].slice(-MAX_REPLAN_USAGE_ENTRIES);
   return { store: { version: SESSION_REPLAN_USAGE_VERSION, entries }, entry, changed: true };
@@ -123,10 +151,18 @@ export function migrateReplanUsageStore(input: unknown): ReplanUsageStore {
     const decisionId = entry.decisionId === null || entry.decisionId === undefined
       ? null
       : cleanText(entry.decisionId, 100);
+    const selection = entry.selection === undefined || entry.selection === null ? undefined : sanitizeSelection(entry.selection);
     if (!id || seenIds.has(id) || !strategyId || !getTeachingStrategy(strategyId)?.supported || !activityKey || !appliedAt) continue;
     if (entry.decisionId !== null && entry.decisionId !== undefined && !decisionId) continue;
     seenIds.add(id);
-    entries.push({ id, strategyId, activityKey, decisionId: decisionId || null, appliedAt });
+    entries.push({
+      id,
+      strategyId,
+      activityKey,
+      decisionId: decisionId || null,
+      appliedAt,
+      ...(selection ? { selection } : {}),
+    });
   }
   return { version: SESSION_REPLAN_USAGE_VERSION, entries: entries.slice(-MAX_REPLAN_USAGE_ENTRIES) };
 }

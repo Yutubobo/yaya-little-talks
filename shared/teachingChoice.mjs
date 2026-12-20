@@ -21,7 +21,10 @@ const EVIDENCE_BY_ACTIVITY = {
   guided_reading: new Set(['exposure', 'participation', 'comprehension', 'transfer']),
 };
 const DIFFICULTIES = ['easier', 'same', 'harder'];
-const STRATEGY_ID = /^[a-z][a-z0-9-]{1,79}$/;
+// 允许下划线：Phase A-2 的重规划 strategyId（repeat_same_prompt / show_visual_example 等）也走同一服务端重验。
+const STRATEGY_ID = /^[a-z][a-z0-9_-]{1,79}$/;
+// 目前只有这两个重规划策略有真实执行路径；planned 策略或客户端自造 strategyId 不得借 change_strategy 进入模型选择。
+const SUPPORTED_REPLAN_STRATEGY_IDS = new Set(['show_visual_example', 'repeat_same_prompt']);
 
 function invalid(message) {
   throw new Error(message);
@@ -68,6 +71,9 @@ export function prepareTeachingChoiceInput(body) {
     const difficulty = raw.difficulty;
     const rationale = shortText(raw.rationale, 500);
     if (!STRATEGY_ID.test(strategyId)) invalid(`候选 ${candidateId} 的策略 ID 不正确。`);
+    if (action === 'change_strategy' && !SUPPORTED_REPLAN_STRATEGY_IDS.has(strategyId)) {
+      invalid(`候选 ${candidateId} 使用了未注册或未支持的重规划策略。`);
+    }
     if (!activityKey) invalid(`候选 ${candidateId} 缺少活动。`);
     if (!DIFFICULTIES.includes(difficulty)) invalid(`候选 ${candidateId} 的难度不正确。`);
     if (!rationale) invalid(`候选 ${candidateId} 缺少理由。`);

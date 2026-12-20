@@ -114,6 +114,7 @@ import {
   startLessonPlanStep,
 } from './lib/lessonPlanRun';
 import { evaluateSessionReplan } from './lib/sessionReplan';
+import { chooseReplanStrategy } from './lib/replanChoice';
 import {
   loadReplanUsageStore,
   recentReplanRepeatCounts,
@@ -223,6 +224,8 @@ export default function App() {
   const [replanUsageStore, setReplanUsageStore] = useState(loadReplanUsageStore);
   const replanUsageStoreRef = useRef(replanUsageStore);
   const [guidedReplanStrategy, setGuidedReplanStrategy] = useState<string | null>(null);
+  const [guidedOpening, setGuidedOpening] = useState(false);
+  const guidedOpeningRef = useRef(false);
   const activeDecisionRef = useRef<{
     id: string;
     kind: 'guided_words' | 'live_dialogue';
@@ -886,6 +889,9 @@ export default function App() {
 
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback(() => {
+    if (guidedOpeningRef.current) return;
+    guidedOpeningRef.current = true;
+    setGuidedOpening(true);
     const planAtStart = nextLessonPlanRef.current;
     const adviceAtStart = replanAdviceRef.current;
     const input = {
@@ -898,6 +904,7 @@ export default function App() {
       remainingMs: settings.sessionMinutes * 60_000,
     } as const;
     void (async () => {
+      try {
       const outcome = await chooseDecisionFor(input);
       const decision = outcome.decision;
       const ref = findActivityRef(activeCourse, decision.activityKey);
@@ -906,25 +913,40 @@ export default function App() {
         showToast(decision.rationale || '当前课程包里没有可用的听词点图活动。');
         return;
       }
+      let appliedStrategy: string | null = null;
+      let replanSelection: TeachingDecisionSelection | undefined;
+      if (adviceAtStart?.action === 'change_strategy'
+        && adviceAtStart.activityKey === decision.activityKey
+        && ref
+        && decision.safetyFlags.length === 0) {
+        const choice = await chooseReplanStrategy({
+          advice: adviceAtStart,
+          baseDecision: decision,
+          activityRef: ref,
+          courseContext: courseContextFor(activeCourse, ref.key),
+          ageMonths,
+          remainingMs: settings.sessionMinutes * 60_000,
+          configured: Boolean(config?.configured),
+        });
+        if (choice) {
+          appliedStrategy = choice.strategyId;
+          replanSelection = choice.selection;
+        }
+      }
       const planRef = lessonPlanRefForActivity(planAtStart, decision.activityKey) || undefined;
       const decisionId = recordTeachingDecision(decision, outcome.selection, planRef, 'guided_words');
       if (planAtStart) rememberLessonPlan(planAtStart, decisionId || undefined);
       beginLessonPlanRunStep(planAtStart, planRef, decisionId);
-      let appliedStrategy: string | null = null;
-      if (adviceAtStart?.action === 'change_strategy'
-        && adviceAtStart.activityKey === decision.activityKey
-        && (adviceAtStart.strategyId === 'show_visual_example' || adviceAtStart.strategyId === 'repeat_same_prompt')) {
-        appliedStrategy = adviceAtStart.strategyId;
-        if (decisionId && decision.activityKey) {
-          const usage = recordReplanUsage(replanUsageStoreRef.current, {
-            strategyId: appliedStrategy,
-            activityKey: decision.activityKey,
-            decisionId,
-          }, new Date());
-          if (usage?.changed) {
-            replanUsageStoreRef.current = usage.store;
-            setReplanUsageStore(usage.store);
-          }
+      if (appliedStrategy && decisionId && decision.activityKey) {
+        const usage = recordReplanUsage(replanUsageStoreRef.current, {
+          strategyId: appliedStrategy,
+          activityKey: decision.activityKey,
+          decisionId,
+          selection: replanSelection,
+        }, new Date());
+        if (usage?.changed) {
+          replanUsageStoreRef.current = usage.store;
+          setReplanUsageStore(usage.store);
         }
       }
       setGuidedReplanStrategy(appliedStrategy);
@@ -936,8 +958,14 @@ export default function App() {
       setBookSession(null);
       setSettingsOpen(false);
       setGuidedLesson(lesson);
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : '导学暂时没有准备好，请再试一次。');
+      } finally {
+        guidedOpeningRef.current = false;
+        setGuidedOpening(false);
+      }
     })();
-  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, config?.configured, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     settleActiveDecision('interrupted', '在完成全部目标前退出导学小课堂');
@@ -1691,7 +1719,7 @@ export default function App() {
                 <button type="button" className="point-game-button" onClick={openPointGame}>
                   <Hand size={20} /><span>听词点图</span>
                 </button>
-                <button type="button" className="guided-lesson-button" onClick={openGuidedLesson}>
+                <button type="button" className="guided-lesson-button" onClick={openGuidedLesson} disabled={guidedOpening}>
                   <BookOpen size={20} /><span>跟芽芽上课</span>
                 </button>
                 {(starting || realtime.active) && (
