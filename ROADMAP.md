@@ -93,21 +93,29 @@
 - 新增 `POST /api/teaching/choose`（托管入口 `/functions/v1/app/teaching/choose`）与 `shared/teachingChoice.mjs`：服务端重新验证课程包版本/许可/本机包信封、活动所属与月龄、动作与活动类型、概念必须属于该活动、期望证据/难度、候选不重复与安全标记；模型只能从候选 ID 中选择。
 - 新增 `runTeachingChoiceTurn`：上游失败、超时、非 JSON/候选外 ID 一律安全回退 `c1`；没有分歧时不调用模型。`selection` 写入教学决策日志：`mode`、候选集合、命中 ID、prompt 版本、model、回退原因，随备份保存。
 - Node、Netlify、Cloudflare 均增加独立限流（12/分钟）；提示注入测试把候选标题/理由放在 user JSON 并声明不可信，系统提示禁止新增/改写候选或调用工具。
-- 浏览器测试证明：两个合法复习候选时模型返回 `c2` 会真正打开对应活动；非法 `c9` 会回退规则首选并记录 `fallback` 原因。仍需完成：决策结果回写、会话内重规划、先修关系与人工干预（LessonPlan 见 J 节）；完整核对见 `docs/audit/requirements-gap.md`。
+- 浏览器测试证明：两个合法复习候选时模型返回 `c2` 会真正打开对应活动；非法 `c9` 会回退规则首选并记录 `fallback` 原因。决策结果回写已由 K 节补齐；仍需完成：会话内重规划、先修关系与人工干预；完整核对见 `docs/audit/requirements-gap.md`。
 
-### J. 知识点 FSRS 到期复习与下一课 LessonPlan（本轮）
+### J. 知识点 FSRS 到期复习与下一课 LessonPlan
 
 - 新增 `src/lib/knowledgeReview.ts`：独立确定性 FSRS 排期（关闭 fuzz/短期），仅 comprehension 驱动，`success→Good`、`partial→Hard`、`incorrect→Again`；曝光/参与/表达/transfer 不推进，FSRS 数字 state/评级不写进 KnowledgeStatus 或 mastery。无 comprehension 的概念无排期。
 - `KnowledgeState.nextReviewAt` 现在由 `evaluateKnowledgeStates` 从排期填充；`isKnowledgeReviewDue` 以真实时间戳判断 due。教学总控在 `needs_review` 之后、自然推进之前给出 `review-due`，到期候选同样只能选复习动作，不能绕过复习优先/家长模式；家长设置显示下次复习日期。
 - 新增 `src/lib/lessonPlan.ts` 的 `buildLessonPlan`：确定性单课 LessonPlan（`yaya-lesson-plan-v1`），首步为规则首选，后续只取合法候选，1–4 步；包含目标活动、概念、期望证据、理由、时间预算、可核验完成标准、`pendingReviewConceptIds` 与 `start_now/after_previous_step` 就绪标记。不足 1 分钟 `wrap_up`、无活动 `no_content`。
 - App 侧栏现在展示「下一课计划」：时间预算、有序步骤、期望证据、折叠的完成标准与未覆盖复习告警；原“建议”理由保留。计划只是建议，不会自动连播，前一步完成后要用最新进度/知识状态重算。
-- 浏览器测试覆盖：3 步新学生计划与完成标准；FSRS 到期证据使侧栏/导学选择 `review-due` 并显示“下次复习 2026-12-13”；规则/模型既有选择与回退无回归。仍缺：决策结果回写、跨多课长期规划、会话内重规划、人工干预。
+- 浏览器测试覆盖：3 步新学生计划与完成标准；FSRS 到期证据使侧栏/导学选择 `review-due` 并显示“下次复习 2026-12-13”；规则/模型既有选择与回退无回归。决策结果回写由 K 节补齐；仍缺：跨多课长期规划、会话内重规划、人工干预。
+
+### K. Phase 2 结果闭环：计划绑定、outcome、计划历史与调整说明（本轮）
+
+- `RecordedTeachingDecision` 新增 `planRef`（planId/stepId/order）与 `outcome`（completed/incomplete/interrupted、recordedAt、activityKey、resultSummary、evidenceCountDelta）。`recordTeachingDecisionOutcome` 不可变且默认不覆盖已有 outcome；仅显式 `allowIncompleteToCompleted` 允许同一导学“再练一次”从 incomplete 单向升级 completed，completed→interrupted 等降级仍拒绝；错误活动键、非法状态、坏日期、空摘要安全拒绝；旧日志迁移保留新字段。
+- 开始导学/实时课时保存当时的 LessonPlan 并绑定匹配步骤；模型候选不在计划中时 `planRef` 留空，不猜测。导学全部独立找对且活动完成→`completed`，未全部达标→`incomplete`，提前退出/切换入口或模式/课程切换/导入备份/刷新关闭/被新决策替代/实时结束/启动失败→`interrupted`；重复关闭幂等。实时完成只按**本次新增 live exposure**覆盖全部句卡判定，历史已完成不会冒充；`evidenceCountDelta` 仅是账本事件增量，不代表掌握。
+- 新增 `src/lib/lessonPlanHistory.ts`（`yaya-lesson-plans-v1`，最多 12 条）：计划只在开始活动时追加，`compareLessonPlans` 比较上一份/当前计划的第一步、步骤、focus、pending 变化，并只按匹配 planId 的最新 outcome 解释“上一计划已完成/未达标/提前结束，下一步已调整/重排”；若只有 planId/时间变化而内容一致，只说“步骤未变化（仅计划标识更新）”；无结果时不编造调整原因。历史支持安全加载/迁移/保存。
+- 侧栏「下一课计划」新增「计划调整说明」与可展开“查看计划变化”；家长导入/导出备份现在包含 lessonPlanHistory（旧备份无该字段兼容；坏计划条目会拒绝整次导入并保持原数据）。
+- 6 个新浏览器场景覆盖：导学完成→completed + planRef + 调整说明 + 刷新保留；提前退出→interrupted 不伪造完成 + focus 刷新不夸大重排；实时结束→interrupted 并关联实时步骤；已完成 live 再次进入立即结束→interrupted 0/N（不冒充完成）；导学中刷新→interrupted 回写；未全部达标→“再练一次”→3/3 后同一 outcome 升级 completed。Node 新增 39 项（结果日志 14、计划历史 25）；备份往返/坏计划拒绝回归。仍缺：用结果驱动会话内重规划、跨多课长期计划、先修图、人工回放。
 
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown 文本导入；JSON 只能引用内置表情词表和随包四本绘本页，文本 MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、整书 PDF/EPUB/DOCX、OCR 或远程资源。
 - 许可检查是结构与声明校验，不能确认上传者真的拥有授权；发布前仍需人工核实。商业绘本不因列出书名就自动获得授权。
-- 课堂控制器不是通用自主教学规划器：它按课程包顺序和规则状态机执行；LLM 在当前实时句卡内提议一句，或当规则产生多个合法复习候选时在其中选择一个。已有单课只读 LessonPlan 建议，但没有决策结果回写、跨课长期规划或自主评估掌握。
+- 课堂控制器不是通用自主教学规划器：它按课程包顺序和规则状态机执行；LLM 在当前实时句卡内提议一句，或当规则产生多个合法复习候选时在其中选择一个。已有单课 LessonPlan 建议和活动结果回写，但结果只用于说明/计划对比，尚未驱动跨轮重规划；没有跨课长期规划或自主评估掌握。
 - 点选和文字重合证据只能表示一次界面表现或转写重合，不能代表长期记忆、发音、语言能力或学习成效；家长代点、猜测、ASR 错转和提示都会影响证据。
 - 声音守护是启发式旁路提示：哭声样频谱会被笑声、玩具或电视误触发，词表会漏掉谐音/方言并可能把成人背景说话中的明确用语作为暂停信号；不能确认是谁说的、不能替代家长查看孩子，也没有经真实数据验证的准确率。当前只覆盖实时麦克风开启期间，不支持回放音频文件。
 - 仍未验收真实百炼模型、真实麦克风/摄像头、托管线上入口、iPhone/iPad 真机与实际幼儿学习效果。
@@ -118,19 +126,19 @@
 | 顺序 | 建议交付 | 验收重点 |
 | --- | --- | --- |
 | 1 | 持久化服务端课程包注册表与私有资产包 | 把当前“内置目录已权威解析 + 本机包每次重验”升级为客户端只传 packageId/lessonId；多实例共享版本；处理授权图片/音频包及发布/删除 |
-| 2 | Phase 2 结果闭环与多课规划 | 把 LessonPlan 绑定到实际决策条目，记录是否执行/活动结果；会话内重规划；跨多课长期规划；人工回放/干预；真实研究验证策略有效后才调阈值 |
+| 2 | Phase 2 重规划与多课规划 | 用已记录 outcome 驱动会话内连续失败/沉默/时长重规划；跨多课长期计划、先修关系、人工回放/干预；真实研究验证策略有效后才调阈值 |
 | 3 | 教材导入后续（Phase 3） | 把文本 MVP 扩展为 PDF 文本/EPUB/DOCX 提取与 OCR，保留页码章节；上传隔离、来源许可与删除；不把文本 MVP 称为完整教材引擎 |
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前生产 JS 约 603KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前生产 JS 约 620KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：311 个 Node 测试全部通过（新增知识点 FSRS 排期 13 项、LessonPlan 17 项、到期复习/候选整合与证据通道测试）。
-- `npm run test:ui`：81 个浏览器测试全部通过（新增侧栏下一课计划、FSRS 到期复习进入导学与下次复习日期显示验证）。
+- `npm test`：350 个 Node 测试全部通过（新增结果日志 14 项、计划历史 25 项，以及原有 FSRS/LessonPlan/备份回归）。
+- `npm run test:ui`：87 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级与计划调整说明验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

@@ -12,7 +12,9 @@ import { COURSE_LIBRARY_STORAGE_KEY, createCoursePackageTemplate, emptyCourseLib
 import { CLASSROOM_STORAGE_KEY, completeClassroomActivity, createClassroomProgress, emptyClassroomStore, setClassroomProgress } from '../src/lib/classroom.ts';
 import { EVIDENCE_STORAGE_KEY, appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
 import { SAFETY_STORAGE_KEY, appendSafetyEvent, emptySafetyLog } from '../src/lib/safety.ts';
-import { TEACHING_DECISION_STORAGE_KEY, appendTeachingDecision, decideNextTeachingAction, emptyTeachingDecisionLog } from '../src/lib/teachingOrchestrator.ts';
+import { TEACHING_DECISION_STORAGE_KEY, appendTeachingDecision, decideNextTeachingAction, emptyTeachingDecisionLog, recordTeachingDecisionOutcome } from '../src/lib/teachingOrchestrator.ts';
+import { buildLessonPlan } from '../src/lib/lessonPlan.ts';
+import { LESSON_PLAN_HISTORY_STORAGE_KEY, appendLessonPlanRecord, emptyLessonPlanHistory, lessonPlanRefForActivity } from '../src/lib/lessonPlanHistory.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -328,8 +330,20 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   }, NOW).log;
   source.setItem(SAFETY_STORAGE_KEY, JSON.stringify(safety));
   const decision = decideNextTeachingAction({ course: pkg, progress: createClassroomProgress(pkg), knowledgeStates: [], ageMonths: 23 });
-  const decisions = appendTeachingDecision(emptyTeachingDecisionLog(), decision, NOW).log;
+  const plan = buildLessonPlan({
+    course: pkg, progress: createClassroomProgress(pkg), knowledgeStates: [], ageMonths: 23, nowMs: NOW.getTime(), sessionMinutes: 8,
+  });
+  const planRef = lessonPlanRefForActivity(plan, decision.activityKey);
+  assert.ok(planRef, '规则决策应能绑定到计划中的同活动步骤');
+  const appendedDecision = appendTeachingDecision(emptyTeachingDecisionLog(), decision, NOW, undefined, planRef);
+  assert.ok(appendedDecision);
+  const decisions = recordTeachingDecisionOutcome(appendedDecision.log, appendedDecision.entry.id, {
+    status: 'interrupted', resultSummary: '备份用例提前结束', evidenceCountDelta: 2,
+  }, new Date(NOW.getTime() + 1000))?.log;
+  assert.ok(decisions);
+  const planHistory = appendLessonPlanRecord(emptyLessonPlanHistory(), plan, NOW, { decisionId: appendedDecision.entry.id }).history;
   source.setItem(TEACHING_DECISION_STORAGE_KEY, JSON.stringify(decisions));
+  source.setItem(LESSON_PLAN_HISTORY_STORAGE_KEY, JSON.stringify(planHistory));
 
   const backup = createBackup(source, NOW);
   assert.deepEqual(backup.courseLibrary, library);
@@ -337,6 +351,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(backup.evidence, appended.ledger);
   assert.deepEqual(backup.safety, safety);
   assert.deepEqual(backup.teachingDecisions, decisions);
+  assert.deepEqual(backup.lessonPlanHistory, planHistory);
 
   const target = populatedStorage();
   importAll(JSON.stringify(backup), target);
@@ -345,6 +360,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(JSON.parse(target.getItem(EVIDENCE_STORAGE_KEY)), appended.ledger);
   assert.deepEqual(JSON.parse(target.getItem(SAFETY_STORAGE_KEY)), safety);
   assert.deepEqual(JSON.parse(target.getItem(TEACHING_DECISION_STORAGE_KEY)), decisions);
+  assert.deepEqual(JSON.parse(target.getItem(LESSON_PLAN_HISTORY_STORAGE_KEY)), planHistory);
   assert.deepEqual(createBackup(target, NOW), backup);
 
   const bad = structuredClone(backup);
@@ -353,6 +369,13 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   const before = untouched.snapshot();
   assert.throws(() => importAll(bad, untouched), /classroom\.progresses\[0\]\.activities/);
   assert.deepEqual(untouched.snapshot(), before);
+
+  const badHistory = structuredClone(backup);
+  badHistory.lessonPlanHistory.plans[0].plan.status = 'bogus';
+  const historyTarget = populatedStorage();
+  const historyBefore = historyTarget.snapshot();
+  assert.throws(() => importAll(badHistory, historyTarget), /lessonPlanHistory\.plans\[0\]/);
+  assert.deepEqual(historyTarget.snapshot(), historyBefore);
 });
 
 test('导入时任一存储写入失败都会回滚所有已写键，包括删除新建键', () => {

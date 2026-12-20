@@ -88,11 +88,23 @@ import {
   decideNextTeachingAction,
   loadTeachingDecisionLog,
   proposeTeachingCandidates,
+  recordTeachingDecisionOutcome,
   saveTeachingDecisionLog,
+  type TeachingDecisionOutcomeStatus,
+  type TeachingPlanRef,
   type TeachingDecisionSelection,
 } from './lib/teachingOrchestrator';
 import { chooseTeachingDecision } from './lib/teachingChoice';
-import { buildLessonPlan, LESSON_ACTION_LABELS, LESSON_EVIDENCE_LABELS } from './lib/lessonPlan';
+import { buildLessonPlan, LESSON_ACTION_LABELS, LESSON_EVIDENCE_LABELS, type LessonPlan } from './lib/lessonPlan';
+import {
+  appendLessonPlanRecord,
+  compareLessonPlans,
+  latestStoredPlan,
+  lessonPlanRefForActivity,
+  loadLessonPlanHistory,
+  saveLessonPlanHistory,
+  type PlanOutcomeNote,
+} from './lib/lessonPlanHistory';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -188,6 +200,16 @@ export default function App() {
   const safetyLogRef = useRef(safetyLog);
   const [decisionLog, setDecisionLog] = useState(loadTeachingDecisionLog);
   const decisionLogRef = useRef(decisionLog);
+  const [lessonPlanHistory, setLessonPlanHistory] = useState(loadLessonPlanHistory);
+  const lessonPlanHistoryRef = useRef(lessonPlanHistory);
+  const activeDecisionRef = useRef<{
+    id: string;
+    kind: 'guided_words' | 'live_dialogue';
+    activityKey: string | null;
+    evidenceCountAtStart: number;
+    evidenceIdsAtStart: string[];
+  } | null>(null);
+  const nextLessonPlanRef = useRef<LessonPlan | null>(null);
   const pauseForSafetyRef = useRef<() => void>(() => undefined);
   const stopSpeechForSafetyRef = useRef<() => void>(() => undefined);
   const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
@@ -298,6 +320,10 @@ export default function App() {
   }, [decisionLog]);
 
   useEffect(() => {
+    saveLessonPlanHistory(lessonPlanHistory);
+  }, [lessonPlanHistory]);
+
+  useEffect(() => {
     const refresh = () => setClockNow(Date.now());
     // 只在确实临近下一次到期复习时安排一次性定时器，避免无关的周期 tick 干扰实时课堂/测试时钟。
     const now = Date.now();
@@ -318,11 +344,83 @@ export default function App() {
     };
   }, [clockNow, knowledgeStates]);
 
-  const recordTeachingDecision = useCallback((decision: ReturnType<typeof decideNextTeachingAction>, selection?: TeachingDecisionSelection) => {
-    const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date(), selection);
-    if (!appended) return;
+  const settleActiveDecision = useCallback((status: TeachingDecisionOutcomeStatus, resultSummary: string) => {
+    const active = activeDecisionRef.current;
+    if (!active) return;
+    const updated = recordTeachingDecisionOutcome(decisionLogRef.current, active.id, {
+      status,
+      activityKey: active.activityKey,
+      resultSummary,
+      evidenceCountDelta: Math.max(0, evidenceLedgerRef.current.events.length - active.evidenceCountAtStart),
+    }, new Date(), { allowIncompleteToCompleted: true });
+    if (!updated) {
+      activeDecisionRef.current = null;
+      return;
+    }
+    if (updated.changed) {
+      decisionLogRef.current = updated.log;
+      setDecisionLog(updated.log);
+    }
+    // incomplete 后孩子可能点“再练一次”并最终全部达标；保留尝试引用以便单向升级，其余终态立即清理。
+    const retryable = status === 'incomplete' && updated.entry.outcome?.status === 'incomplete';
+    if (!retryable) activeDecisionRef.current = null;
+  }, []);
+
+  const rememberLessonPlan = useCallback((plan: LessonPlan, decisionId?: string) => {
+    const appended = appendLessonPlanRecord(lessonPlanHistoryRef.current, plan, new Date(), decisionId ? { decisionId } : undefined);
+    if (!appended.stored) return;
+    lessonPlanHistoryRef.current = appended.history;
+    setLessonPlanHistory(appended.history);
+  }, []);
+
+  const recordTeachingDecision = useCallback((
+    decision: ReturnType<typeof decideNextTeachingAction>,
+    selection: TeachingDecisionSelection | undefined,
+    planRef: TeachingPlanRef | undefined,
+    kind: 'guided_words' | 'live_dialogue',
+  ) => {
+    // 新决策开始意味着上一活动被替代；先为上一尝试留下 interrupted，避免结果永远悬空。
+    if (activeDecisionRef.current) settleActiveDecision('interrupted', '被新的教学活动替代，未完成原活动');
+    const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date(), selection, planRef);
+    if (!appended) return null;
     decisionLogRef.current = appended.log;
     setDecisionLog(appended.log);
+    activeDecisionRef.current = {
+      id: appended.entry.id,
+      kind,
+      activityKey: decision.activityKey,
+      evidenceCountAtStart: evidenceLedgerRef.current.events.length,
+      evidenceIdsAtStart: evidenceLedgerRef.current.events.map((event) => event.id),
+    };
+    return appended.entry.id;
+  }, [settleActiveDecision]);
+
+  useEffect(() => {
+    const handlePageLeave = () => {
+      const active = activeDecisionRef.current;
+      if (!active) return;
+      const updated = recordTeachingDecisionOutcome(decisionLogRef.current, active.id, {
+        status: 'interrupted',
+        activityKey: active.activityKey,
+        resultSummary: '页面刷新或关闭，未记录到活动完成结果',
+        evidenceCountDelta: Math.max(0, evidenceLedgerRef.current.events.length - active.evidenceCountAtStart),
+      }, new Date());
+      if (updated?.changed) {
+        decisionLogRef.current = updated.log;
+        try {
+          saveTeachingDecisionLog(updated.log);
+        } catch {
+          // 页面离开时写存储失败不阻塞卸载；内存状态仍保持未完成，不伪造结果。
+        }
+      }
+      activeDecisionRef.current = null;
+    };
+    window.addEventListener('beforeunload', handlePageLeave);
+    window.addEventListener('pagehide', handlePageLeave);
+    return () => {
+      window.removeEventListener('beforeunload', handlePageLeave);
+      window.removeEventListener('pagehide', handlePageLeave);
+    };
   }, []);
 
   const chooseDecisionFor = useCallback(async (input: Parameters<typeof proposeTeachingCandidates>[0]) => {
@@ -579,7 +677,28 @@ export default function App() {
       return;
     }
     finishSessionRecord();
-  }, [finishSessionRecord, realtime.active]);
+    const active = activeDecisionRef.current;
+    if (active?.kind === 'live_dialogue') {
+      const pkg = activeCourseRef.current;
+      const ref = active.activityKey ? findActivityRef(pkg, active.activityKey) : null;
+      const sentenceIds = ref?.activity.type === 'live_dialogue' ? ref.activity.sentences.map((sentence) => sentence.id) : [];
+      // 用“本次新增的 live exposure 证据”判断本次播放，不能拿历史上已完成的 classroom 状态冒充本次完成。
+      const seenAtStart = new Set(active.evidenceIdsAtStart);
+      const playedThisAttempt = new Set(evidenceLedgerRef.current.events
+        .filter((event) => event.kind === 'exposure' && event.context === 'live'
+          && event.activityKey === active.activityKey && !seenAtStart.has(event.id))
+        .map((event) => event.targetId)
+        .filter((targetId): targetId is string => typeof targetId === 'string'));
+      const playedCount = sentenceIds.filter((sentenceId) => playedThisAttempt.has(sentenceId)).length;
+      const completed = sentenceIds.length > 0 && playedCount === sentenceIds.length;
+      settleActiveDecision(
+        completed ? 'completed' : 'interrupted',
+        completed
+          ? `本次实时句卡 ${playedCount}/${sentenceIds.length} 已完整播放`
+          : `实时课堂结束，本次仅完整播放 ${playedCount}/${sentenceIds.length} 句`,
+      );
+    }
+  }, [finishSessionRecord, realtime.active, settleActiveDecision]);
 
   useEffect(() => () => finishSessionRecord(), [finishSessionRecord]);
 
@@ -662,6 +781,7 @@ export default function App() {
   ), []);
 
   const openPointGame = () => {
+    settleActiveDecision('interrupted', '切换到听词点图，未完成当前活动');
     cancelPendingIdentification();
     stopSpeech();
     clearPendingAssistantMessages();
@@ -678,6 +798,7 @@ export default function App() {
 
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback(() => {
+    const planAtStart = nextLessonPlanRef.current;
     const input = {
       course: activeCourse,
       progress: classroom,
@@ -696,7 +817,9 @@ export default function App() {
         showToast(decision.rationale || '当前课程包里没有可用的听词点图活动。');
         return;
       }
-      recordTeachingDecision(decision, outcome.selection);
+      const planRef = lessonPlanRefForActivity(planAtStart, decision.activityKey) || undefined;
+      const decisionId = recordTeachingDecision(decision, outcome.selection, planRef, 'guided_words');
+      if (planAtStart) rememberLessonPlan(planAtStart, decisionId || undefined);
       cancelPendingIdentification();
       stopSpeech();
       clearPendingAssistantMessages();
@@ -706,22 +829,30 @@ export default function App() {
       setSettingsOpen(false);
       setGuidedLesson(lesson);
     })();
-  }, [activeCourse, ageMonths, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, settings.sessionMinutes, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
+    settleActiveDecision('interrupted', '在完成全部目标前退出导学小课堂');
     setGuidedLesson(null);
     realtime.setLoopPaused(false);
-  }, [realtime.setLoopPaused]);
+  }, [realtime.setLoopPaused, settleActiveDecision]);
 
   const completeGuidedLesson = useCallback((summary: GuidedLessonSummary) => {
+    if (!summary.finished) return;
     const pkg = activeCourseRef.current;
     const current = getClassroomProgress(classroomStoreRef.current, pkg, ageMonths);
-    if (!summary.finished || summary.independentCount !== summary.targetCount || !findActivityRef(pkg, summary.unitId)) return;
+    const completed = summary.independentCount === summary.targetCount && Boolean(findActivityRef(pkg, summary.unitId));
+    settleActiveDecision(
+      completed ? 'completed' : 'incomplete',
+      `独立找对 ${summary.independentCount} / ${summary.targetCount} 个目标词；提示/揭示后 ${summary.supportedCount} 个；总点按 ${summary.totalAttempts} 次`,
+    );
+    if (!completed) return;
     commitClassroom(completeClassroomActivity(current, pkg, summary.unitId, new Date(), ageMonths));
-  }, [ageMonths, commitClassroom]);
+  }, [ageMonths, commitClassroom, settleActiveDecision]);
 
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
+    settleActiveDecision('interrupted', '切换到绘本共读，未完成当前活动');
     cancelPendingIdentification();
     stopSpeech();
     clearPendingAssistantMessages();
@@ -732,7 +863,7 @@ export default function App() {
     const readingRef = guidedActivityForBook(activeCourse, classroom, book.slug);
     const guidedScript = readingRef ? buildGuidedReadingScript(readingRef, bookManifest.books) : null;
     setBookSession({ book, pageIndex, mode: mode === 'guided' && guidedScript ? 'guided' : 'free', guidedScript });
-  }, [activeCourse, bookManifest.books, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, stopSpeech]);
+  }, [activeCourse, bookManifest.books, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, settleActiveDecision, stopSpeech]);
 
   const closeBook = useCallback(() => {
     setBookSession(null);
@@ -747,6 +878,7 @@ export default function App() {
   }, [ageMonths, commitClassroom]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
+    settleActiveDecision('interrupted', '切换到演示物品，未完成当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -760,7 +892,7 @@ export default function App() {
     const assistantMessage: ChatMessage = { id: `demo-assistant-${Date.now()}`, role: 'assistant', text: answer };
     setMessages((current) => [...current.slice(-5), childMessage, assistantMessage]);
     void speakText(answer);
-  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.stop, speakText]);
+  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.stop, settleActiveDecision, speakText]);
 
   const startLive = async () => {
     if (!parentConsent) {
@@ -778,6 +910,7 @@ export default function App() {
     }
     const pkg = activeCourseRef.current;
     const progress = getClassroomProgress(classroomStoreRef.current, pkg, prepared.ageMonths);
+    const planAtStart = nextLessonPlanRef.current;
     const outcome = await chooseDecisionFor({
       course: pkg,
       progress,
@@ -795,7 +928,9 @@ export default function App() {
       showToast(decision.rationale || '当前课程包没有实时对话活动，请使用听词点图或绘本共读。');
       return;
     }
-    recordTeachingDecision(decision, outcome.selection);
+    const planRef = lessonPlanRefForActivity(planAtStart, decision.activityKey) || undefined;
+    const decisionId = recordTeachingDecision(decision, outcome.selection, planRef, 'live_dialogue');
+    if (planAtStart) rememberLessonPlan(planAtStart, decisionId || undefined);
     liveActivityRefRef.current = liveRef;
     const courseContext = courseContextFor(pkg, liveRef.key);
     activeCourseContextRef.current = courseContext;
@@ -838,6 +973,7 @@ export default function App() {
         })),
       });
     } catch (error) {
+      settleActiveDecision('interrupted', '实时课堂未能成功启动');
       showToast(error instanceof Error ? error.message : '启动失败，请再试一次。');
     }
   };
@@ -998,6 +1134,7 @@ export default function App() {
 
   const changeMode = (next: 'live' | 'demo') => {
     if (next === mode) return;
+    settleActiveDecision('interrupted', '切换学习模式，未完成当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -1052,6 +1189,7 @@ export default function App() {
     setParentConsent(accepted);
     saveParentConsent(accepted);
     if (accepted) return;
+    settleActiveDecision('interrupted', '撤销授权，结束当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -1074,6 +1212,7 @@ export default function App() {
     try {
       const json = await file.text();
       importAll(json, window.localStorage);
+      settleActiveDecision('interrupted', '导入备份前结束当前活动');
       clearPendingAssistantMessages();
       cancelPendingIdentification();
       realtime.stop();
@@ -1096,6 +1235,9 @@ export default function App() {
       const restoredDecisions = loadTeachingDecisionLog();
       decisionLogRef.current = restoredDecisions;
       setDecisionLog(restoredDecisions);
+      const restoredPlanHistory = loadLessonPlanHistory();
+      lessonPlanHistoryRef.current = restoredPlanHistory;
+      setLessonPlanHistory(restoredPlanHistory);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -1107,6 +1249,7 @@ export default function App() {
 
   const clearLearning = () => {
     if (!window.confirm('确定清空这台设备上的物品卡、播放次数和最近学习状态吗？此操作无法撤销。')) return;
+    settleActiveDecision('interrupted', '清空学习记忆前结束当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -1123,12 +1266,13 @@ export default function App() {
   const activateCoursePackage = useCallback((id: string) => {
     const next = setActiveCourse(courseLibrary, id);
     if (next === courseLibrary) return;
+    settleActiveDecision('interrupted', '切换课程包，未完成当前活动');
     setCourseLibrary(next);
     setGuidedLesson(null);
     setBookSession(null);
     const selected = getActiveCoursePackage(next, BUILTIN_COURSE);
     showToast(`已切换到《${selected.title}》r${selected.revision}。`);
-  }, [courseLibrary, showToast]);
+  }, [courseLibrary, settleActiveDecision, showToast]);
 
   const importCourseFile = async (file: File) => {
     try {
@@ -1145,6 +1289,7 @@ export default function App() {
         showToast(`导入失败：${result.errors.slice(0, 2).join('；')}`);
         return;
       }
+      settleActiveDecision('interrupted', '导入课程包，未完成当前活动');
       setCourseLibrary(result.library);
       setGuidedLesson(null);
       setBookSession(null);
@@ -1160,6 +1305,7 @@ export default function App() {
       showToast(`导入失败：${result.errors.slice(0, 2).join('；')}`);
       return false;
     }
+    settleActiveDecision('interrupted', '导入教材，未完成当前活动');
     setCourseLibrary(result.library);
     setGuidedLesson(null);
     setBookSession(null);
@@ -1211,6 +1357,22 @@ export default function App() {
     nowMs: clockNow,
     sessionMinutes: settings.sessionMinutes,
   }), [activeCourse, ageMonths, classroom, clockNow, knowledgeStates, settings.sessionMinutes]);
+  nextLessonPlanRef.current = nextLessonPlan;
+  const planOutcomeNotes = useMemo<PlanOutcomeNote[]>(() => decisionLog.entries.flatMap((entry) => (
+    entry.planRef && entry.outcome
+      ? [{
+        planId: entry.planRef.planId,
+        status: entry.outcome.status,
+        resultSummary: entry.outcome.resultSummary,
+        recordedAt: entry.outcome.recordedAt,
+      }]
+      : []
+  )), [decisionLog]);
+  const lessonPlanComparison = useMemo(() => compareLessonPlans(
+    latestStoredPlan(lessonPlanHistory),
+    nextLessonPlan,
+    planOutcomeNotes,
+  ), [lessonPlanHistory, nextLessonPlan, planOutcomeNotes]);
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
@@ -1420,6 +1582,15 @@ export default function App() {
               {nextLessonPlan.pendingDueConceptIds.length > 0 && (
                 <p className="lesson-plan-pending">有 {nextLessonPlan.pendingDueConceptIds.length} 个已到期复习概念未纳入本计划，不视为已复习。</p>
               )}
+              <section className="lesson-plan-comparison" aria-label="计划调整说明" data-relation={lessonPlanComparison.relation}>
+                <div><strong>调整说明</strong><p>{lessonPlanComparison.headline}</p></div>
+                {lessonPlanComparison.changes.length > 0 && (
+                  <details>
+                    <summary>查看计划变化（{lessonPlanComparison.changes.length}）</summary>
+                    <ul>{lessonPlanComparison.changes.map((change, index) => <li key={`${index}-${change}`}>{change}</li>)}</ul>
+                  </details>
+                )}
+              </section>
               <details>
                 <summary>完成标准</summary>
                 <ul>{nextLessonPlan.completionCriteria.slice(0, 4).map((criterion) => <li key={criterion}>{criterion}</li>)}</ul>

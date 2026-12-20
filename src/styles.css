@@ -396,6 +396,14 @@ svg { flex-shrink: 0; }
 .lesson-plan-preview details { color: #7d8e7f; font-size: 8px; }
 .lesson-plan-preview summary { cursor: pointer; color: #637a66; font-weight: 700; }
 .lesson-plan-preview details ul { margin: 4px 0 0; padding-left: 15px; }
+.lesson-plan-comparison { display: grid; gap: 3px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed #dfe8d4; color: #788b7a; font-size: 8px; line-height: 1.5; }
+.lesson-plan-comparison > div { display: flex; align-items: baseline; gap: 5px; }
+.lesson-plan-comparison strong { color: #496652; font-size: 9px; white-space: nowrap; }
+.lesson-plan-comparison p { margin: 0; overflow-wrap: anywhere; }
+.lesson-plan-comparison details { font-size: 8px; }
+.lesson-plan-comparison summary { cursor: pointer; color: #637a66; font-weight: 700; }
+.lesson-plan-comparison ul { margin: 3px 0 0; padding-left: 15px; }
+.lesson-plan-comparison li { overflow-wrap: anywhere; }
 .object-library-summary .evidence-mini { display: flex; flex-wrap: wrap; gap: 5px 9px; margin-top: 6px; color: #7d8e7f; font-size: 9px; }
 .evidence-mini strong { color: #496652; font-weight: 700; }
 .object-library-summary .course-progress-note { color: #91a08f; font-size: 8px; }

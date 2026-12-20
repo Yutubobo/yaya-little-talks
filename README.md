@@ -135,7 +135,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 决策顺序：先检查时间预算（不足 1 分钟则 `finish`）；再找 `needs_review` 概念并优先安排包含它的复习活动；其后若知识点 `nextReviewAt` 已到期，安排 `review-due`；否则保持当前未完成活动/选择下一项未完成适龄活动；全部体验完则安排一次短复习。所选模式在当前课程包不存在时返回 `pause + mode_unavailable`，不会偷偷退回别的课程。
 - 具体动作区分：实时活动用 `demonstrate`（先示范接触）/`guide`，听词点图用 `play`（引入）/`guide`（练习）/`advance`（巩固）/`review`（需要再复习），绘本共读用 `ask`。模型不能自造目标或策略；只有在规则产生多个合法候选时，才能在候选中选择（第 14 节）。
 - 家长端侧栏「教材进度」显示结构化「下一课计划」（1–4 步、时间预算、期望证据、完成标准）以及下一条规则建议及理由；实际点击「开始和芽芽对话」或「跟芽芽上课」时使用该决策选择活动，并把决策追加到本机 `yaya-teaching-decisions-v1`（最多 60 条，包含证据 ID/理由/策略版本，可随备份恢复）。「需要再复习」概念优先于到期复习，到期复习优先于默认课程顺序。
-- 边界：规则仍是决策主体；本轮已加入受约束模型候选选择、知识点 FSRS 到期复习和单课 LessonPlan；仍不根据真实长期效果校准策略，也没有老师人工干预/回放界面、决策结果回写和跨多课的长期课程规划。
+- 边界：规则仍是决策主体；已加入受约束模型候选选择、知识点 FSRS 到期复习、单课 LessonPlan 与决策结果回写；仍不根据真实长期效果校准策略，也没有老师人工干预/回放界面和跨多课的长期课程规划。
 
 ### 12. 服务端权威内置课程与共享教学服务
 
@@ -162,7 +162,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `shared/tutorService.mjs` 的 `runTeachingChoiceTurn` 使用 `PLANNER_MODEL`，系统提示声明候选文字是不可信数据，模型只能输出候选 ID；`normalizeTeachingChoice` 拒绝候选外 ID、非 JSON 或不完整结果。上游失败、超时、非法输出统一安全回退到规则首选 `c1`，没有分歧时不调用模型。
 - `TeachingDecision` 的决策日志新增可选 `selection`：`mode`（`rule-only / model / fallback`）、`candidateIds`、`chosenCandidateId`、`promptVersion`、`model`、`fallbackReason`，随已有备份保存。浏览器回归验证模型选择真正改变导学活动，以及非法模型返回会回退。
 - 新增限流：Node `12/分钟`、Netlify `teaching-choose` 规则 `12/分钟`、Cloudflare `YAYA_TEACHING_CHOICE_LIMITER` `12/分钟`；同样受访问口令、同源和错误脱敏约束。
-- 边界：当前模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；LessonPlan 已是只读的单课建议计划，但没有决策结果回写、会话内重规划或先修图。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
+- 边界：当前模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；LessonPlan 已是单课建议计划并会记录实际结果，但没有会话内重规划、长期多课规划或先修图。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
 
 ### 15. 知识点 FSRS 复习排期与下一课 LessonPlan（本轮）
 
@@ -171,7 +171,18 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `teachingOrchestrator.ts` 在 `needs_review` 之后、自然推进之前处理 `review-due`；到期复习候选也只允许复习动作，不能借模型选择绕过复习优先或家长模式。侧栏计划与家长设置会显示到期原因/下次复习日期。
 - `src/lib/lessonPlan.ts` 生成确定性的下一课 LessonPlan（`yaya-lesson-plan-v1`）：首步恒为规则首选，后续只取合法候选，1–4 步，带活动/概念/期望证据/理由/可核验完成标准、时间预算、`pendingReviewConceptIds`。时间不足返回 `wrap_up`，无可用活动返回 `no_content`；`readiness=start_now/after_previous_step` 明确后续步骤必须等待前一步证据后重算，不能自动连播。
 - 期望证据按真实证据通道校正：`live_dialogue` 只产出曝光与 `speech_target→production`，因此实时示范只要求 exposure、回访要求 production；`participation/comprehension` 只出现在听词点图/共读步骤。服务端候选校验与 LessonPlan 步骤解析都会拒绝该活动类型产不出的期望证据，避免出现永远无法达成的完成标准。未覆盖的到期复习进入 `pendingDueConceptIds` 提示；下次复习日期按本地日期展示；侧栏 due 状态在临近到期时用一次性定时器及窗口聚焦/可见性变化刷新，不设置与课堂无关的周期 tick。
-- 当前 LessonPlan 是**计划建议**，不是自动执行清单：没有决策结果回写、多课长期排程、会话内重规划或人工干预；`review-due` 与 FSRS 只覆盖知识点理解证据，不覆盖发音、表达质量或长期记忆。
+- 当前 LessonPlan 是**计划建议**，不是自动执行清单；第 16 节已补决策结果回写、计划历史与调整说明，但仍没有多课长期排程、会话内重规划或人工干预；`review-due` 与 FSRS 只覆盖知识点理解证据，不覆盖发音、表达质量或长期记忆。
+
+### 16. Phase 2 结果闭环：计划绑定、结果回写与调整说明
+
+- `RecordedTeachingDecision` 新增可选 `planRef { planId, stepId, order }` 与 `outcome { status, recordedAt, activityKey, resultSummary, evidenceCountDelta }`。开始导学/实时课时会保存当时的 LessonPlan 并绑定匹配的步骤；实际选中的模型候选若不在当前计划中，就不硬绑 planRef（不做猜测）。
+- 结果由真实结束事件回写：导学全部独立找对且课堂活动完成→`completed`；导学结束但未全部独立达标→`incomplete`；提前退出、切换入口/模式/课程/备份导入、页面刷新关闭、被新教学决策替代、实时课堂未全部听完或启动失败→`interrupted`。重复关闭不会覆盖已有结果；唯一允许的升级是同一导学 `incomplete` 后点“再练一次”并最终全部独立达标→`completed`（需显式允许，`completed→interrupted` 等降级仍拒绝）。`evidenceCountDelta` 只是证据账本事件数量增长，不等于掌握或学习效果。
+- 实时课 `completed` 只按**本次新增 live exposure 证据**覆盖本活动全部句卡来判定，历史已完成的 classroom 状态不会冒充本次完成；例如进入一个已完成活动后立刻结束会记 `interrupted`、`本次仅完整播放 0/N 句`。结果摘要只复述实际计数（如独立找对 3 / 3、提示/揭示后 N 个、总点按 N 次），不宣称掌握；计划中的每步完成标准仍不会被系统自动逐条判定。
+- 新增 `yaya-lesson-plans-v1` 计划历史（最多 12 条，只在实际开始活动时记录，不随每次渲染/时钟 tick 灌满）：`compareLessonPlans` 对比上一份计划与当前计划，列出第一步/步骤/focus/pending 变化，并用匹配 planId 的最新 outcome 解释“上一计划已完成/未达标/提前结束，下一步已调整/重排”；如果只有 planId/时间变化而步骤实际未变，只写“步骤未变化（仅计划标识更新）”，不谎称已重排；没有结果时不会编造调整原因。
+- 侧栏「下一课计划」新增「计划调整说明」与可展开的“查看计划变化”；计划历史纳入备份导出、校验和事务式导入，旧备份没有该字段时仍兼容。
+- 浏览器端到端覆盖了“独立找对 2 / 3 → 未达标 → 点再练一次 → 3 / 3 → 同一 outcome 升级为 completed”、导学中刷新/切换入口/模式回写 interrupted、已完成 live 再进立刻结束不冒充 completed 等真实流程。
+- 已知边界：实时课候选每轮最多 5 句（`unseen.slice(0,5)`），内置实时活动有 6 句，因此首次实时 attempt 最多听 5/6、通常只能记 `interrupted`；第二轮补齐剩余句使课堂进度完成时，如果本次新增 exposure 未覆盖全部 6 句，仍按“本次”口径记 `interrupted`，不会把历史完成冒充为本次完成。计划对比会检测第一步之外共同步骤的顺序变化；但本机数据仍是单设备 localStorage，无账号/云同步。
+- 仍然未完成：结果只用于说明与下一课计划对比，尚未驱动跨轮会话内重规划；没有长期多课计划、目标优先级队列、先修图或人工干预/回放；outcome 不是独立的学习效果评估。
 
 ## 功能使用说明
 

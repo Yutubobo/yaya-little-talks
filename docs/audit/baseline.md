@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-20 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 603KB，Vite 给出 >500KB 非阻断提示）。
-- Node 测试：311 个通过，0 失败（新增知识点 FSRS 排期 13 项、LessonPlan 17 项、到期复习/候选与证据通道测试）。
-- Playwright：81 个通过，0 失败（新增侧栏下一课计划、FSRS 到期复习进入导学与下次复习日期显示用例）。
+- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 620KB，Vite 给出 >500KB 非阻断提示）。
+- Node 测试：350 个通过，0 失败（新增结果回写日志 14 项、计划历史与对比 25 项，以及 FSRS/LessonPlan/备份回归）。
+- Playwright：87 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级与计划调整说明 6 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -65,13 +65,14 @@ npm run test:ui
 - CI：`.github/workflows/ci.yml` 在 push/PR 运行 `npm ci`、`npm test`、`npm run build` 和 Playwright Chromium 回归；CI 环境带一次自动重试，失败时上传 `playwright-report` 与 `test-results` 7 天。
 - TXT/Markdown 教材导入 MVP：`textbookImport.ts` 受控解析 `# 单元`/`## 课`/`### 听一听`/`### 听词点图`，带行号拒绝 HTML、控制字符、普通段落、非法句长/optionId/重复项；家长面板可粘贴或读文件、编辑元数据、确认权利、预览后导入为版本化课程并自动递增版本。仅本地、仅实时对话/听词点图，不支持 PDF/OCR、图片/音频或 `guided_reading`。
 - 受约束的模型教学决策：`proposeTeachingCandidates` 只在存在多个合法复习候选时给模型选择；`/api/teaching/choose` 服务端重验课程/活动/年龄/动作/概念与安全标记；非法、超时或上游失败回退规则 c1；`selection` 记录选择来源与回退原因。新增 Node 12/min、Netlify 12/min、Cloudflare limiter 配置；旧活动/句卡单候选路径不调用模型。
-- 知识点 FSRS 与下一课 LessonPlan：`knowledgeReview.ts` 仅重放 comprehension 证据派生 `nextReviewAt`，不写 KnowledgeStatus/mastery；`review-due` 位于 `needs_review` 之后并只能选复习候选。`lessonPlan.ts` 生成确定性 1–4 步单课计划（时间预算、期望证据、完成标准、pendingReview/pendingDue、start_now/after_previous_step），侧栏展示，Settings 显示本地下次复习日期。独立复核发现并修正了 live 完成标准要求不可达 participation/comprehension 的阻断问题：期望证据按真实活动通道映射（live 仅 exposure/production），LessonPlan 与服务端候选都拒绝不可达证据；另修极端时间戳溢出、30 秒/聚焦时钟刷新与 pendingDue 透明提示。
+- 知识点 FSRS 与下一课 LessonPlan：`knowledgeReview.ts` 仅重放 comprehension 证据派生 `nextReviewAt`，不写 KnowledgeStatus/mastery；`review-due` 位于 `needs_review` 之后并只能选复习候选。`lessonPlan.ts` 生成确定性 1–4 步单课计划（时间预算、期望证据、完成标准、pendingReview/pendingDue、start_now/after_previous_step），侧栏展示，Settings 显示本地下次复习日期。独立复核发现并修正了 live 完成标准要求不可达 participation/comprehension 的阻断问题：期望证据按真实活动通道映射（live 仅 exposure/production），LessonPlan 与服务端候选都拒绝不可达证据；另修极端时间戳溢出、临近到期一次性定时器/聚焦刷新与 pendingDue 透明提示。
+- Phase 2 结果闭环：`RecordedTeachingDecision` 增加 `planRef` 与 `outcome`；`recordTeachingDecisionOutcome` 不可变、默认不覆盖已有结果（仅显式允许 incomplete→completed 的“再练一次”单向升级），导学完成/未达标/退出、切换入口或模式/课程、刷新关闭、实时结束/启动失败/被替代分别回写 completed/incomplete/interrupted，`evidenceCountDelta` 仅是证据事件增量。独立复核发现并修正：实时 completed 曾把历史已完成活动误当本次完成，现只按本次新增 live exposure 覆盖全部句卡判定；切换/刷新不再悬空；计划对比在仅 planId/时间变化时不再谎称已重排。新 `lessonPlanHistory.ts` 保存最近 12 份实际开始的计划，`compareLessonPlans` 按步骤/focus/pending 差异与匹配 outcome 生成“计划调整说明”；历史纳入备份导出/校验/事务导入，旧备份兼容、坏计划拒绝且不改数据。
 
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。
 - 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown 文本 MVP；仍未实现 PDF/EPUB/DOCX/OCR、文件上传解析服务、页码章节来源保留、逐项修订、向量索引；不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
-- Phase 2 仍未完成：LessonPlan 持久化与决策结果回写、长期多课规划、会话内重规划、先修关系、人工干预/回放；模型只在多合法复习候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
+- Phase 2 仍未完成：outcome 尚未驱动会话内重规划、长期多课规划、先修关系、人工干预/回放；完成标准仍是文字标准而非逐步自动判定；模型只在多合法复习候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
 - 详细核对与后续顺序见 [`requirements-gap.md`](requirements-gap.md)。
 - `KnowledgeState` 是本机确定性规则 v1，尚未接真实教学实验校准；没有云端学生档案、家庭多租户、同步、删除/保留后台。
 - 声音守护为本机启发式 MVP，只覆盖实时麦克风流；阈值需实机标定，未验证真实哭声/脏话识别准确率。

@@ -1,0 +1,260 @@
+import { expect, test, type Page } from '@playwright/test';
+import { installRealtimeHarness, startRealtime } from './realtimeHarness';
+import { createBuiltinCoursePackage } from '../src/lib/builtinCourse';
+import { flattenCourseActivities } from '../src/lib/coursePackage';
+import {
+  CLASSROOM_STORAGE_KEY,
+  completeClassroomActivity,
+  createClassroomProgress,
+  emptyClassroomStore,
+  setClassroomProgress,
+} from '../src/lib/classroom';
+
+async function readLatestDecision(page: Page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.at(-1) || null);
+}
+
+async function readPlanHistory(page: Page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('yaya-lesson-plans-v1') || '{}'));
+}
+
+test('导学完成后回写 completed、绑定计划步骤，并在侧栏解释下一步调整', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  const comparison = page.getByRole('region', { name: '计划调整说明' });
+  await expect(comparison).toContainText('首次生成下一课计划');
+
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const started = await readLatestDecision(page);
+  expect(started.outcome).toBeUndefined();
+  expect(started.planRef).toMatchObject({
+    order: 2,
+    stepId: `${started.planRef.planId}:step-2`,
+  });
+  const history = await readPlanHistory(page);
+  expect(history.version).toBe(1);
+  expect(history.plans).toHaveLength(1);
+  expect(history.plans[0].plan.planId).toBe(started.planRef.planId);
+  expect(history.plans[0].decisionId).toBe(started.id);
+
+  const pick = (name: string) => lesson.getByRole('button', { name, exact: true });
+  await expect(pick('milk')).toBeEnabled();
+  await pick('milk').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('mouth')).toBeEnabled();
+  await pick('mouth').click();
+  await expect(lesson).toContainText('All done!');
+  await expect(lesson).toContainText('独立找对 3 / 3 个目标词');
+
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('completed');
+  const finished = await readLatestDecision(page);
+  expect(finished.planRef).toEqual(started.planRef);
+  expect(finished.outcome).toMatchObject({ status: 'completed', activityKey: started.decision.activityKey });
+  expect(finished.outcome.resultSummary).toContain('独立找对 3 / 3 个目标词');
+  expect(finished.outcome.resultSummary).toContain('总点按 3 次');
+  expect(finished.outcome.evidenceCountDelta).toBeGreaterThanOrEqual(3);
+
+  await expect(comparison).toHaveAttribute('data-relation', 'changed');
+  await expect(comparison).toContainText('上一计划已完成，下一步已调整');
+  await comparison.locator('summary').filter({ hasText: '查看计划变化' }).click();
+  await expect(comparison).toContainText('上一计划已完成：独立找对 3 / 3 个目标词');
+  await expect(comparison).toContainText('已根据新证据重算下一步');
+
+  await lesson.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(lesson).toHaveCount(0);
+  const afterClose = await readLatestDecision(page);
+  expect(afterClose.outcome).toEqual(finished.outcome);
+  expect((await readPlanHistory(page)).plans).toHaveLength(1);
+
+  // 刷新后计划历史、决策结果与调整说明都应保留。
+  await page.reload();
+  await expect(page.getByRole('region', { name: '计划调整说明' })).toContainText('上一计划已完成');
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('completed');
+});
+
+test('提前退出导学不会伪造完成：回写 interrupted 并在调整说明中如实提示', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const started = await readLatestDecision(page);
+
+  await lesson.getByRole('button', { name: '退出导学小课堂' }).click();
+  await expect(lesson).toHaveCount(0);
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const ended = await readLatestDecision(page);
+  expect(ended.planRef).toEqual(started.planRef);
+  expect(ended.outcome).toMatchObject({
+    status: 'interrupted',
+    activityKey: started.decision.activityKey,
+    resultSummary: '在完成全部目标前退出导学小课堂',
+  });
+  expect(ended.outcome.evidenceCountDelta).toBeGreaterThanOrEqual(0);
+
+  const comparison = page.getByRole('region', { name: '计划调整说明' });
+  await expect(comparison).toContainText(/上一计划提前结束/);
+  await comparison.locator('summary').filter({ hasText: '查看计划变化' }).click();
+  await expect(comparison).toContainText('提前结束：在完成全部目标前退出导学小课堂');
+  await expect(comparison).toContainText('未取得预期证据，本次未改变下一步计划');
+
+  // 仅时间/计划标识因窗口聚焦刷新而改变时，不能把未变化的步骤说成“已重排”。
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(comparison).toContainText('上一计划提前结束，步骤未变化（仅计划标识更新）');
+  await expect(comparison).toContainText('未取得预期证据，步骤未变化（仅计划标识更新）');
+  await expect(comparison).not.toContainText('计划已重排');
+});
+
+test('实时课堂结束会回写 interrupted，并关联到计划的实时步骤', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await startRealtime(page);
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(1);
+  const started = await readLatestDecision(page);
+  expect(started.outcome).toBeUndefined();
+  expect(started.planRef.stepId).toBe(`${started.planRef.planId}:step-1`);
+  expect((await readPlanHistory(page)).plans.at(-1).plan.planId).toBe(started.planRef.planId);
+
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeVisible();
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const ended = await readLatestDecision(page);
+  expect(ended.planRef).toEqual(started.planRef);
+  expect(ended.outcome).toMatchObject({ status: 'interrupted', activityKey: started.decision.activityKey });
+  expect(ended.outcome.resultSummary).toMatch(/实时课堂结束，本次仅完整播放 \d+\/\d+ 句/);
+  expect(ended.outcome.evidenceCountDelta).toBeGreaterThanOrEqual(0);
+
+  const comparison = page.getByRole('region', { name: '计划调整说明' });
+  await expect(comparison).toContainText(/上一计划提前结束/);
+  await comparison.locator('summary').filter({ hasText: '查看计划变化' }).click();
+  await expect(comparison).toContainText('提前结束：实时课堂结束');
+});
+
+test('已完成的实时活动再次进入后立即结束，不会把历史完成冒充成本次 completed', async ({ page }) => {
+  const pkg = createBuiltinCoursePackage();
+  const liveRefs = flattenCourseActivities(pkg).filter((ref) => (
+    ref.activity.type === 'live_dialogue' && ref.minMonths <= 23 && ref.maxMonths >= 23
+  ));
+  let progress = createClassroomProgress(pkg);
+  liveRefs.forEach((ref, index) => {
+    progress = completeClassroomActivity(progress, pkg, ref.key, new Date(Date.UTC(2026, 11, 19, 1, index)), 23);
+  });
+  const store = setClassroomProgress(emptyClassroomStore(), progress);
+  await installRealtimeHarness(page);
+  await page.addInitScript((seed) => {
+    localStorage.setItem('yaya-classroom-v1', JSON.stringify(seed));
+  }, store);
+  await startRealtime(page);
+  await expect.poll(async () => (await readLatestDecision(page))?.decision?.activityKey).toBeTruthy();
+  const started = await readLatestDecision(page);
+  const key = started.decision.activityKey as string;
+  expect(liveRefs.some((ref) => ref.key === key)).toBe(true);
+  const classroomStatus = await page.evaluate((activityKey) => {
+    const raw = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
+    const match = raw.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');
+    return match?.activities?.[activityKey]?.status;
+  }, key);
+  expect(classroomStatus).toBe('completed');
+
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeVisible();
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const ended = await readLatestDecision(page);
+  expect(ended.outcome).toMatchObject({ status: 'interrupted', activityKey: key });
+  expect(ended.outcome.resultSummary).toMatch(/实时课堂结束，本次仅完整播放 0\/\d+ 句/);
+  expect(ended.outcome.resultSummary).not.toContain('已完整播放');
+});
+
+test('导学中刷新会把未完成尝试如实回写 interrupted，不再永久悬空', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const started = await readLatestDecision(page);
+  expect(started.outcome).toBeUndefined();
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toHaveCount(0);
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const ended = await readLatestDecision(page);
+  expect(ended.planRef).toEqual(started.planRef);
+  expect(ended.outcome).toMatchObject({
+    status: 'interrupted',
+    activityKey: started.decision.activityKey,
+    resultSummary: '页面刷新或关闭，未记录到活动完成结果',
+  });
+  const comparison = page.getByRole('region', { name: '计划调整说明' });
+  await expect(comparison).toContainText(/上一计划提前结束/);
+  await comparison.locator('summary').filter({ hasText: '查看计划变化' }).click();
+  await expect(comparison).toContainText('提前结束：页面刷新或关闭，未记录到活动完成结果');
+});
+
+test('导学未全部达标后点“再练一次”，最终全部独立达标会把同一 outcome 升级为 completed', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const started = await readLatestDecision(page);
+  const pick = (name: string) => lesson.getByRole('button', { name, exact: true });
+
+  // milk 连续两次没有独立找对（第一次点错后揭示；第二次提示下找到），最终只独立找对 2 / 3。
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('milk').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('mouth')).toBeEnabled();
+  await pick('mouth').click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(lesson).toContainText('All done!');
+  await expect(lesson).toContainText('独立找对 2 / 3 个目标词');
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('incomplete');
+  const incomplete = await readLatestDecision(page);
+  expect(incomplete.planRef).toEqual(started.planRef);
+  expect(incomplete.outcome.resultSummary).toContain('独立找对 2 / 3 个目标词');
+  expect(incomplete.outcome.resultSummary).toContain('提示/揭示后 1 个');
+
+  await lesson.getByRole('button', { name: '再练一次' }).click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('milk').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('mouth')).toBeEnabled();
+  await pick('mouth').click();
+  await expect(lesson).toContainText('All done!');
+  await expect(lesson).toContainText('独立找对 3 / 3 个目标词');
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('completed');
+  const upgraded = await readLatestDecision(page);
+  expect(upgraded.id).toBe(incomplete.id);
+  expect(upgraded.planRef).toEqual(incomplete.planRef);
+  expect(upgraded.outcome.status).toBe('completed');
+  expect(upgraded.outcome.resultSummary).toContain('独立找对 3 / 3 个目标词');
+  expect(upgraded.outcome.recordedAt > incomplete.outcome.recordedAt).toBe(true);
+  expect(upgraded.outcome.evidenceCountDelta).toBeGreaterThan(incomplete.outcome.evidenceCountDelta);
+  await expect.poll(() => page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
+    const progress = store.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');
+    return progress?.activities?.['unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-words']?.status;
+  })).toBe('completed');
+});

@@ -20,6 +20,8 @@ export const TEACHING_DECISION_STORAGE_KEY = 'yaya-teaching-decisions-v1';
 export const TEACHING_DECISION_VERSION = 1 as const;
 export const MAX_TEACHING_DECISIONS = 60;
 export const MIN_REMAINING_SESSION_MS = 60_000;
+export const MAX_RESULT_SUMMARY_LENGTH = 500;
+export const MAX_EVIDENCE_COUNT_DELTA = 100_000;
 
 export type TeachingAction = 'demonstrate' | 'ask' | 'guide' | 'play' | 'review' | 'change_strategy' | 'advance' | 'pause' | 'finish';
 
@@ -56,6 +58,38 @@ export interface TeachingCandidate {
 
 export type TeachingChoiceMode = 'rule-only' | 'model' | 'fallback';
 
+export type TeachingDecisionOutcomeStatus = 'completed' | 'incomplete' | 'interrupted';
+
+// 决策与生成它的 LessonPlan 步骤之间的绑定；不从缺失字段推断绑定。
+export interface TeachingPlanRef {
+  planId: string;
+  stepId: string;
+  order: number;
+}
+
+// 一次活动尝试结束后的结果回写；recordedAt 与 activityKey 由 recordTeachingDecisionOutcome 统一确定。
+export interface TeachingDecisionOutcome {
+  status: TeachingDecisionOutcomeStatus;
+  recordedAt: string;
+  activityKey: string | null;
+  resultSummary: string;
+  evidenceCountDelta: number;
+}
+
+// recordTeachingDecisionOutcome 的输入；activityKey 缺省或为 null 时沿用决策里的活动键。
+export interface TeachingDecisionOutcomeDraft {
+  status: TeachingDecisionOutcomeStatus;
+  activityKey?: string | null;
+  resultSummary: string;
+  evidenceCountDelta?: number;
+}
+
+// 仅“未全部达标后在同一导学里再练并最终全部达标”这一条单向升级允许；
+// 其他已有 outcome 默认仍不可覆盖。
+export interface RecordTeachingDecisionOutcomeOptions {
+  allowIncompleteToCompleted?: boolean;
+}
+
 export interface TeachingDecisionSelection {
   mode: TeachingChoiceMode;
   candidateIds: string[];
@@ -70,6 +104,8 @@ export interface RecordedTeachingDecision {
   recordedAt: string;
   decision: TeachingDecision;
   selection?: TeachingDecisionSelection;
+  planRef?: TeachingPlanRef;
+  outcome?: TeachingDecisionOutcome;
 }
 
 export interface TeachingDecisionLog {
@@ -385,7 +421,7 @@ function sanitizeSelection(value: unknown): TeachingDecisionSelection | undefine
   const raw = value as Record<string, unknown>;
   if (!['rule-only', 'model', 'fallback'].includes(String(raw.mode))) return undefined;
   const candidateIds = Array.isArray(raw.candidateIds)
-    ? raw.candidateIds.filter((item): item is string => typeof item === 'string' && /^c\d+$/.test(item)).slice(0, 4)
+    ? raw.candidateIds.filter((item): item is string => typeof item === 'string' && /^c\d{1,9}$/.test(item)).slice(0, 4)
     : [];
   const chosenCandidateId = typeof raw.chosenCandidateId === 'string' ? raw.chosenCandidateId.slice(0, 10) : '';
   if (!candidateIds.length || !candidateIds.includes(chosenCandidateId)) return undefined;
@@ -399,22 +435,143 @@ function sanitizeSelection(value: unknown): TeachingDecisionSelection | undefine
   };
 }
 
-export function appendTeachingDecision(log: TeachingDecisionLog, decision: TeachingDecision, now = new Date(), selection?: TeachingDecisionSelection): { log: TeachingDecisionLog; entry: RecordedTeachingDecision } | null {
+function isOutcomeStatus(value: unknown): value is TeachingDecisionOutcomeStatus {
+  return value === 'completed' || value === 'incomplete' || value === 'interrupted';
+}
+
+// planRef 必须完整合法：planId 非空且 ≤200、stepId 非空且 ≤260、order 是 1–20 的整数。
+// 不裁剪成“看起来合法”的错绑定；任何一项不合法就整段不写入（migrate 时只丢弃 planRef，保留 entry）。
+function sanitizePlanRef(value: unknown): TeachingPlanRef | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (typeof raw.planId !== 'string' || typeof raw.stepId !== 'string') return undefined;
+  const planId = raw.planId.trim();
+  const stepId = raw.stepId.trim();
+  if (!planId || planId.length > 200 || !stepId || stepId.length > 260) return undefined;
+  const order = raw.order;
+  if (typeof order !== 'number' || !Number.isInteger(order) || order < 1 || order > 20) return undefined;
+  return { planId, stepId, order };
+}
+
+function clampEvidenceCountDelta(value: number): number {
+  return Math.max(0, Math.min(MAX_EVIDENCE_COUNT_DELTA, Math.trunc(value)));
+}
+
+// 迁移时保留合法 outcome：status/recordedAt/resultSummary 必须有效，否则整段丢弃。
+// activityKey 缺省或 null 归 null、delta 缺省归 0（不虚报证据）；字符串统一裁剪到上限。
+function sanitizeOutcome(value: unknown): TeachingDecisionOutcome | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (!isOutcomeStatus(raw.status)) return undefined;
+  const recordedAt = validDate(raw.recordedAt);
+  if (!recordedAt) return undefined;
+  if (typeof raw.resultSummary !== 'string') return undefined;
+  const resultSummary = raw.resultSummary.trim().slice(0, MAX_RESULT_SUMMARY_LENGTH);
+  if (!resultSummary) return undefined;
+  let activityKey: string | null = null;
+  if (raw.activityKey !== undefined && raw.activityKey !== null) {
+    if (typeof raw.activityKey !== 'string') return undefined;
+    activityKey = raw.activityKey.trim().slice(0, 260) || null;
+  }
+  let evidenceCountDelta = 0;
+  if (raw.evidenceCountDelta !== undefined) {
+    if (typeof raw.evidenceCountDelta !== 'number' || !Number.isFinite(raw.evidenceCountDelta)) return undefined;
+    evidenceCountDelta = clampEvidenceCountDelta(raw.evidenceCountDelta);
+  }
+  return { status: raw.status, recordedAt: recordedAt.toISOString(), activityKey, resultSummary, evidenceCountDelta };
+}
+
+export function appendTeachingDecision(
+  log: TeachingDecisionLog,
+  decision: TeachingDecision,
+  now = new Date(),
+  selection?: TeachingDecisionSelection,
+  planRef?: TeachingPlanRef,
+): { log: TeachingDecisionLog; entry: RecordedTeachingDecision } | null {
   if (Number.isNaN(now.getTime())) return null;
   const sanitized = sanitizeDecision(decision);
   if (!sanitized) return null;
+  const sanitizedPlanRef = sanitizePlanRef(planRef);
   const seq = Math.max(1, Math.min(MAX_SEQ, Math.floor(log.nextSeq) || 1));
   const entry: RecordedTeachingDecision = {
     id: `td-${now.getTime().toString(36)}-${seq.toString(36)}`,
     recordedAt: now.toISOString(),
     decision: sanitized,
     ...(selection ? { selection: sanitizeSelection(selection) } : {}),
+    ...(sanitizedPlanRef ? { planRef: sanitizedPlanRef } : {}),
   };
   if (entry.selection === undefined) delete entry.selection;
   return {
     entry,
     log: { version: TEACHING_DECISION_VERSION, nextSeq: seq >= MAX_SEQ ? MAX_SEQ : seq + 1, entries: [...log.entries, entry].slice(-MAX_TEACHING_DECISIONS) },
   };
+}
+
+/**
+ * 回写一次教学决策的执行结果；默认只向目标 entry 追加 outcome，绝不改写已有结果。
+ *
+ * - decisionId 不存在/为空、status/summary/delta 非法、activityKey 与决策不匹配、now 非法时返回 null，不修改日志。
+ * - 目标 entry 已有 outcome 时，合法重复调用幂等返回 { log, entry, changed: false }，原 outcome 与引用均不变。
+ * - 仅当 options.allowIncompleteToCompleted 为 true 且旧结果是 incomplete、新结果是 completed 时，
+ *   允许把同一次导学“再练一次后全部达标”升级为 completed；completed→interrupted 等降级仍拒绝。
+ * - 成功时不可变地返回新 log 与新 entry，changed 为 true；summary 去空白并截断 500 字，
+ *   delta 缺省 0 并 clamp 成 0..100000 的整数；activityKey 缺省/null 时沿用决策中的活动键。
+ */
+export function recordTeachingDecisionOutcome(
+  log: TeachingDecisionLog,
+  decisionId: string,
+  draft: TeachingDecisionOutcomeDraft,
+  now = new Date(),
+  options?: RecordTeachingDecisionOutcomeOptions,
+): { log: TeachingDecisionLog; entry: RecordedTeachingDecision; changed: boolean } | null {
+  if (!log || typeof log !== 'object' || !Array.isArray(log.entries)) return null;
+  if (typeof decisionId !== 'string') return null;
+  const id = decisionId.trim();
+  if (!id || id.length > 100) return null;
+  const target = log.entries.find((entry) => entry && typeof entry === 'object' && entry.id === id);
+  if (!target) return null;
+  if (!target.decision || typeof target.decision !== 'object') return null;
+  if (!(now instanceof Date) || Number.isNaN(now.getTime())) return null;
+  if (!draft || typeof draft !== 'object' || Array.isArray(draft)) return null;
+  if (!isOutcomeStatus(draft.status)) return null;
+  if (typeof draft.resultSummary !== 'string') return null;
+  const resultSummary = draft.resultSummary.trim().slice(0, MAX_RESULT_SUMMARY_LENGTH);
+  if (!resultSummary) return null;
+
+  const decisionActivityKey = typeof target.decision.activityKey === 'string' ? target.decision.activityKey : null;
+  let activityKey = decisionActivityKey;
+  if (draft.activityKey !== undefined && draft.activityKey !== null) {
+    if (typeof draft.activityKey !== 'string') return null;
+    const explicitActivityKey = draft.activityKey.trim().slice(0, 260);
+    // 决策已绑定活动时，只接受同一个活动键，防止把结果写错到别的活动上。
+    if (decisionActivityKey !== null && explicitActivityKey !== decisionActivityKey) return null;
+    activityKey = explicitActivityKey || decisionActivityKey;
+  }
+
+  let evidenceCountDelta = 0;
+  if (draft.evidenceCountDelta !== undefined) {
+    if (typeof draft.evidenceCountDelta !== 'number' || !Number.isFinite(draft.evidenceCountDelta)) return null;
+    evidenceCountDelta = clampEvidenceCountDelta(draft.evidenceCountDelta);
+  }
+
+  const outcome: TeachingDecisionOutcome = {
+    status: draft.status,
+    recordedAt: now.toISOString(),
+    activityKey,
+    resultSummary,
+    evidenceCountDelta,
+  };
+
+  if (target.outcome !== undefined && target.outcome !== null) {
+    if (target.outcome.status === outcome.status) return { log, entry: target, changed: false };
+    const canUpgrade = options?.allowIncompleteToCompleted === true
+      && target.outcome.status === 'incomplete' && outcome.status === 'completed';
+    if (!canUpgrade) return { log, entry: target, changed: false };
+  }
+
+  const entry: RecordedTeachingDecision = { ...target, outcome };
+  const entries = log.entries.map((item) => (item === target ? entry : item));
+  return { log: { ...log, entries }, entry, changed: true };
 }
 
 export function migrateTeachingDecisionLog(input: unknown): TeachingDecisionLog {
@@ -434,9 +591,18 @@ export function migrateTeachingDecisionLog(input: unknown): TeachingDecisionLog 
     const recordedAt = validDate(entry.recordedAt);
     const decision = sanitizeDecision(entry.decision);
     const selection = sanitizeSelection(entry.selection);
+    const planRef = sanitizePlanRef(entry.planRef);
+    const outcome = sanitizeOutcome(entry.outcome);
     if (!id || !recordedAt || !decision || ids.has(id)) continue;
     ids.add(id);
-    entries.push({ id, recordedAt: recordedAt.toISOString(), decision, ...(selection ? { selection } : {}) });
+    entries.push({
+      id,
+      recordedAt: recordedAt.toISOString(),
+      decision,
+      ...(selection ? { selection } : {}),
+      ...(planRef ? { planRef } : {}),
+      ...(outcome ? { outcome } : {}),
+    });
   }
   const nextSeq = typeof raw.nextSeq === 'number' && Number.isFinite(raw.nextSeq) ? Math.max(1, Math.min(MAX_SEQ, Math.floor(raw.nextSeq))) : entries.length + 1;
   return { version: TEACHING_DECISION_VERSION, nextSeq, entries };
