@@ -1,0 +1,32 @@
+name: Diagnose prior CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  fetch-log:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch failed job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p ci-diagnostics
+          gh api repos/Yutubobo/yaya-little-talks/actions/jobs/156217854432/logs > ci-diagnostics/run7-test-ui.log || true
+          wc -c ci-diagnostics/run7-test-ui.log
+          cp ci-diagnostics/run7-test-ui.log ci-diagnostics/tail.txt || true
+          tail -c 30000 ci-diagnostics/run7-test-ui.log > ci-diagnostics/tail.txt || true
+      - name: Publish diagnostic branch
+        run: |
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout -b ci-diagnostics
+          git add ci-diagnostics
+          git commit -m "ci: capture failed Playwright job log"
+          git push origin ci-diagnostics
