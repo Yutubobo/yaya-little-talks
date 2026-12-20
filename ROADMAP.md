@@ -72,7 +72,7 @@
 
 ### G. 服务端权威内置课程与共享教学服务（本轮）
 
-- **远端推送现状**：尝试 `git push origin main`，当前环境没有 GitHub 用户名/令牌，返回 `could not read Username ... terminal prompts disabled`；提交仍在本地 `main`，GitHub Actions 尚未在远端实际运行。
+- **远端推送与 CI 现状**：已通过仓库专用 Deploy Key（SSH over 443）把本地 `main` 推送到 `https://github.com/Yutubobo/yaya-little-talks`；首次 GitHub Actions `CI` 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过（`ubuntu-latest`、Node 24：`npm ci` → `npm test` → `npm run build` → 安装 Chromium → `npm run test:ui`）。之后每次推送 `main` 都会自动触发同一 CI。
 - 新增 `shared/tutorService.mjs`（`runPlanTurn` / `runTalkTurn`）：规划、对话、课程上下文解析、回退与错误语义统一在两入口共享的教学服务中；Node 与 Netlify/Cloudflare 入口只保留 HTTP/JSON、限流、口令、CORS 适配，重复业务编排已收敛。
 - 新增 `shared/courseAuthority.mjs`：内置课程实时上下文由服务端目录按 `packageId + revision + activityKey + 年龄` 解析并生成候选；调用方提供的 `sentenceCandidates` 被忽略。TALKER 计划必须属于解析出的实时活动句或服务端内置参考句型库，伪造句卡直接 400 且不调用模型。
 - 本机导入课程包：客户端随实时上下文携带包信封，服务端每次请求重新做完整课程包校验（许可、署名、结构、活动类型、版本、月龄），只从对应 `live_dialogue` 活动生成候选，再返回不含完整包正文的课程描述。plan/talk JSON 限制提高到 256KB/512KB。

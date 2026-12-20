@@ -60,7 +60,7 @@ npm run test:ui
 - 本机数据最小化：安全事件/学习证据都不保存原始转写、音频或视频。
 - 规则教学总控 v1：`teachingOrchestrator.ts` 根据 `needs_review`、当前活动、年龄和剩余时长产出可追溯 `TeachingDecision`；实际实时/导学入口与侧栏建议使用它，决策日志可备份。显式 transfer 事件、旧曝光迁移、证据门控脚手架已补齐。
 - 共享教学业务服务：`shared/tutorService.mjs` 承接两入口的 plan/talk 编排；`shared/courseAuthority.mjs` 对内置课程按服务端目录解析候选，对本机包每次请求重新校验；客户端请求已带 `courseContext`，`/api/plan` JSON 限制提高到 256KB、talk 512KB；新增 `/api/course-catalog` 轻量目录。
-- 远端推送尝试：当前执行环境没有 GitHub 凭据，`git push` 返回无法读取用户名；远端仓库与 GitHub Actions 尚未更新/运行。
+- 远端同步与 GitHub Actions：通过仓库专用 SSH Deploy Key 已把 `main` 推送到 `Yutubobo/yaya-little-talks`；首次 CI 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过（Node 24、`npm ci`、269 个 Node 测试、构建、Chromium、75 个 Playwright 测试）。后续推送会自动触发 `CI` 工作流。
 - CI：`.github/workflows/ci.yml` 在 push/PR 运行 `npm ci`、`npm test`、`npm run build` 和 Playwright Chromium 回归。
 
 ## 仍是后续阶段（不假装完成）
