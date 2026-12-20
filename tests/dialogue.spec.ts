@@ -141,15 +141,22 @@ test('talk upstream failure still produces plan speech in the realtime event loo
 });
 
 test('a superseded pending response cannot cancel the newest child turn', async ({ page }) => {
+  // 显式暂停时钟，避免开场后的 4 秒等待计时器在慢 CI 里抢先触发一次主动重述，
+  // 消费掉本用例预定的 talk 回复并污染 pendingSpeechResponses 队列。
+  await page.clock.install({ time: new Date('2026-12-15T08:00:00.000Z') });
+  await page.clock.pauseAt(new Date('2026-12-15T08:00:00.000Z'));
   await installRealtimeHarness(page);
-  let turn = 0;
+  const childTurns: string[] = [];
   await page.route('**/api/talk', async (route) => {
-    turn += 1;
+    const input = route.request().postDataJSON() as { childUtterance?: string; state?: string };
+    if (input.childUtterance) childTurns.push(input.childUtterance);
     await route.fulfill({
       contentType: 'application/json',
-      body: JSON.stringify(turn === 1
+      body: JSON.stringify(input.childUtterance === 'first'
         ? { en: 'First sentence.', zh: '第一句。', state: 'next' }
-        : { en: 'Second sentence.', zh: '第二句。', state: 'next' }),
+        : input.childUtterance === 'second'
+          ? { en: 'Second sentence.', zh: '第二句。', state: 'next' }
+          : { en: 'More milk.', zh: '再来点牛奶。', state: input.state || 'model' }),
     });
   });
   await startRealtime(page);
@@ -171,6 +178,7 @@ test('a superseded pending response cannot cancel the newest child turn', async 
   const events = await realtimeEvents(page);
   expect(events.filter((event) => event.type === 'response.cancel').map((event) => event.response_id)).toEqual(['old-response']);
   expect(events.some((event) => event.type === 'response.cancel' && event.response_id === 'new-response')).toBe(false);
+  expect(childTurns).toEqual(['first', 'second']);
   await expect(page.locator('.message-assistant').last()).toContainText('Second sentence.');
 });
 
