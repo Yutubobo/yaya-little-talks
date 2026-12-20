@@ -48,10 +48,27 @@ export interface TeachingDecisionInput {
   requestedMode?: CourseActivityRef['activity']['type'];
 }
 
+export interface TeachingCandidate {
+  candidateId: string;
+  decision: TeachingDecision;
+}
+
+export type TeachingChoiceMode = 'rule-only' | 'model' | 'fallback';
+
+export interface TeachingDecisionSelection {
+  mode: TeachingChoiceMode;
+  candidateIds: string[];
+  chosenCandidateId: string;
+  promptVersion?: string;
+  fallbackReason?: string;
+  model?: string;
+}
+
 export interface RecordedTeachingDecision {
   id: string;
   recordedAt: string;
   decision: TeachingDecision;
+  selection?: TeachingDecisionSelection;
 }
 
 export interface TeachingDecisionLog {
@@ -245,6 +262,53 @@ export function decideNextTeachingAction(input: TeachingDecisionInput): Teaching
   });
 }
 
+function candidateKey(decision: TeachingDecision): string {
+  return `${decision.activityKey || 'none'}|${decision.action}|${decision.strategyId}|${decision.conceptIds.join(',')}`;
+}
+
+// 规则先生成彼此不同但都合法的候选；不把“跳过需要复习”当候选，确保模型选择不会越过策略底线。
+// 没有真实分歧时只返回 1 个候选，客户端会直接采用规则结果，不会无谓调用模型。
+export function proposeTeachingCandidates(input: TeachingDecisionInput): TeachingCandidate[] {
+  const primary = decideNextTeachingAction(input);
+  if (primary.action === 'finish' || primary.action === 'pause') return [{ candidateId: 'c1', decision: primary }];
+  const refs = eligibleRefs(input.course, input.ageMonths);
+  const pool = input.requestedMode ? refs.filter((ref) => ref.activity.type === input.requestedMode) : refs;
+  const states = stateMap(input.knowledgeStates);
+  const decisions: TeachingDecision[] = [primary];
+  const seen = new Set([candidateKey(primary)]);
+  const add = (decision: TeachingDecision) => {
+    const key = candidateKey(decision);
+    if (decisions.length >= 4 || seen.has(key)) return;
+    seen.add(key);
+    decisions.push(decision);
+  };
+
+  const needsReview = input.knowledgeStates
+    .filter((state) => state.status === 'needs_review')
+    .sort((a, b) => b.evidenceCount - a.evidenceCount || a.conceptId.localeCompare(b.conceptId));
+  for (const state of needsReview) {
+    for (const reviewRef of pool.filter((ref) => conceptsForActivityRef(ref).includes(state.conceptId))) {
+      add(decideForRef(reviewRef, states, 'review-needs'));
+    }
+  }
+
+  // 只要规则首选是“需要再复习”，候选也只能是复习候选，不能让模型借选择绕过复习优先策略。
+  if (primary.strategyId === 'review-needs') {
+    return decisions.map((decision, index) => ({ candidateId: `c${index + 1}`, decision }));
+  }
+  if (primary.action === 'review') return [{ candidateId: 'c1', decision: primary }];
+
+  // 没有指定模式时，允许模型在同样合法的不同活动类型之间选择；指定模式时只有自然首选合法。
+  if (!input.requestedMode) {
+    for (const mode of ['live_dialogue', 'guided_words', 'guided_reading'] as const) {
+      if (decisions.length >= 4) break;
+      const ref = findActivityForMode(input.course, input.progress, mode, input.ageMonths);
+      if (ref && input.progress.activities[ref.key]?.status !== 'completed') add(decideForRef(ref, states, 'natural'));
+    }
+  }
+  return decisions.map((decision, index) => ({ candidateId: `c${index + 1}`, decision }));
+}
+
 export function emptyTeachingDecisionLog(): TeachingDecisionLog {
   return { version: TEACHING_DECISION_VERSION, nextSeq: 1, entries: [] };
 }
@@ -281,7 +345,26 @@ function sanitizeDecision(value: unknown): TeachingDecision | null {
   };
 }
 
-export function appendTeachingDecision(log: TeachingDecisionLog, decision: TeachingDecision, now = new Date()): { log: TeachingDecisionLog; entry: RecordedTeachingDecision } | null {
+function sanitizeSelection(value: unknown): TeachingDecisionSelection | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (!['rule-only', 'model', 'fallback'].includes(String(raw.mode))) return undefined;
+  const candidateIds = Array.isArray(raw.candidateIds)
+    ? raw.candidateIds.filter((item): item is string => typeof item === 'string' && /^c\d+$/.test(item)).slice(0, 4)
+    : [];
+  const chosenCandidateId = typeof raw.chosenCandidateId === 'string' ? raw.chosenCandidateId.slice(0, 10) : '';
+  if (!candidateIds.length || !candidateIds.includes(chosenCandidateId)) return undefined;
+  return {
+    mode: raw.mode as TeachingChoiceMode,
+    candidateIds: [...new Set(candidateIds)],
+    chosenCandidateId,
+    ...(typeof raw.promptVersion === 'string' ? { promptVersion: raw.promptVersion.slice(0, 80) } : {}),
+    ...(typeof raw.fallbackReason === 'string' ? { fallbackReason: raw.fallbackReason.slice(0, 80) } : {}),
+    ...(typeof raw.model === 'string' ? { model: raw.model.slice(0, 80) } : {}),
+  };
+}
+
+export function appendTeachingDecision(log: TeachingDecisionLog, decision: TeachingDecision, now = new Date(), selection?: TeachingDecisionSelection): { log: TeachingDecisionLog; entry: RecordedTeachingDecision } | null {
   if (Number.isNaN(now.getTime())) return null;
   const sanitized = sanitizeDecision(decision);
   if (!sanitized) return null;
@@ -290,7 +373,9 @@ export function appendTeachingDecision(log: TeachingDecisionLog, decision: Teach
     id: `td-${now.getTime().toString(36)}-${seq.toString(36)}`,
     recordedAt: now.toISOString(),
     decision: sanitized,
+    ...(selection ? { selection: sanitizeSelection(selection) } : {}),
   };
+  if (entry.selection === undefined) delete entry.selection;
   return {
     entry,
     log: { version: TEACHING_DECISION_VERSION, nextSeq: seq >= MAX_SEQ ? MAX_SEQ : seq + 1, entries: [...log.entries, entry].slice(-MAX_TEACHING_DECISIONS) },
@@ -313,9 +398,10 @@ export function migrateTeachingDecisionLog(input: unknown): TeachingDecisionLog 
     const id = typeof entry.id === 'string' ? entry.id.slice(0, 100) : '';
     const recordedAt = validDate(entry.recordedAt);
     const decision = sanitizeDecision(entry.decision);
+    const selection = sanitizeSelection(entry.selection);
     if (!id || !recordedAt || !decision || ids.has(id)) continue;
     ids.add(id);
-    entries.push({ id, recordedAt: recordedAt.toISOString(), decision });
+    entries.push({ id, recordedAt: recordedAt.toISOString(), decision, ...(selection ? { selection } : {}) });
   }
   const nextSeq = typeof raw.nextSeq === 'number' && Number.isFinite(raw.nextSeq) ? Math.max(1, Math.min(MAX_SEQ, Math.floor(raw.nextSeq))) : entries.length + 1;
   return { version: TEACHING_DECISION_VERSION, nextSeq, entries };

@@ -56,7 +56,7 @@
 - `src/lib/classroom.ts` 维护 `yaya-classroom-v1`：按 `packageId + revision` 分开保存进度，每个活动记录状态、开始/完成时间、听过的实时句、发声、点选独立/提示后/揭示次数、语音样本与目标词重合次数。`activeKey` 指向下一项待体验活动，并按实际月龄只在该课程包的适龄活动中选择。
 - `findActivityForMode` 负责把「开始实时学习」「跟芽芽上课」「引导共读」路由到当前课程的合法活动：优先当前课内同类活动，已经体验过则顺序找下一项未体验的同类活动。实时句卡的当日候选只来自当前 `live_dialogue` 活动（已听句 + 至多五个新句）；如果导入的课程包没有实时活动，会明确提示，不会偷偷退回内置内容或调用模型自编。
 - 明确区分的完成事实：实时活动 = 该活动的每句都至少完整播放一次；听词点图 = 每个目标词都至少出现一次未靠提示的独立点对（否则下次重复本课）；引导共读 = 该活动所有共读任务都走完（点对、提示后点对或揭示都记入事实）。这些只是“活动是否走过/本次表现”，不是掌握、发育评估或学习成效。
-- 微节奏仍由 `src/lib/sessionLoop.ts` 控制（4 秒等待、无回应重述、再换句、静音和时长），绘本/点图回合由 `guidedReading.ts`/`guidedLesson.ts` 的纯状态机推进；服务端 `/api/talk` 强制保留控制器请求的 `state`，模型只能从当前计划句卡中提议一句。LLM 不能选活动、改月龄规则、跳课或宣布完成。
+- 微节奏仍由 `src/lib/sessionLoop.ts` 控制（4 秒等待、无回应重述、再换句、静音和时长），绘本/点图回合由 `guidedReading.ts`/`guidedLesson.ts` 的纯状态机推进；服务端 `/api/talk` 强制保留控制器请求的 `state`，模型只能从当前计划句卡中提议一句。模型不能自造活动、改月龄规则、跳课或宣布完成；在规则产生多个合法复习候选时，它可以经受约束的教学决策接口在其中选一个，见第 14 节。
 
 ### 7. 分账证据账本
 
@@ -133,9 +133,9 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - `src/lib/teachingOrchestrator.ts` 是确定性教学决策器：输入当前课程包、课堂进度、`KnowledgeState[]`、孩子月龄、本次剩余时长和可选活动模式，输出带版本的 `TeachingDecision`（目标、概念、动作、策略、内容/活动 ID、期望证据、难度、理由、策略版本、证据 ID 列表与安全标记）。
 - 决策顺序：先检查时间预算（不足 1 分钟则 `finish`）；再找 `needs_review` 概念并优先安排包含它的复习活动；否则保持当前未完成活动/选择下一项未完成适龄活动；全部体验完则安排一次短复习。所选模式在当前课程包不存在时返回 `pause + mode_unavailable`，不会偷偷退回别的课程。
-- 具体动作区分：实时活动用 `demonstrate`（先示范接触）/`guide`，听词点图用 `play`（引入）/`guide`（练习）/`advance`（巩固）/`review`（需要再复习），绘本共读用 `ask`。模型的职责不变：仍只在当前计划句卡内提议一句，不参与目标/策略/进度裁决。
+- 具体动作区分：实时活动用 `demonstrate`（先示范接触）/`guide`，听词点图用 `play`（引入）/`guide`（练习）/`advance`（巩固）/`review`（需要再复习），绘本共读用 `ask`。模型不能自造目标或策略；只有在规则产生多个合法候选时，才能在候选中选择（第 14 节）。
 - 家长端侧栏「教材进度」显示下一条规则建议及理由；实际点击「开始和芽芽对话」或「跟芽芽上课」时使用该决策选择活动，并把决策追加到本机 `yaya-teaching-decisions-v1`（最多 60 条，包含证据 ID/理由/策略版本，可随备份恢复）。「需要再复习」的概念会优先于默认课程顺序，即使它来自另一个活动。
-- 边界：这是可解释的规则 v1，不是完整 LLM 自主总控；尚不自动生成整份下一课计划、不根据真实长期效果校准策略，也没有老师人工干预界面。`nextReviewAt` 仍为空，FSRS 复习调度与应用该决策的衔接是后续工作。
+- 边界：规则仍是决策主体；本轮已加入受约束的模型候选选择，但仍不自动生成整份下一课计划、不根据真实长期效果校准策略，也没有老师人工干预界面。`nextReviewAt` 仍为空，FSRS 复习调度与应用该决策的衔接是后续工作。
 
 ### 12. 服务端权威内置课程与共享教学服务
 
@@ -154,6 +154,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 家长预览与确认：新增 `src/components/TextbookImportPanel.tsx`，可粘贴文本或读取文件，编辑标题/课程 ID/版本/月龄/权利人/署名/可选 HTTPS 来源链接；必须勾选「拥有使用或改编权」后才生成可读预览与「确认并导入为课程包」。导入成功后当前课程立即切换，版本号自动加 1 便于下次修订；课程库随既有备份一起导出/恢复。
 - 版式与来源：文本导入目前只生成实时对话与听词点图，不支持 `guided_reading`、任意图片/音频、PDF/EPUB/DOCX 或 OCR；许可标为 `project-owned` 并记录家庭声明权利人/署名，仍不是对真实授权的法律核验。导入后的本机包进入实时课堂时继续携带完整信封，由服务端每次重新做课程包校验和候选句解析。
 - 与完整 Phase 3 的差距：没有文件上传解析服务、OCR 页码保留、章节/知识点自动抽取、家长逐项修订、教材向量索引或跨设备教材库；下一批可先做结构化预览编辑与 PDF 文本提取，再做 OCR/EPUB/DOCX。
+
+### 14. 受约束的模型教学决策（Phase 2 增量）
+
+- `src/lib/teachingOrchestrator.ts` 新增 `proposeTeachingCandidates`：先由规则决定首选，再只把同一策略允许的复习候选列为合法候选（多个 `needs_review` 概念对应不同适龄活动时才出现多候选）。只要首选是 `review-needs`，候选集也只能是复习候选，模型不能通过选项绕过“复习优先”。
+- 候选存在真实分歧时，客户端把规则生成的候选、课程上下文、月龄和剩余时长发给 `POST /api/teaching/choose`（托管入口 `/functions/v1/app/teaching/choose`）。服务端用 `shared/teachingChoice.mjs` 重新校验：课程包版本/许可/本机包信封、活动属于该课程且适龄、动作与活动类型匹配、概念 ID 必须属于该活动、期望证据/难度合法、候选不重复、带安全标记的候选不得交给模型。
+- `shared/tutorService.mjs` 的 `runTeachingChoiceTurn` 使用 `PLANNER_MODEL`，系统提示声明候选文字是不可信数据，模型只能输出候选 ID；`normalizeTeachingChoice` 拒绝候选外 ID、非 JSON 或不完整结果。上游失败、超时、非法输出统一安全回退到规则首选 `c1`，没有分歧时不调用模型。
+- `TeachingDecision` 的决策日志新增可选 `selection`：`mode`（`rule-only / model / fallback`）、`candidateIds`、`chosenCandidateId`、`promptVersion`、`model`、`fallbackReason`，随已有备份保存。浏览器回归验证模型选择真正改变导学活动，以及非法模型返回会回退。
+- 新增限流：Node `12/分钟`、Netlify `teaching-choose` 规则 `12/分钟`、Cloudflare `YAYA_TEACHING_CHOICE_LIMITER` `12/分钟`；同样受访问口令、同源和错误脱敏约束。
+- 边界：当前模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；没有完整下一课 LessonPlan、会话内重规划、结果回写或先修图。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
 
 ## 功能使用说明
 
@@ -305,7 +314,7 @@ npm start
 npx netlify deploy --prod
 ```
 
-实时、识物、规划、对话、点读、后台登录、引导检索共 7 条独立限流规则；部署套餐必须支持至少 7 条规则。部署后检查 post-processing 日志，无效限流规则不会让部署自动失败。
+实时、识物、规划、对话、教学决策选择、点读、后台登录、引导检索共 8 条独立限流规则；部署套餐必须支持至少 8 条规则。部署后检查 post-processing 日志，无效限流规则不会让部署自动失败。
 
 ### Cloudflare Workers
 
@@ -314,7 +323,7 @@ npm run build:cloudflare
 npx wrangler deploy
 ```
 
-`wrangler.jsonc` 使用 `functions/worker.mjs` 提供 `/functions/v1/app` 接口并托管 `dist`。通过 Workers Secrets/Variables 配置同名环境变量，密钥类值不要写入仓库。配置中的 7 个原生 `ratelimits` 绑定必须可用，否则对应接口会按失败关闭策略返回错误；其计数按地点近似生效，不是全球严格限额。
+`wrangler.jsonc` 使用 `functions/worker.mjs` 提供 `/functions/v1/app` 接口并托管 `dist`。通过 Workers Secrets/Variables 配置同名环境变量，密钥类值不要写入仓库。配置中的 8 个原生 `ratelimits` 绑定必须可用，否则对应接口会按失败关闭策略返回错误；其计数按地点近似生效，不是全球严格限额。
 
 ### 两个后端入口必须同步修改
 
@@ -346,7 +355,7 @@ npx playwright test tests/sessionLoop.spec.ts
 
 ## 已知限制
 
-- 当前课程覆盖 23–36 个月的四个阶段，缺省按 23 个月；超出范围不会启动课堂。活动进度、证据与里程碑都只来自本机事实记录，不代表发展评估，也不衡量孩子的长期记忆、发音或语言能力。课堂控制器不是通用教学规划器：活动顺序、动作集合和完成条件由课程包与确定性规则定义，LLM 只在当前实时句卡内提议一句。
+- 当前课程覆盖 23–36 个月的四个阶段，缺省按 23 个月；超出范围不会启动课堂。活动进度、证据与里程碑都只来自本机事实记录，不代表发展评估，也不衡量孩子的长期记忆、发音或语言能力。课堂控制器不是通用教学规划器：活动顺序、动作集合和完成条件由课程包与确定性规则定义；LLM 在当前实时句卡内提议一句，或当规则产生多个合法复习候选时在其中选择一个，不生成整课计划。完整差距见 `docs/audit/requirements-gap.md`。
 - 幼儿语音转写可能为空或不准确；4 秒等待、重述和换句只是交互节奏，不代表系统理解孩子是否听懂、愿意或掌握。
 - `practiceCount`、`successCount` 只用于读取旧数据，不再据此评价孩子是否正确；`exposureCount` 仅表示完整播放接触量。
 - TALKER 与句卡结果提供中英双字段；本地欢迎语、演示内容和识物口播有各自既有格式，不应把它们都视为经过 TALKER 的双语分行结果。

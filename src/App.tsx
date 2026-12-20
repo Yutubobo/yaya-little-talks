@@ -87,8 +87,11 @@ import {
   appendTeachingDecision,
   decideNextTeachingAction,
   loadTeachingDecisionLog,
+  proposeTeachingCandidates,
   saveTeachingDecisionLog,
+  type TeachingDecisionSelection,
 } from './lib/teachingOrchestrator';
+import { chooseTeachingDecision } from './lib/teachingChoice';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -106,6 +109,17 @@ function localDate(now = new Date()) {
 
 const PARTICIPATION_WINDOW_MS = 4000;
 const BUILTIN_COURSE = createBuiltinCoursePackage();
+
+function courseContextFor(pkg: CoursePackage, activityKey: string): CourseContext {
+  const isBuiltinCourse = pkg.id === BUILTIN_COURSE.id && pkg.revision === BUILTIN_COURSE.revision;
+  return {
+    source: isBuiltinCourse ? 'builtin' : 'local',
+    packageId: pkg.id,
+    revision: pkg.revision,
+    activityKey,
+    ...(!isBuiltinCourse ? { package: pkg } : {}),
+  };
+}
 
 function safetyAlertText(kind: SafetyEvent['kind']): string {
   if (kind === 'possible_cry_like') {
@@ -281,12 +295,40 @@ export default function App() {
     saveTeachingDecisionLog(decisionLog);
   }, [decisionLog]);
 
-  const recordTeachingDecision = useCallback((decision: ReturnType<typeof decideNextTeachingAction>) => {
-    const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date());
+  const recordTeachingDecision = useCallback((decision: ReturnType<typeof decideNextTeachingAction>, selection?: TeachingDecisionSelection) => {
+    const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date(), selection);
     if (!appended) return;
     decisionLogRef.current = appended.log;
     setDecisionLog(appended.log);
   }, []);
+
+  const chooseDecisionFor = useCallback(async (input: Parameters<typeof proposeTeachingCandidates>[0]) => {
+    const candidates = proposeTeachingCandidates(input);
+    if (candidates.length <= 1) {
+      return {
+        decision: candidates[0].decision,
+        selection: { mode: 'rule-only' as const, candidateIds: candidates.map((candidate) => candidate.candidateId), chosenCandidateId: candidates[0].candidateId },
+      };
+    }
+    if (!config?.configured) {
+      return {
+        decision: candidates[0].decision,
+        selection: {
+          mode: 'fallback' as const,
+          candidateIds: candidates.map((candidate) => candidate.candidateId),
+          chosenCandidateId: 'c1',
+          fallbackReason: 'not_configured',
+        },
+      };
+    }
+    const primaryRef = findActivityRef(input.course, candidates[0].decision.activityKey);
+    return chooseTeachingDecision({
+      candidates,
+      courseContext: primaryRef ? courseContextFor(input.course, primaryRef.key) : null,
+      ageMonths: input.ageMonths,
+      remainingMs: input.remainingMs,
+    });
+  }, [config?.configured]);
 
   const recordSafetySignal = useCallback((signal: SafetySignal) => {
     const appended = appendSafetyEvent(safetyLogRef.current, signal, new Date());
@@ -613,30 +655,34 @@ export default function App() {
 
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback(() => {
-    const decision = decideNextTeachingAction({
+    const input = {
       course: activeCourse,
       progress: classroom,
       knowledgeStates,
       ageMonths,
       requestedMode: 'guided_words',
       remainingMs: settings.sessionMinutes * 60_000,
-    });
-    const ref = findActivityRef(activeCourse, decision.activityKey);
-    const lesson = ref ? guidedLessonFromActivity(ref) : null;
-    if (!lesson) {
-      showToast(decision.rationale || '当前课程包里没有可用的听词点图活动。');
-      return;
-    }
-    recordTeachingDecision(decision);
-    cancelPendingIdentification();
-    stopSpeech();
-    clearPendingAssistantMessages();
-    realtime.setLoopPaused(true);
-    setPointGameOpen(false);
-    setBookSession(null);
-    setSettingsOpen(false);
-    setGuidedLesson(lesson);
-  }, [activeCourse, ageMonths, cancelPendingIdentification, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, settings.sessionMinutes, showToast, stopSpeech]);
+    } as const;
+    void (async () => {
+      const outcome = await chooseDecisionFor(input);
+      const decision = outcome.decision;
+      const ref = findActivityRef(activeCourse, decision.activityKey);
+      const lesson = ref ? guidedLessonFromActivity(ref) : null;
+      if (!lesson) {
+        showToast(decision.rationale || '当前课程包里没有可用的听词点图活动。');
+        return;
+      }
+      recordTeachingDecision(decision, outcome.selection);
+      cancelPendingIdentification();
+      stopSpeech();
+      clearPendingAssistantMessages();
+      realtime.setLoopPaused(true);
+      setPointGameOpen(false);
+      setBookSession(null);
+      setSettingsOpen(false);
+      setGuidedLesson(lesson);
+    })();
+  }, [activeCourse, ageMonths, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     setGuidedLesson(null);
@@ -708,7 +754,7 @@ export default function App() {
     }
     const pkg = activeCourseRef.current;
     const progress = getClassroomProgress(classroomStoreRef.current, pkg, prepared.ageMonths);
-    const decision = decideNextTeachingAction({
+    const outcome = await chooseDecisionFor({
       course: pkg,
       progress,
       knowledgeStates,
@@ -716,6 +762,7 @@ export default function App() {
       requestedMode: 'live_dialogue',
       remainingMs: settings.sessionMinutes * 60_000,
     });
+    const decision = outcome.decision;
     const liveRef = findActivityRef(pkg, decision.activityKey);
     const liveActivity = liveRef?.activity.type === 'live_dialogue' ? liveRef.activity : null;
     if (!liveRef || !liveActivity) {
@@ -723,16 +770,9 @@ export default function App() {
       showToast(decision.rationale || '当前课程包没有实时对话活动，请使用听词点图或绘本共读。');
       return;
     }
-    recordTeachingDecision(decision);
+    recordTeachingDecision(decision, outcome.selection);
     liveActivityRefRef.current = liveRef;
-    const isBuiltinCourse = pkg.id === BUILTIN_COURSE.id && pkg.revision === BUILTIN_COURSE.revision;
-    const courseContext: CourseContext = {
-      source: isBuiltinCourse ? 'builtin' : 'local',
-      packageId: pkg.id,
-      revision: pkg.revision,
-      activityKey: liveRef.key,
-      ...(!isBuiltinCourse ? { package: pkg } : {}),
-    };
+    const courseContext = courseContextFor(pkg, liveRef.key);
     activeCourseContextRef.current = courseContext;
     lastPlayedSentenceRef.current = null;
     const heardIds = new Set(curriculumRef.current.records.filter((record) => record.exposureCount > 0).map((record) => record.sentenceId));

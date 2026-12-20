@@ -10,7 +10,7 @@ import {
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
-import { runPlanTurn, runTalkTurn } from '../shared/tutorService.mjs';
+import { runPlanTurn, runTalkTurn, runTeachingChoiceTurn } from '../shared/tutorService.mjs';
 import { builtinCourseDescriptor } from '../shared/courseAuthority.mjs';
 import {
   buildVisionRequest,
@@ -124,7 +124,8 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
       return json(builtinCourseDescriptor());
     }
-    if (!['realtime', 'identify', 'speak', 'plan', 'talk', 'guides'].includes(route)) {
+    const teachingChoiceRoute = pathname.endsWith('/teaching/choose');
+    if (!['realtime', 'identify', 'speak', 'plan', 'talk', 'guides', 'choose'].includes(route) || (route === 'choose' && !teachingChoiceRoute)) {
       if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {
         return handleRealtime(request, config);
       }
@@ -139,6 +140,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     if (route === 'identify') return handleIdentify(request, config);
     if (route === 'plan') return handlePlan(request, config);
     if (route === 'talk') return handleTalk(request, config);
+    if (route === 'choose') return handleChoose(request, config);
     if (route === 'speak') return handleSpeak(request, config);
     return json({ error: '接口不存在。' }, 404);
 
@@ -246,6 +248,20 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         fetchImpl,
         getGuideSearch: vectorGuideSearch,
       });
+      return json(result.body, result.status);
+    }
+
+    async function handleChoose(chooseRequest, chooseConfig) {
+      if (chooseRequest.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
+      const { body, error } = await readBody(chooseRequest, 65_536);
+      if (error) return error;
+      let input;
+      try {
+        input = JSON.parse(body);
+      } catch {
+        return json({ error: '请求格式不正确。' }, 400);
+      }
+      const result = await runTeachingChoiceTurn(input, { config: chooseConfig, fetchImpl });
       return json(result.body, result.status);
     }
 

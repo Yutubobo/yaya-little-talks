@@ -48,6 +48,7 @@ test('all protected function routes reject missing and incorrect passphrases bef
     identify: {},
     speak: {},
     'realtime/offer': 'v=0\r\n',
+    'teaching/choose': {},
   };
   for (const [route, body] of Object.entries(bodies)) {
     for (const headers of [{}, { 'X-App-Passphrase': 'definitely-wrong-passphrase' }]) {

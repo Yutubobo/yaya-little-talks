@@ -13,6 +13,7 @@ import {
   emptyTeachingDecisionLog,
   loadTeachingDecisionLog,
   migrateTeachingDecisionLog,
+  proposeTeachingCandidates,
   saveTeachingDecisionLog,
 } from '../src/lib/teachingOrchestrator.ts';
 
@@ -100,6 +101,56 @@ test('全部活动走过且没有待复习证据时，总控建议短复习而�
   assert.equal(decision.strategyId, 'review-all-experienced');
   assert.ok(decision.activityKey);
   assert.match(decision.rationale, /证据不足时仍保持不确定/);
+});
+
+test('多候选只出现在规则允许的分歧里，且复习优先策略不可被候选绕过', () => {
+  const toyRef = refs.find((ref) => ref.activity.type === 'guided_words' && ref.activity.targets.some((target) => target.optionId === 'toy'));
+  let ledger = emptyEvidenceLedger();
+  for (const [ref, targetId, time] of [[wordsRef, 'milk', '08:00'], [toyRef, 'toy', '08:10']]) {
+    ledger = appendEvidence(ledger, {
+      kind: 'selection', context: 'guided_words', activityKey: ref.key, targetId,
+      outcome: 'hit', independent: true, supported: false, revealed: false,
+    }, new Date(`2026-12-19T${time}:00.000Z`)).ledger;
+    ledger = appendEvidence(ledger, {
+      kind: 'selection', context: 'guided_words', activityKey: ref.key, targetId,
+      outcome: 'miss', independent: false, supported: false, revealed: false,
+    }, new Date(`2026-12-19T${time}:05.000Z`)).ledger;
+  }
+  const states = deriveKnowledgeStates(ledger);
+  const progress = createClassroomProgress(pkg);
+  const candidates = proposeTeachingCandidates({ course: pkg, progress, knowledgeStates: states, ageMonths: 23, requestedMode: 'guided_words' });
+  assert.equal(candidates.length, 2);
+  assert.deepEqual(candidates.map((candidate) => candidate.candidateId), ['c1', 'c2']);
+  assert.ok(candidates.every((candidate) => candidate.decision.action === 'review'));
+  assert.ok(candidates.every((candidate) => candidate.decision.strategyId === 'review-needs'));
+  assert.notEqual(candidates[0].decision.activityKey, candidates[1].decision.activityKey);
+  assert.ok(candidates.some((candidate) => candidate.decision.conceptIds.includes('word:milk')));
+  assert.ok(candidates.some((candidate) => candidate.decision.conceptIds.includes('word:toy')));
+
+  const fresh = proposeTeachingCandidates({ course: pkg, progress, knowledgeStates: [], ageMonths: 23, requestedMode: 'guided_words' });
+  assert.equal(fresh.length, 1, '没有真实分歧时不无谓调用模型');
+  assert.equal(fresh[0].decision.strategyId, 'guided-word-introduce');
+  const liveWithReview = proposeTeachingCandidates({ course: pkg, progress, knowledgeStates: states, ageMonths: 23, requestedMode: 'live_dialogue' });
+  assert.equal(liveWithReview.length, 1, '复习候选不能越过家长选择的实时模式');
+  assert.equal(liveWithReview[0].decision.action, 'demonstrate');
+});
+
+test('决策日志保留模型选择来源、候选集合与回退原因，并可过滤损坏选择', () => {
+  const now = new Date('2026-12-20T12:30:00.000Z');
+  const decision = decideNextTeachingAction({ course: pkg, progress: createClassroomProgress(pkg), knowledgeStates: needsReviewStates(), ageMonths: 23 });
+  const selection = { mode: 'model', candidateIds: ['c1', 'c2'], chosenCandidateId: 'c2', promptVersion: 'p1', model: 'planner-test' };
+  const appended = appendTeachingDecision(emptyTeachingDecisionLog(), decision, now, selection);
+  assert.ok(appended);
+  assert.deepEqual(appended.entry.selection, selection);
+  const migrated = migrateTeachingDecisionLog(JSON.stringify(appended.log));
+  assert.deepEqual(migrated, appended.log);
+  const bad = migrateTeachingDecisionLog({
+    version: 1,
+    nextSeq: 2,
+    entries: [{ ...appended.entry, selection: { mode: 'model', candidateIds: ['c1'], chosenCandidateId: 'c9' } }],
+  });
+  assert.equal(bad.entries.length, 1);
+  assert.equal(bad.entries[0].selection, undefined);
 });
 
 test('教学决策日志保留可追溯条件、可持久化并过滤损坏记录', () => {

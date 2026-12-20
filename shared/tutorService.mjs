@@ -11,6 +11,14 @@ import {
   applyCourseAuthorityToPlanInput,
   applyCourseAuthorityToTalkInput,
 } from './courseAuthority.mjs';
+import { PLANNER_MODEL } from './models.mjs';
+import {
+  TEACHING_CHOICE_PROMPT_VERSION,
+  TEACHING_CHOICE_VERSION,
+  buildTeachingChoiceRequest,
+  normalizeTeachingChoice,
+  prepareTeachingChoiceInput,
+} from './teachingChoice.mjs';
 
 function chatUrl(config) {
   return `https://${config.workspaceId}.${config.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`;
@@ -70,5 +78,48 @@ export async function runTalkTurn(input, options) {
     return { status: 200, body: normalizeTalk(extractDialogueContent(data), prepared) };
   } catch {
     return { status: 200, body: fallbackTalk(prepared.plan, prepared.history) };
+  }
+}
+
+// Phase 2 受约束决策：规则先生成合法候选，模型只能在候选内选一个；超时/异常/非法输出统一回退到规则首选 c1。
+export async function runTeachingChoiceTurn(input, options) {
+  const { config, fetchImpl } = options;
+  let prepared;
+  try {
+    prepared = prepareTeachingChoiceInput(input);
+  } catch (error) {
+    return errorResult(400, error);
+  }
+  const base = {
+    choiceVersion: TEACHING_CHOICE_VERSION,
+    promptVersion: TEACHING_CHOICE_PROMPT_VERSION,
+    model: PLANNER_MODEL,
+  };
+  if (prepared.candidates.length === 1) {
+    return { status: 200, body: { ...base, candidateId: 'c1', selectedBy: 'rule', reason: 'single_candidate' } };
+  }
+  try {
+    const response = await fetchImpl(chatUrl(config), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildTeachingChoiceRequest(prepared)),
+      signal: AbortSignal.timeout(12_000),
+    });
+    if (!response.ok) {
+      return { status: 200, body: { ...base, candidateId: 'c1', selectedBy: 'fallback', reason: 'upstream_error' } };
+    }
+    const data = await response.json();
+    const choice = normalizeTeachingChoice(extractDialogueContent(data), prepared);
+    return { status: 200, body: { ...base, candidateId: choice.candidateId, selectedBy: 'model' } };
+  } catch (error) {
+    return {
+      status: 200,
+      body: {
+        ...base,
+        candidateId: 'c1',
+        selectedBy: 'fallback',
+        reason: error?.name === 'TimeoutError' ? 'timeout' : 'invalid_or_unavailable',
+      },
+    };
   }
 }

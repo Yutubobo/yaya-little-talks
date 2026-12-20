@@ -6,6 +6,7 @@ const ROUTE_LIMITERS = {
   '/functions/v1/app/identify': 'YAYA_IDENTIFY_LIMITER',
   '/functions/v1/app/plan': 'YAYA_PLAN_LIMITER',
   '/functions/v1/app/talk': 'YAYA_TALK_LIMITER',
+  '/functions/v1/app/teaching/choose': 'YAYA_TEACHING_CHOICE_LIMITER',
   '/functions/v1/app/speak': 'YAYA_SPEAK_LIMITER',
   '/functions/v1/app/guides': 'YAYA_GUIDES_LIMITER',
   '/functions/v1/app/admin/login': 'YAYA_ADMIN_LOGIN_LIMITER',

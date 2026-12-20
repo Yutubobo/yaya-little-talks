@@ -19,7 +19,7 @@ import {
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
-import { runPlanTurn, runTalkTurn } from '../shared/tutorService.mjs';
+import { runPlanTurn, runTalkTurn, runTeachingChoiceTurn } from '../shared/tutorService.mjs';
 import { builtinCourseDescriptor } from '../shared/courseAuthority.mjs';
 import {
   buildVisionRequest,
@@ -102,6 +102,7 @@ app.use('/api/admin/logout', express.json({ limit: '4kb' }));
 app.use('/api/speak', express.json({ limit: '16kb' }));
 app.use('/api/plan', express.json({ limit: '256kb' }));
 app.use('/api/talk', express.json({ limit: '512kb' }));
+app.use('/api/teaching/choose', express.json({ limit: '64kb' }));
 app.use('/api/guides', express.json({ limit: '16kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
@@ -146,6 +147,7 @@ const identifyLimiter = aiLimiter(12);
 const guideLimiter = aiLimiter(30);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
+const teachingChoiceLimiter = aiLimiter(12);
 const speakLimiter = aiLimiter(30);
 
 app.get('/api/config', (req, res) => {
@@ -283,6 +285,15 @@ app.post('/api/talk', talkLimiter, async (req, res) => {
     config: { apiKey, workspaceId, region },
     fetchImpl: fetch,
     getGuideSearch: () => vectorGuideSearch(),
+  });
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/teaching/choose', teachingChoiceLimiter, async (req, res) => {
+  if (!requireConfiguration(res)) return;
+  const result = await runTeachingChoiceTurn(req.body, {
+    config: { apiKey, workspaceId, region },
+    fetchImpl: fetch,
   });
   res.status(result.status).json(result.body);
 });

@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-20 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 581KB，Vite 给出 >500KB 非阻断提示）。
-- Node 测试：273 个通过，0 失败（新增了 TXT/Markdown 教材解析、安全拒绝、权利确认、确定性与安装测试）。
-- Playwright：77 个通过，0 失败（新增了文本教材预览/导入/版本递增、本机课程上下文进入实时请求的浏览器用例）。
+- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 585KB，Vite 给出 >500KB 非阻断提示）。
+- Node 测试：279 个通过，0 失败（新增受约束教学决策候选重验、提示注入、模型选择/回退、多入口路由与限流测试）。
+- Playwright：79 个通过，0 失败（新增模型候选选择真实改变活动、候选外响应回退和 `selection` 决策日志用例）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -34,6 +34,7 @@ npm run test:ui
 | 目录 | `GET /course-catalog` | 内置课程版本、单元/课/活动类型、实时句 ID 等轻量元数据；不返回正文或私有导入包 |
 | 教学 | `POST /plan` | 生成/规范化今日句卡，只取白名单候选，按年龄规则过滤 |
 | 教学 | `POST /talk` | 模型在当前句卡内提议下一句；英文/中文与 state 均由服务端约束 |
+| 教学 | `POST /teaching/choose` | 规则生成合法教学候选，模型只返回候选 ID；服务端重验并安全回退 c1 |
 | 语音 | `POST /speak` | 独立 TTS，回传受允许域名的音频 URL |
 | 语音 | `POST /realtime/offer` | 服务端交换 WebRTC SDP |
 | 识物 | `POST /identify` | 图片识别 + 服务端选引导句 |
@@ -63,11 +64,14 @@ npm run test:ui
 - 远端同步与 GitHub Actions：通过仓库专用 SSH Deploy Key 已把 `main` 推送到 `Yutubobo/yaya-little-talks`；首次 CI 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过。第二次纯文档提交运行 [`50592862034`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592862034) 在 Playwright 步骤偶发失败（本地连续三遍 225/225 未复现）；CI 已增加单次重试、失败时保存 HTML 报告/截图/trace，随后 [`50610055853`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50610055853) 通过。
 - CI：`.github/workflows/ci.yml` 在 push/PR 运行 `npm ci`、`npm test`、`npm run build` 和 Playwright Chromium 回归；CI 环境带一次自动重试，失败时上传 `playwright-report` 与 `test-results` 7 天。
 - TXT/Markdown 教材导入 MVP：`textbookImport.ts` 受控解析 `# 单元`/`## 课`/`### 听一听`/`### 听词点图`，带行号拒绝 HTML、控制字符、普通段落、非法句长/optionId/重复项；家长面板可粘贴或读文件、编辑元数据、确认权利、预览后导入为版本化课程并自动递增版本。仅本地、仅实时对话/听词点图，不支持 PDF/OCR、图片/音频或 `guided_reading`。
+- 受约束的模型教学决策：`proposeTeachingCandidates` 只在存在多个合法复习候选时给模型选择；`/api/teaching/choose` 服务端重验课程/活动/年龄/动作/概念与安全标记；非法、超时或上游失败回退规则 c1；`selection` 记录选择来源与回退原因。新增 Node 12/min、Netlify 12/min、Cloudflare limiter 配置；旧活动/句卡单候选路径不调用模型。
 
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。
 - 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown 文本 MVP；仍未实现 PDF/EPUB/DOCX/OCR、文件上传解析服务、页码章节来源保留、逐项修订、向量索引；不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
+- Phase 2 仍未完成：结构化下一课 LessonPlan、决策结果回写、会话内重规划、先修关系、人工干预/回放；模型只在多合法复习候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
+- 详细核对与后续顺序见 [`requirements-gap.md`](requirements-gap.md)。
 - `KnowledgeState` 是本机确定性规则 v1，尚未接真实教学实验校准；没有云端学生档案、家庭多租户、同步、删除/保留后台。
 - 声音守护为本机启发式 MVP，只覆盖实时麦克风流；阈值需实机标定，未验证真实哭声/脏话识别准确率。
 - 生产 JS 分块超过 500KB 的非阻断告警需后续按路由拆包。

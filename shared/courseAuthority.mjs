@@ -38,7 +38,7 @@ export function validateCourseContext(value) {
   };
 }
 
-export function resolveCourseContext(context, ageMonths) {
+export function resolveCourseActivity(context, ageMonths) {
   let pkg;
   if (context.source === 'builtin') {
     if (context.packageId !== BUILTIN_COURSE_ID || context.revision !== BUILTIN_COURSE.revision) {
@@ -55,7 +55,6 @@ export function resolveCourseContext(context, ageMonths) {
   }
   const ref = flattenCourseActivities(pkg).find((item) => item.key === context.activityKey);
   if (!ref) throw new Error('课程上下文中找不到当前活动。');
-  if (ref.activity.type !== 'live_dialogue') throw new Error('课程上下文只支持实时对话活动。');
   if (!Number.isFinite(ageMonths) || ageMonths < ref.minMonths || ageMonths > ref.maxMonths) {
     throw new Error('当前课程活动不适用于孩子月龄，请重新选择课程。');
   }
@@ -70,8 +69,21 @@ export function resolveCourseContext(context, ageMonths) {
       unitTitle: ref.unitTitle,
       lessonTitle: ref.lessonTitle,
       activityTitle: ref.activity.title,
+      activityType: ref.activity.type,
     },
   };
+}
+
+export function resolveCourseContext(context, ageMonths) {
+  const resolved = resolveCourseActivity(context, ageMonths);
+  if (resolved.ref.activity.type !== 'live_dialogue') throw new Error('课程上下文只支持实时对话活动。');
+  return resolved;
+}
+
+export function conceptsForCourseRef(ref) {
+  if (ref.activity.type === 'guided_words') return ref.activity.targets.map((target) => `word:${target.optionId}`);
+  if (ref.activity.type === 'guided_reading') return ref.activity.prompts.map((prompt) => `reading:${prompt.bookSlug}:${prompt.pageIndex}`);
+  return ref.activity.sentences.map((sentence) => `sentence:${sentence.id}`);
 }
 
 // 内置课程由服务端目录直接解析；本机导入包在每次请求中重新做完整校验。两者都不读取调用方提供的 sentenceCandidates。
