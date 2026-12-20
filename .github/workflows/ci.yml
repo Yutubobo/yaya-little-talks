@@ -22,3 +22,13 @@ jobs:
       - run: npm run test:ui
         env:
           CHROME_PATH: ''
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ github.run_attempt }}
+          path: |
+            playwright-report
+            test-results
+          if-no-files-found: ignore
+          retention-days: 7
