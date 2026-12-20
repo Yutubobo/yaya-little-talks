@@ -1,0 +1,282 @@
+export const EVIDENCE_STORAGE_KEY = 'yaya-evidence-v1';
+export const EVIDENCE_VERSION = 1 as const;
+export const MAX_EVIDENCE_EVENTS = 600;
+
+export type EvidenceContext = 'live' | 'guided_words' | 'guided_reading' | 'free_reading' | 'object_reading';
+export type EvidenceKind = 'exposure' | 'vocalization' | 'selection' | 'speech_target';
+export type SpeechTargetMatch = 'target_phrase_heard' | 'partial_target' | 'other_speech';
+
+interface EvidenceBase {
+  id: string;
+  at: string;
+  kind: EvidenceKind;
+  context: EvidenceContext;
+  activityKey: string | null;
+  targetId: string | null;
+}
+
+export interface ExposureEvidence extends EvidenceBase {
+  kind: 'exposure';
+}
+
+export interface VocalizationEvidence extends EvidenceBase {
+  kind: 'vocalization';
+}
+
+export interface SelectionEvidence extends EvidenceBase {
+  kind: 'selection';
+  outcome: 'hit' | 'miss';
+  independent: boolean;
+  supported: boolean;
+  revealed: boolean;
+}
+
+export interface SpeechTargetEvidence extends EvidenceBase {
+  kind: 'speech_target';
+  match: SpeechTargetMatch;
+}
+
+export type EvidenceEvent = ExposureEvidence | VocalizationEvidence | SelectionEvidence | SpeechTargetEvidence;
+
+export interface EvidenceLedger {
+  version: typeof EVIDENCE_VERSION;
+  nextSeq: number;
+  events: EvidenceEvent[];
+}
+
+export type EvidenceDraft =
+  | { kind: 'exposure'; context: EvidenceContext; activityKey?: string | null; targetId?: string | null }
+  | { kind: 'vocalization'; context: EvidenceContext; activityKey?: string | null; targetId?: string | null }
+  | {
+    kind: 'selection';
+    context: EvidenceContext;
+    activityKey?: string | null;
+    targetId?: string | null;
+    outcome: 'hit' | 'miss';
+    independent: boolean;
+    supported: boolean;
+    revealed: boolean;
+  }
+  | { kind: 'speech_target'; context: EvidenceContext; activityKey?: string | null; targetId?: string | null; match: SpeechTargetMatch };
+
+export interface EvidenceSummary {
+  exposures: number;
+  vocalizations: number;
+  selections: number;
+  selectionHits: number;
+  independentSelectionHits: number;
+  supportedSelectionHits: number;
+  revealedSelections: number;
+  speechSamples: number;
+  targetSpeechHits: number;
+  partialSpeechHits: number;
+  otherSpeechSamples: number;
+}
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+
+const MAX_SEQ = 100_000_000;
+const STOP_WORDS = new Set([
+  'a', 'an', 'the', 'i', 'you', 'we', 'it', 'is', 'are', 'am', 'to', 'of', 'in', 'on', 'at', 'and', 'or',
+  'my', 'your', 'me', 'please', 'what', 'do', 'does', 'can', 'this', 'that', 'here', 'there', 'lets', "let's",
+]);
+const HAN = /[\u3400-\u4dbf\u4e00-\u9fff]/g;
+
+function normalizedEnglish(value: string): string {
+  return ` ${value.toLowerCase().replace(/[’]/g, "'").replace(/[^a-z0-9'\s]/g, ' ').replace(/\s+/g, ' ').trim()} `;
+}
+
+function englishWords(value: string): string[] {
+  return value.toLowerCase().replace(/[’]/g, "'").match(/[a-z]+(?:'[a-z]+)?/g) || [];
+}
+
+// 仅做保守的文字重合判断：说明“转写里是否出现了目标句的词/中文片段”，不判断说得对不对或发音好坏。
+export function classifySpeechAgainstTarget(
+  transcript: string,
+  target: { en: string; zh?: string },
+): SpeechTargetMatch {
+  const heard = typeof transcript === 'string' ? transcript.trim().toLowerCase() : '';
+  if (!heard) return 'other_speech';
+  const englishTarget = normalizedEnglish(target.en || '');
+  const words = englishWords(target.en || '');
+  const meaningful = words.filter((word) => !STOP_WORDS.has(word) && word.length >= 2);
+  if (englishTarget.trim().length > 1 && normalizedEnglish(heard).includes(englishTarget.trim())) return 'target_phrase_heard';
+  if (meaningful.length && meaningful.every((word) => normalizedEnglish(heard).includes(` ${word} `))) return 'target_phrase_heard';
+  if (meaningful.some((word) => normalizedEnglish(heard).includes(` ${word} `))) return 'partial_target';
+
+  const chineseTarget = (target.zh || '').replace(/[\s，。！？、；：,.!?;:'"“”‘’（）()…—-]/g, '');
+  const characters = chineseTarget.match(HAN)?.join('') || '';
+  const heardHan = heard.match(HAN)?.join('') || '';
+  if (characters.length >= 2 && heardHan) {
+    if (heardHan.includes(characters)) return 'target_phrase_heard';
+    for (let index = 0; index < characters.length - 1; index += 1) {
+      if (heardHan.includes(characters.slice(index, index + 2))) return 'partial_target';
+    }
+  }
+  return 'other_speech';
+}
+
+export function emptyEvidenceLedger(): EvidenceLedger {
+  return { version: EVIDENCE_VERSION, nextSeq: 1, events: [] };
+}
+
+export function appendEvidence(ledger: EvidenceLedger, draft: EvidenceDraft, now = new Date()): { ledger: EvidenceLedger; event: EvidenceEvent } | null {
+  if (Number.isNaN(now.getTime())) return null;
+  const seq = Math.max(1, Math.min(MAX_SEQ, Math.floor(ledger.nextSeq) || 1));
+  const base: EvidenceBase = {
+    id: `evt-${now.getTime().toString(36)}-${seq.toString(36)}`,
+    at: now.toISOString(),
+    kind: draft.kind,
+    context: draft.context,
+    activityKey: draft.activityKey ? draft.activityKey.slice(0, 260) : null,
+    targetId: draft.targetId ? draft.targetId.slice(0, 100) : null,
+  };
+  let event: EvidenceEvent;
+  if (draft.kind === 'selection') {
+    event = {
+      ...base,
+      kind: 'selection',
+      outcome: draft.outcome === 'hit' ? 'hit' : 'miss',
+      independent: draft.independent === true,
+      supported: draft.supported === true,
+      revealed: draft.revealed === true,
+    };
+  } else if (draft.kind === 'speech_target') {
+    event = {
+      ...base,
+      kind: 'speech_target',
+      match: ['target_phrase_heard', 'partial_target', 'other_speech'].includes(draft.match) ? draft.match : 'other_speech',
+    };
+  } else {
+    event = { ...base, kind: draft.kind };
+  }
+  return {
+    ledger: {
+      version: EVIDENCE_VERSION,
+      nextSeq: seq >= MAX_SEQ ? MAX_SEQ : seq + 1,
+      events: [...ledger.events, event].slice(-MAX_EVIDENCE_EVENTS),
+    },
+    event,
+  };
+}
+
+export function evidenceSummary(ledger: EvidenceLedger): EvidenceSummary {
+  const summary: EvidenceSummary = {
+    exposures: 0,
+    vocalizations: 0,
+    selections: 0,
+    selectionHits: 0,
+    independentSelectionHits: 0,
+    supportedSelectionHits: 0,
+    revealedSelections: 0,
+    speechSamples: 0,
+    targetSpeechHits: 0,
+    partialSpeechHits: 0,
+    otherSpeechSamples: 0,
+  };
+  for (const event of ledger.events) {
+    if (event.kind === 'exposure') summary.exposures += 1;
+    else if (event.kind === 'vocalization') summary.vocalizations += 1;
+    else if (event.kind === 'selection') {
+      summary.selections += 1;
+      if (event.outcome === 'hit') summary.selectionHits += 1;
+      if (event.independent) summary.independentSelectionHits += 1;
+      else if (event.supported) summary.supportedSelectionHits += 1;
+      if (event.revealed) summary.revealedSelections += 1;
+    } else if (event.kind === 'speech_target') {
+      summary.speechSamples += 1;
+      if (event.match === 'target_phrase_heard') summary.targetSpeechHits += 1;
+      else if (event.match === 'partial_target') summary.partialSpeechHits += 1;
+      else summary.otherSpeechSamples += 1;
+    }
+  }
+  return summary;
+}
+
+function count(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(MAX_SEQ, Math.floor(value))) : 0;
+}
+
+function sanitizeEvent(value: unknown): EvidenceEvent | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const kind = raw.kind;
+  const context = raw.context;
+  const id = typeof raw.id === 'string' ? raw.id.slice(0, 80) : '';
+  const at = typeof raw.at === 'string' ? new Date(raw.at) : null;
+  if (!id || !at || Number.isNaN(at.getTime()) || !['live', 'guided_words', 'guided_reading', 'free_reading', 'object_reading'].includes(String(context))) return null;
+  if (!['exposure', 'vocalization', 'selection', 'speech_target'].includes(String(kind))) return null;
+  const base: EvidenceBase = {
+    id,
+    at: at.toISOString(),
+    kind: kind as EvidenceKind,
+    context: context as EvidenceContext,
+    activityKey: typeof raw.activityKey === 'string' ? raw.activityKey.slice(0, 260) : null,
+    targetId: typeof raw.targetId === 'string' ? raw.targetId.slice(0, 100) : null,
+  };
+  if (kind === 'selection') {
+    return {
+      ...base,
+      kind: 'selection',
+      outcome: raw.outcome === 'hit' ? 'hit' : 'miss',
+      independent: raw.independent === true,
+      supported: raw.supported === true,
+      revealed: raw.revealed === true,
+    };
+  }
+  if (kind === 'speech_target') {
+    return {
+      ...base,
+      kind: 'speech_target',
+      match: raw.match === 'target_phrase_heard' || raw.match === 'partial_target' ? raw.match : 'other_speech',
+    };
+  }
+  return { ...base, kind: kind as 'exposure' | 'vocalization' };
+}
+
+export function migrateEvidenceLedger(input: unknown): EvidenceLedger {
+  let value = input;
+  if (typeof value === 'string') {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      return emptyEvidenceLedger();
+    }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return emptyEvidenceLedger();
+  const raw = value as Record<string, unknown>;
+  if (raw.version !== EVIDENCE_VERSION || !Array.isArray(raw.events)) return emptyEvidenceLedger();
+  const events = raw.events.map(sanitizeEvent).filter((event): event is EvidenceEvent => Boolean(event)).slice(-MAX_EVIDENCE_EVENTS);
+  return {
+    version: EVIDENCE_VERSION,
+    nextSeq: Math.max(1, count(raw.nextSeq) || events.length + 1),
+    events,
+  };
+}
+
+function browserStorage(): StorageLike | null {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function loadEvidenceLedger(storage: StorageLike | null = browserStorage()): EvidenceLedger {
+  if (!storage) return emptyEvidenceLedger();
+  try {
+    return migrateEvidenceLedger(storage.getItem(EVIDENCE_STORAGE_KEY));
+  } catch {
+    return emptyEvidenceLedger();
+  }
+}
+
+export function saveEvidenceLedger(ledger: EvidenceLedger, storage: StorageLike | null = browserStorage()): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(migrateEvidenceLedger(ledger)));
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -57,9 +57,25 @@ test('curriculum exposure, session summary, progress, export and validated impor
     const state = JSON.parse(localStorage.getItem('yaya-curriculum-v1') || '{}');
     return state.records?.find((record: { sentenceId: string }) => record.sentenceId === 'meal-more-milk')?.exposureCount;
   })).toBe(1);
+  await expect.poll(() => page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
+    const progress = store.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');
+    const live = progress?.activities?.['unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-live'];
+    return { exposures: live?.exposures, heard: live?.liveSentenceIds };
+  })).toEqual({ exposures: 1, heard: ['meal-more-milk'] });
+  expect(await page.evaluate(() => {
+    const ledger = JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}');
+    return ledger.events?.some((event: { kind: string; context: string; targetId: string; activityKey: string }) =>
+      event.kind === 'exposure' && event.context === 'live' && event.targetId === 'meal-more-milk'
+      && event.activityKey === 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-live');
+  })).toBe(true);
 
   await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: '苹果' });
   await expect.poll(() => talkBodies.length).toBe(2);
+  await expect.poll(() => page.evaluate(() => {
+    const ledger = JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}');
+    return (ledger.events || []).filter((event: { kind: string }) => event.kind === 'speech_target').map((event: { targetId: string; match: string }) => [event.targetId, event.match]);
+  })).toEqual([['meal-more-milk', 'other_speech']]);
   await expect.poll(async () => (await realtimeEvents(page)).some((event) => {
     const item = event.item as { content?: Array<{ text?: string }> } | undefined;
     return event.type === 'conversation.item.create' && item?.content?.[0]?.text === 'Sit down.';

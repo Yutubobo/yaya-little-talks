@@ -5,15 +5,15 @@ test('导学小课堂会听音点图、提示重试、再次练习，并在全�
     const synthesis = window.speechSynthesis;
     synthesis.speak = (utterance) => {
       (window as unknown as { lastUtterance: string }).lastUtterance = utterance.text;
-      utterance.onstart?.(new SpeechSynthesisEvent('start'));
-      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end')), 20);
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 20);
     };
   });
   await page.goto('/');
 
   await page.getByRole('button', { name: '跟芽芽上课' }).click();
   const lesson = page.getByRole('region', { name: '导学小课堂' });
-  await expect(lesson).toContainText('吃饭与喝水 · 导学小课堂');
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
   await expect(lesson).toContainText('再来点牛奶。');
   const pick = (name: string) => lesson.getByRole('button', { name, exact: true });
   await expect(pick('water')).toBeEnabled();
@@ -38,15 +38,15 @@ test('导学小课堂会听音点图、提示重试、再次练习，并在全�
   await expect(lesson).toContainText('All done!');
   await expect(lesson).toContainText('独立找对 3 / 3 个目标词');
   await expect(lesson).toContainText('不代表已经掌握、会说或发音正确');
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-guided-lessons-v1') || '{}'))).toMatchObject({
-    version: 1,
-    completedUnitIds: ['unit-23-meals'],
-    sessionCount: 1,
-  });
+  await expect.poll(() => page.evaluate(() => {
+    const store = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
+    const progress = store.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');
+    return progress?.activities?.['unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-words']?.status;
+  })).toBe('completed');
 
   await lesson.getByRole('button', { name: '完成', exact: true }).click();
   await expect(lesson).toHaveCount(0);
   await page.reload();
   await page.getByRole('button', { name: '跟芽芽上课' }).click();
-  await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('轮流与收拾玩具 · 导学小课堂');
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('轮流与收拾玩具 · 听词点图');
 });

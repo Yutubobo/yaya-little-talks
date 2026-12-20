@@ -4,6 +4,9 @@ import { AGE_DESCRIPTION, AGE_LABEL } from '../lib/ageProfile';
 import { SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
 import { BOOK_PATTERNS } from '../lib/bookPatterns';
 import type { BookEntry, BookPage } from '../lib/books';
+import { flattenCourseActivities, type CoursePackage } from '../lib/coursePackage';
+import type { ClassroomSummary } from '../lib/classroom';
+import type { EvidenceSummary } from '../lib/evidence';
 import type { AppConfig, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId } from '../lib/types';
 import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
@@ -34,8 +37,15 @@ interface SettingsSheetProps {
   onWeeklyThemes: (themes: string[]) => void;
   onParticipationSignal: (enabled: boolean) => void;
   bookOptions: readonly { book: BookEntry; pages: readonly BookPage[] }[];
-  onOpenBook: (book: BookEntry, pageIndex: number) => void;
+  onOpenBook: (book: BookEntry, pageIndex: number, mode?: 'free' | 'guided') => void;
   books: readonly BookEntry[];
+  coursePackage: CoursePackage;
+  coursePackages: readonly CoursePackage[];
+  classroom: ClassroomSummary;
+  evidence: EvidenceSummary;
+  onActivateCourse: (id: string) => void;
+  onImportCourse: (file: File) => void;
+  onExportCourseTemplate: () => void;
   curriculum: CurriculumState;
   dailyPlan: DailyPlan | null;
   sessions: readonly SessionRecord[];
@@ -45,9 +55,10 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, onActivateCourse, onImportCourse, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
+  const courseImportRef = useRef<HTMLInputElement>(null);
   const [bookSlug, setBookSlug] = useState('');
   const [bookPage, setBookPage] = useState(0);
   const [creditsOpen, setCreditsOpen] = useState(false);
@@ -60,6 +71,10 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
 
   const selectedBook = bookOptions.find((option) => option.book.slug === bookSlug) ?? bookOptions[0] ?? null;
   const selectedPageIndex = selectedBook ? Math.min(bookPage, selectedBook.pages.length - 1) : 0;
+  const selectedHasGuidedReading = selectedBook
+    ? flattenCourseActivities(coursePackage).some((ref) => ref.activity.type === 'guided_reading'
+      && ref.activity.prompts.some((prompt) => prompt.bookSlug === selectedBook.book.slug))
+    : false;
 
   const weekStart = new Date();
   weekStart.setHours(0, 0, 0, 0);
@@ -81,7 +96,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
     ['第一次主动发声', curriculum.milestones.firstUtteranceAt],
     ['第一次连续说两个词', curriculum.milestones.firstTwoWordUtteranceAt],
     ['累计曝光 100 次', curriculum.milestones.hundredExposuresAt],
-    ['完成第一个单元', curriculum.milestones.firstUnitCompletedAt],
+    ['历史单元播放里程碑（旧规则）', curriculum.milestones.firstUnitCompletedAt],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]));
   return (
     <dialog
@@ -152,10 +167,48 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
                     ))}
                   </select>
                 </label>
-                <button type="button" className="primary-small-button" onClick={() => onOpenBook(selectedBook.book, selectedPageIndex)}>读这一页</button>
+                <div className="book-picker-actions">
+                  <button type="button" className="primary-small-button" onClick={() => onOpenBook(selectedBook.book, selectedPageIndex, 'free')}>自由翻读</button>
+                  <button type="button" className="preview-button" disabled={!selectedHasGuidedReading} onClick={() => onOpenBook(selectedBook.book, selectedPageIndex, 'guided')}>引导共读</button>
+                </div>
                 <p className="book-picker-credit">{selectedBook.book.attribution}</p>
+                {!selectedHasGuidedReading && <p className="book-picker-credit">当前课程包没有这本书的引导共读脚本，仍可自由翻读。</p>}
               </>
             ) : <p className="book-picker-credit">现在没有适合这个月龄的绘本页。</p>}
+          </div>
+        </section>
+
+        <section className="settings-section course-package-section" aria-label="教材与课程包">
+          <div className="setting-title-row"><div><h3>教材与课程包</h3><p>教材 → 单元 → 课 → 活动；实时课、导学小课堂和绘本共读共用一份进度</p></div></div>
+          <div className="course-package-box">
+            <label className="book-picker-field">
+              当前教材
+              <select value={coursePackage.id} onChange={(event) => onActivateCourse(event.target.value)}>
+                {coursePackages.map((item) => <option key={item.id} value={item.id}>{item.title} · r{item.revision}</option>)}
+              </select>
+            </label>
+            <p className="course-package-status"><strong>{coursePackage.title}</strong><span>课程包 r{coursePackage.revision} · {coursePackage.units.length} 个单元</span></p>
+            <p className="course-package-status"><span>当前学习位置</span><strong>{classroom.activeRef ? `${classroom.activeRef.unitTitle} · ${classroom.activeRef.lessonTitle} · ${classroom.activeRef.activity.title}` : '全部活动已体验，可自由复习'}</strong></p>
+            <p className="course-package-status"><span>活动进度</span><strong>已体验 {classroom.completedActivities} / {classroom.totalActivities}（不代表掌握）</strong></p>
+            <p className="book-picker-credit">许可：{coursePackage.license.name} · 权利人/署名：{coursePackage.license.attribution}</p>
+            {coursePackage.credits.length > 0 && <p className="book-picker-credit">已保留 {coursePackage.credits.length} 条第三方素材署名；引用随包绘本页时会校验对应署名和许可。</p>}
+            <div className="course-package-actions">
+              <button type="button" className="preview-button" onClick={onExportCourseTemplate}><Download size={15} />下载示例课程包</button>
+              <button type="button" className="primary-small-button" onClick={() => courseImportRef.current?.click()}><Upload size={15} />导入课程包</button>
+              <input
+                ref={courseImportRef}
+                type="file"
+                accept="application/json,.json"
+                hidden
+                aria-label="导入课程包文件"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = '';
+                  if (file) onImportCourse(file);
+                }}
+              />
+            </div>
+            <p className="book-picker-credit">导入只读取 JSON 文本并校验结构、版本、许可、署名和随包资源引用，不执行其中内容；许可是对声明的检查，不替代法律审查。导入不会上传到服务器。</p>
           </div>
         </section>
 
@@ -164,9 +217,16 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           <div className="progress-summary">
             <span><small>月龄</small><strong>{ageMonths} 个月</strong></span>
             <span><small>当前阶段</small><strong>{stageForAge(ageMonths).fromMonths}–{stageForAge(ageMonths).toMonths} 月</strong></span>
-            <span><small>当前单元</small><strong>{getCurrentUnit(curriculum).theme}</strong></span>
+            <span><small>历史课程单元</small><strong>{getCurrentUnit(curriculum).theme}</strong></span>
           </div>
           <div className="week-progress-facts"><span>本周主动发声 <strong>{childUtterances}</strong> 次</span><span>总会话时长 <strong>{(sessionDurationMs / 60_000).toFixed(1)}</strong> 分钟</span></div>
+          <div className="evidence-breakdown" aria-label="分账证据">
+            <div><small>听过 · 完整播放</small><strong>{evidence.exposures}</strong><span>只表示接触量</span></div>
+            <div><small>出过声 · 语音活动</small><strong>{evidence.vocalizations}</strong><span>不代表说对</span></div>
+            <div><small>点选尝试</small><strong>{evidence.selections}</strong><span>独立命中 {evidence.independentSelectionHits} · 提示后 {evidence.supportedSelectionHits} · 揭示 {evidence.revealedSelections}</span></div>
+            <div><small>转写样本</small><strong>{evidence.speechSamples}</strong><span>含目标词 {evidence.targetSpeechHits} · 部分重合 {evidence.partialSpeechHits} · 其他 {evidence.otherSpeechSamples}</span></div>
+          </div>
+          <p className="evidence-note">四类证据分账保存，不保存原始转写或音视频；任何一类单独出现都不等于掌握。</p>
           {weekSentences.size ? (
             <ul className="progress-sentences">
               {[...weekSentences.entries()].map(([id, sentence]) => <li key={id}><div><strong>{sentence.en}</strong><p>{sentence.zh}</p></div><small>曝光 {sentence.exposureCount} 次</small></li>)}

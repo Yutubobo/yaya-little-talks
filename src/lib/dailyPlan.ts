@@ -179,7 +179,7 @@ export async function getOrCreatePlan(date: string, options: GetOrCreatePlanOpti
   const recentSentences = options.recentSentences || recentDailyPlanSentences(normalizedDate, storage);
   const themes = parseParentThemes(options.themes || []).map((theme) => theme.theme);
   const curriculumCandidates = options.sentenceCandidates?.length ? options.sentenceCandidates.slice(0, MAX_SENTENCES) : null;
-  const unitId = text(options.unitId, 100);
+  const unitId = text(options.unitId, 260);
   const scopeKey = dailyPlanScopeKey({ ageMonths, unitId, themes, candidates: curriculumCandidates });
   const existing = loadDailyPlan(normalizedDate, storage);
   if (existing && existing.scopeKey === scopeKey) return existing;

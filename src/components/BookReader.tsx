@@ -3,6 +3,9 @@ import { BookOpen, ChevronRight, RotateCcw, Users, X } from 'lucide-react';
 import { useSpeech } from '../hooks/useSpeech';
 import { BOOK_PAGE_PAUSE_MS, BOOK_SESSION_LIMIT_MS, type BookEntry, type BookPage } from '../lib/books';
 import type { SpeechSpeed, VoiceId } from '../lib/types';
+import type { GuidedReadingScript } from '../lib/guidedReading';
+import type { GuidedLessonSummary } from '../lib/guidedLesson';
+import { GuidedBookReader, type GuidedBookEvidence } from './GuidedBookReader';
 
 const WRAP_UP_MS = 4000;
 const TICK_MS = 250;
@@ -17,6 +20,11 @@ interface BookReaderProps {
   voice: VoiceId;
   speed: SpeechSpeed;
   configured: boolean;
+  guidedScript?: GuidedReadingScript | null;
+  initialMode?: 'free' | 'guided';
+  onGuidedEvidence?: (event: GuidedBookEvidence) => void;
+  onGuidedComplete?: (summary: GuidedLessonSummary) => void;
+  onFreePageExposure?: (targetId: string) => void;
   onClose: () => void;
 }
 
@@ -25,7 +33,7 @@ function formatLeft(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-export function BookReader({ book, pages, startIndex = 0, voice, speed, configured, onClose }: BookReaderProps) {
+function FreeBookReader({ book, pages, startIndex = 0, voice, speed, configured, onClose, onSwitchToGuided, onFreePageExposure }: BookReaderProps & { onSwitchToGuided?: () => void }) {
   const { speak, stop } = useSpeech();
   const [pageIndex, setPageIndex] = useState(() => Math.min(Math.max(startIndex, 0), Math.max(pages.length - 1, 0)));
   const [phase, setPhase] = useState<BookPhase>('reading');
@@ -37,10 +45,15 @@ export function BookReader({ book, pages, startIndex = 0, voice, speed, configur
   const pauseTimerRef = useRef<number | null>(null);
   const wrapTimerRef = useRef<number | null>(null);
   const onCloseRef = useRef(onClose);
+  const onFreePageExposureRef = useRef(onFreePageExposure);
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    onFreePageExposureRef.current = onFreePageExposure;
+  }, [onFreePageExposure]);
 
   const clearPause = useCallback(() => {
     if (pauseTimerRef.current) window.clearTimeout(pauseTimerRef.current);
@@ -75,6 +88,7 @@ export function BookReader({ book, pages, startIndex = 0, voice, speed, configur
       onPlaybackEnd: () => {
         if (token !== tokenRef.current) return;
         setOffline(!configured);
+        onFreePageExposureRef.current?.(page.image);
         beginPause(token);
       },
     }).catch(() => {
@@ -146,6 +160,7 @@ export function BookReader({ book, pages, startIndex = 0, voice, speed, configur
     <section className="book-reader" aria-label="绘本模式">
       <div className="book-reader-topbar">
         <span className="book-reader-title"><BookOpen size={15} />{book.title}</span>
+        {onSwitchToGuided && <button type="button" className="book-mode-switch" onClick={onSwitchToGuided}>引导共读</button>}
         <span className="book-reader-clock" aria-label="剩余时间">{formatLeft(sessionLeftMs)}</span>
         <button type="button" className="book-reader-close" onClick={onClose} aria-label="退出绘本"><X size={17} /></button>
       </div>
@@ -195,4 +210,26 @@ export function BookReader({ book, pages, startIndex = 0, voice, speed, configur
       </footer>
     </section>
   );
+}
+
+export function BookReader({ guidedScript = null, initialMode = 'free', onGuidedEvidence, onGuidedComplete, ...props }: BookReaderProps) {
+  const [mode, setMode] = useState<'free' | 'guided'>(() => (guidedScript && initialMode === 'guided' ? 'guided' : 'free'));
+  useEffect(() => {
+    if (!guidedScript && mode === 'guided') setMode('free');
+  }, [guidedScript, mode]);
+  if (mode === 'guided' && guidedScript) {
+    return (
+      <GuidedBookReader
+        script={guidedScript}
+        voice={props.voice}
+        speed={props.speed}
+        configured={props.configured}
+        onSwitchFree={() => setMode('free')}
+        onEvidence={onGuidedEvidence}
+        onComplete={onGuidedComplete}
+        onClose={props.onClose}
+      />
+    );
+  }
+  return <FreeBookReader {...props} onSwitchToGuided={guidedScript ? () => setMode('guided') : undefined} />;
 }

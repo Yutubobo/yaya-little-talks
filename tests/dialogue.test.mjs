@@ -97,11 +97,11 @@ test('talk only returns canonical English and Chinese from the current plan', as
     assert.deepEqual(payload.modalities, ['text']);
     assert.deepEqual(payload.response_format, { type: 'json_object' });
     assert.equal(JSON.parse(payload.messages[1].content).childUtterance, '苹果');
-    return modelResponse({ en: 'i like  apples.', zh: '模型自己改的译文。', state: 'recast' });
+    return modelResponse({ en: 'i like  apples.', zh: '模型自己改的译文。', state: 'next' });
   });
   const response = await handler(post('talk', talkInput));
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { en: 'I like apples.', zh: '我喜欢苹果。', state: 'recast' });
+  assert.deepEqual(await response.json(), { en: 'I like apples.', zh: '我喜欢苹果。', state: 'model' }, '模型不能自行把 model 回合改成 next');
 });
 
 test('talk rejects off-plan model output and falls back to a plan sentence', async () => {

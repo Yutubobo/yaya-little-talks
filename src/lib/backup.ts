@@ -7,6 +7,9 @@ import {
 } from './sessions.ts';
 import type { SessionRecord } from './sessions.ts';
 import { GUIDED_LESSON_STORAGE_KEY, migrateGuidedLessonProgress, type GuidedLessonProgress } from './guidedLesson.ts';
+import { COURSE_LIBRARY_STORAGE_KEY, migrateCourseLibrary, validateCoursePackage, type CourseLibrary } from './coursePackage.ts';
+import { CLASSROOM_STORAGE_KEY, migrateClassroomStore, type ClassroomStore } from './classroom.ts';
+import { EVIDENCE_STORAGE_KEY, migrateEvidenceLedger, type EvidenceLedger } from './evidence.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
@@ -52,6 +55,9 @@ export interface Backup {
   curriculum: BackupCurriculum;
   sessions: SessionRecord[];
   guidedLessons?: GuidedLessonProgress;
+  courseLibrary?: CourseLibrary;
+  classroom?: ClassroomStore;
+  evidence?: EvidenceLedger;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -292,6 +298,52 @@ function validateGuidedLessons(value: unknown): void {
   }
 }
 
+function validateCourseLibraryBackup(value: unknown): void {
+  const library = objectValue(value);
+  if (!library) throw new Error('备份字段 courseLibrary 类型错误，应为对象。');
+  expectVersion(library, 'courseLibrary');
+  expectString(required(library, 'activeId', 'courseLibrary'), 'courseLibrary.activeId');
+  const imported = required(library, 'imported', 'courseLibrary');
+  if (!Array.isArray(imported) || imported.length > 6) throw new Error('备份字段 courseLibrary.imported 类型错误，应为不超过 6 项的数组。');
+  imported.forEach((item, index) => {
+    const validation = validateCoursePackage(item);
+    if (!validation.package) throw new Error(`备份字段 courseLibrary.imported[${index}] 校验失败：${validation.errors[0] || '课程包无效'}`);
+  });
+}
+
+function validateClassroomBackup(value: unknown): void {
+  const store = objectValue(value);
+  if (!store) throw new Error('备份字段 classroom 类型错误，应为对象。');
+  expectVersion(store, 'classroom');
+  const progresses = required(store, 'progresses', 'classroom');
+  if (!Array.isArray(progresses) || progresses.length > 8) throw new Error('备份字段 classroom.progresses 类型错误，应为不超过 8 项的数组。');
+  progresses.forEach((item, index) => {
+    const path = `classroom.progresses[${index}]`;
+    const progress = objectValue(item);
+    if (!progress) throw new Error(`备份字段 ${path} 类型错误，应为对象。`);
+    expectString(required(progress, 'packageId', path), `${path}.packageId`);
+    expectNonNegativeInteger(required(progress, 'packageRevision', path), `${path}.packageRevision`);
+    expectNullableString(required(progress, 'activeKey', path), `${path}.activeKey`);
+    const activities = objectValue(required(progress, 'activities', path));
+    if (!activities) throw new Error(`备份字段 ${path}.activities 类型错误，应为对象。`);
+  });
+}
+
+function validateEvidenceBackup(value: unknown): void {
+  const ledger = objectValue(value);
+  if (!ledger) throw new Error('备份字段 evidence 类型错误，应为对象。');
+  expectVersion(ledger, 'evidence');
+  expectNonNegativeInteger(required(ledger, 'nextSeq', 'evidence'), 'evidence.nextSeq');
+  const events = required(ledger, 'events', 'evidence');
+  if (!Array.isArray(events) || events.length > 600) throw new Error('备份字段 evidence.events 类型错误，应为不超过 600 项的数组。');
+  events.forEach((item, index) => {
+    const event = objectValue(item);
+    if (!event || typeof event.id !== 'string' || typeof event.at !== 'string' || typeof event.kind !== 'string' || typeof event.context !== 'string') {
+      throw new Error(`备份字段 evidence.events[${index}] 类型错误。`);
+    }
+  });
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -304,6 +356,9 @@ function validateBackup(value: unknown): Backup {
   validateCurriculum(required(backup, 'curriculum', ''));
   validateSessions(required(backup, 'sessions', ''));
   if (Object.prototype.hasOwnProperty.call(backup, 'guidedLessons')) validateGuidedLessons(backup.guidedLessons);
+  if (Object.prototype.hasOwnProperty.call(backup, 'courseLibrary')) validateCourseLibraryBackup(backup.courseLibrary);
+  if (Object.prototype.hasOwnProperty.call(backup, 'classroom')) validateClassroomBackup(backup.classroom);
+  if (Object.prototype.hasOwnProperty.call(backup, 'evidence')) validateEvidenceBackup(backup.evidence);
   return backup as unknown as Backup;
 }
 
@@ -375,6 +430,9 @@ function learningForBackup(value: unknown): BackupLearningProfile {
 export function createBackup(storage: StorageLike | null, now = new Date()): Backup {
   if (Number.isNaN(now.getTime())) throw new Error('导出时间无效，无法创建备份。');
   const rawGuided = readJson(storage, GUIDED_LESSON_STORAGE_KEY);
+  const rawCourseLibrary = readJson(storage, COURSE_LIBRARY_STORAGE_KEY);
+  const rawClassroom = readJson(storage, CLASSROOM_STORAGE_KEY);
+  const rawEvidence = readJson(storage, EVIDENCE_STORAGE_KEY);
   const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
@@ -386,6 +444,9 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   };
   // 旧版本没有这项数据时保持旧备份形状；存在时随备份一起导出、校验与恢复。
   if (rawGuided !== undefined) backup.guidedLessons = migrateGuidedLessonProgress(rawGuided);
+  if (rawCourseLibrary !== undefined) backup.courseLibrary = migrateCourseLibrary(rawCourseLibrary);
+  if (rawClassroom !== undefined) backup.classroom = migrateClassroomStore(rawClassroom);
+  if (rawEvidence !== undefined) backup.evidence = migrateEvidenceLedger(rawEvidence);
   return backup;
 }
 
@@ -415,6 +476,9 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
     [SESSIONS_STORAGE_KEY, serialized({ version: SESSIONS_VERSION, sessions: backup.sessions })],
   ];
   if (backup.guidedLessons) values.push([GUIDED_LESSON_STORAGE_KEY, serialized(backup.guidedLessons)]);
+  if (backup.courseLibrary) values.push([COURSE_LIBRARY_STORAGE_KEY, serialized(backup.courseLibrary)]);
+  if (backup.classroom) values.push([CLASSROOM_STORAGE_KEY, serialized(backup.classroom)]);
+  if (backup.evidence) values.push([EVIDENCE_STORAGE_KEY, serialized(backup.evidence)]);
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
   try {
     for (const [key, value] of values) storage.setItem(key, value);

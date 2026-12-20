@@ -9,6 +9,7 @@ import {
   summarizeGuidedLesson,
   type GuidedAnswer,
   type GuidedLesson,
+  type GuidedLessonEvidence,
   type GuidedLessonState,
   type GuidedLessonSummary,
 } from '../lib/guidedLesson';
@@ -23,11 +24,12 @@ interface GuidedLessonProps {
   voice: VoiceId;
   speed: SpeechSpeed;
   configured: boolean;
+  onEvidence?: (event: GuidedLessonEvidence) => void;
   onComplete: (summary: GuidedLessonSummary) => void;
   onClose: () => void;
 }
 
-export function GuidedLesson({ lesson, voice, speed, configured, onComplete, onClose }: GuidedLessonProps) {
+export function GuidedLesson({ lesson, voice, speed, configured, onEvidence, onComplete, onClose }: GuidedLessonProps) {
   const { speak, stop } = useSpeech();
   const [state, setState] = useState<GuidedLessonState>(() => createGuidedLessonState(lesson));
   const [phase, setPhase] = useState<GuidedUiPhase>('prompting');
@@ -39,10 +41,15 @@ export function GuidedLesson({ lesson, voice, speed, configured, onComplete, onC
   const tokenRef = useRef(0);
   const nextTimerRef = useRef<number | null>(null);
   const onCompleteRef = useRef(onComplete);
+  const onEvidenceRef = useRef(onEvidence);
 
   useEffect(() => {
     onCompleteRef.current = onComplete;
   }, [onComplete]);
+
+  useEffect(() => {
+    onEvidenceRef.current = onEvidence;
+  }, [onEvidence]);
 
   const clearNextTimer = useCallback(() => {
     if (nextTimerRef.current !== null) window.clearTimeout(nextTimerRef.current);
@@ -80,7 +87,10 @@ export function GuidedLesson({ lesson, voice, speed, configured, onComplete, onC
       voice,
       speed,
       configured,
-      onPlaybackEnd: ready,
+      onPlaybackEnd: () => {
+        if (token === tokenRef.current) onEvidenceRef.current?.({ kind: 'exposure', targetId: target.id });
+        ready();
+      },
     }).catch((error: unknown) => handleSpeechFailure(token, ready, error));
     if (repeat) clearNextTimer();
   }, [clearNextTimer, configured, handleSpeechFailure, lesson, speak, speed, stop, voice]);
@@ -130,6 +140,14 @@ export function GuidedLesson({ lesson, voice, speed, configured, onComplete, onC
     setAnswer(result);
     setSummary(result.state.phase === 'finished' ? result.summary : null);
     setPhase('feedback');
+    onEvidenceRef.current?.({
+      kind: 'selection',
+      targetId: result.answeredTargetId,
+      outcome: result.outcome,
+      independent: result.independent,
+      supported: result.supported,
+      revealed: result.revealed,
+    });
     const afterFeedback = () => {
       if (token !== tokenRef.current) return;
       nextTimerRef.current = window.setTimeout(() => {
@@ -171,7 +189,7 @@ export function GuidedLesson({ lesson, voice, speed, configured, onComplete, onC
             ))}
           </ul>
           <p className="guided-lesson-fact">独立找对 <strong>{finishedSummary.independentCount} / {finishedSummary.targetCount}</strong> 个目标词，共点按 {finishedSummary.totalAttempts} 次。</p>
-          <p className="guided-lesson-disclaimer">这只表示本次点选的表现，不代表已经掌握、会说或发音正确。{readyForNextLesson ? '下次会从下一课开始。' : '下次会再练这一课，直到能自己找对。'}</p>
+          <p className="guided-lesson-disclaimer">这只表示本次点选的表现，不代表已经掌握、会说或发音正确。{readyForNextLesson ? '本次全部独立点对，已记入本课活动进度。' : '本次还没全部独立点对，下次会再练这一课。'}</p>
           <div className="guided-lesson-result-actions">
             <button type="button" className="guided-lesson-secondary" onClick={restart}><RotateCcw size={18} />再练一次</button>
             <button type="button" className="guided-lesson-primary" onClick={onClose}><Check size={18} />完成</button>

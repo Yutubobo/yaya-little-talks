@@ -62,11 +62,23 @@ export interface GuidedAnswer {
   outcome: 'hit' | 'miss';
   revealed: boolean;
   firstTry: boolean;
+  independent: boolean;
   supported: boolean;
   feedback: string;
   nextTargetId: string | null;
   summary: GuidedLessonSummary;
 }
+
+export type GuidedLessonEvidence =
+  | { kind: 'exposure'; targetId: string }
+  | {
+    kind: 'selection';
+    targetId: string;
+    outcome: 'hit' | 'miss';
+    independent: boolean;
+    supported: boolean;
+    revealed: boolean;
+  };
 
 export interface GuidedLessonProgress {
   version: typeof GUIDED_LESSON_VERSION;
@@ -228,6 +240,7 @@ export function answerGuidedPick(state: GuidedLessonState, pickedId: string, les
       outcome,
       revealed: false,
       firstTry: false,
+      independent: false,
       supported: false,
       feedback: guidedFeedback(target, picked.option.english, outcome, false),
       nextTargetId: target.id,
@@ -237,11 +250,13 @@ export function answerGuidedPick(state: GuidedLessonState, pickedId: string, les
 
   const revealed = outcome === 'miss';
   let firstTry = false;
+  let independent = false;
   let supported = false;
   if (outcome === 'hit') {
     if (misses === 0) current.independentHit = true;
     else current.supportedHit = true;
     firstTry = current.passes === 1 && misses === 0;
+    independent = misses === 0;
     supported = misses > 0;
   } else {
     current.revealed = true;
@@ -265,6 +280,7 @@ export function answerGuidedPick(state: GuidedLessonState, pickedId: string, les
     outcome,
     revealed,
     firstTry,
+    independent,
     supported: supported || revealed,
     feedback: guidedFeedback(target, picked.option.english, outcome, revealed),
     nextTargetId,

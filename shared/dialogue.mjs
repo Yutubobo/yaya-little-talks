@@ -224,8 +224,8 @@ export function normalizeTalk(content, input) {
   const normalized = en.toLowerCase().replace(/\s+/g, ' ');
   const sentence = plan.sentences.find((item) => item.en.toLowerCase().replace(/\s+/g, ' ') === normalized);
   if (!sentence) throw new Error('对话模型返回了今日句卡之外的句子。');
-  // 英文和中文只采用请求句卡中的规范内容，模型即使改了译文或拼写也不会被照读。
-  return { en: sentence.en, zh: sentence.zh, state: value.state };
+  // 教学阶段由确定性会话/课堂控制器决定。模型只能从当前句卡里提议内容，不能借 state 字段改教学动作。
+  return { en: sentence.en, zh: sentence.zh, state: input.state };
 }
 
 export function fallbackTalk(plan, history = []) {

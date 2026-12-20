@@ -7,6 +7,10 @@ import {
   importAll,
 } from '../src/lib/backup.ts';
 import { saveSessions } from '../src/lib/sessions.ts';
+import { createBuiltinCoursePackage } from '../src/lib/builtinCourse.ts';
+import { COURSE_LIBRARY_STORAGE_KEY, createCoursePackageTemplate, emptyCourseLibrary, installCoursePackage } from '../src/lib/coursePackage.ts';
+import { CLASSROOM_STORAGE_KEY, completeClassroomActivity, createClassroomProgress, emptyClassroomStore, setClassroomProgress } from '../src/lib/classroom.ts';
+import { EVIDENCE_STORAGE_KEY, appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -301,4 +305,38 @@ test('guided lesson progress is exported, validated, and restored when present',
     assert.deepEqual(destination.snapshot(), before);
     assert.equal(destination.writes, writes);
   }
+});
+
+test('course library, unified classroom progress, and evidence ledger round-trip together', () => {
+  const source = populatedStorage();
+  const library = installCoursePackage(emptyCourseLibrary(), createCoursePackageTemplate()).library;
+  source.setItem(COURSE_LIBRARY_STORAGE_KEY, JSON.stringify(library));
+  const pkg = createBuiltinCoursePackage();
+  const key = 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-words';
+  const progress = completeClassroomActivity(createClassroomProgress(pkg), pkg, key, NOW);
+  const classroom = setClassroomProgress(emptyClassroomStore(), progress);
+  source.setItem(CLASSROOM_STORAGE_KEY, JSON.stringify(classroom));
+  const appended = appendEvidence(emptyEvidenceLedger(), {
+    kind: 'selection', context: 'guided_words', activityKey: key, targetId: 'milk', outcome: 'hit', independent: true, supported: false, revealed: false,
+  }, NOW);
+  source.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(appended.ledger));
+
+  const backup = createBackup(source, NOW);
+  assert.deepEqual(backup.courseLibrary, library);
+  assert.deepEqual(backup.classroom, classroom);
+  assert.deepEqual(backup.evidence, appended.ledger);
+
+  const target = populatedStorage();
+  importAll(JSON.stringify(backup), target);
+  assert.deepEqual(JSON.parse(target.getItem(COURSE_LIBRARY_STORAGE_KEY)), library);
+  assert.deepEqual(JSON.parse(target.getItem(CLASSROOM_STORAGE_KEY)), classroom);
+  assert.deepEqual(JSON.parse(target.getItem(EVIDENCE_STORAGE_KEY)), appended.ledger);
+  assert.deepEqual(createBackup(target, NOW), backup);
+
+  const bad = structuredClone(backup);
+  bad.classroom.progresses[0].activities = [];
+  const untouched = populatedStorage();
+  const before = untouched.snapshot();
+  assert.throws(() => importAll(bad, untouched), /classroom\.progresses\[0\]\.activities/);
+  assert.deepEqual(untouched.snapshot(), before);
 });

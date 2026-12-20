@@ -13,14 +13,12 @@ import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
 import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
 import {
-  advanceUnitIfComplete,
   calculateAgeMonths,
   getCurrentUnit,
   loadCurriculumState,
   recordChildUtterance,
   recordSentenceExposure,
   saveCurriculumState,
-  selectDailySentences,
   syncStageForAge,
   type CurriculumState,
 } from './lib/curriculum';
@@ -35,7 +33,43 @@ import { parseWordCard } from './lib/tutor';
 import { advanceDialogueScaffold, applyGuideCandidate, createDialogueScaffold, extractObjectLabel, normalizeGuideSelection, reportScaffold } from './lib/rag';
 import { clearLearningProfile, loadLearningProfile, recentLearningCards, recordExposure, recordIdentification, recordPointAttempt, saveLearningProfile, startLearningSession } from './lib/learning';
 import { POINT_GAME_POOL, type PointGameItem } from './lib/pointGame';
-import { getGuidedLesson, loadGuidedLessonProgress, recordGuidedLessonProgress, saveGuidedLessonProgress, selectGuidedLessonUnit, type GuidedLesson as GuidedLessonModel, type GuidedLessonSummary } from './lib/guidedLesson';
+import type { GuidedLesson as GuidedLessonModel, GuidedLessonSummary } from './lib/guidedLesson';
+import { createBuiltinCoursePackage } from './lib/builtinCourse';
+import {
+  getActiveCoursePackage,
+  installCoursePackage,
+  loadCourseLibrary,
+  saveCourseLibrary,
+  setActiveCourse,
+  createCoursePackageTemplate,
+  type CourseActivityRef,
+  type CoursePackage,
+} from './lib/coursePackage';
+import {
+  applyEvidenceToProgress,
+  classroomSummary,
+  completeClassroomActivity,
+  findActivityForMode,
+  findActivityRef,
+  getClassroomProgress,
+  guidedActivityForBook,
+  guidedLessonFromActivity,
+  loadClassroomStore,
+  saveClassroomStore,
+  setClassroomProgress,
+  type ClassroomProgress,
+  type ClassroomSummary,
+} from './lib/classroom';
+import {
+  appendEvidence,
+  classifySpeechAgainstTarget,
+  evidenceSummary,
+  loadEvidenceLedger,
+  saveEvidenceLedger,
+  type EvidenceDraft,
+  type EvidenceSummary,
+} from './lib/evidence';
+import { buildGuidedReadingScript, type GuidedReadingScript } from './lib/guidedReading';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -52,6 +86,7 @@ function localDate(now = new Date()) {
 }
 
 const PARTICIPATION_WINDOW_MS = 4000;
+const BUILTIN_COURSE = createBuiltinCoursePackage();
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -59,6 +94,9 @@ export default function App() {
   const [appPassphraseError, setAppPassphraseError] = useState('');
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
   const [settings, setSettings] = useState<TutorSettings>(loadTutorSettings);
+  const ageMonths = calculateAgeMonths(settings.birthDate || null, new Date());
+  const ageMonthsRef = useRef(ageMonths);
+  ageMonthsRef.current = ageMonths;
   const [parentConsent, setParentConsent] = useState(loadParentConsent);
   const [learningProfile, setLearningProfile] = useState<LearningProfile>(loadLearningProfile);
   const [curriculum, setCurriculum] = useState<CurriculumState>(loadCurriculumState);
@@ -89,8 +127,20 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [pointGameOpen, setPointGameOpen] = useState(false);
   const [guidedLesson, setGuidedLesson] = useState<GuidedLessonModel | null>(null);
-  const [guidedProgress, setGuidedProgress] = useState(loadGuidedLessonProgress);
-  const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number } | null>(null);
+  const [courseLibrary, setCourseLibrary] = useState(loadCourseLibrary);
+  const activeCourse = useMemo(() => getActiveCoursePackage(courseLibrary, BUILTIN_COURSE), [courseLibrary]);
+  const activeCourseRef = useRef(activeCourse);
+  activeCourseRef.current = activeCourse;
+  const [classroomStore, setClassroomStore] = useState(loadClassroomStore);
+  const classroomStoreRef = useRef(classroomStore);
+  const classroom = useMemo(() => getClassroomProgress(classroomStore, activeCourse, ageMonths), [activeCourse, ageMonths, classroomStore]);
+  const classroomRef = useRef(classroom);
+  classroomRef.current = classroom;
+  const [evidenceLedger, setEvidenceLedger] = useState(loadEvidenceLedger);
+  const evidenceLedgerRef = useRef(evidenceLedger);
+  const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
+  const lastPlayedSentenceRef = useRef<{ id: string; en: string; zh: string } | null>(null);
+  const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number; mode: 'free' | 'guided'; guidedScript: GuidedReadingScript | null } | null>(null);
   const bookManifest = useMemo(() => loadBookManifest(), []);
   const micBeforeSpeechRef = useRef(false);
   const celebrationTimerRef = useRef<number | null>(null);
@@ -145,16 +195,52 @@ export default function App() {
   }, [curriculum]);
 
   useEffect(() => {
-    saveGuidedLessonProgress(guidedProgress);
-  }, [guidedProgress]);
+    saveCourseLibrary(courseLibrary);
+  }, [courseLibrary]);
 
-  // 评级只记录"完整播放"；开启参与信号后，播放结束 4 秒内孩子有发声才记为 Easy
+  useEffect(() => {
+    saveClassroomStore(classroomStore);
+  }, [classroomStore]);
+
+  useEffect(() => {
+    saveEvidenceLedger(evidenceLedger);
+  }, [evidenceLedger]);
+
+  const commitClassroom = useCallback((next: ClassroomProgress) => {
+    const store = setClassroomProgress(classroomStoreRef.current, next);
+    classroomStoreRef.current = store;
+    setClassroomStore(store);
+  }, []);
+
+  const commitEvidence = useCallback((draft: EvidenceDraft) => {
+    const appended = appendEvidence(evidenceLedgerRef.current, draft, new Date());
+    if (!appended) return null;
+    evidenceLedgerRef.current = appended.ledger;
+    setEvidenceLedger(appended.ledger);
+    const pkg = activeCourseRef.current;
+    const progress = getClassroomProgress(classroomStoreRef.current, pkg, ageMonthsRef.current);
+    const next = applyEvidenceToProgress(progress, pkg, appended.event);
+    if (next !== progress) commitClassroom(next);
+    return appended.event;
+  }, [commitClassroom]);
+
+  const recordActivityEvidence = useCallback((activityKey: string, draft: EvidenceDraft) => {
+    return commitEvidence({ ...draft, activityKey });
+  }, [commitEvidence]);
+
+  // FSRS 只负责复习节奏；课程进度由课堂活动与证据账本分别记录，不再用曝光次数宣布单元完成。
   function finishSentenceExposure(sentence: { id: string; en: string; zh: string }, playedAt: Date, childResponded: boolean) {
     const recorded = recordSentenceExposure(curriculumRef.current, sentence, playedAt, {
       childResponded,
       participationSignal: settings.participationSignal,
     });
-    commitCurriculum(advanceUnitIfComplete(recorded, playedAt));
+    commitCurriculum(recorded);
+    commitEvidence({
+      kind: 'exposure',
+      context: 'live',
+      activityKey: liveActivityRefRef.current?.key || null,
+      targetId: sentence.id,
+    });
   }
 
   function flushParticipationWindow() {
@@ -176,7 +262,6 @@ export default function App() {
       current,
       ageMonths,
       unit: getCurrentUnit(current),
-      candidates: selectDailySentences(current, new Date(), current.lastSelectedSentenceId),
     };
   }, [commitCurriculum]);
 
@@ -248,7 +333,18 @@ export default function App() {
       sessionChildUtterancesRef.current += 1;
       dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'child_output', text });
       setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
-      commitCurriculum(recordChildUtterance(curriculumRef.current, text, new Date()));
+      const target = lastPlayedSentenceRef.current;
+      const now = new Date();
+      commitCurriculum(recordChildUtterance(curriculumRef.current, text, now, target?.id));
+      if (target) {
+        commitEvidence({
+          kind: 'speech_target',
+          context: 'live',
+          activityKey: liveActivityRefRef.current?.key || null,
+          targetId: target.id,
+          match: classifySpeechAgainstTarget(text, target),
+        });
+      }
       const pending = participationRef.current;
       if (pending && Date.now() - pending.playedAt <= PARTICIPATION_WINDOW_MS) {
         window.clearTimeout(pending.timer);
@@ -272,6 +368,7 @@ export default function App() {
       if (playback.sentenceId) {
         const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
         if (sentence) {
+          lastPlayedSentenceRef.current = sentence;
           const now = new Date();
           if (!settings.participationSignal) {
             finishSentenceExposure(sentence, now, false);
@@ -290,7 +387,14 @@ export default function App() {
       }
       if (playback.childTurn) celebrateChildRecast();
     },
-    onChildSpeechStart: () => stopSpeech(),
+    onChildSpeechStart: () => {
+      stopSpeech();
+      commitEvidence({
+        kind: 'vocalization',
+        context: 'live',
+        activityKey: liveActivityRefRef.current?.key || null,
+      });
+    },
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: (sessionId) => {
       cancelPendingIdentification(sessionId);
@@ -403,10 +507,10 @@ export default function App() {
 
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback(() => {
-    const unitId = selectGuidedLessonUnit(getCurrentUnit(curriculumRef.current).stageId, guidedProgress);
-    const lesson = unitId ? getGuidedLesson(unitId) : null;
+    const ref = findActivityForMode(activeCourse, classroom, 'guided_words', ageMonths);
+    const lesson = ref ? guidedLessonFromActivity(ref) : null;
     if (!lesson) {
-      showToast('这个阶段暂时没有可用的导学小课堂，请稍后再试。');
+      showToast('当前课程包里没有可用的听词点图活动。');
       return;
     }
     cancelPendingIdentification();
@@ -417,7 +521,7 @@ export default function App() {
     setBookSession(null);
     setSettingsOpen(false);
     setGuidedLesson(lesson);
-  }, [cancelPendingIdentification, clearPendingAssistantMessages, guidedProgress, realtime.setLoopPaused, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     setGuidedLesson(null);
@@ -425,11 +529,14 @@ export default function App() {
   }, [realtime.setLoopPaused]);
 
   const completeGuidedLesson = useCallback((summary: GuidedLessonSummary) => {
-    setGuidedProgress((current) => recordGuidedLessonProgress(current, summary));
-  }, []);
+    const pkg = activeCourseRef.current;
+    const current = getClassroomProgress(classroomStoreRef.current, pkg, ageMonths);
+    if (!summary.finished || summary.independentCount !== summary.targetCount || !findActivityRef(pkg, summary.unitId)) return;
+    commitClassroom(completeClassroomActivity(current, pkg, summary.unitId, new Date(), ageMonths));
+  }, [ageMonths, commitClassroom]);
 
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
-  const openBook = useCallback((book: BookEntry, pageIndex: number) => {
+  const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
     cancelPendingIdentification();
     stopSpeech();
     clearPendingAssistantMessages();
@@ -437,13 +544,22 @@ export default function App() {
     setPointGameOpen(false);
     setGuidedLesson(null);
     setSettingsOpen(false);
-    setBookSession({ book, pageIndex });
-  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.setLoopPaused, stopSpeech]);
+    const readingRef = guidedActivityForBook(activeCourse, classroom, book.slug);
+    const guidedScript = readingRef ? buildGuidedReadingScript(readingRef, bookManifest.books) : null;
+    setBookSession({ book, pageIndex, mode: mode === 'guided' && guidedScript ? 'guided' : 'free', guidedScript });
+  }, [activeCourse, bookManifest.books, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, stopSpeech]);
 
   const closeBook = useCallback(() => {
     setBookSession(null);
     realtime.setLoopPaused(false);
   }, [realtime.setLoopPaused]);
+
+  const completeBookReading = useCallback((summary: GuidedLessonSummary) => {
+    const pkg = activeCourseRef.current;
+    const current = getClassroomProgress(classroomStoreRef.current, pkg, ageMonths);
+    if (!summary.finished || !findActivityRef(pkg, summary.unitId)) return;
+    commitClassroom(completeClassroomActivity(current, pkg, summary.unitId, new Date(), ageMonths));
+  }, [ageMonths, commitClassroom]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
     clearPendingAssistantMessages();
@@ -475,6 +591,27 @@ export default function App() {
       showToast('当前课程支持 23–36 个月；清空出生日期可按 23 个月体验。');
       return;
     }
+    const pkg = activeCourseRef.current;
+    const progress = getClassroomProgress(classroomStoreRef.current, pkg, prepared.ageMonths);
+    const liveRef = findActivityForMode(pkg, progress, 'live_dialogue', prepared.ageMonths);
+    const liveActivity = liveRef?.activity.type === 'live_dialogue' ? liveRef.activity : null;
+    if (!liveActivity) {
+      liveActivityRefRef.current = null;
+      showToast('当前课程包没有实时对话活动，请使用听词点图或绘本共读。');
+      return;
+    }
+    liveActivityRefRef.current = liveRef;
+    lastPlayedSentenceRef.current = null;
+    const heardIds = new Set(curriculumRef.current.records.filter((record) => record.exposureCount > 0).map((record) => record.sentenceId));
+    const heard = liveActivity.sentences.filter((sentence) => heardIds.has(sentence.id));
+    const unseen = liveActivity.sentences.filter((sentence) => !heardIds.has(sentence.id)).slice(0, 5);
+    const liveCandidates = [...heard, ...unseen].map((sentence) => ({
+      sentenceId: sentence.id,
+      en: sentence.en,
+      zh: sentence.zh,
+      isNew: !heardIds.has(sentence.id),
+    }));
+    const liveTheme = liveRef?.unitTitle || prepared.unit.theme;
     setBbox(null);
     setPoint(null);
     setMessages([{ id: `welcome-${Date.now()}`, role: 'assistant', text: settings.persona.opening }]);
@@ -492,9 +629,9 @@ export default function App() {
         date,
         recentSentences: recentDailyPlanSentences(date),
         ageMonths: prepared.ageMonths,
-        unitId: prepared.unit.id,
-        themes: settings.weeklyThemes.length ? settings.weeklyThemes : [prepared.unit.theme],
-        sentenceCandidates: prepared.candidates.map((sentence) => ({
+        unitId: liveRef?.key || prepared.unit.id,
+        themes: settings.weeklyThemes.length ? settings.weeklyThemes : [liveTheme],
+        sentenceCandidates: liveCandidates.map((sentence) => ({
           id: sentence.sentenceId,
           en: sentence.en,
           zh: sentence.zh,
@@ -742,7 +879,13 @@ export default function App() {
       commitCurriculum(loadCurriculumState());
       setDailyPlan(loadDailyPlan(localDate()));
       setSessions(loadSessions());
-      setGuidedProgress(loadGuidedLessonProgress());
+      setCourseLibrary(loadCourseLibrary());
+      const restoredClassroom = loadClassroomStore();
+      classroomStoreRef.current = restoredClassroom;
+      setClassroomStore(restoredClassroom);
+      const restoredEvidence = loadEvidenceLedger();
+      evidenceLedgerRef.current = restoredEvidence;
+      setEvidenceLedger(restoredEvidence);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -767,15 +910,69 @@ export default function App() {
     showToast('这台设备上的学习记忆已清空。');
   };
 
+  const activateCoursePackage = useCallback((id: string) => {
+    const next = setActiveCourse(courseLibrary, id);
+    if (next === courseLibrary) return;
+    setCourseLibrary(next);
+    setGuidedLesson(null);
+    setBookSession(null);
+    const selected = getActiveCoursePackage(next, BUILTIN_COURSE);
+    showToast(`已切换到《${selected.title}》r${selected.revision}。`);
+  }, [courseLibrary, showToast]);
+
+  const importCourseFile = async (file: File) => {
+    try {
+      const json = await file.text();
+      let raw: unknown;
+      try {
+        raw = JSON.parse(json) as unknown;
+      } catch {
+        showToast('导入失败：文件不是有效的 JSON。');
+        return;
+      }
+      const result = installCoursePackage(courseLibrary, raw, bookManifest.books);
+      if (!result.package) {
+        showToast(`导入失败：${result.errors.slice(0, 2).join('；')}`);
+        return;
+      }
+      setCourseLibrary(result.library);
+      setGuidedLesson(null);
+      setBookSession(null);
+      showToast(`已校验并导入《${result.package.title}》r${result.package.revision}，现在已切换为当前课程。`);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '课程包读取失败，请再试一次。');
+    }
+  };
+
+  const exportCourseTemplate = () => {
+    const json = JSON.stringify(createCoursePackageTemplate(), null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'yaya-course-package-template.json';
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    showToast('已下载示例课程包，可修改后从“导入课程包”载入。');
+  };
+
   const libraryCards = recentLearningCards(learningProfile);
   const pointGamePreferred = word
     ? POINT_GAME_POOL.find((item) => item.english.toLowerCase() === word.english.toLowerCase()) || null
     : null;
-  const ageMonths = calculateAgeMonths(settings.birthDate || null, new Date());
   const bookLevel = maxBookLevelForAge(ageMonths);
   const bookOptions = useMemo(() => bookManifest.books
     .map((book) => ({ book, pages: bookPagesForLevel(book, bookLevel) }))
     .filter((option) => option.pages.length > 0), [bookManifest, bookLevel]);
+  const classroomStatus = useMemo<ClassroomSummary>(() => classroomSummary(activeCourse, classroom, ageMonths), [activeCourse, ageMonths, classroom]);
+  const evidenceStats = useMemo<EvidenceSummary>(() => evidenceSummary(evidenceLedger), [evidenceLedger]);
+  const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
   const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
   const primaryLabel = starting
@@ -814,12 +1011,36 @@ export default function App() {
           </div>
           {bookSession ? (
             <BookReader
+              key={`${bookSession.book.slug}:${bookSession.mode}:${bookSession.guidedScript?.activityKey || 'free'}`}
               book={bookSession.book}
               pages={bookPagesForLevel(bookSession.book, bookLevel)}
               startIndex={bookSession.pageIndex}
               voice={settings.voice}
               speed={settings.speed}
               configured={Boolean(config?.configured)}
+              guidedScript={bookSession.guidedScript}
+              initialMode={bookSession.mode}
+              onGuidedEvidence={(event) => {
+                const activityKey = bookSession.guidedScript?.activityKey;
+                if (!activityKey) return;
+                if (event.kind === 'exposure') {
+                  recordActivityEvidence(activityKey, { kind: 'exposure', context: 'guided_reading', targetId: event.targetId });
+                } else {
+                  recordActivityEvidence(activityKey, {
+                    kind: 'selection',
+                    context: 'guided_reading',
+                    targetId: event.targetId,
+                    outcome: event.outcome || 'miss',
+                    independent: event.independent === true,
+                    supported: event.supported === true,
+                    revealed: event.revealed === true,
+                  });
+                }
+              }}
+              onGuidedComplete={completeBookReading}
+              onFreePageExposure={(targetId) => {
+                commitEvidence({ kind: 'exposure', context: 'free_reading', activityKey: null, targetId });
+              }}
               onClose={closeBook}
             />
           ) : guidedLessonOpen && guidedLesson ? (
@@ -829,6 +1050,21 @@ export default function App() {
               voice={settings.voice}
               speed={settings.speed}
               configured={Boolean(config?.configured)}
+              onEvidence={(event) => {
+                if (event.kind === 'exposure') {
+                  recordActivityEvidence(guidedLesson.unitId, { kind: 'exposure', context: 'guided_words', targetId: event.targetId });
+                } else {
+                  recordActivityEvidence(guidedLesson.unitId, {
+                    kind: 'selection',
+                    context: 'guided_words',
+                    targetId: event.targetId,
+                    outcome: event.outcome,
+                    independent: event.independent,
+                    supported: event.supported,
+                    revealed: event.revealed,
+                  });
+                }
+              }}
               onComplete={completeGuidedLesson}
               onClose={closeGuidedLesson}
             />
@@ -893,6 +1129,19 @@ export default function App() {
 
         <aside className="learning-sidebar">
           <WordCardPanel word={word} speaking={speaking} celebrating={celebrating} onSpeak={repeatWord} />
+          <section className="object-library-summary course-progress-summary" aria-label="教材进度">
+            <div><BookOpen size={16} /><strong>{activeCourse.title}</strong><span>{classroomStatus.completedActivities} / {classroomStatus.totalActivities} 活动</span></div>
+            {classroomStatus.activeRef ? (
+              <p className="course-progress-current"><span>当前</span>{classroomStatus.activeRef.unitTitle} · {classroomStatus.activeRef.activity.title}</p>
+            ) : <p className="course-progress-current">全部活动都体验过了，可以任选模式复习。</p>}
+            <div className="evidence-mini" aria-label="证据摘要">
+              <span>听过 <strong>{evidenceStats.exposures}</strong></span>
+              <span>发声 <strong>{evidenceStats.vocalizations}</strong></span>
+              <span>点选 <strong>{evidenceStats.selections}</strong></span>
+              <span>转写含目标 <strong>{evidenceStats.targetSpeechHits}/{evidenceStats.speechSamples}</strong></span>
+            </div>
+            <p className="course-progress-note">四类证据分开记录；已体验活动不等于掌握。</p>
+          </section>
           <section className="object-library-summary daily-plan-summary" aria-label="今日句卡">
             <div><CalendarDays size={16} /><strong>今日句卡</strong><span>{dailyPlan?.scenario || '尚未生成'}</span></div>
             {dailyPlan?.themes?.length ? <p className="weekly-theme-summary">本周主题：{dailyPlan.themes.join('、')}</p> : null}
@@ -948,6 +1197,13 @@ export default function App() {
         bookOptions={bookOptions}
         onOpenBook={openBook}
         books={bookManifest.books}
+        coursePackage={activeCourse}
+        coursePackages={allCoursePackages}
+        classroom={classroomStatus}
+        evidence={evidenceStats}
+        onActivateCourse={activateCoursePackage}
+        onImportCourse={(file) => void importCourseFile(file)}
+        onExportCourseTemplate={exportCourseTemplate}
         curriculum={curriculum}
         dailyPlan={dailyPlan}
         sessions={sessions}
