@@ -299,15 +299,24 @@ export default function App() {
 
   useEffect(() => {
     const refresh = () => setClockNow(Date.now());
-    const timer = window.setInterval(refresh, 30_000);
+    // 只在确实临近下一次到期复习时安排一次性定时器，避免无关的周期 tick 干扰实时课堂/测试时钟。
+    const now = Date.now();
+    const nextDue = knowledgeStates
+      .filter((state) => state.status !== 'needs_review' && state.nextReviewAt)
+      .map((state) => Date.parse(state.nextReviewAt || ''))
+      .filter((time) => Number.isFinite(time) && time > now)
+      .sort((a, b) => a - b)[0];
+    const timer = typeof nextDue === 'number'
+      ? window.setTimeout(refresh, Math.min(60 * 60 * 1000, Math.max(1000, nextDue - now + 250)))
+      : null;
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
-      window.clearInterval(timer);
+      if (timer !== null) window.clearTimeout(timer);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
+  }, [clockNow, knowledgeStates]);
 
   const recordTeachingDecision = useCallback((decision: ReturnType<typeof decideNextTeachingAction>, selection?: TeachingDecisionSelection) => {
     const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date(), selection);

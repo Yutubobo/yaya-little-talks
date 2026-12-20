@@ -170,7 +170,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `evaluateKnowledgeStates` 只把排期得到的 `nextReviewAt` 写入 `KnowledgeState`（无 comprehension 时仍为 null）；`isKnowledgeReviewDue` 用真实时间戳判断到期。到点本身不改变掌握状态，复习真正完成后仍通过追加新的 comprehension 证据进入同一证据账本。
 - `teachingOrchestrator.ts` 在 `needs_review` 之后、自然推进之前处理 `review-due`；到期复习候选也只允许复习动作，不能借模型选择绕过复习优先或家长模式。侧栏计划与家长设置会显示到期原因/下次复习日期。
 - `src/lib/lessonPlan.ts` 生成确定性的下一课 LessonPlan（`yaya-lesson-plan-v1`）：首步恒为规则首选，后续只取合法候选，1–4 步，带活动/概念/期望证据/理由/可核验完成标准、时间预算、`pendingReviewConceptIds`。时间不足返回 `wrap_up`，无可用活动返回 `no_content`；`readiness=start_now/after_previous_step` 明确后续步骤必须等待前一步证据后重算，不能自动连播。
-- 期望证据按真实证据通道校正：`live_dialogue` 只产出曝光与 `speech_target→production`，因此实时示范只要求 exposure、回访要求 production；`participation/comprehension` 只出现在听词点图/共读步骤。服务端候选校验与 LessonPlan 步骤解析都会拒绝该活动类型产不出的期望证据，避免出现永远无法达成的完成标准。未覆盖的到期复习进入 `pendingDueConceptIds` 提示；下次复习日期按本地日期展示；侧栏 due 状态每 30 秒/窗口聚焦时刷新。
+- 期望证据按真实证据通道校正：`live_dialogue` 只产出曝光与 `speech_target→production`，因此实时示范只要求 exposure、回访要求 production；`participation/comprehension` 只出现在听词点图/共读步骤。服务端候选校验与 LessonPlan 步骤解析都会拒绝该活动类型产不出的期望证据，避免出现永远无法达成的完成标准。未覆盖的到期复习进入 `pendingDueConceptIds` 提示；下次复习日期按本地日期展示；侧栏 due 状态在临近到期时用一次性定时器及窗口聚焦/可见性变化刷新，不设置与课堂无关的周期 tick。
 - 当前 LessonPlan 是**计划建议**，不是自动执行清单：没有决策结果回写、多课长期排程、会话内重规划或人工干预；`review-due` 与 FSRS 只覆盖知识点理解证据，不覆盖发音、表达质量或长期记忆。
 
 ## 功能使用说明
