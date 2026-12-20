@@ -191,7 +191,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 决策 outcome 现在带真实 `evidenceIds`（本次开始时快照后新增的证据事件 ID，去重/可迁移），并派生 `evidenceCountDelta`；二者共同上限为 120 项（极长会话只保留前 120 个 ID），只来自证据账本，不从模型文本或摘要生成。开始与结束都通过现有 `planRef/decisionId` 关联，`outcomeId` 使用 `${decisionId}:outcome` 派生值，不新建第二套 Outcome 表。
 - 家长设置新增只读「教学执行时间线」：最近 3 个 run 的步骤状态、当前/下一步、决策 ID、outcome、结果摘要、证据数量与可展开的证据 ID；标题/下一步优先显示正在执行或最近有结果的步骤，长标题会换行，正文与颜色按可读性加粗加大。它只展示本机执行记录，不代表掌握；目前覆盖实时课与听词点图导学，绘本共读/独立点图尚未接入同一决策链。
 - `lessonPlanRuns` 已纳入备份校验、导出与事务式导入；坏 run 拒绝整次导入且不改现有数据；旧备份无该字段兼容。
-- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、evidence 上限不一致、长标题溢出与时间线可读性问题。仍缺（Phase A-2/A-3）：会话内重规划与策略注册表、绘本共读/独立点图接入、所有课堂路径执行结果与策略最大重复次数。
+- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、evidence 上限不一致、长标题溢出与时间线可读性问题。Phase A-2 的注册表/建议引擎见第 18 节；仍缺（A-2 执行/A-3）：自动执行重规划策略、模型候选选择/服务端重验、绘本共读/独立点图接入、所有课堂路径。
+
+### 18. Phase A-2 第一切片：策略注册表与确定性会话重规划建议
+
+- 新增 `src/lib/teachingStrategies.ts`（ADR 见 [`docs/adr/0002-session-replan-registry.md`](docs/adr/0002-session-replan-registry.md)）：统一登记现有 orchestrator 的全部 strategyId 与方案中的重规划策略；每条声明 action、适用活动类型、触发信号、按活动类型的期望证据、`maxRepeats`、fallback、说明与 `supported`。`supported=false` 的缩短句子/换指向/二选一/家长协助/换场景复习不进入候选、不冒充可执行。
+- 新增 `src/lib/sessionReplan.ts`：确定性 `evaluateSessionReplan`；优先级为时间不足 → 家长暂停/跳过 → 网络失败 → 连续沉默≥2 → talk 失败≥2 → 未达标/连续未命中 → 中断 → 已完成 → 无信号。输出 action、strategyId、原因码、说明、候选策略与 `modelSelectable`；连续失败/沉默只给 supported 候选，`maxRepeats` 耗尽则暂停，不继续施压。
+- App 已接入最近 outcome、活动类型、连续沉默（`onChildNoResponse`）、talk 失败（新增 `onTalkFailure/onTalkSuccess` 回调）与会话剩余时间；侧栏显示只读「下一步策略建议」与合法候选说明。候选 >1 时仅为后续“模型只在候选内选择”留接口，**当前不调用模型**。新决策/切换活动/儿童发声/新实时课清零信号，避免把上一活动的沉默/talk 失败错归因到新活动；剩余 1 分钟用一次性定时器刷新（无周期 tick）；活动类型未知时不会把 guided-only 策略当通用候选。
+- 边界：本切片只给建议，**不自动执行策略**；家长暂停/跳过/网络失败与 `repeatCounts` 预算参数引擎已支持，但 App 事件/本次会话策略次数尚未完全接线；导学“再练一次”期间仍显示上一次未达标建议直到新 outcome，属于下一片改进的旧结果驱动边界；依然没有任何模型/证据/掌握越权。`shorten_sentence` 等 planned 策略仍未实现。下一片 A-2b：把建议接到真实活动/会话策略执行、重复预算持久化、受约束模型选择与服务端重验。
 
 ## 功能使用说明
 

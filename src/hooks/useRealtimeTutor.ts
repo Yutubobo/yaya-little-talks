@@ -42,6 +42,8 @@ interface RealtimeCallbacks {
   onChildTranscript: (text: string) => void;
   onChildNoResponse: () => void;
   onChildSpeechStart: () => void;
+  onTalkFailure?: (consecutiveFailures: number) => void;
+  onTalkSuccess?: () => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string, playback: AssistantPlayback) => void;
   onIdentifyRequest: (trigger: IdentificationTrigger, task: VisionTaskIdentity) => Promise<IdentificationToolResult>;
@@ -526,6 +528,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
               }
               if (!response.ok || !isTalkResult(data)) throw new Error(data.error || '对话结果格式不正确。');
               dispatchLoop({ type: 'talkSucceeded', now: Date.now() });
+              callbacksRef.current.onTalkSuccess?.();
               if (endingSessionRef.current) return;
               const repeated = requestedState !== 'recast' && normalizedEnglish(data.en) === normalizedEnglish(lastTalkEnglish);
               const matched = plan.sentences.find((sentence) => normalizedEnglish(sentence.en) === normalizedEnglish(data.en));
@@ -547,6 +550,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         } catch {
           if (!isCurrentSession() || sequence !== talkSequenceRef.current) return;
           dispatchLoop({ type: 'talkFailed', now: Date.now() });
+          callbacksRef.current.onTalkFailure?.(sessionLoopRef.current?.talkFailures ?? 0);
           if (endingSessionRef.current) return;
           const next = nextPlanSentence(plan, lastSentenceId);
           result = next;

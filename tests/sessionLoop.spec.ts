@@ -188,3 +188,40 @@ test('card playback counts exposures and celebration follows child turns rather 
   const card = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-learning-v1') || '{}').cards[0]);
   expect(card).toMatchObject({ exposureCount: 2, practiceCount: 0, successCount: 0 });
 });
+
+test('实时课连续沉默的策略建议不会错带到随后开始的导学活动', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-20T10:00:00.000Z') });
+  await page.clock.pauseAt(new Date('2026-12-20T10:00:00.000Z'));
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await installRealtimeHarness(page);
+  await page.route('**/api/talk', async (route) => {
+    const request = route.request().postDataJSON() as TalkRequest;
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ en: 'Hello there.', zh: '你好。', state: request.state === 'next' ? 'next' : 'recast' }),
+    });
+  });
+  await startProactiveSession(page);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(1);
+  await completeResponse(page, 'opening-model', ['Hello there.']);
+  await page.clock.fastForward(4_000);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBe(2);
+  await completeResponse(page, 'silence-recast', ['Hello there.']);
+  await page.clock.fastForward(4_000);
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length).toBeGreaterThanOrEqual(3);
+  await completeResponse(page, 'silence-next', ['Hello there.']);
+
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toContainText('连续 2 次没有回应');
+  await expect(advice).toHaveAttribute('data-strategy', 'repeat_same_prompt');
+
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('听词点图');
+  await expect(page.getByRole('region', { name: '下一步策略建议' })).toHaveCount(0);
+});

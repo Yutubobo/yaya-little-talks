@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Phase 0 工程基线 | 基线、测试/构建、CI、部署入口、文档 | plan/talk/choice 已共享；identify/speak/guides 仍留在各入口适配 | 无阻断项 |
 | Phase 1 学习证据与知识状态 | LearningEvent、KnowledgeState、版本化阈值、显式 transfer、旧曝光迁移、证据 ID、脚手架证据门控；独立知识点 FSRS 排期、`nextReviewAt`、`review-due` 到期复习 | FSRS 只对 comprehension 重放排期；旧历史复习时间未迁移，表达/发音不参与复习卡；多学生/家庭隔离依赖 Phase 4 | 多学生/家庭隔离（依赖 Phase 4） |
-| Phase 2 自主教学中枢 | 结构化 TeachingDecision、合法候选、模型受约束选择/重验/回退、决策日志；单课 LessonPlan、到期复习优先；planRef/outcome、计划历史与调整说明；Phase A-1 的 LessonPlanRun/StepRun、真实 evidenceIds、家长执行时间线、备份 | 模型选择仍只在多个合法复习候选时启用；Run/时间线只覆盖实时课与听词点图导学；outcome 只用于对比/时间线，不驱动会话内重规划；完成标准仍是文字标准；计划只是下一课，不是长期课程 | Phase A-2 会话内重规划与策略注册表；绘本/独立点图接入；先修关系；跨多课长期规划；人工干预/回放 |
+| Phase 2 自主教学中枢 | 结构化 TeachingDecision、合法候选、模型受约束选择/重验/回退、决策日志；单课 LessonPlan、到期复习优先；planRef/outcome、计划历史与调整说明；LessonPlanRun/StepRun、evidenceIds、家长时间线、备份；Phase A-2a 策略注册表与确定性重规划建议 | 模型选择仍只在多个合法复习候选时启用；Run/时间线只覆盖实时课与听词点图导学；重规划只是只读建议，尚未自动执行/模型选择/重复预算持久化；完成标准仍是文字标准；计划只是下一课 | A-2b 执行/模型候选/服务端重验；A-3 绘本/独立点图；先修关系；跨多课长期规划；人工干预/回放 |
 | Phase 3 教材引擎 | TXT/Markdown 受控文本导入、预览、权利确认、版本化课程包、本机包进入权威实时请求 | 仅实时对话 + 听词点图；仍本机、每次请求携带完整信封 | PDF/EPUB/DOCX/OCR、上传解析服务、页码/章节来源、逐项修订、向量索引、删除管线 |
 | Phase 4 云档案 | 本机备份导入导出、事务回滚 | 无账号/租户；localStorage 单设备 | 云数据库/对象存储、家庭与学生隔离、离线队列、跨设备同步、授权撤销与删除审计 |
 | 儿童安全与质量 | 词表/阈值声音守护、不当转写拦截、备份事务、Prompt Injection 测试、限流 | 真实声学与家长设置时段/频率限制未完整落地 | 真实设备标定、正式合规评估 |
@@ -44,13 +44,14 @@
 - 结果闭环新增：`RecordedTeachingDecision.planRef/outcome`；`recordTeachingDecisionOutcome` 不可变且默认不覆盖已有 outcome（仅显式允许同一导学 incomplete→completed 的“再练一次”单向升级）。导学完成/未达标/退出、切换入口/模式/课程、刷新关闭、实时结束/启动失败/被替代会如实回写 completed/incomplete/interrupted；实时 completed 只按本次新增 live exposure 覆盖全部句卡判定，历史已完成不冒充；`evidenceCountDelta` 仅表示账本事件增量。开始活动时保存当时 LessonPlan 并绑定同活动步骤；模型候选不在计划中则不硬绑。
 - 计划历史 `yaya-lesson-plans-v1`（最多 12 条）只在开始活动时追加；`compareLessonPlans` 比较上一份/当前计划步骤、focus、pending，并用匹配 planId 的最新 outcome 解释调整；仅 planId/时间变化而步骤内容一致时写“步骤未变化（仅计划标识更新）”，不谎称已重排；侧栏显示“计划调整说明”和可展开差异；计划历史随备份导出/校验/恢复，旧备份兼容、坏计划拒绝且不修改现有数据。
 - Phase A-1（架构方案 v2.0）：新增 `lessonPlanRun.ts` / ADR 0001，用 `LessonPlanRun/StepRun` 记录 `pending/ready/running/completed/skipped/blocked/interrupted` 与决策/outcome/证据 ID；只在实际开始计划步骤时创建/复用 run，完成不可降级、再练可 blocked→completed 升级、完成一步推进下一 ready、全部完成才 run completed；最多 30 run、`familyId/studentId` 暂 null。Outcome 新增可选 `evidenceIds`（仅本次新增证据事件 ID）。家长设置新增只读「教学执行时间线」；`lessonPlanRuns` 纳入备份校验/导出/事务导入。当前只接实时课与听词点图导学。
+- Phase A-2a（架构方案 v2.0）：新增 `teachingStrategies.ts` 策略注册表（现有 orchestrator 策略 + planned 重规划策略；声明触发、活动类型、期望证据、maxRepeats、fallback、supported）与 `sessionReplan.ts` 确定性重规划建议引擎（时间/家长/网络/沉默/talk 失败/未达标/中断/已完成/无信号优先级，guided→show_visual_example+repeat，live→repeat；预算耗尽暂停）。App 接实时 talk 失败/沉默信号与最近 outcome/活动类型/时长，侧栏显示「下一步策略建议」和合法候选。**当前只给建议，不自动执行、不调用模型、不写证据**；parentPaused/networkError/repeatCounts 参数尚未在 App 完全接线。
 
 缺口 / 优化：
 
 1. **LessonPlan 仍只是下一课短计划。** 已有 1–4 步目标/活动/期望证据/完成标准、计划历史、planRef/outcome、Run/StepRun 与调整说明，但不是跨多课长期课程规划；`completionCriteria` 仍是文字标准，未自动逐步验证达成；Run 目前只覆盖实时课/听词点图，尚未覆盖绘本共读和独立听词点图；一次 attempt 只有一个终态 outcome，没有记录每个中间动作。
-2. **结果尚未驱动重规划。** 决策日志已记录终态、证据 ID 与 Run 时间线，但 outcome 目前只用于调整说明/计划对比/复盘；教学总控不会据此在会话中因连续失败、沉默或疲劳切换策略，也没有“下一步是否改策略”的自动闭环；证据仍只驱动下一次独立决策。
+2. **重规划只到建议层（A-2a）。** 已有策略注册表、确定性优先级/候选/maxRepeats 和实时沉默/talk 失败信号；但建议不自动执行、不自动选择/切换活动，`repeatCounts` 预算未在 App 持久化，家长暂停/跳过/网络失败事件与 planned 策略（shorten_sentence/二选一/家长协助等）尚未接线；教学总控仍不会实际在会话中改策略，证据仍只驱动下一次独立决策。
 3. **模型候选范围仍窄。** 家长点“实时/导学”时用户模式是硬约束，且只有需要再复习且存在多个合法活动时才出现多候选；新内容、跨模式、难度升阶和 `change_strategy` 仍完全由规则决定。这是有意的安全边界，不是完整自主总控。
-4. **无跨轮 / 会话内重规划（Phase A-2）。** 会话中不会因连续失败、疲劳、沉默而更新 TeachingDecision；`remainingMs` 只在会话开始/打开活动时计算，没有 daily time / 时段 / 教材范围等完整家长限制。
+4. **重规划尚未自动执行（A-2b）。** A-2a 已有策略注册表、优先级/预算和只读建议（含连续沉默/talk 失败、剩余 1 分钟），但会话中不会据此自动更新/切换 TeachingDecision 或活动；`repeatCounts` 未持久化，家长暂停/跳过/网络失败事件未全接线；没有 daily time / 时段 / 教材范围等完整家长限制。
 5. **无先修关系与 LessonState。** 课程顺序由课程包和进度决定，没有 `ConceptRelation` 先修图、课时状态机或目标优先级队列。
 6. **无人工干预/回放界面。** 家长可看到证据、知识点状态和最近 3 个 Run 时间线，但不能标记“代答/不认真”、回放完整决策链、手工跳过/调整下一步或编辑策略。
 
@@ -73,14 +74,14 @@
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 397 通过；`npm run test:ui` 87 通过；构建通过（单 JS 分块约 637KB 非阻断）。
-- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、TXT/Markdown 导入安全、备份事务、声音守护、月龄规则、旧数据迁移等。
+- 当前本地结果：`npm test` 403 通过；`npm run test:ui` 88 通过；构建通过（单 JS 分块约 650KB 非阻断）。
+- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、实时沉默/talk失败建议及清零、TXT/Markdown 导入安全、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 
 ## 8. 建议的后续顺序（按实施方案依赖）
 
-1. **Phase A-2 重规划与 A-3 路径收口：用 outcome/信号驱动会话内策略调整 + 接齐剩余课堂路径。** 连续失败/沉默/疲劳/时长不足时在规则允许集合内 `change_strategy`；补“不能越权/不能跳过复习”的边界测试；把绘本共读/独立点图纳入 Run→decision→outcome→evidence 链；之后做跨多课目标排序。
+1. **Phase A-2b 执行重规划与 A-3 路径收口：** 把策略建议接到真实活动/会话策略执行；重复预算持久化；模型只在合法候选内选择 + 服务端重验；补“不能越权/不能跳过复习”的边界测试；接 parentPaused/networkError；把绘本共读/独立点图纳入 Run→decision→outcome→evidence 链；之后做跨多课目标排序。
 2. **Phase 2 扩展：先修关系与人工回放/干预。** 建 `ConceptRelation` 先修图和目标优先级；家长可回放决策链、标记“代答/不认真”或人工调整下一步，同时保留审计。
 3. **Phase 3：PDF 文本提取与审核预览。** 先做有授权 PDF 的文本、页码保留、导入任务状态、家长确认/修正；随后做 OCR、EPUB、DOCX 与索引。不要先做 OCR 再补解析可靠性。
 4. **Phase 4：先写 ADR 选型，再实现服务端档案。** 数据库/对象存储、家庭/学生权限模型、事件幂等、离线队列、删除/导出审计；未完成前不宣称跨设备。
-5. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 637KB 主 chunk。
+5. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 650KB 主 chunk。

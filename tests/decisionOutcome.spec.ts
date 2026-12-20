@@ -91,6 +91,10 @@ test('导学完成后回写 completed、绑定计划步骤，并在侧栏解释�
   await comparison.locator('summary').filter({ hasText: '查看计划变化' }).click();
   await expect(comparison).toContainText('上一计划已完成：独立找对 3 / 3 个目标词');
   await expect(comparison).toContainText('已根据新证据重算下一步');
+  const completedAdvice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(completedAdvice).toHaveAttribute('data-action', 'continue');
+  await expect(completedAdvice).toContainText('按当前规则计划继续');
+  await expect(completedAdvice).toContainText('一次完成不等于长期掌握');
 
   await lesson.getByRole('button', { name: '完成', exact: true }).click();
   await expect(lesson).toHaveCount(0);
@@ -153,6 +157,11 @@ test('提前退出导学不会伪造完成：回写 interrupted 并在调整说�
   await expect(comparison).toContainText('上一计划提前结束，步骤未变化（仅计划标识更新）');
   await expect(comparison).toContainText('未取得预期证据，步骤未变化（仅计划标识更新）');
   await expect(comparison).not.toContainText('计划已重排');
+  const interruptedAdvice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(interruptedAdvice).toHaveAttribute('data-action', 'pause');
+  await expect(interruptedAdvice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(interruptedAdvice).toContainText('暂停并保留，稍后继续');
+  await expect(interruptedAdvice).toContainText('不把中断当作已掌握');
 
   // 聚焦刷新换了 planId 后再次开始同一份计划：复用同一个 run 并重绑 stepId，不能留下重复的 active run。
   const runsBeforeRestart = (await readPlanRunStore(page)).runs;
@@ -295,6 +304,11 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
   expect(incomplete.planRef).toEqual(started.planRef);
   expect(incomplete.outcome.resultSummary).toContain('独立找对 2 / 3 个目标词');
   expect(incomplete.outcome.resultSummary).toContain('提示/揭示后 1 个');
+  const incompleteAdvice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(incompleteAdvice).toHaveAttribute('data-action', 'change_strategy');
+  await expect(incompleteAdvice).toHaveAttribute('data-strategy', 'show_visual_example');
+  await expect(incompleteAdvice).toContainText('给出可视化示范');
+  await expect(incompleteAdvice).toContainText('2 个合法策略候选');
   const blockedRun = (await readPlanRunStore(page)).runs.at(-1);
   const blockedStep = blockedRun.steps.find((step: { decisionId: string | null }) => step.decisionId === incomplete.id);
   expect(blockedRun.status).toBe('paused');
@@ -318,6 +332,7 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
   expect(upgraded.outcome.resultSummary).toContain('独立找对 3 / 3 个目标词');
   expect(upgraded.outcome.recordedAt > incomplete.outcome.recordedAt).toBe(true);
   expect(upgraded.outcome.evidenceCountDelta).toBeGreaterThan(incomplete.outcome.evidenceCountDelta);
+  await expect(page.getByRole('region', { name: '下一步策略建议' })).toHaveAttribute('data-action', 'continue');
   const upgradedRun = (await readPlanRunStore(page)).runs.at(-1);
   const upgradedStep = upgradedRun.steps.find((step: { decisionId: string | null }) => step.decisionId === upgraded.id);
   expect(upgradedRun.id).toBe(blockedRun.id);

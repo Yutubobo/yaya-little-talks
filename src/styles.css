@@ -429,6 +429,12 @@ svg { flex-shrink: 0; }
 .lesson-plan-comparison summary { cursor: pointer; color: #637a66; font-weight: 700; }
 .lesson-plan-comparison ul { margin: 3px 0 0; padding-left: 15px; }
 .lesson-plan-comparison li { overflow-wrap: anywhere; }
+.replan-advice { display: grid; gap: 4px; margin-top: 6px; padding: 7px 8px; border: 1px solid #e5dcc8; border-radius: 9px; background: #fffaf0; color: #5d523b; font-size: 11px; line-height: 1.55; }
+.replan-advice > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.replan-advice strong { color: #6b542e; font-size: 11px; }
+.replan-advice small { color: #645b47; font-size: 10px; overflow-wrap: anywhere; }
+.replan-advice p { margin: 0; color: #4c4333; font-size: 11px; overflow-wrap: anywhere; }
+.replan-advice[data-action="pause"], .replan-advice[data-action="finish"] { background: #f8f3ec; border-color: #e5d7c7; }
 .object-library-summary .evidence-mini { display: flex; flex-wrap: wrap; gap: 5px 9px; margin-top: 6px; color: #7d8e7f; font-size: 9px; }
 .evidence-mini strong { color: #496652; font-weight: 700; }
 .object-library-summary .course-progress-note { color: #91a08f; font-size: 8px; }

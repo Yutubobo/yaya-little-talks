@@ -113,6 +113,7 @@ import {
   saveLessonPlanRunStore,
   startLessonPlanStep,
 } from './lib/lessonPlanRun';
+import { evaluateSessionReplan } from './lib/sessionReplan';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -155,6 +156,7 @@ function safetyAlertText(kind: SafetyEvent['kind']): string {
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [clockNow, setClockNow] = useState(() => Date.now());
+  const [sessionSignals, setSessionSignals] = useState({ silences: 0, talkFailures: 0 });
   const [appPassphrase, setAppPassphrase] = useState(loadAppPassphrase);
   const [appPassphraseError, setAppPassphraseError] = useState('');
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
@@ -424,6 +426,8 @@ export default function App() {
       activityKey: decision.activityKey,
       evidenceIdsAtStart: evidenceLedgerRef.current.events.map((event) => event.id),
     };
+    // 新决策/新活动从零开始计连续沉默与 talk 失败，不能把上一活动的信号错归因到新活动。
+    setSessionSignals({ silences: 0, talkFailures: 0 });
     return appended.entry.id;
   }, [settleActiveDecision]);
 
@@ -658,6 +662,7 @@ export default function App() {
     },
     onChildNoResponse: () => {
       dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'no_response' });
+      setSessionSignals((prev) => ({ ...prev, silences: Math.min(9, prev.silences + 1) }));
     },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });
@@ -693,11 +698,18 @@ export default function App() {
     },
     onChildSpeechStart: () => {
       stopSpeech();
+      setSessionSignals({ silences: 0, talkFailures: 0 });
       commitEvidence({
         kind: 'vocalization',
         context: 'live',
         activityKey: liveActivityRefRef.current?.key || null,
       });
+    },
+    onTalkFailure: (count) => {
+      setSessionSignals((prev) => ({ ...prev, talkFailures: Math.max(prev.talkFailures, Math.min(9, count || 0)) }));
+    },
+    onTalkSuccess: () => {
+      setSessionSignals((prev) => (prev.talkFailures ? { ...prev, talkFailures: 0 } : prev));
     },
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: (sessionId) => {
@@ -725,6 +737,7 @@ export default function App() {
       return;
     }
     finishSessionRecord();
+    setSessionSignals((prev) => (prev.silences || prev.talkFailures ? { silences: 0, talkFailures: 0 } : prev));
     const active = activeDecisionRef.current;
     if (active?.kind === 'live_dialogue') {
       const pkg = activeCourseRef.current;
@@ -749,6 +762,17 @@ export default function App() {
   }, [finishSessionRecord, realtime.active, settleActiveDecision]);
 
   useEffect(() => () => finishSessionRecord(), [finishSessionRecord]);
+
+  // 只在剩余 1 分钟阈值处触发一次刷新，避免周期 tick 干扰实时课堂/假时钟测试。
+  useEffect(() => {
+    if (!realtime.active) return;
+    const startedAt = sessionStartedAtRef.current;
+    if (startedAt === null) return;
+    const totalMs = settings.sessionMinutes * 60_000;
+    const triggerIn = Math.max(0, totalMs - 60_000 - (Date.now() - startedAt));
+    const timer = window.setTimeout(() => setClockNow(Date.now()), Math.min(triggerIn + 250, 24 * 60 * 60 * 1000));
+    return () => window.clearTimeout(timer);
+  }, [realtime.active, settings.sessionMinutes]);
 
   const { speak, stop: stopSpeech, speaking } = useSpeech();
   stopSpeechForSafetyRef.current = stopSpeech;
@@ -829,6 +853,7 @@ export default function App() {
   ), []);
 
   const openPointGame = () => {
+    setSessionSignals({ silences: 0, talkFailures: 0 });
     settleActiveDecision('interrupted', '切换到听词点图，未完成当前活动');
     cancelPendingIdentification();
     stopSpeech();
@@ -901,6 +926,7 @@ export default function App() {
 
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
+    setSessionSignals({ silences: 0, talkFailures: 0 });
     settleActiveDecision('interrupted', '切换到绘本共读，未完成当前活动');
     cancelPendingIdentification();
     stopSpeech();
@@ -1001,6 +1027,7 @@ export default function App() {
     setWord(null);
     sessionTurnsRef.current = 0;
     sessionChildUtterancesRef.current = 0;
+    setSessionSignals({ silences: 0, talkFailures: 0 });
     sessionAgeMonthsRef.current = prepared.ageMonths;
     lastObjectLabelRef.current = '';
     resetDialogueScaffold();
@@ -1427,6 +1454,33 @@ export default function App() {
     planOutcomeNotes,
   ), [lessonPlanHistory, nextLessonPlan, planOutcomeNotes]);
   const recentLessonPlanRuns = useMemo(() => latestLessonPlanRuns(lessonPlanRunStore, 3), [lessonPlanRunStore]);
+  const latestOutcomeEntry = useMemo(
+    () => [...decisionLog.entries].reverse().find((entry) => Boolean(entry.outcome)) || null,
+    [decisionLog],
+  );
+  const replanAdvice = useMemo(() => {
+    const outcome = latestOutcomeEntry?.outcome || null;
+    const runningStep = recentLessonPlanRuns.flatMap((run) => run.steps).find((step) => step.status === 'running') || null;
+    // 新一次尝试正在进行时，旧 outcome 不能继续驱动“下一步”建议；只保留当前会话信号。
+    const effectiveOutcome = outcome && (!runningStep || runningStep.decisionId === latestOutcomeEntry?.id) ? outcome : null;
+    const activityKey = effectiveOutcome?.activityKey ?? runningStep?.activityKey ?? null;
+    const activityRef = activityKey ? findActivityRef(activeCourse, activityKey) : null;
+    const elapsedMs = realtime.active && sessionStartedAtRef.current !== null
+      ? Math.max(0, Date.now() - sessionStartedAtRef.current)
+      : 0;
+    return evaluateSessionReplan({
+      remainingMs: realtime.active ? Math.max(0, settings.sessionMinutes * 60_000 - elapsedMs) : settings.sessionMinutes * 60_000,
+      lastOutcome: effectiveOutcome
+        ? { status: effectiveOutcome.status, activityKey: effectiveOutcome.activityKey, resultSummary: effectiveOutcome.resultSummary }
+        : null,
+      activityType: activityRef?.activity.type ?? null,
+      activityTitle: activityRef?.activity.title ?? null,
+      consecutiveMisses: effectiveOutcome?.status === 'incomplete' ? 1 : 0,
+      consecutiveHits: effectiveOutcome?.status === 'completed' ? 1 : 0,
+      consecutiveSilences: sessionSignals.silences,
+      talkFailures: sessionSignals.talkFailures,
+    });
+  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
@@ -1645,6 +1699,16 @@ export default function App() {
                   </details>
                 )}
               </section>
+              {replanAdvice.reasonCodes[0] !== 'no_signal' && (
+                <section className="replan-advice" aria-label="下一步策略建议" data-action={replanAdvice.action} data-strategy={replanAdvice.strategyId || ''}>
+                  <div><strong>下一步策略</strong><small>{replanAdvice.strategyLabel || '按当前规则计划继续'}</small></div>
+                  <p>{replanAdvice.rationale}</p>
+                  {replanAdvice.candidates.length > 1 && (
+                    <small>规则给出 {replanAdvice.candidates.length} 个合法策略候选：{replanAdvice.candidates.map((candidate) => candidate.label).join(' / ')}；后续只允许模型在候选内选择，仍须服务端重验。</small>
+                  )}
+                  <small>这是建议，不自动执行、不新增证据、不宣布掌握。</small>
+                </section>
+              )}
               <details>
                 <summary>完成标准</summary>
                 <ul>{nextLessonPlan.completionCriteria.slice(0, 4).map((criterion) => <li key={criterion}>{criterion}</li>)}</ul>
