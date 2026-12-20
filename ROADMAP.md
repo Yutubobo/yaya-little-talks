@@ -111,6 +111,13 @@
 - 侧栏「下一课计划」新增「计划调整说明」与可展开“查看计划变化”；家长导入/导出备份现在包含 lessonPlanHistory（旧备份无该字段兼容；坏计划条目会拒绝整次导入并保持原数据）。
 - 6 个新浏览器场景覆盖：导学完成→completed + planRef + 调整说明 + 刷新保留；提前退出→interrupted 不伪造完成 + focus 刷新不夸大重排；实时结束→interrupted 并关联实时步骤；已完成 live 再次进入立即结束→interrupted 0/N（不冒充完成）；导学中刷新→interrupted 回写；未全部达标→“再练一次”→3/3 后同一 outcome 升级 completed。Node 新增 39 项（结果日志 14、计划历史 25）；备份往返/坏计划拒绝回归。仍缺：用结果驱动会话内重规划、跨多课长期计划、先修图、人工回放。
 
+### L. Phase A-1 执行闭环：LessonPlanRun、evidenceIds 与家长时间线（v2.0 方案）
+
+- 按架构方案 v2.0 的 Phase A 先做可验收切片：新增 `src/lib/lessonPlanRun.ts` 与 `docs/adr/0001-lesson-plan-run.md`；复用现有 LessonPlan/planRef/outcome，不另建计划与 Outcome 表。`LessonPlanRun`/`LessonPlanStepRun` 记录 `pending / ready / running / completed / skipped / blocked / interrupted`，与现有 decision outcome 关联；同 planId 或**内容指纹相同**（focus/时间只改 planId）的 run 复用并重绑 stepId；下一步 ready、全部完成才 run completed、incomplete/interrupted→paused；completed 不降级，再练可 blocked→completed 升级；最多 30 个 run；`familyId/studentId` 暂 null；重载/导入遇到无进行中课堂的 running step 收束为 interrupted+paused。
+- Outcome 新增可选 `evidenceIds`（来自本次证据账本快照后的新增事件 ID，非模型文本），App 不传显式 delta，由清洗后的 IDs 派生 `evidenceCountDelta`，共同上限 120；迁移/幂等/升级规则与既有 outcome 兼容；App 开始导学/实时课时存 run、结束/刷新/替代时回写 outcome 与 run。
+- 家长设置新增只读「教学执行时间线」：最近 3 个 run 的步骤、状态、当前/下一步、决策 ID、结果摘要、证据数量与展开证据 ID；标题优先当前/最近步骤，长标题换行，字号/对比度按可读性调整。`lessonPlanRuns` 纳入备份校验/导出/事务导入；坏 run 拒绝整次导入。`lessonPlanHistory` 仍负责计划对比。
+- Node 新增 47 项（LessonPlanRun 40 + outcome evidenceIds 7）；浏览器扩展了 run/step/timeline/evidenceIds/focus 复用断言；独立复核无阻断，重点修了重复 active run、导入孤儿 running、证据上限不一致与移动端溢出。下一片：Phase A-2 会话内重规划 + 策略注册表，再 A-3 绘本/点图路径接入。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown 文本导入；JSON 只能引用内置表情词表和随包四本绘本页，文本 MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、整书 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -131,14 +138,14 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前生产 JS 约 620KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前生产 JS 约 637KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：350 个 Node 测试全部通过（新增结果日志 14 项、计划历史 25 项，以及原有 FSRS/LessonPlan/备份回归）。
+- `npm test`：397 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：87 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级与计划调整说明验证）。
-- 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
+- 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

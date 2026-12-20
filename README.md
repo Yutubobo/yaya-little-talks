@@ -175,14 +175,23 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 ### 16. Phase 2 结果闭环：计划绑定、结果回写与调整说明
 
-- `RecordedTeachingDecision` 新增可选 `planRef { planId, stepId, order }` 与 `outcome { status, recordedAt, activityKey, resultSummary, evidenceCountDelta }`。开始导学/实时课时会保存当时的 LessonPlan 并绑定匹配的步骤；实际选中的模型候选若不在当前计划中，就不硬绑 planRef（不做猜测）。
+- `RecordedTeachingDecision` 新增可选 `planRef { planId, stepId, order }` 与 `outcome { status, recordedAt, activityKey, resultSummary, evidenceCountDelta, evidenceIds? }`。开始导学/实时课时会保存当时的 LessonPlan 并绑定匹配的步骤；实际选中的模型候选若不在当前计划中，就不硬绑 planRef（不做猜测）。
 - 结果由真实结束事件回写：导学全部独立找对且课堂活动完成→`completed`；导学结束但未全部独立达标→`incomplete`；提前退出、切换入口/模式/课程/备份导入、页面刷新关闭、被新教学决策替代、实时课堂未全部听完或启动失败→`interrupted`。重复关闭不会覆盖已有结果；唯一允许的升级是同一导学 `incomplete` 后点“再练一次”并最终全部独立达标→`completed`（需显式允许，`completed→interrupted` 等降级仍拒绝）。`evidenceCountDelta` 只是证据账本事件数量增长，不等于掌握或学习效果。
 - 实时课 `completed` 只按**本次新增 live exposure 证据**覆盖本活动全部句卡来判定，历史已完成的 classroom 状态不会冒充本次完成；例如进入一个已完成活动后立刻结束会记 `interrupted`、`本次仅完整播放 0/N 句`。结果摘要只复述实际计数（如独立找对 3 / 3、提示/揭示后 N 个、总点按 N 次），不宣称掌握；计划中的每步完成标准仍不会被系统自动逐条判定。
 - 新增 `yaya-lesson-plans-v1` 计划历史（最多 12 条，只在实际开始活动时记录，不随每次渲染/时钟 tick 灌满）：`compareLessonPlans` 对比上一份计划与当前计划，列出第一步/步骤/focus/pending 变化，并用匹配 planId 的最新 outcome 解释“上一计划已完成/未达标/提前结束，下一步已调整/重排”；如果只有 planId/时间变化而步骤实际未变，只写“步骤未变化（仅计划标识更新）”，不谎称已重排；没有结果时不会编造调整原因。
 - 侧栏「下一课计划」新增「计划调整说明」与可展开的“查看计划变化”；计划历史纳入备份导出、校验和事务式导入，旧备份没有该字段时仍兼容。
 - 浏览器端到端覆盖了“独立找对 2 / 3 → 未达标 → 点再练一次 → 3 / 3 → 同一 outcome 升级为 completed”、导学中刷新/切换入口/模式回写 interrupted、已完成 live 再进立刻结束不冒充 completed 等真实流程。
 - 已知边界：实时课候选每轮最多 5 句（`unseen.slice(0,5)`），内置实时活动有 6 句，因此首次实时 attempt 最多听 5/6、通常只能记 `interrupted`；第二轮补齐剩余句使课堂进度完成时，如果本次新增 exposure 未覆盖全部 6 句，仍按“本次”口径记 `interrupted`，不会把历史完成冒充为本次完成。计划对比会检测第一步之外共同步骤的顺序变化；但本机数据仍是单设备 localStorage，无账号/云同步。
-- 仍然未完成：结果只用于说明与下一课计划对比，尚未驱动跨轮会话内重规划；没有长期多课计划、目标优先级队列、先修图或人工干预/回放；outcome 不是独立的学习效果评估。
+- 仍然未完成：结果用于计划对比与执行时间线，尚未驱动跨轮会话内重规划；没有长期多课计划、目标优先级队列、先修图或人工干预/回放；outcome 不是独立的学习效果评估。
+
+### 17. Phase A-1 执行闭环：LessonPlanRun、证据 ID 与家长时间线
+
+- 新增 `src/lib/lessonPlanRun.ts`（ADR 见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)）：在不另建计划的前提下，用 `LessonPlanRun` / `LessonPlanStepRun` 记录“计划 → 步骤 → 决策 → 结果 → 证据”的执行生命周期。存储键 `yaya-lesson-plan-runs-v1`，最多 30 个 run；只在实际开始计划中的活动时创建/复用，不在渲染时创建。`familyId/studentId` 暂为 null，不伪造身份。复用按同一 `planId` 或**内容指纹相同**（时间/聚焦刷新只改 planId 时）判定，并重绑 stepId，避免重复 active run；页面重载/导入时若 running step 找不到进行中的课堂，会收束为 `interrupted` + paused 而不是永久“正在执行”。
+- 步骤状态：`pending / ready / running / completed / skipped / blocked / interrupted`；导学 `incomplete → blocked`，`interrupted → interrupted`，`completed → completed`；`completed` 不可降级，同一 decision 的再练可 `blocked → completed` 升级。完成一步会按规则把下一 pending 标为 ready 或把 run 标为 completed；提前退出/被替代/刷新会把 run 置 paused、步骤置 interrupted。
+- 决策 outcome 现在带真实 `evidenceIds`（本次开始时快照后新增的证据事件 ID，去重/可迁移），并派生 `evidenceCountDelta`；二者共同上限为 120 项（极长会话只保留前 120 个 ID），只来自证据账本，不从模型文本或摘要生成。开始与结束都通过现有 `planRef/decisionId` 关联，`outcomeId` 使用 `${decisionId}:outcome` 派生值，不新建第二套 Outcome 表。
+- 家长设置新增只读「教学执行时间线」：最近 3 个 run 的步骤状态、当前/下一步、决策 ID、outcome、结果摘要、证据数量与可展开的证据 ID；标题/下一步优先显示正在执行或最近有结果的步骤，长标题会换行，正文与颜色按可读性加粗加大。它只展示本机执行记录，不代表掌握；目前覆盖实时课与听词点图导学，绘本共读/独立点图尚未接入同一决策链。
+- `lessonPlanRuns` 已纳入备份校验、导出与事务式导入；坏 run 拒绝整次导入且不改现有数据；旧备份无该字段兼容。
+- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、evidence 上限不一致、长标题溢出与时间线可读性问题。仍缺（Phase A-2/A-3）：会话内重规划与策略注册表、绘本共读/独立点图接入、所有课堂路径执行结果与策略最大重复次数。
 
 ## 功能使用说明
 

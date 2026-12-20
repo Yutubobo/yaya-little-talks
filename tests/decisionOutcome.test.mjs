@@ -5,6 +5,8 @@ import { createClassroomProgress } from '../src/lib/classroom.ts';
 import { LESSON_PLAN_VERSION, buildLessonPlan } from '../src/lib/lessonPlan.ts';
 import {
   MAX_EVIDENCE_COUNT_DELTA,
+  MAX_OUTCOME_EVIDENCE_IDS,
+  MAX_OUTCOME_EVIDENCE_ID_LENGTH,
   MAX_RESULT_SUMMARY_LENGTH,
   TEACHING_DECISION_STORAGE_KEY,
   appendTeachingDecision,
@@ -574,4 +576,337 @@ test('recordTeachingDecisionOutcome：仅显式 allowIncompleteToCompleted 时�
   assert.ok(interrupted);
   assert.equal(interrupted.changed, false);
   assert.equal(interrupted.entry.outcome.status, 'incomplete');
+});
+
+test('recordTeachingDecisionOutcome：evidenceIds 保序清洗（trim/去空/去重/80 截断）且缺省 delta 取清洗后数量', () => {
+  const base = logWithOneDecision();
+  const exact80 = 'e'.repeat(80);
+  const rawIds = [
+    ' evt-1 ', 'evt-2', 'evt-1', '', '   ', 42, null, { id: 'evt-object' }, true,
+    `  ${'x'.repeat(100)}  `, 'evt-2 ', `${'e'.repeat(79)}1`, exact80, `${exact80}tail`, 'evt-3\t',
+  ];
+  const rawSnapshot = structuredClone(rawIds);
+  const result = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed',
+    resultSummary: '带实际证据完成',
+    evidenceIds: rawIds,
+  }, NOW);
+  assert.ok(result);
+  assert.equal(result.changed, true);
+  const expected = ['evt-1', 'evt-2', 'x'.repeat(80), `${'e'.repeat(79)}1`, exact80, 'evt-3'];
+  assert.deepEqual(result.entry.outcome.evidenceIds, expected, '保持输入顺序、去重并清洗');
+  assert.equal(result.entry.outcome.evidenceIds.length, expected.length);
+  assert.equal(result.entry.outcome.resultSummary, '带实际证据完成');
+  assert.equal(result.entry.outcome.evidenceCountDelta, expected.length, '缺省 delta 取清洗后证据数量');
+  assert.equal(result.entry.outcome.evidenceCountDelta, 6);
+  assert.notEqual(result.entry.outcome.evidenceIds, rawIds, '保存清洗后的新数组');
+  assert.deepEqual(rawIds, rawSnapshot, '不修改调用方数组');
+  rawIds.push('mutated-after');
+  assert.deepEqual(result.entry.outcome.evidenceIds, expected, '不持有调用方数组引用');
+  assert.equal('evidenceIds' in result.entry.outcome, true);
+  assert.equal('outcome' in base.entry, false, '原 entry 不可变');
+  assert.deepEqual(migrateTeachingDecisionLog(JSON.stringify(result.log)), result.log);
+});
+
+test('recordTeachingDecisionOutcome：evidenceIds 每项最多 80（UTF-16）且最多 120 项，空数组合法', () => {
+  assert.equal(MAX_OUTCOME_EVIDENCE_IDS, 120);
+  assert.equal(MAX_OUTCOME_EVIDENCE_ID_LENGTH, 80);
+
+  // 80 原文保留；81 截断到 80；超长字符串先 trim 再截断。
+  let base = logWithOneDecision();
+  const boundary = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed', resultSummary: '长度边界', evidenceIds: [`  ${'a'.repeat(81)}  `, 'b'.repeat(80)],
+  }, NOW);
+  assert.ok(boundary);
+  assert.deepEqual(boundary.entry.outcome.evidenceIds, ['a'.repeat(80), 'b'.repeat(80)]);
+  assert.equal(boundary.entry.outcome.evidenceCountDelta, 2);
+
+  // 按 UTF-16 code unit slice：41 个 emoji = 82 units → 保留 40 个 = 80 units。
+  base = logWithOneDecision();
+  const emoji = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed', resultSummary: 'UTF-16 截断', evidenceIds: ['😀'.repeat(41), 'evt-after-emoji'],
+  }, NOW);
+  assert.ok(emoji);
+  assert.equal(emoji.entry.outcome.evidenceIds[0], '😀'.repeat(40));
+  assert.equal(emoji.entry.outcome.evidenceIds[0].length, 80);
+  assert.deepEqual(emoji.entry.outcome.evidenceIds, ['😀'.repeat(40), 'evt-after-emoji']);
+
+  // 最多 120 项；第 121 项起丢弃，默认 delta 也停在 120。
+  base = logWithOneDecision();
+  const many = Array.from({ length: 135 }, (_, index) => `evt-${String(index).padStart(3, '0')}`);
+  const capped = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed', resultSummary: '证据上限', evidenceIds: many,
+  }, NOW);
+  assert.ok(capped);
+  assert.equal(capped.entry.outcome.evidenceIds.length, 120);
+  assert.deepEqual(capped.entry.outcome.evidenceIds, many.slice(0, 120));
+  assert.equal(capped.entry.outcome.evidenceCountDelta, 120);
+  assert.deepEqual(migrateTeachingDecisionLog(capped.log), capped.log);
+
+  // 空数组合法：确实保存 []（不是缺省），delta 默认 0。
+  base = logWithOneDecision();
+  const empty = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed', resultSummary: '没有新增证据', evidenceIds: [],
+  }, NOW);
+  assert.ok(empty);
+  assert.equal(empty.changed, true);
+  assert.equal('evidenceIds' in empty.entry.outcome, true);
+  assert.deepEqual(empty.entry.outcome.evidenceIds, []);
+  assert.equal(empty.entry.outcome.evidenceCountDelta, 0);
+  assert.deepEqual(empty.entry.outcome, {
+    status: 'completed',
+    recordedAt: NOW.toISOString(),
+    activityKey: base.entry.decision.activityKey,
+    resultSummary: '没有新增证据',
+    evidenceCountDelta: 0,
+    evidenceIds: [],
+  });
+  assert.deepEqual(migrateTeachingDecisionLog(JSON.stringify(empty.log)), empty.log);
+});
+
+test('recordTeachingDecisionOutcome：显式 delta 优先并沿用 clamp，不强制等于 evidenceIds 数量；非法 delta 返回 null', () => {
+  const cases = [
+    [{ evidenceCountDelta: 9 }, 9],
+    [{ evidenceCountDelta: 0 }, 0],
+    [{ evidenceCountDelta: -3 }, 0],
+    [{ evidenceCountDelta: 12.9 }, 12],
+    [{ evidenceCountDelta: 100001 }, 100000],
+    [{ evidenceCountDelta: 1e9 }, 100000],
+  ];
+  for (const [extra, expected] of cases) {
+    const fresh = logWithOneDecision();
+    const result = recordTeachingDecisionOutcome(fresh.log, fresh.entry.id, {
+      status: 'completed',
+      resultSummary: '显式 delta',
+      evidenceIds: ['evt-1', 'evt-2', 'evt-1'],
+      ...extra,
+    }, NOW);
+    assert.ok(result, `显式 delta ${String(extra.evidenceCountDelta)} 应合法`);
+    assert.equal(result.entry.outcome.evidenceCountDelta, expected, `显式 delta ${String(extra.evidenceCountDelta)}`);
+    assert.deepEqual(result.entry.outcome.evidenceIds, ['evt-1', 'evt-2']);
+  }
+
+  // 只给 evidenceIds：默认等于清洗后的数量（重复/空串/非字符串不计）。
+  const base = logWithOneDecision();
+  const defaulted = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed', resultSummary: '默认 delta', evidenceIds: [' evt-1 ', 'evt-1', '', 42, 'evt-2', 'evt-3'],
+  }, NOW);
+  assert.ok(defaulted);
+  assert.deepEqual(defaulted.entry.outcome.evidenceIds, ['evt-1', 'evt-2', 'evt-3']);
+  assert.equal(defaulted.entry.outcome.evidenceCountDelta, 3);
+
+  // 显式 delta 非法时即使 evidenceIds 合法也按旧规则返回 null。
+  for (const badDelta of [null, '1', Number.NaN, Number.POSITIVE_INFINITY, {}, [], true]) {
+    const fresh = logWithOneDecision();
+    const before = structuredClone(fresh.log);
+    assert.equal(recordTeachingDecisionOutcome(fresh.log, fresh.entry.id, {
+      status: 'completed', resultSummary: '非法 delta 优先', evidenceIds: ['evt-1', 'evt-2'], evidenceCountDelta: badDelta,
+    }, NOW), null, `非法 delta: ${String(badDelta)}`);
+    assert.deepEqual(fresh.log, before, '非法 delta 不修改日志');
+    assert.equal('outcome' in fresh.entry, false);
+  }
+});
+
+test('recordTeachingDecisionOutcome：evidenceIds 非法非数组返回 null，非法入参优先于幂等判断', () => {
+  const badEvidenceIds = [null, 'evt-1', 42, true, {}, { length: 1, 0: 'evt-1' }, new Set(['evt-1']), () => 'evt-1'];
+  for (const evidenceIds of badEvidenceIds) {
+    const fresh = logWithOneDecision();
+    const before = structuredClone(fresh.log);
+    assert.equal(recordTeachingDecisionOutcome(fresh.log, fresh.entry.id, {
+      status: 'completed', resultSummary: '非法 evidenceIds', evidenceIds,
+    }, NOW), null, `非法 evidenceIds: ${String(evidenceIds)}`);
+    assert.deepEqual(fresh.log, before, '非法 evidenceIds 不修改日志');
+    assert.equal('outcome' in fresh.entry, false);
+  }
+
+  // 目标已有 outcome 时，非法 evidenceIds 仍是 null，不能走“同状态幂等 changed:false”。
+  const base = logWithOneDecision();
+  const first = recordTeachingDecisionOutcome(base.log, base.entry.id, outcomeDraft({ evidenceIds: ['evt-1'] }), NOW);
+  assert.ok(first);
+  const snapshot = structuredClone(first.log);
+  for (const evidenceIds of badEvidenceIds) {
+    assert.equal(recordTeachingDecisionOutcome(first.log, base.entry.id, outcomeDraft({ evidenceIds }), new Date(NOW.getTime() + 60_000)), null);
+  }
+  assert.deepEqual(first.log, snapshot);
+
+  // 其他非法字段与合法 evidenceIds 同时出现仍优先 null；activityKey 错配优先于 evidenceIds。
+  assert.equal(recordTeachingDecisionOutcome(base.log, base.entry.id, { status: 'completed', resultSummary: '', evidenceIds: ['evt-1'] }, NOW), null);
+  assert.equal(recordTeachingDecisionOutcome(base.log, base.entry.id, { status: 'done', resultSummary: 'x', evidenceIds: ['evt-1'] }, NOW), null);
+  assert.equal(recordTeachingDecisionOutcome(base.log, base.entry.id, outcomeDraft({ activityKey: 'wrong:key', evidenceIds: ['evt-1'] }), NOW), null);
+  assert.equal(recordTeachingDecisionOutcome(base.log, base.entry.id, outcomeDraft({ activityKey: 'wrong:key', evidenceIds: [] }), NOW), null);
+  assert.equal('outcome' in base.entry, false);
+});
+
+test('recordTeachingDecisionOutcome：incomplete→completed 升级同时更新 evidenceIds；同状态幂等不改 evidenceIds', () => {
+  const base = logWithOneDecision(NOW, PLAN_REF);
+  const incomplete = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'incomplete',
+    resultSummary: '第一次未全部达标',
+    evidenceCountDelta: 2,
+    evidenceIds: ['evt-1', 'evt-2'],
+  }, new Date('2026-12-20T12:01:00.000Z'));
+  assert.ok(incomplete);
+  assert.deepEqual(incomplete.entry.outcome.evidenceIds, ['evt-1', 'evt-2']);
+  const snapshot = structuredClone(incomplete.log);
+
+  // 默认不允许升级：不改 evidenceIds/summary/recordedAt。
+  const refused = recordTeachingDecisionOutcome(incomplete.log, base.entry.id, {
+    status: 'completed', resultSummary: '默认不允许升级', evidenceCountDelta: 3, evidenceIds: ['evt-3'],
+  }, new Date('2026-12-20T12:02:00.000Z'));
+  assert.ok(refused);
+  assert.equal(refused.changed, false);
+  assert.equal(refused.log, incomplete.log);
+  assert.equal(refused.entry, incomplete.entry);
+  assert.deepEqual(refused.entry.outcome.evidenceIds, ['evt-1', 'evt-2']);
+
+  // 同状态幂等：即使新 draft 的 evidenceIds/summary/delta 都不同，也不得改写。
+  const sameStatus = recordTeachingDecisionOutcome(incomplete.log, base.entry.id, {
+    status: 'incomplete', resultSummary: '重复提交不同证据', evidenceCountDelta: 99, evidenceIds: ['evt-9'],
+  }, new Date('2026-12-20T12:02:30.000Z'));
+  assert.ok(sameStatus);
+  assert.equal(sameStatus.changed, false);
+  assert.equal(sameStatus.log, incomplete.log);
+  assert.equal(sameStatus.entry, incomplete.entry);
+  assert.deepEqual(sameStatus.entry.outcome.evidenceIds, ['evt-1', 'evt-2']);
+  assert.equal(sameStatus.entry.outcome.resultSummary, '第一次未全部达标');
+  assert.equal(sameStatus.entry.outcome.recordedAt, '2026-12-20T12:01:00.000Z');
+
+  // 显式允许升级：evidenceIds/summary/recordedAt 同时用新 draft 更新。
+  const upgraded = recordTeachingDecisionOutcome(incomplete.log, base.entry.id, {
+    status: 'completed',
+    resultSummary: '再练后全部达标',
+    evidenceCountDelta: 3,
+    evidenceIds: [' evt-2 ', 'evt-3', 'evt-3', 'evt-4'],
+  }, new Date('2026-12-20T12:02:00.000Z'), { allowIncompleteToCompleted: true });
+  assert.ok(upgraded);
+  assert.equal(upgraded.changed, true);
+  assert.deepEqual(upgraded.entry.outcome.evidenceIds, ['evt-2', 'evt-3', 'evt-4']);
+  assert.equal(upgraded.entry.outcome.resultSummary, '再练后全部达标');
+  assert.equal(upgraded.entry.outcome.recordedAt, '2026-12-20T12:02:00.000Z');
+  assert.equal(upgraded.entry.outcome.evidenceCountDelta, 3);
+  assert.equal(upgraded.entry.outcome.status, 'completed');
+  assert.deepEqual(upgraded.entry.planRef, PLAN_REF);
+  assert.deepEqual(incomplete.log, snapshot, '升级不修改旧日志');
+
+  // completed 后同状态幂等，不同 evidenceIds 也不改；降级尝试同样不改。
+  const completedAgain = recordTeachingDecisionOutcome(upgraded.log, base.entry.id, {
+    status: 'completed', resultSummary: '重复完成', evidenceCountDelta: 10, evidenceIds: ['evt-99'],
+  }, new Date('2026-12-20T12:03:00.000Z'));
+  assert.ok(completedAgain);
+  assert.equal(completedAgain.changed, false);
+  assert.equal(completedAgain.entry, upgraded.entry);
+  assert.equal(completedAgain.log, upgraded.log);
+  assert.deepEqual(completedAgain.entry.outcome.evidenceIds, ['evt-2', 'evt-3', 'evt-4']);
+
+  const downgrade = recordTeachingDecisionOutcome(upgraded.log, base.entry.id, {
+    status: 'incomplete', resultSummary: '不允许降级', evidenceCountDelta: 2, evidenceIds: ['evt-downgrade'],
+  }, new Date('2026-12-20T12:03:30.000Z'), { allowIncompleteToCompleted: true });
+  assert.ok(downgrade);
+  assert.equal(downgrade.changed, false);
+  assert.equal(downgrade.entry, upgraded.entry);
+  assert.deepEqual(downgrade.entry.outcome.evidenceIds, ['evt-2', 'evt-3', 'evt-4']);
+
+  // 旧式 outcome（无 evidenceIds）已存在时，后补 evidenceIds 仍是幂等 false，不新增字段。
+  const legacyBase = logWithOneDecision();
+  const legacyFirst = recordTeachingDecisionOutcome(legacyBase.log, legacyBase.entry.id, outcomeDraft({ evidenceCountDelta: 1 }), NOW);
+  assert.ok(legacyFirst);
+  assert.equal('evidenceIds' in legacyFirst.entry.outcome, false);
+  const legacyAgain = recordTeachingDecisionOutcome(legacyFirst.log, legacyBase.entry.id, outcomeDraft({ evidenceCountDelta: 3, evidenceIds: ['evt-1'] }), new Date(NOW.getTime() + 60_000));
+  assert.ok(legacyAgain);
+  assert.equal(legacyAgain.changed, false);
+  assert.equal(legacyAgain.entry, legacyFirst.entry);
+  assert.equal(legacyAgain.log, legacyFirst.log);
+  assert.equal('evidenceIds' in legacyAgain.entry.outcome, false);
+
+  // 升级 draft 缺省 evidenceIds：沿用“缺省不写字段”的旧行为，不继承旧值。
+  const partialBase = logWithOneDecision();
+  const partialIncomplete = recordTeachingDecisionOutcome(partialBase.log, partialBase.entry.id, {
+    status: 'incomplete', resultSummary: '未达标', evidenceCountDelta: 1, evidenceIds: ['evt-old'],
+  }, NOW);
+  assert.ok(partialIncomplete);
+  const partialUpgrade = recordTeachingDecisionOutcome(partialIncomplete.log, partialBase.entry.id, {
+    status: 'completed', resultSummary: '再练达标', evidenceCountDelta: 0,
+  }, new Date(NOW.getTime() + 60_000), { allowIncompleteToCompleted: true });
+  assert.ok(partialUpgrade);
+  assert.equal(partialUpgrade.changed, true);
+  assert.equal('evidenceIds' in partialUpgrade.entry.outcome, false);
+  assert.equal(partialUpgrade.entry.outcome.evidenceCountDelta, 0);
+});
+
+test('migrateTeachingDecisionLog：保留并清洗 evidenceIds，缺失不新增，非法字段丢弃但保留 outcome', () => {
+  const base = appendTeachingDecision(emptyTeachingDecisionLog(), freshDecision(), NOW);
+  assert.ok(base);
+  const baseEntry = base.entry;
+  const validOutcome = {
+    status: 'incomplete',
+    recordedAt: '2026-12-20T12:10:00.000Z',
+    activityKey: baseEntry.decision.activityKey,
+    resultSummary: '带证据未达标',
+    evidenceCountDelta: 3,
+  };
+  const exact80 = 'e'.repeat(80);
+  const rawEvidenceIds = [
+    ' evt-1 ', 'evt-2', 'evt-1', '', 42, null,
+    `  ${'x'.repeat(100)}  `, exact80, `${exact80}tail`, 'evt-3 ', '😀'.repeat(41),
+  ];
+  const make = (id, extra) => ({ ...baseEntry, id, ...extra });
+  const entries = [
+    make('e-evidence-ok', { outcome: { ...validOutcome, evidenceIds: rawEvidenceIds } }),
+    make('e-evidence-empty', { outcome: { ...validOutcome, evidenceIds: [] } }),
+    make('e-evidence-missing', { outcome: { ...validOutcome } }),
+    make('e-evidence-null', { outcome: { ...validOutcome, evidenceIds: null } }),
+    make('e-evidence-string', { outcome: { ...validOutcome, evidenceIds: 'evt-1' } }),
+    make('e-evidence-number', { outcome: { ...validOutcome, evidenceIds: 42 } }),
+    make('e-evidence-object', { outcome: { ...validOutcome, evidenceIds: { 0: 'evt-1' } } }),
+    make('e-evidence-all-junk', { outcome: { ...validOutcome, evidenceIds: [1, '', '   ', null] } }),
+    make('e-evidence-capped', { outcome: { ...validOutcome, evidenceIds: Array.from({ length: 135 }, (_, index) => `evt-${String(index).padStart(3, '0')}`) } }),
+  ];
+  const migrated = migrateTeachingDecisionLog({ version: 1, nextSeq: 500, entries });
+  assert.equal(migrated.entries.length, entries.length, 'evidenceIds 问题不丢弃 entry/outcome');
+  assert.equal(migrated.nextSeq, 500);
+  const byId = new Map(migrated.entries.map((item) => [item.id, item]));
+
+  assert.deepEqual(byId.get('e-evidence-ok').outcome.evidenceIds, ['evt-1', 'evt-2', 'x'.repeat(80), exact80, 'evt-3', '😀'.repeat(40)]);
+  assert.equal(byId.get('e-evidence-ok').outcome.evidenceCountDelta, 3, '迁移不按 evidenceIds 重算显式 delta');
+  assert.deepEqual(byId.get('e-evidence-empty').outcome.evidenceIds, []);
+  assert.equal('evidenceIds' in byId.get('e-evidence-missing').outcome, false);
+  assert.deepEqual(byId.get('e-evidence-missing').outcome, validOutcome);
+  for (const id of ['e-evidence-null', 'e-evidence-string', 'e-evidence-number', 'e-evidence-object']) {
+    assert.equal('evidenceIds' in byId.get(id).outcome, false, `${id} 应丢弃非法 evidenceIds 字段`);
+    assert.deepEqual(byId.get(id).outcome, validOutcome, `${id} 其余 outcome 字段保留`);
+  }
+  assert.deepEqual(byId.get('e-evidence-all-junk').outcome.evidenceIds, []);
+  assert.equal(byId.get('e-evidence-capped').outcome.evidenceIds.length, 120);
+  assert.equal(byId.get('e-evidence-capped').outcome.evidenceIds[119], 'evt-119');
+  assert.deepEqual(migrateTeachingDecisionLog(migrated), migrated, '迁移幂等');
+});
+
+test('load/save：outcome.evidenceIds 可持久化往返；旧 outcome 缺失该字段不新增', () => {
+  const base = logWithOneDecision(NOW, PLAN_REF);
+  const recorded = recordTeachingDecisionOutcome(base.log, base.entry.id, {
+    status: 'completed', resultSummary: '带证据持久化', evidenceIds: [' evt-1 ', 'evt-2', 'evt-1'],
+  }, new Date('2026-12-20T12:04:00.000Z'));
+  assert.ok(recorded);
+  assert.deepEqual(recorded.entry.outcome.evidenceIds, ['evt-1', 'evt-2']);
+  assert.equal(recorded.entry.outcome.evidenceCountDelta, 2, '缺省 delta 来自清洗后 evidenceIds');
+
+  const storage = storageStub();
+  assert.equal(saveTeachingDecisionLog(recorded.log, storage), true);
+  const raw = JSON.parse(storage.values.get(TEACHING_DECISION_STORAGE_KEY));
+  assert.deepEqual(raw.entries[0].outcome.evidenceIds, ['evt-1', 'evt-2']);
+  assert.equal(raw.entries[0].outcome.evidenceCountDelta, 2);
+  assert.deepEqual(loadTeachingDecisionLog(storage), recorded.log);
+
+  // evidenceIds 显式 undefined 与缺省一致：不写字段。
+  const legacy = logWithOneDecision(NOW, PLAN_REF);
+  const legacyRecorded = recordTeachingDecisionOutcome(legacy.log, legacy.entry.id, {
+    status: 'incomplete', resultSummary: '旧 outcome', evidenceCountDelta: 1, evidenceIds: undefined,
+  }, NOW);
+  assert.ok(legacyRecorded);
+  assert.equal('evidenceIds' in legacyRecorded.entry.outcome, false);
+  const legacyStorage = storageStub();
+  legacyStorage.setItem(TEACHING_DECISION_STORAGE_KEY, JSON.stringify(legacyRecorded.log));
+  const loaded = loadTeachingDecisionLog(legacyStorage);
+  assert.deepEqual(loaded, legacyRecorded.log);
+  assert.equal('evidenceIds' in loaded.entries[0].outcome, false);
 });

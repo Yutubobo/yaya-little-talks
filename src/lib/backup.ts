@@ -22,6 +22,12 @@ import {
   migrateLessonPlanHistory,
   type LessonPlanHistory,
 } from './lessonPlanHistory.ts';
+import {
+  LESSON_PLAN_RUN_STORAGE_KEY,
+  MAX_LESSON_PLAN_RUNS,
+  migrateLessonPlanRunStore,
+  type LessonPlanRunStore,
+} from './lessonPlanRun.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
@@ -73,6 +79,7 @@ export interface Backup {
   safety?: SafetyLog;
   teachingDecisions?: TeachingDecisionLog;
   lessonPlanHistory?: LessonPlanHistory;
+  lessonPlanRuns?: LessonPlanRunStore;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -409,6 +416,22 @@ function validateLessonPlanHistoryBackup(value: unknown): void {
   });
 }
 
+function validateLessonPlanRunsBackup(value: unknown): void {
+  const store = objectValue(value);
+  if (!store) throw new Error('备份字段 lessonPlanRuns 类型错误，应为对象。');
+  if (store.version !== 1) throw new Error('备份字段 lessonPlanRuns 版本不符，应为 1。');
+  const runs = store.runs;
+  if (!Array.isArray(runs) || runs.length > MAX_LESSON_PLAN_RUNS) {
+    throw new Error(`备份字段 lessonPlanRuns.runs 类型错误，应为不超过 ${MAX_LESSON_PLAN_RUNS} 项的数组。`);
+  }
+  runs.forEach((run, index) => {
+    const migrated = migrateLessonPlanRunStore({ version: 1, runs: [run] });
+    if (migrated.runs.length !== 1) {
+      throw new Error(`备份字段 lessonPlanRuns.runs[${index}] 类型错误或执行记录无效。`);
+    }
+  });
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -427,6 +450,7 @@ function validateBackup(value: unknown): Backup {
   if (Object.prototype.hasOwnProperty.call(backup, 'safety')) validateSafetyBackup(backup.safety);
   if (Object.prototype.hasOwnProperty.call(backup, 'teachingDecisions')) validateTeachingDecisionsBackup(backup.teachingDecisions);
   if (Object.prototype.hasOwnProperty.call(backup, 'lessonPlanHistory')) validateLessonPlanHistoryBackup(backup.lessonPlanHistory);
+  if (Object.prototype.hasOwnProperty.call(backup, 'lessonPlanRuns')) validateLessonPlanRunsBackup(backup.lessonPlanRuns);
   return backup as unknown as Backup;
 }
 
@@ -504,6 +528,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   const rawSafety = readJson(storage, SAFETY_STORAGE_KEY);
   const rawTeachingDecisions = readJson(storage, TEACHING_DECISION_STORAGE_KEY);
   const rawLessonPlanHistory = readJson(storage, LESSON_PLAN_HISTORY_STORAGE_KEY);
+  const rawLessonPlanRuns = readJson(storage, LESSON_PLAN_RUN_STORAGE_KEY);
   const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
@@ -521,6 +546,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   if (rawSafety !== undefined) backup.safety = migrateSafetyLog(rawSafety);
   if (rawTeachingDecisions !== undefined) backup.teachingDecisions = migrateTeachingDecisionLog(rawTeachingDecisions);
   if (rawLessonPlanHistory !== undefined) backup.lessonPlanHistory = migrateLessonPlanHistory(rawLessonPlanHistory);
+  if (rawLessonPlanRuns !== undefined) backup.lessonPlanRuns = migrateLessonPlanRunStore(rawLessonPlanRuns);
   return backup;
 }
 
@@ -556,6 +582,7 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
   if (backup.safety) values.push([SAFETY_STORAGE_KEY, serialized(backup.safety)]);
   if (backup.teachingDecisions) values.push([TEACHING_DECISION_STORAGE_KEY, serialized(backup.teachingDecisions)]);
   if (backup.lessonPlanHistory) values.push([LESSON_PLAN_HISTORY_STORAGE_KEY, serialized(backup.lessonPlanHistory)]);
+  if (backup.lessonPlanRuns) values.push([LESSON_PLAN_RUN_STORAGE_KEY, serialized(backup.lessonPlanRuns)]);
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
   const originals = values.map(([key]) => [key, storage.getItem(key)] as const);
   const written: string[] = [];

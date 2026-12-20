@@ -15,6 +15,7 @@ import { SAFETY_STORAGE_KEY, appendSafetyEvent, emptySafetyLog } from '../src/li
 import { TEACHING_DECISION_STORAGE_KEY, appendTeachingDecision, decideNextTeachingAction, emptyTeachingDecisionLog, recordTeachingDecisionOutcome } from '../src/lib/teachingOrchestrator.ts';
 import { buildLessonPlan } from '../src/lib/lessonPlan.ts';
 import { LESSON_PLAN_HISTORY_STORAGE_KEY, appendLessonPlanRecord, emptyLessonPlanHistory, lessonPlanRefForActivity } from '../src/lib/lessonPlanHistory.ts';
+import { LESSON_PLAN_RUN_STORAGE_KEY, applyLessonPlanOutcome, emptyLessonPlanRunStore, startLessonPlanStep } from '../src/lib/lessonPlanRun.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -337,13 +338,21 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.ok(planRef, '规则决策应能绑定到计划中的同活动步骤');
   const appendedDecision = appendTeachingDecision(emptyTeachingDecisionLog(), decision, NOW, undefined, planRef);
   assert.ok(appendedDecision);
-  const decisions = recordTeachingDecisionOutcome(appendedDecision.log, appendedDecision.entry.id, {
-    status: 'interrupted', resultSummary: '备份用例提前结束', evidenceCountDelta: 2,
-  }, new Date(NOW.getTime() + 1000))?.log;
-  assert.ok(decisions);
+  const startedRun = startLessonPlanStep(emptyLessonPlanRunStore(), plan, planRef.stepId, NOW, { decisionId: appendedDecision.entry.id });
+  assert.ok(startedRun);
+  const evidenceIds = appended.ledger.events.map((event) => event.id);
+  const outcomeResult = recordTeachingDecisionOutcome(appendedDecision.log, appendedDecision.entry.id, {
+    status: 'interrupted', resultSummary: '备份用例提前结束', evidenceIds, evidenceCountDelta: evidenceIds.length,
+  }, new Date(NOW.getTime() + 1000));
+  assert.ok(outcomeResult);
+  const decisions = outcomeResult.log;
+  const appliedRun = applyLessonPlanOutcome(startedRun.store, appendedDecision.entry.id, outcomeResult.entry.outcome, new Date(NOW.getTime() + 2000));
+  assert.ok(appliedRun);
+  const planRuns = appliedRun.store;
   const planHistory = appendLessonPlanRecord(emptyLessonPlanHistory(), plan, NOW, { decisionId: appendedDecision.entry.id }).history;
   source.setItem(TEACHING_DECISION_STORAGE_KEY, JSON.stringify(decisions));
   source.setItem(LESSON_PLAN_HISTORY_STORAGE_KEY, JSON.stringify(planHistory));
+  source.setItem(LESSON_PLAN_RUN_STORAGE_KEY, JSON.stringify(planRuns));
 
   const backup = createBackup(source, NOW);
   assert.deepEqual(backup.courseLibrary, library);
@@ -352,6 +361,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(backup.safety, safety);
   assert.deepEqual(backup.teachingDecisions, decisions);
   assert.deepEqual(backup.lessonPlanHistory, planHistory);
+  assert.deepEqual(backup.lessonPlanRuns, planRuns);
 
   const target = populatedStorage();
   importAll(JSON.stringify(backup), target);
@@ -361,6 +371,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(JSON.parse(target.getItem(SAFETY_STORAGE_KEY)), safety);
   assert.deepEqual(JSON.parse(target.getItem(TEACHING_DECISION_STORAGE_KEY)), decisions);
   assert.deepEqual(JSON.parse(target.getItem(LESSON_PLAN_HISTORY_STORAGE_KEY)), planHistory);
+  assert.deepEqual(JSON.parse(target.getItem(LESSON_PLAN_RUN_STORAGE_KEY)), planRuns);
   assert.deepEqual(createBackup(target, NOW), backup);
 
   const bad = structuredClone(backup);
@@ -376,6 +387,13 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   const historyBefore = historyTarget.snapshot();
   assert.throws(() => importAll(badHistory, historyTarget), /lessonPlanHistory\.plans\[0\]/);
   assert.deepEqual(historyTarget.snapshot(), historyBefore);
+
+  const badRuns = structuredClone(backup);
+  badRuns.lessonPlanRuns.runs[0].steps = [];
+  const runsTarget = populatedStorage();
+  const runsBefore = runsTarget.snapshot();
+  assert.throws(() => importAll(badRuns, runsTarget), /lessonPlanRuns\.runs\[0\]/);
+  assert.deepEqual(runsTarget.snapshot(), runsBefore);
 });
 
 test('导入时任一存储写入失败都会回滚所有已写键，包括删除新建键', () => {

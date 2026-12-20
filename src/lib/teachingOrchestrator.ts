@@ -22,6 +22,8 @@ export const MAX_TEACHING_DECISIONS = 60;
 export const MIN_REMAINING_SESSION_MS = 60_000;
 export const MAX_RESULT_SUMMARY_LENGTH = 500;
 export const MAX_EVIDENCE_COUNT_DELTA = 100_000;
+export const MAX_OUTCOME_EVIDENCE_IDS = 120;
+export const MAX_OUTCOME_EVIDENCE_ID_LENGTH = 80;
 
 export type TeachingAction = 'demonstrate' | 'ask' | 'guide' | 'play' | 'review' | 'change_strategy' | 'advance' | 'pause' | 'finish';
 
@@ -68,20 +70,24 @@ export interface TeachingPlanRef {
 }
 
 // 一次活动尝试结束后的结果回写；recordedAt 与 activityKey 由 recordTeachingDecisionOutcome 统一确定。
+// evidenceIds 是本次实际新增证据的 ID 关联，可选：旧 outcome 没有该字段仍合法。
 export interface TeachingDecisionOutcome {
   status: TeachingDecisionOutcomeStatus;
   recordedAt: string;
   activityKey: string | null;
   resultSummary: string;
   evidenceCountDelta: number;
+  evidenceIds?: string[];
 }
 
 // recordTeachingDecisionOutcome 的输入；activityKey 缺省或为 null 时沿用决策里的活动键。
+// evidenceIds 缺省时不写该字段；提供时由 recordTeachingDecisionOutcome 统一清洗并决定默认增量。
 export interface TeachingDecisionOutcomeDraft {
   status: TeachingDecisionOutcomeStatus;
   activityKey?: string | null;
   resultSummary: string;
   evidenceCountDelta?: number;
+  evidenceIds?: string[];
 }
 
 // 仅“未全部达标后在同一导学里再练并最终全部达标”这一条单向升级允许；
@@ -457,8 +463,27 @@ function clampEvidenceCountDelta(value: number): number {
   return Math.max(0, Math.min(MAX_EVIDENCE_COUNT_DELTA, Math.trunc(value)));
 }
 
+// evidenceIds 统一清洗（record 与 migrate 共用，保证往返一致）：只接受字符串；
+// 每项 trim 后按 UTF-16 截断到 80，丢弃空串，按首次出现顺序去重，最多保留 120 项。
+// 非数组返回 null，由调用方决定是拒绝入参（record）还是丢弃字段（migrate）。
+function sanitizeEvidenceIds(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const seen = new Set<string>();
+  const evidenceIds: string[] = [];
+  for (const item of value) {
+    if (typeof item !== 'string') continue;
+    const id = item.trim().slice(0, MAX_OUTCOME_EVIDENCE_ID_LENGTH);
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    evidenceIds.push(id);
+    if (evidenceIds.length >= MAX_OUTCOME_EVIDENCE_IDS) break;
+  }
+  return evidenceIds;
+}
+
 // 迁移时保留合法 outcome：status/recordedAt/resultSummary 必须有效，否则整段丢弃。
 // activityKey 缺省或 null 归 null、delta 缺省归 0（不虚报证据）；字符串统一裁剪到上限。
+// evidenceIds 缺省时不新增字段；非法（非数组）时只丢弃该字段，outcome 仍保留；数组合法清洗后保留（含空数组）。
 function sanitizeOutcome(value: unknown): TeachingDecisionOutcome | undefined {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
@@ -478,7 +503,15 @@ function sanitizeOutcome(value: unknown): TeachingDecisionOutcome | undefined {
     if (typeof raw.evidenceCountDelta !== 'number' || !Number.isFinite(raw.evidenceCountDelta)) return undefined;
     evidenceCountDelta = clampEvidenceCountDelta(raw.evidenceCountDelta);
   }
-  return { status: raw.status, recordedAt: recordedAt.toISOString(), activityKey, resultSummary, evidenceCountDelta };
+  const evidenceIds = raw.evidenceIds === undefined ? null : sanitizeEvidenceIds(raw.evidenceIds);
+  return {
+    status: raw.status,
+    recordedAt: recordedAt.toISOString(),
+    activityKey,
+    resultSummary,
+    evidenceCountDelta,
+    ...(evidenceIds !== null ? { evidenceIds } : {}),
+  };
 }
 
 export function appendTeachingDecision(
@@ -516,6 +549,12 @@ export function appendTeachingDecision(
  *   允许把同一次导学“再练一次后全部达标”升级为 completed；completed→interrupted 等降级仍拒绝。
  * - 成功时不可变地返回新 log 与新 entry，changed 为 true；summary 去空白并截断 500 字，
  *   delta 缺省 0 并 clamp 成 0..100000 的整数；activityKey 缺省/null 时沿用决策中的活动键。
+ * - evidenceIds 缺省时不写该字段（旧行为）。提供时必须是数组：只保留字符串，逐项 trim、UTF-16 截断 80 字、
+ *   去空串、按首次出现顺序去重、最多 120 项；空数组合法；非数组整次调用返回 null。
+ * - 未显式给 evidenceCountDelta 而给了 evidenceIds 时，delta 默认等于清洗后的 evidenceIds.length；
+ *   显式 delta 仍按旧规则校验/取整/clamp，不强制与 evidenceIds 数量一致。
+ * - 同 status 的幂等调用绝不改写 evidenceIds；仅 incomplete→completed 升级会用新 draft 的
+ *   evidenceIds/summary/recordedAt 整体替换旧 outcome（新 draft 未给 evidenceIds 则升级后的 outcome 不带该字段）。
  */
 export function recordTeachingDecisionOutcome(
   log: TeachingDecisionLog,
@@ -548,10 +587,20 @@ export function recordTeachingDecisionOutcome(
     activityKey = explicitActivityKey || decisionActivityKey;
   }
 
+  let evidenceIds: string[] | undefined;
+  if (draft.evidenceIds !== undefined) {
+    const sanitizedEvidenceIds = sanitizeEvidenceIds(draft.evidenceIds);
+    if (sanitizedEvidenceIds === null) return null;
+    evidenceIds = sanitizedEvidenceIds;
+  }
+
   let evidenceCountDelta = 0;
   if (draft.evidenceCountDelta !== undefined) {
     if (typeof draft.evidenceCountDelta !== 'number' || !Number.isFinite(draft.evidenceCountDelta)) return null;
     evidenceCountDelta = clampEvidenceCountDelta(draft.evidenceCountDelta);
+  } else if (evidenceIds !== undefined) {
+    // 只给 evidenceIds 时按实际新增证据数计增量；两者都给时保留显式 delta，不强制一致。
+    evidenceCountDelta = evidenceIds.length;
   }
 
   const outcome: TeachingDecisionOutcome = {
@@ -560,6 +609,7 @@ export function recordTeachingDecisionOutcome(
     activityKey,
     resultSummary,
     evidenceCountDelta,
+    ...(evidenceIds !== undefined ? { evidenceIds } : {}),
   };
 
   if (target.outcome !== undefined && target.outcome !== null) {

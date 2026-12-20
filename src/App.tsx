@@ -105,6 +105,14 @@ import {
   saveLessonPlanHistory,
   type PlanOutcomeNote,
 } from './lib/lessonPlanHistory';
+import {
+  applyLessonPlanOutcome,
+  latestLessonPlanRuns,
+  loadLessonPlanRunStore,
+  recoverInterruptedLessonPlanRuns,
+  saveLessonPlanRunStore,
+  startLessonPlanStep,
+} from './lib/lessonPlanRun';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -202,11 +210,12 @@ export default function App() {
   const decisionLogRef = useRef(decisionLog);
   const [lessonPlanHistory, setLessonPlanHistory] = useState(loadLessonPlanHistory);
   const lessonPlanHistoryRef = useRef(lessonPlanHistory);
+  const [lessonPlanRunStore, setLessonPlanRunStore] = useState(() => recoverInterruptedLessonPlanRuns(loadLessonPlanRunStore()).store);
+  const lessonPlanRunStoreRef = useRef(lessonPlanRunStore);
   const activeDecisionRef = useRef<{
     id: string;
     kind: 'guided_words' | 'live_dialogue';
     activityKey: string | null;
-    evidenceCountAtStart: number;
     evidenceIdsAtStart: string[];
   } | null>(null);
   const nextLessonPlanRef = useRef<LessonPlan | null>(null);
@@ -324,6 +333,10 @@ export default function App() {
   }, [lessonPlanHistory]);
 
   useEffect(() => {
+    saveLessonPlanRunStore(lessonPlanRunStore);
+  }, [lessonPlanRunStore]);
+
+  useEffect(() => {
     const refresh = () => setClockNow(Date.now());
     // 只在确实临近下一次到期复习时安排一次性定时器，避免无关的周期 tick 干扰实时课堂/测试时钟。
     const now = Date.now();
@@ -347,11 +360,15 @@ export default function App() {
   const settleActiveDecision = useCallback((status: TeachingDecisionOutcomeStatus, resultSummary: string) => {
     const active = activeDecisionRef.current;
     if (!active) return;
+    const seenAtStart = new Set(active.evidenceIdsAtStart);
+    const newEvidenceIds = evidenceLedgerRef.current.events
+      .filter((event) => !seenAtStart.has(event.id))
+      .map((event) => event.id);
     const updated = recordTeachingDecisionOutcome(decisionLogRef.current, active.id, {
       status,
       activityKey: active.activityKey,
       resultSummary,
-      evidenceCountDelta: Math.max(0, evidenceLedgerRef.current.events.length - active.evidenceCountAtStart),
+      evidenceIds: newEvidenceIds,
     }, new Date(), { allowIncompleteToCompleted: true });
     if (!updated) {
       activeDecisionRef.current = null;
@@ -360,6 +377,14 @@ export default function App() {
     if (updated.changed) {
       decisionLogRef.current = updated.log;
       setDecisionLog(updated.log);
+    }
+    const outcome = updated.entry.outcome;
+    if (outcome) {
+      const applied = applyLessonPlanOutcome(lessonPlanRunStoreRef.current, active.id, outcome, new Date());
+      if (applied?.changed) {
+        lessonPlanRunStoreRef.current = applied.store;
+        setLessonPlanRunStore(applied.store);
+      }
     }
     // incomplete 后孩子可能点“再练一次”并最终全部达标；保留尝试引用以便单向升级，其余终态立即清理。
     const retryable = status === 'incomplete' && updated.entry.outcome?.status === 'incomplete';
@@ -371,6 +396,14 @@ export default function App() {
     if (!appended.stored) return;
     lessonPlanHistoryRef.current = appended.history;
     setLessonPlanHistory(appended.history);
+  }, []);
+
+  const beginLessonPlanRunStep = useCallback((plan: LessonPlan | null, planRef: TeachingPlanRef | undefined, decisionId: string | null) => {
+    if (!plan || !planRef || !decisionId) return;
+    const started = startLessonPlanStep(lessonPlanRunStoreRef.current, plan, planRef.stepId, new Date(), { decisionId });
+    if (!started) return;
+    lessonPlanRunStoreRef.current = started.store;
+    setLessonPlanRunStore(started.store);
   }, []);
 
   const recordTeachingDecision = useCallback((
@@ -389,7 +422,6 @@ export default function App() {
       id: appended.entry.id,
       kind,
       activityKey: decision.activityKey,
-      evidenceCountAtStart: evidenceLedgerRef.current.events.length,
       evidenceIdsAtStart: evidenceLedgerRef.current.events.map((event) => event.id),
     };
     return appended.entry.id;
@@ -399,11 +431,15 @@ export default function App() {
     const handlePageLeave = () => {
       const active = activeDecisionRef.current;
       if (!active) return;
+      const seenAtStart = new Set(active.evidenceIdsAtStart);
+      const newEvidenceIds = evidenceLedgerRef.current.events
+        .filter((event) => !seenAtStart.has(event.id))
+        .map((event) => event.id);
       const updated = recordTeachingDecisionOutcome(decisionLogRef.current, active.id, {
         status: 'interrupted',
         activityKey: active.activityKey,
         resultSummary: '页面刷新或关闭，未记录到活动完成结果',
-        evidenceCountDelta: Math.max(0, evidenceLedgerRef.current.events.length - active.evidenceCountAtStart),
+        evidenceIds: newEvidenceIds,
       }, new Date());
       if (updated?.changed) {
         decisionLogRef.current = updated.log;
@@ -411,6 +447,18 @@ export default function App() {
           saveTeachingDecisionLog(updated.log);
         } catch {
           // 页面离开时写存储失败不阻塞卸载；内存状态仍保持未完成，不伪造结果。
+        }
+        const outcome = updated.entry.outcome;
+        if (outcome) {
+          const applied = applyLessonPlanOutcome(lessonPlanRunStoreRef.current, active.id, outcome, new Date());
+          if (applied?.changed) {
+            lessonPlanRunStoreRef.current = applied.store;
+            try {
+              saveLessonPlanRunStore(applied.store);
+            } catch {
+              // 同上：离开页面时写失败不阻塞卸载。
+            }
+          }
         }
       }
       activeDecisionRef.current = null;
@@ -820,6 +868,7 @@ export default function App() {
       const planRef = lessonPlanRefForActivity(planAtStart, decision.activityKey) || undefined;
       const decisionId = recordTeachingDecision(decision, outcome.selection, planRef, 'guided_words');
       if (planAtStart) rememberLessonPlan(planAtStart, decisionId || undefined);
+      beginLessonPlanRunStep(planAtStart, planRef, decisionId);
       cancelPendingIdentification();
       stopSpeech();
       clearPendingAssistantMessages();
@@ -829,7 +878,7 @@ export default function App() {
       setSettingsOpen(false);
       setGuidedLesson(lesson);
     })();
-  }, [activeCourse, ageMonths, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     settleActiveDecision('interrupted', '在完成全部目标前退出导学小课堂');
@@ -931,6 +980,7 @@ export default function App() {
     const planRef = lessonPlanRefForActivity(planAtStart, decision.activityKey) || undefined;
     const decisionId = recordTeachingDecision(decision, outcome.selection, planRef, 'live_dialogue');
     if (planAtStart) rememberLessonPlan(planAtStart, decisionId || undefined);
+    beginLessonPlanRunStep(planAtStart, planRef, decisionId);
     liveActivityRefRef.current = liveRef;
     const courseContext = courseContextFor(pkg, liveRef.key);
     activeCourseContextRef.current = courseContext;
@@ -1238,6 +1288,9 @@ export default function App() {
       const restoredPlanHistory = loadLessonPlanHistory();
       lessonPlanHistoryRef.current = restoredPlanHistory;
       setLessonPlanHistory(restoredPlanHistory);
+      const restoredPlanRuns = recoverInterruptedLessonPlanRuns(loadLessonPlanRunStore(), new Date()).store;
+      lessonPlanRunStoreRef.current = restoredPlanRuns;
+      setLessonPlanRunStore(restoredPlanRuns);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -1373,6 +1426,7 @@ export default function App() {
     nextLessonPlan,
     planOutcomeNotes,
   ), [lessonPlanHistory, nextLessonPlan, planOutcomeNotes]);
+  const recentLessonPlanRuns = useMemo(() => latestLessonPlanRuns(lessonPlanRunStore, 3), [lessonPlanRunStore]);
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
@@ -1665,6 +1719,7 @@ export default function App() {
         classroom={classroomStatus}
         evidence={evidenceStats}
         knowledgeStates={knowledgeStates}
+        lessonPlanRuns={recentLessonPlanRuns}
         soundSafetyMonitoring={audioSafetyAgent.monitoring}
         safetyEvents={safetyLog.events}
         onSoundSafety={updateSoundSafety}

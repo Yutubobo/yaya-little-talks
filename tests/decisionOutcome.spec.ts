@@ -18,6 +18,10 @@ async function readPlanHistory(page: Page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem('yaya-lesson-plans-v1') || '{}'));
 }
 
+async function readPlanRunStore(page: Page) {
+  return page.evaluate(() => JSON.parse(localStorage.getItem('yaya-lesson-plan-runs-v1') || '{}'));
+}
+
 test('导学完成后回写 completed、绑定计划步骤，并在侧栏解释下一步调整', async ({ page }) => {
   await page.addInitScript(() => {
     const synthesis = window.speechSynthesis;
@@ -63,6 +67,24 @@ test('导学完成后回写 completed、绑定计划步骤，并在侧栏解释�
   expect(finished.outcome.resultSummary).toContain('独立找对 3 / 3 个目标词');
   expect(finished.outcome.resultSummary).toContain('总点按 3 次');
   expect(finished.outcome.evidenceCountDelta).toBeGreaterThanOrEqual(3);
+  expect(Array.isArray(finished.outcome.evidenceIds)).toBe(true);
+  expect(finished.outcome.evidenceIds.length).toBe(finished.outcome.evidenceCountDelta);
+  const runStore = await readPlanRunStore(page);
+  expect(runStore.version).toBe(1);
+  const run = runStore.runs.at(-1);
+  expect(run.planId).toBe(started.planRef.planId);
+  expect(run.status).toBe('active');
+  expect(run.startedAt).toBeTruthy();
+  const runStep = run.steps.find((step: { decisionId: string | null }) => step.decisionId === finished.id);
+  expect(runStep).toMatchObject({
+    stepId: started.planRef.stepId,
+    order: 2,
+    status: 'completed',
+    outcomeStatus: 'completed',
+    outcomeId: `${finished.id}:outcome`,
+  });
+  expect(runStep.evidenceIds).toEqual(finished.outcome.evidenceIds);
+  expect(run.steps.find((step: { order: number }) => step.order === 3).status).toBe('ready');
 
   await expect(comparison).toHaveAttribute('data-relation', 'changed');
   await expect(comparison).toContainText('上一计划已完成，下一步已调整');
@@ -75,6 +97,18 @@ test('导学完成后回写 completed、绑定计划步骤，并在侧栏解释�
   const afterClose = await readLatestDecision(page);
   expect(afterClose.outcome).toEqual(finished.outcome);
   expect((await readPlanHistory(page)).plans).toHaveLength(1);
+
+  // 家长设置能看到执行时间线：计划步骤 → 决策 → 结果 → 证据 ID。
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const settings = page.getByRole('dialog');
+  const timeline = settings.getByRole('region', { name: '教学执行时间线' });
+  await expect(timeline).toContainText('听词点图');
+  await expect(timeline).toContainText('结果：已完成');
+  await expect(timeline).toContainText(`决策 ${finished.id}`);
+  await expect(timeline).toContainText(`证据 ${finished.outcome.evidenceIds.length} 条`);
+  await timeline.locator('summary').filter({ hasText: '查看证据 ID' }).first().click();
+  await expect(timeline).toContainText(finished.outcome.evidenceIds[0]);
+  await settings.getByRole('button', { name: '完成', exact: true }).click();
 
   // 刷新后计划历史、决策结果与调整说明都应保留。
   await page.reload();
@@ -101,6 +135,12 @@ test('提前退出导学不会伪造完成：回写 interrupted 并在调整说�
     resultSummary: '在完成全部目标前退出导学小课堂',
   });
   expect(ended.outcome.evidenceCountDelta).toBeGreaterThanOrEqual(0);
+  const endedRun = (await readPlanRunStore(page)).runs.at(-1);
+  const endedStep = endedRun.steps.find((step: { decisionId: string | null }) => step.decisionId === started.id);
+  expect(endedRun.status).toBe('paused');
+  expect(endedRun.currentStepRunId).toBeNull();
+  expect(endedStep).toMatchObject({ status: 'interrupted', outcomeStatus: 'interrupted' });
+  expect(endedStep.evidenceIds).toEqual(ended.outcome.evidenceIds);
 
   const comparison = page.getByRole('region', { name: '计划调整说明' });
   await expect(comparison).toContainText(/上一计划提前结束/);
@@ -113,6 +153,27 @@ test('提前退出导学不会伪造完成：回写 interrupted 并在调整说�
   await expect(comparison).toContainText('上一计划提前结束，步骤未变化（仅计划标识更新）');
   await expect(comparison).toContainText('未取得预期证据，步骤未变化（仅计划标识更新）');
   await expect(comparison).not.toContainText('计划已重排');
+
+  // 聚焦刷新换了 planId 后再次开始同一份计划：复用同一个 run 并重绑 stepId，不能留下重复的 active run。
+  const runsBeforeRestart = (await readPlanRunStore(page)).runs;
+  expect(runsBeforeRestart).toHaveLength(1);
+  const oldRunId = runsBeforeRestart[0].id;
+  const oldPlanId = runsBeforeRestart[0].planId;
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const restartedDecision = await readLatestDecision(page);
+  await expect.poll(async () => (await readPlanRunStore(page)).runs.length).toBe(1);
+  const restartedRuns = (await readPlanRunStore(page)).runs;
+  expect(restartedRuns[0].id).toBe(oldRunId);
+  expect(restartedRuns[0].planId).not.toBe(oldPlanId);
+  expect(restartedRuns[0].planId).toBe(restartedDecision.planRef.planId);
+  expect(restartedRuns[0].status).toBe('active');
+  expect(restartedRuns[0].steps.find((step: { decisionId: string | null }) => step.decisionId === restartedDecision.id)).toMatchObject({
+    status: 'running',
+    stepId: restartedDecision.planRef.stepId,
+    order: 2,
+  });
 });
 
 test('实时课堂结束会回写 interrupted，并关联到计划的实时步骤', async ({ page }) => {
@@ -234,6 +295,11 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
   expect(incomplete.planRef).toEqual(started.planRef);
   expect(incomplete.outcome.resultSummary).toContain('独立找对 2 / 3 个目标词');
   expect(incomplete.outcome.resultSummary).toContain('提示/揭示后 1 个');
+  const blockedRun = (await readPlanRunStore(page)).runs.at(-1);
+  const blockedStep = blockedRun.steps.find((step: { decisionId: string | null }) => step.decisionId === incomplete.id);
+  expect(blockedRun.status).toBe('paused');
+  expect(blockedStep).toMatchObject({ status: 'blocked', outcomeStatus: 'incomplete' });
+  expect(blockedStep.evidenceIds).toEqual(incomplete.outcome.evidenceIds);
 
   await lesson.getByRole('button', { name: '再练一次' }).click();
   await expect(pick('milk')).toBeEnabled();
@@ -252,6 +318,12 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
   expect(upgraded.outcome.resultSummary).toContain('独立找对 3 / 3 个目标词');
   expect(upgraded.outcome.recordedAt > incomplete.outcome.recordedAt).toBe(true);
   expect(upgraded.outcome.evidenceCountDelta).toBeGreaterThan(incomplete.outcome.evidenceCountDelta);
+  const upgradedRun = (await readPlanRunStore(page)).runs.at(-1);
+  const upgradedStep = upgradedRun.steps.find((step: { decisionId: string | null }) => step.decisionId === upgraded.id);
+  expect(upgradedRun.id).toBe(blockedRun.id);
+  expect(upgradedRun.status).toBe('active');
+  expect(upgradedStep).toMatchObject({ status: 'completed', outcomeStatus: 'completed' });
+  expect(upgradedStep.evidenceIds).toEqual(upgraded.outcome.evidenceIds);
   await expect.poll(() => page.evaluate(() => {
     const store = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
     const progress = store.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');

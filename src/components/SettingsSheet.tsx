@@ -14,12 +14,31 @@ import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
 import type { SessionRecord } from '../lib/sessions';
+import type { LessonPlanRun, LessonPlanRunStatus, LessonPlanStepRunStatus } from '../lib/lessonPlanRun';
 import { TextbookImportPanel } from './TextbookImportPanel';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
   js: '纯 JS 关键词检索',
   python: '本机 Python 向量检索',
   remote: '远程向量检索服务',
+};
+
+const PLAN_RUN_STATUS_LABEL: Record<LessonPlanRunStatus, string> = {
+  created: '待开始',
+  active: '进行中',
+  paused: '已暂停',
+  completed: '已完成',
+  aborted: '已中止',
+};
+
+const PLAN_STEP_RUN_STATUS_LABEL: Record<LessonPlanStepRunStatus, string> = {
+  pending: '待安排',
+  ready: '下一步就绪',
+  running: '正在执行',
+  completed: '已完成',
+  skipped: '已跳过',
+  blocked: '未达标待重练',
+  interrupted: '已中断',
 };
 
 const SAFETY_KIND_LABEL: Record<SafetySignalKind, string> = {
@@ -59,6 +78,7 @@ interface SettingsSheetProps {
   classroom: ClassroomSummary;
   evidence: EvidenceSummary;
   knowledgeStates: readonly KnowledgeState[];
+  lessonPlanRuns: readonly LessonPlanRun[];
   soundSafetyMonitoring: boolean;
   safetyEvents: readonly SafetyEvent[];
   onSoundSafety: (enabled: boolean) => void;
@@ -75,7 +95,7 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const courseImportRef = useRef<HTMLInputElement>(null);
@@ -268,6 +288,43 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             </ul>
           ) : <p>本周还没有句卡记录。</p>}
           <div className="milestone-list"><strong>已达成里程碑</strong>{milestones.length ? <ul>{milestones.map(([label, date]) => <li key={label}>{label}<small>{new Date(date).toLocaleDateString()}</small></li>)}</ul> : <p>尚未达成，会随真实使用自动记录。</p>}</div>
+        </section>
+
+        <section className="settings-section lesson-timeline-section" aria-label="教学执行时间线">
+          <div className="setting-title-row"><div><h3>教学执行时间线</h3><p>计划 → 步骤 → 决策 → 结果 → 证据；只读，本机记录</p></div></div>
+          {lessonPlanRuns.length ? (
+            <ol className="lesson-run-list">
+              {lessonPlanRuns.map((run) => {
+                const done = run.steps.filter((step) => step.status === 'completed' || step.status === 'skipped').length;
+                const runningStep = run.steps.find((step) => step.status === 'running');
+                const lastOutcomeStep = [...run.steps].reverse().find((step) => step.outcomeStatus);
+                const focusStep = runningStep || lastOutcomeStep || run.steps[0];
+                const next = runningStep || run.steps.find((step) => step.status === 'ready');
+                return (
+                  <li key={run.id} className="lesson-run-item" data-status={run.status}>
+                    <div className="lesson-run-heading">
+                      <div><strong>{focusStep?.activityTitle || '下一课计划'}</strong><small title={run.planId}>计划 {run.planId.slice(0, 24)}{run.planId.length > 24 ? '…' : ''}</small></div>
+                      <em>{PLAN_RUN_STATUS_LABEL[run.status]}</em>
+                    </div>
+                    <small className="lesson-run-meta">{done}/{run.steps.length} 步完成{next ? ` · ${next.status === 'running' ? '当前' : '下一步'}：${next.order}. ${next.activityTitle}` : run.status === 'completed' ? ' · 全部步骤结束' : ''}</small>
+                    <ol className="lesson-run-steps">
+                      {run.steps.map((step) => (
+                        <li key={step.id} data-status={step.status}>
+                          <div><strong>{step.order}. {step.activityTitle}</strong><em>{PLAN_STEP_RUN_STATUS_LABEL[step.status]}</em></div>
+                          <small>{step.outcomeStatus === 'completed' ? '结果：已完成' : step.outcomeStatus === 'incomplete' ? '结果：未全部达标' : step.outcomeStatus === 'interrupted' ? '结果：已中断' : '尚未回写结果'} · 证据 {step.evidenceIds.length} 条{step.decisionId ? ` · 决策 ${step.decisionId}` : ' · 尚未绑定决策'}</small>
+                          {step.resultSummary && <p>{step.resultSummary}</p>}
+                          {step.evidenceIds.length > 0 && (
+                            <details><summary>查看证据 ID</summary><code>{step.evidenceIds.join('、')}</code></details>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </li>
+                );
+              })}
+            </ol>
+          ) : <p className="lesson-timeline-empty">开始一次实时或导学课后，这里会显示计划步骤、决策、结果与证据；当前覆盖实时课和听词点图导学。</p>}
+          <p className="evidence-note">时间线只是本机执行记录，不代表掌握；绘本共读和独立点图尚未接入同一决策链。</p>
         </section>
 
         <section className="settings-section">
