@@ -26,6 +26,7 @@ export interface KnowledgeState {
   comprehensionEvidenceCount: number;
   productionEvidenceCount: number;
   transferEvidenceCount: number;
+  evidenceIds: string[];
   lastEvidenceAt: string | null;
   nextReviewAt: null;
   status: KnowledgeStatus;
@@ -117,6 +118,22 @@ export function deriveLearningEvents(ledger: EvidenceLedger): LearningEvent[] {
       push(event, 'production', 'production', outcome, confidence, 'speech');
     }
   }
+  // 显式迁移证据：在已经有过独立理解成功的另一个活动/场景中再次独立理解，生成独立 transfer 事件。
+  const seenContexts = new Map<string, Set<string>>();
+  for (const event of [...events].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id))) {
+    if (event.eventType !== 'comprehension' || event.outcome !== 'success') continue;
+    const seen = seenContexts.get(event.conceptId) || new Set<string>();
+    if (seen.size > 0 && !seen.has(event.contextId)) {
+      events.push({
+        ...event,
+        id: event.id.replace(/:comprehension$/, ':transfer'),
+        eventType: 'transfer',
+        confidence: 0.78,
+      });
+    }
+    seen.add(event.contextId);
+    seenContexts.set(event.conceptId, seen);
+  }
   return dedupeLearningEvents(events);
 }
 
@@ -143,15 +160,18 @@ export function evaluateKnowledgeStates(
     const ordered = [...group].sort((a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id));
     const comprehension = ordered.filter((event) => event.eventType === 'comprehension');
     const production = ordered.filter((event) => event.eventType === 'production');
+    const transfer = ordered.filter((event) => event.eventType === 'transfer');
     const successfulComprehension = comprehension.filter((event) => event.outcome === 'success' && event.confidence >= policy.minConfidence);
     const successfulProduction = production.filter((event) => event.outcome === 'success');
+    const successfulTransfer = transfer.filter((event) => event.outcome === 'success' && event.confidence >= policy.minConfidence);
+    const strongSuccesses = [...successfulComprehension, ...successfulTransfer];
     const hasExposure = ordered.some((event) => event.eventType === 'exposure' || event.eventType === 'participation');
     const successCount = successfulComprehension.length + successfulProduction.length;
     const partialCount = ordered.filter((event) => event.outcome === 'partial').length;
-    const contexts = new Set(successfulComprehension.map((event) => event.contextId));
-    const days = new Set(successfulComprehension.map((event) => dayOf(event.occurredAt)));
+    const contexts = new Set(strongSuccesses.map((event) => event.contextId));
+    const days = new Set(strongSuccesses.map((event) => dayOf(event.occurredAt)));
     const latestOutcome = [...ordered].reverse().find((event) =>
-      (event.eventType === 'comprehension' || event.eventType === 'production') && event.outcome !== 'unknown');
+      (event.eventType === 'comprehension' || event.eventType === 'transfer' || event.eventType === 'production') && event.outcome !== 'unknown');
     const recentIncorrect = latestOutcome?.outcome === 'incorrect';
 
     let status: KnowledgeStatus;
@@ -159,7 +179,7 @@ export function evaluateKnowledgeStates(
     else if (successCount === 0) status = partialCount > 0 ? 'developing' : hasExposure ? 'introduced' : 'unknown';
     else if (recentIncorrect) status = 'needs_review';
     else if (
-      successfulComprehension.length >= policy.minSuccessfulComprehensions
+      strongSuccesses.length >= policy.minSuccessfulComprehensions
       && contexts.size >= policy.minContexts
       && days.size >= policy.minDays
     ) status = 'likely_mastered';
@@ -170,6 +190,7 @@ export function evaluateKnowledgeStates(
     let masteryEstimate = Math.min(
       0.92,
       successfulComprehension.length * 0.2
+      + successfulTransfer.length * 0.08
       + successfulProduction.length * 0.05
       + breadth * 0.08
       + dayBreadth * 0.04,
@@ -177,7 +198,7 @@ export function evaluateKnowledgeStates(
     if (recentIncorrect) masteryEstimate = Math.max(0, masteryEstimate - 0.15);
     let confidence = status === 'introduced'
       ? 0.2
-      : Math.min(0.95, 0.2 + Math.min(3, successfulComprehension.length) * 0.15 + Math.max(0, successCount - successfulComprehension.length) * 0.03
+      : Math.min(0.95, 0.2 + Math.min(3, strongSuccesses.length) * 0.15 + Math.max(0, successCount - successfulComprehension.length) * 0.03
         + Math.min(2, breadth) * 0.07 + Math.min(3, dayBreadth) * 0.04 + Math.min(3, partialCount) * 0.03);
     if (recentIncorrect) confidence = Math.max(0.15, confidence - 0.1);
     const last = ordered.at(-1);
@@ -188,7 +209,8 @@ export function evaluateKnowledgeStates(
       evidenceCount: ordered.length,
       comprehensionEvidenceCount: successfulComprehension.length,
       productionEvidenceCount: successfulProduction.length,
-      transferEvidenceCount: breadth,
+      transferEvidenceCount: successfulTransfer.length,
+      evidenceIds: ordered.map((event) => event.id),
       lastEvidenceAt: last?.occurredAt || null,
       nextReviewAt: null,
       status,

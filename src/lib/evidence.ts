@@ -193,6 +193,45 @@ export function evidenceSummary(ledger: EvidenceLedger): EvidenceSummary {
   return summary;
 }
 
+export interface LegacyExposureRecord {
+  sentenceId: string;
+  exposureCount: number;
+  lastHeardAt?: string | null;
+}
+
+// 旧 curriculum 曝光只迁移为“接触过”的历史 exposure，不伪造理解、表达或掌握证据；按稳定 ID 幂等。
+export function migrateLegacyExposures(
+  ledger: EvidenceLedger,
+  records: readonly LegacyExposureRecord[],
+  now = new Date(),
+): { ledger: EvidenceLedger; added: number } {
+  if (!Array.isArray(records) || Number.isNaN(now.getTime())) return { ledger, added: 0 };
+  const existingIds = new Set(ledger.events.map((event) => event.id));
+  const additions: EvidenceEvent[] = [];
+  for (const record of records) {
+    if (!record || typeof record.sentenceId !== 'string' || !record.sentenceId.trim() || !(record.exposureCount > 0)) continue;
+    const targetId = record.sentenceId.trim().slice(0, 100);
+    const id = `legacy-exposure:${targetId}`;
+    if (existingIds.has(id)) continue;
+    const heardAt = record.lastHeardAt && Number.isFinite(Date.parse(record.lastHeardAt)) ? new Date(record.lastHeardAt) : now;
+    existingIds.add(id);
+    additions.push({
+      id,
+      at: heardAt.toISOString(),
+      kind: 'exposure',
+      context: 'live',
+      activityKey: null,
+      targetId,
+    });
+  }
+  if (!additions.length) return { ledger, added: 0 };
+  const events = [...ledger.events, ...additions].sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_EVIDENCE_EVENTS);
+  return {
+    ledger: { ...ledger, events },
+    added: additions.length,
+  };
+}
+
 function count(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, Math.min(MAX_SEQ, Math.floor(value))) : 0;
 }

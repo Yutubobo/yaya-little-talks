@@ -12,6 +12,7 @@ import { COURSE_LIBRARY_STORAGE_KEY, createCoursePackageTemplate, emptyCourseLib
 import { CLASSROOM_STORAGE_KEY, completeClassroomActivity, createClassroomProgress, emptyClassroomStore, setClassroomProgress } from '../src/lib/classroom.ts';
 import { EVIDENCE_STORAGE_KEY, appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
 import { SAFETY_STORAGE_KEY, appendSafetyEvent, emptySafetyLog } from '../src/lib/safety.ts';
+import { TEACHING_DECISION_STORAGE_KEY, appendTeachingDecision, decideNextTeachingAction, emptyTeachingDecisionLog } from '../src/lib/teachingOrchestrator.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -326,12 +327,16 @@ test('course library, unified classroom progress, and evidence ledger round-trip
     kind: 'possible_cry_like', severity: 'pause', source: 'local_audio', durationMs: 2400, peakDbfs: -15,
   }, NOW).log;
   source.setItem(SAFETY_STORAGE_KEY, JSON.stringify(safety));
+  const decision = decideNextTeachingAction({ course: pkg, progress: createClassroomProgress(pkg), knowledgeStates: [], ageMonths: 23 });
+  const decisions = appendTeachingDecision(emptyTeachingDecisionLog(), decision, NOW).log;
+  source.setItem(TEACHING_DECISION_STORAGE_KEY, JSON.stringify(decisions));
 
   const backup = createBackup(source, NOW);
   assert.deepEqual(backup.courseLibrary, library);
   assert.deepEqual(backup.classroom, classroom);
   assert.deepEqual(backup.evidence, appended.ledger);
   assert.deepEqual(backup.safety, safety);
+  assert.deepEqual(backup.teachingDecisions, decisions);
 
   const target = populatedStorage();
   importAll(JSON.stringify(backup), target);
@@ -339,6 +344,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(JSON.parse(target.getItem(CLASSROOM_STORAGE_KEY)), classroom);
   assert.deepEqual(JSON.parse(target.getItem(EVIDENCE_STORAGE_KEY)), appended.ledger);
   assert.deepEqual(JSON.parse(target.getItem(SAFETY_STORAGE_KEY)), safety);
+  assert.deepEqual(JSON.parse(target.getItem(TEACHING_DECISION_STORAGE_KEY)), decisions);
   assert.deepEqual(createBackup(target, NOW), backup);
 
   const bad = structuredClone(backup);

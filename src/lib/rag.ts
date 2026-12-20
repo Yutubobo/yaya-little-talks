@@ -2,7 +2,6 @@ import type { DialogueEvent, DialogueScaffoldState, GuideCandidate, GuideQuestio
 
 export const DEFAULT_DIALOGUE_LEVEL = 2;
 const GUIDE_QUESTION_TYPES = new Set<GuideQuestionType>(['naming', 'comparing', 'action', 'imagination', 'feeling']);
-const ENGLISH_PATTERN = /[A-Za-z]+/;
 const MAX_SCAFFOLD_COUNTER = 9999;
 const DOWNGRADE_THRESHOLD = 2;
 const UPGRADE_THRESHOLD = 2;
@@ -109,11 +108,16 @@ export function createDialogueScaffold(level: number = DEFAULT_DIALOGUE_LEVEL): 
 
 // 脚手架状态由前端维护并随请求上报，服务端不存状态；规则与服务端检索保持一致。
 export function advanceDialogueScaffold(state: DialogueScaffoldState, event: DialogueEvent): DialogueScaffoldState {
-  if (event.type === 'child_output' && ENGLISH_PATTERN.test(event.text)) {
+  // 孩子发声本身会清掉“连续无回应”，但只有高置信度目标句文字重合才累积升级，不再按“含英文字母”升级。
+  const sufficientEvidence = event.type === 'child_output'
+    && event.targetMatch === 'target_phrase_heard'
+    && (event.confidence === undefined || event.confidence >= 0.7);
+  if (sufficientEvidence) {
     const englishResponses = Math.min(MAX_SCAFFOLD_COUNTER, state.consecutiveEnglishResponses + 1);
     if (englishResponses >= UPGRADE_THRESHOLD) return summarizeScaffold(Math.min(3, state.level + 1), 0, 0);
     return summarizeScaffold(state.level, 0, englishResponses);
   }
+  if (event.type === 'child_output') return summarizeScaffold(state.level, 0, 0);
   return summarizeScaffold(state.level, Math.min(MAX_SCAFFOLD_COUNTER, state.consecutiveNoResponse + 1), 0);
 }
 

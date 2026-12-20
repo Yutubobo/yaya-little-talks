@@ -1,0 +1,336 @@
+import {
+  flattenCourseActivities,
+  type CourseActivityRef,
+  type CoursePackage,
+} from './coursePackage.ts';
+import {
+  findActivityForMode,
+  findActivityRef,
+  type ClassroomProgress,
+} from './classroom.ts';
+import {
+  MASTERY_POLICY,
+  conceptDisplayName,
+  type KnowledgeState,
+  type LearningEventType,
+} from './learningEvidence.ts';
+
+export const TEACHING_ORCHESTRATOR_VERSION = 'yaya-teaching-orchestrator-v1';
+export const TEACHING_DECISION_STORAGE_KEY = 'yaya-teaching-decisions-v1';
+export const TEACHING_DECISION_VERSION = 1 as const;
+export const MAX_TEACHING_DECISIONS = 60;
+export const MIN_REMAINING_SESSION_MS = 60_000;
+
+export type TeachingAction = 'demonstrate' | 'ask' | 'guide' | 'play' | 'review' | 'change_strategy' | 'advance' | 'pause' | 'finish';
+
+export interface TeachingDecision {
+  objectiveId: string;
+  conceptIds: string[];
+  action: TeachingAction;
+  strategyId: string;
+  contentIds: string[];
+  activityKey: string | null;
+  expectedEvidence: LearningEventType[];
+  difficulty: 'easier' | 'same' | 'harder';
+  rationale: string;
+  safetyFlags: string[];
+  decisionVersion: string;
+  evidenceIds: string[];
+  policyVersion: string;
+}
+
+export interface TeachingDecisionInput {
+  course: CoursePackage;
+  progress: ClassroomProgress;
+  knowledgeStates: readonly KnowledgeState[];
+  ageMonths: number;
+  remainingMs?: number;
+  requestedMode?: CourseActivityRef['activity']['type'];
+}
+
+export interface RecordedTeachingDecision {
+  id: string;
+  recordedAt: string;
+  decision: TeachingDecision;
+}
+
+export interface TeachingDecisionLog {
+  version: typeof TEACHING_DECISION_VERSION;
+  nextSeq: number;
+  entries: RecordedTeachingDecision[];
+}
+
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+const MAX_SEQ = 100_000_000;
+
+function eligibleRefs(course: CoursePackage, ageMonths: number): CourseActivityRef[] {
+  return flattenCourseActivities(course).filter((ref) => ageMonths >= ref.minMonths && ageMonths <= ref.maxMonths);
+}
+
+export function conceptsForActivityRef(ref: CourseActivityRef): string[] {
+  if (ref.activity.type === 'guided_words') return ref.activity.targets.map((target) => `word:${target.optionId}`);
+  if (ref.activity.type === 'guided_reading') return ref.activity.prompts.map((prompt) => `reading:${prompt.bookSlug}:${prompt.pageIndex}`);
+  return ref.activity.sentences.map((sentence) => `sentence:${sentence.id}`);
+}
+
+function stateMap(states: readonly KnowledgeState[]): Map<string, KnowledgeState> {
+  return new Map(states.map((state) => [state.conceptId, state]));
+}
+
+function evidenceFor(concepts: readonly string[], states: Map<string, KnowledgeState>): string[] {
+  return [...new Set(concepts.flatMap((conceptId) => states.get(conceptId)?.evidenceIds || []))];
+}
+
+function emptyDecision(input: {
+  action: 'pause' | 'finish';
+  objectiveId: string;
+  strategyId: string;
+  rationale: string;
+  safetyFlags: string[];
+}): TeachingDecision {
+  return {
+    objectiveId: input.objectiveId,
+    conceptIds: [],
+    action: input.action,
+    strategyId: input.strategyId,
+    contentIds: [],
+    activityKey: null,
+    expectedEvidence: [],
+    difficulty: 'same',
+    rationale: input.rationale,
+    safetyFlags: input.safetyFlags,
+    decisionVersion: TEACHING_ORCHESTRATOR_VERSION,
+    evidenceIds: [],
+    policyVersion: MASTERY_POLICY.version,
+  };
+}
+
+function decideForRef(
+  ref: CourseActivityRef,
+  states: Map<string, KnowledgeState>,
+  reason: 'natural' | 'review-needs' | 'review-complete',
+): TeachingDecision {
+  const conceptIds = conceptsForActivityRef(ref);
+  const relevant = conceptIds.map((conceptId) => states.get(conceptId)).filter((state): state is KnowledgeState => Boolean(state));
+  const names = conceptIds.slice(0, 3).map(conceptDisplayName).join('、') || ref.activity.title;
+  const allIntroducedOrUnknown = relevant.length === 0 || relevant.every((state) => state.status === 'unknown' || state.status === 'introduced');
+  const anyDeveloping = relevant.some((state) => state.status === 'developing');
+  const hasEvidenceGaps = relevant.length < conceptIds.length || relevant.some((state) => state.status === 'unknown' || state.status === 'introduced');
+  let action: TeachingAction;
+  let strategyId: string;
+  let difficulty: TeachingDecision['difficulty'] = 'same';
+  let expectedEvidence: LearningEventType[];
+  let rationale: string;
+
+  if (reason === 'review-needs') {
+    action = 'review';
+    strategyId = 'review-needs';
+    difficulty = 'easier';
+    expectedEvidence = ['comprehension'];
+    rationale = `${names} 最近一次明确理解未成功，先安排更轻的复习活动，不直接推进新内容。`;
+  } else if (reason === 'review-complete') {
+    action = 'review';
+    strategyId = 'review-all-experienced';
+    expectedEvidence = ['comprehension'];
+    rationale = `本阶段活动都已体验；用 ${names} 再做一次短复习，证据不足时仍保持不确定。`;
+  } else if (ref.activity.type === 'live_dialogue') {
+    action = allIntroducedOrUnknown ? 'demonstrate' : 'guide';
+    strategyId = allIntroducedOrUnknown ? 'introduce-live' : 'extend-live';
+    expectedEvidence = allIntroducedOrUnknown ? ['exposure', 'participation'] : ['production', 'comprehension'];
+    rationale = allIntroducedOrUnknown
+      ? `用实时示范接触 ${names}，先积累曝光和参与，不把它当成理解。`
+      : `继续用实时对话回访 ${names}，观察能否出现可追溯的回应证据。`;
+  } else if (ref.activity.type === 'guided_words') {
+    if (allIntroducedOrUnknown) {
+      action = 'play';
+      strategyId = 'guided-word-introduce';
+      difficulty = 'easier';
+      expectedEvidence = ['comprehension'];
+      rationale = `用三选一听词点图给 ${names} 一次独立指认机会，曝光本身不增加成功证据。`;
+    } else if (anyDeveloping || hasEvidenceGaps) {
+      action = 'guide';
+      strategyId = 'guided-word-practice';
+      expectedEvidence = ['comprehension'];
+      rationale = `${names} 正在积累证据，留在可观察的听词点图里继续练，提示后再找到只记部分证据。`;
+    } else {
+      action = 'advance';
+      strategyId = 'guided-word-consolidate';
+      expectedEvidence = ['transfer'];
+      rationale = `${names} 已有多次证据，安排一次巩固；若能跨场景再次独立理解，再由策略评估迁移证据。`;
+    }
+  } else {
+    action = 'ask';
+    strategyId = 'guided-reading';
+    expectedEvidence = ['comprehension'];
+    rationale = `用绘本共读的图文线索复习 ${names}，点选结果仍只代表本次表现。`;
+  }
+
+  return {
+    objectiveId: `objective:${ref.key}`,
+    conceptIds,
+    action,
+    strategyId,
+    contentIds: [ref.key, ...conceptIds],
+    activityKey: ref.key,
+    expectedEvidence,
+    difficulty,
+    rationale,
+    safetyFlags: [],
+    decisionVersion: TEACHING_ORCHESTRATOR_VERSION,
+    evidenceIds: evidenceFor(conceptIds, states),
+    policyVersion: MASTERY_POLICY.version,
+  };
+}
+
+// 规则优先的教学总控：先处理复习/时间边界，再决定采用当前活动或适龄同类活动。模型不参与该函数的裁决。
+export function decideNextTeachingAction(input: TeachingDecisionInput): TeachingDecision {
+  const { course, progress, knowledgeStates, ageMonths } = input;
+  if (typeof input.remainingMs === 'number' && Number.isFinite(input.remainingMs) && input.remainingMs < MIN_REMAINING_SESSION_MS) {
+    return emptyDecision({
+      action: 'finish',
+      objectiveId: 'objective:session-wrap-up',
+      strategyId: 'time-budget-finish',
+      rationale: '距离本次时长上限不足 1 分钟，温和收尾，不再开启新的教学目标。',
+      safetyFlags: ['time_budget_low'],
+    });
+  }
+  const refs = eligibleRefs(course, ageMonths);
+  const requestedMode = input.requestedMode;
+  if (!refs.length) {
+    return emptyDecision({
+      action: 'pause',
+      objectiveId: 'objective:no-content',
+      strategyId: 'no-eligible-activity',
+      rationale: '当前月龄和课程包没有可用活动，暂停而不是编造内容。',
+      safetyFlags: ['no_eligible_activity'],
+    });
+  }
+  const states = stateMap(knowledgeStates);
+  const needsReview = knowledgeStates
+    .filter((state) => state.status === 'needs_review')
+    .sort((a, b) => b.evidenceCount - a.evidenceCount || a.conceptId.localeCompare(b.conceptId));
+  const pool = requestedMode ? refs.filter((ref) => ref.activity.type === requestedMode) : refs;
+  if (!pool.length) {
+    return emptyDecision({
+      action: 'pause',
+      objectiveId: 'objective:mode-unavailable',
+      strategyId: 'mode-unavailable',
+      rationale: '当前课程包没有所选模式的活动，请改用已有活动；不会偷偷回退到别的课程。',
+      safetyFlags: ['mode_unavailable'],
+    });
+  }
+
+  for (const state of needsReview) {
+    const reviewRef = pool.find((ref) => conceptsForActivityRef(ref).includes(state.conceptId));
+    if (reviewRef) return decideForRef(reviewRef, states, 'review-needs');
+  }
+
+  if (requestedMode) {
+    const ref = findActivityForMode(course, progress, requestedMode, ageMonths);
+    if (ref) return decideForRef(ref, states, 'natural');
+  } else {
+    const storedActive = findActivityRef(course, progress.activeKey);
+    const active = storedActive && refs.some((ref) => ref.key === storedActive.key) ? storedActive : null;
+    if (active && progress.activities[active.key]?.status !== 'completed') return decideForRef(active, states, 'natural');
+    const next = refs.find((ref) => progress.activities[ref.key]?.status !== 'completed');
+    if (next) return decideForRef(next, states, 'natural');
+    return decideForRef(active || refs[0], states, 'review-complete');
+  }
+  return emptyDecision({
+    action: 'pause',
+    objectiveId: 'objective:no-activity',
+    strategyId: 'no-eligible-activity',
+    rationale: '没有找到可执行的适龄活动，暂停等待家长确认。',
+    safetyFlags: ['no_eligible_activity'],
+  });
+}
+
+export function emptyTeachingDecisionLog(): TeachingDecisionLog {
+  return { version: TEACHING_DECISION_VERSION, nextSeq: 1, entries: [] };
+}
+
+function validDate(value: unknown): Date | null {
+  if (typeof value !== 'string') return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function sanitizeDecision(value: unknown): TeachingDecision | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const raw = value as Record<string, unknown>;
+  const action = raw.action;
+  if (!['demonstrate', 'ask', 'guide', 'play', 'review', 'change_strategy', 'advance', 'pause', 'finish'].includes(String(action))) return null;
+  const stringArray = (field: unknown, max: number, maxLength = 100) => Array.isArray(field)
+    ? field.filter((item): item is string => typeof item === 'string').map((item) => item.slice(0, maxLength)).slice(0, max)
+    : [];
+  return {
+    objectiveId: typeof raw.objectiveId === 'string' ? raw.objectiveId.slice(0, 200) : 'objective:unknown',
+    conceptIds: stringArray(raw.conceptIds, 24, 160),
+    action: action as TeachingAction,
+    strategyId: typeof raw.strategyId === 'string' ? raw.strategyId.slice(0, 80) : 'unknown-strategy',
+    contentIds: stringArray(raw.contentIds, 24, 260),
+    activityKey: typeof raw.activityKey === 'string' ? raw.activityKey.slice(0, 260) : null,
+    expectedEvidence: stringArray(raw.expectedEvidence, 8, 30).filter((item): item is LearningEventType =>
+      ['exposure', 'participation', 'comprehension', 'production', 'transfer'].includes(item)),
+    difficulty: raw.difficulty === 'easier' || raw.difficulty === 'harder' ? raw.difficulty : 'same',
+    rationale: typeof raw.rationale === 'string' ? raw.rationale.slice(0, 500) : '',
+    safetyFlags: stringArray(raw.safetyFlags, 10, 60),
+    decisionVersion: typeof raw.decisionVersion === 'string' ? raw.decisionVersion.slice(0, 80) : TEACHING_ORCHESTRATOR_VERSION,
+    evidenceIds: stringArray(raw.evidenceIds, 100, 140),
+    policyVersion: typeof raw.policyVersion === 'string' ? raw.policyVersion.slice(0, 80) : MASTERY_POLICY.version,
+  };
+}
+
+export function appendTeachingDecision(log: TeachingDecisionLog, decision: TeachingDecision, now = new Date()): { log: TeachingDecisionLog; entry: RecordedTeachingDecision } | null {
+  if (Number.isNaN(now.getTime())) return null;
+  const sanitized = sanitizeDecision(decision);
+  if (!sanitized) return null;
+  const seq = Math.max(1, Math.min(MAX_SEQ, Math.floor(log.nextSeq) || 1));
+  const entry: RecordedTeachingDecision = {
+    id: `td-${now.getTime().toString(36)}-${seq.toString(36)}`,
+    recordedAt: now.toISOString(),
+    decision: sanitized,
+  };
+  return {
+    entry,
+    log: { version: TEACHING_DECISION_VERSION, nextSeq: seq >= MAX_SEQ ? MAX_SEQ : seq + 1, entries: [...log.entries, entry].slice(-MAX_TEACHING_DECISIONS) },
+  };
+}
+
+export function migrateTeachingDecisionLog(input: unknown): TeachingDecisionLog {
+  let value = input;
+  if (typeof value === 'string') {
+    try { value = JSON.parse(value) as unknown; } catch { return emptyTeachingDecisionLog(); }
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return emptyTeachingDecisionLog();
+  const raw = value as Record<string, unknown>;
+  if (raw.version !== TEACHING_DECISION_VERSION || !Array.isArray(raw.entries)) return emptyTeachingDecisionLog();
+  const entries: RecordedTeachingDecision[] = [];
+  const ids = new Set<string>();
+  for (const item of raw.entries.slice(-MAX_TEACHING_DECISIONS)) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const entry = item as Record<string, unknown>;
+    const id = typeof entry.id === 'string' ? entry.id.slice(0, 100) : '';
+    const recordedAt = validDate(entry.recordedAt);
+    const decision = sanitizeDecision(entry.decision);
+    if (!id || !recordedAt || !decision || ids.has(id)) continue;
+    ids.add(id);
+    entries.push({ id, recordedAt: recordedAt.toISOString(), decision });
+  }
+  const nextSeq = typeof raw.nextSeq === 'number' && Number.isFinite(raw.nextSeq) ? Math.max(1, Math.min(MAX_SEQ, Math.floor(raw.nextSeq))) : entries.length + 1;
+  return { version: TEACHING_DECISION_VERSION, nextSeq, entries };
+}
+
+function browserStorage(): StorageLike | null {
+  try { return typeof window === 'undefined' ? null : window.localStorage; } catch { return null; }
+}
+
+export function loadTeachingDecisionLog(storage: StorageLike | null = browserStorage()): TeachingDecisionLog {
+  if (!storage) return emptyTeachingDecisionLog();
+  try { return migrateTeachingDecisionLog(storage.getItem(TEACHING_DECISION_STORAGE_KEY)); } catch { return emptyTeachingDecisionLog(); }
+}
+
+export function saveTeachingDecisionLog(log: TeachingDecisionLog, storage: StorageLike | null = browserStorage()): boolean {
+  if (!storage) return false;
+  try { storage.setItem(TEACHING_DECISION_STORAGE_KEY, JSON.stringify(migrateTeachingDecisionLog(log))); return true; } catch { return false; }
+}

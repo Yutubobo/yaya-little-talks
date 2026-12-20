@@ -196,7 +196,7 @@ test('manual identification speaks the server-selected guide and never calls the
   await completeResponse(page, 'guide-apple-teaching', ['这是苹果，apple。']);
 });
 
-test('identification reports the scaffold counters after silent child turns', async ({ page }) => {
+test('non-target child turns reset silence without being counted as English success on identification', async ({ page }) => {
   const { identifyRequests, guideRequests } = await installRealtimeHarness(page, async (route, request) => {
     await route.fulfill({
       contentType: 'application/json',
@@ -230,7 +230,7 @@ test('identification reports the scaffold counters after silent child turns', as
   expect(guideRequests).toHaveLength(0);
   expect(identifyRequests[0]).toMatchObject({
     ageMonths: 23,
-    scaffold: { level: 2, consecutive_no_response: 2, consecutive_english_responses: 0 },
+    scaffold: { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 },
   });
   const events = await realtimeEvents(page);
   expect(spokenTexts(events).at(-1)).toBe('这是苹果，apple。 Look! An apple.');

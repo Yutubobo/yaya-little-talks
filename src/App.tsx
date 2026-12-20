@@ -50,7 +50,6 @@ import {
   applyEvidenceToProgress,
   classroomSummary,
   completeClassroomActivity,
-  findActivityForMode,
   findActivityRef,
   getClassroomProgress,
   guidedActivityForBook,
@@ -66,6 +65,7 @@ import {
   classifySpeechAgainstTarget,
   evidenceSummary,
   loadEvidenceLedger,
+  migrateLegacyExposures,
   saveEvidenceLedger,
   type EvidenceDraft,
   type EvidenceSummary,
@@ -82,6 +82,12 @@ import {
   type SafetyEvent,
   type SafetySignal,
 } from './lib/safety';
+import {
+  appendTeachingDecision,
+  decideNextTeachingAction,
+  loadTeachingDecisionLog,
+  saveTeachingDecisionLog,
+} from './lib/teachingOrchestrator';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -160,8 +166,11 @@ export default function App() {
   classroomRef.current = classroom;
   const [evidenceLedger, setEvidenceLedger] = useState(loadEvidenceLedger);
   const evidenceLedgerRef = useRef(evidenceLedger);
+  const knowledgeStates = useMemo(() => deriveKnowledgeStates(evidenceLedger), [evidenceLedger]);
   const [safetyLog, setSafetyLog] = useState(loadSafetyLog);
   const safetyLogRef = useRef(safetyLog);
+  const [decisionLog, setDecisionLog] = useState(loadTeachingDecisionLog);
+  const decisionLogRef = useRef(decisionLog);
   const pauseForSafetyRef = useRef<() => void>(() => undefined);
   const stopSpeechForSafetyRef = useRef<() => void>(() => undefined);
   const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
@@ -221,6 +230,14 @@ export default function App() {
   }, [curriculum]);
 
   useEffect(() => {
+    const migrated = migrateLegacyExposures(evidenceLedgerRef.current, curriculumRef.current.records, new Date());
+    if (migrated.added > 0) {
+      evidenceLedgerRef.current = migrated.ledger;
+      setEvidenceLedger(migrated.ledger);
+    }
+  }, []);
+
+  useEffect(() => {
     saveCourseLibrary(courseLibrary);
   }, [courseLibrary]);
 
@@ -257,6 +274,17 @@ export default function App() {
   useEffect(() => {
     saveSafetyLog(safetyLog);
   }, [safetyLog]);
+
+  useEffect(() => {
+    saveTeachingDecisionLog(decisionLog);
+  }, [decisionLog]);
+
+  const recordTeachingDecision = useCallback((decision: ReturnType<typeof decideNextTeachingAction>) => {
+    const appended = appendTeachingDecision(decisionLogRef.current, decision, new Date());
+    if (!appended) return;
+    decisionLogRef.current = appended.log;
+    setDecisionLog(appended.log);
+  }, []);
 
   const recordSafetySignal = useCallback((signal: SafetySignal) => {
     const appended = appendSafetyEvent(safetyLogRef.current, signal, new Date());
@@ -389,9 +417,14 @@ export default function App() {
         }
       }
       sessionChildUtterancesRef.current += 1;
-      dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'child_output', text });
-      setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
       const target = lastPlayedSentenceRef.current;
+      const speechMatch = target ? classifySpeechAgainstTarget(text, target) : undefined;
+      dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, {
+        type: 'child_output',
+        text,
+        ...(speechMatch ? { targetMatch: speechMatch, confidence: speechMatch === 'target_phrase_heard' ? 0.75 : 0.3 } : {}),
+      });
+      setMessages((current) => [...current, { id: `child-${Date.now()}`, role: 'child', text }]);
       const now = new Date();
       commitCurriculum(recordChildUtterance(curriculumRef.current, text, now, target?.id));
       if (target) {
@@ -400,7 +433,7 @@ export default function App() {
           context: 'live',
           activityKey: liveActivityRefRef.current?.key || null,
           targetId: target.id,
-          match: classifySpeechAgainstTarget(text, target),
+          match: speechMatch || 'other_speech',
         });
       }
       const pending = participationRef.current;
@@ -577,12 +610,21 @@ export default function App() {
 
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback(() => {
-    const ref = findActivityForMode(activeCourse, classroom, 'guided_words', ageMonths);
+    const decision = decideNextTeachingAction({
+      course: activeCourse,
+      progress: classroom,
+      knowledgeStates,
+      ageMonths,
+      requestedMode: 'guided_words',
+      remainingMs: settings.sessionMinutes * 60_000,
+    });
+    const ref = findActivityRef(activeCourse, decision.activityKey);
     const lesson = ref ? guidedLessonFromActivity(ref) : null;
     if (!lesson) {
-      showToast('当前课程包里没有可用的听词点图活动。');
+      showToast(decision.rationale || '当前课程包里没有可用的听词点图活动。');
       return;
     }
+    recordTeachingDecision(decision);
     cancelPendingIdentification();
     stopSpeech();
     clearPendingAssistantMessages();
@@ -591,7 +633,7 @@ export default function App() {
     setBookSession(null);
     setSettingsOpen(false);
     setGuidedLesson(lesson);
-  }, [activeCourse, ageMonths, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, cancelPendingIdentification, classroom, clearPendingAssistantMessages, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     setGuidedLesson(null);
@@ -663,13 +705,22 @@ export default function App() {
     }
     const pkg = activeCourseRef.current;
     const progress = getClassroomProgress(classroomStoreRef.current, pkg, prepared.ageMonths);
-    const liveRef = findActivityForMode(pkg, progress, 'live_dialogue', prepared.ageMonths);
+    const decision = decideNextTeachingAction({
+      course: pkg,
+      progress,
+      knowledgeStates,
+      ageMonths: prepared.ageMonths,
+      requestedMode: 'live_dialogue',
+      remainingMs: settings.sessionMinutes * 60_000,
+    });
+    const liveRef = findActivityRef(pkg, decision.activityKey);
     const liveActivity = liveRef?.activity.type === 'live_dialogue' ? liveRef.activity : null;
-    if (!liveActivity) {
+    if (!liveRef || !liveActivity) {
       liveActivityRefRef.current = null;
-      showToast('当前课程包没有实时对话活动，请使用听词点图或绘本共读。');
+      showToast(decision.rationale || '当前课程包没有实时对话活动，请使用听词点图或绘本共读。');
       return;
     }
+    recordTeachingDecision(decision);
     liveActivityRefRef.current = liveRef;
     lastPlayedSentenceRef.current = null;
     const heardIds = new Set(curriculumRef.current.records.filter((record) => record.exposureCount > 0).map((record) => record.sentenceId));
@@ -681,7 +732,7 @@ export default function App() {
       zh: sentence.zh,
       isNew: !heardIds.has(sentence.id),
     }));
-    const liveTheme = liveRef?.unitTitle || prepared.unit.theme;
+    const liveTheme = liveRef.unitTitle || prepared.unit.theme;
     setBbox(null);
     setPoint(null);
     setMessages([{ id: `welcome-${Date.now()}`, role: 'assistant', text: settings.persona.opening }]);
@@ -699,7 +750,7 @@ export default function App() {
         date,
         recentSentences: recentDailyPlanSentences(date),
         ageMonths: prepared.ageMonths,
-        unitId: liveRef?.key || prepared.unit.id,
+        unitId: liveRef.key,
         themes: settings.weeklyThemes.length ? settings.weeklyThemes : [liveTheme],
         sentenceCandidates: liveCandidates.map((sentence) => ({
           id: sentence.sentenceId,
@@ -964,6 +1015,9 @@ export default function App() {
       const restoredSafety = loadSafetyLog();
       safetyLogRef.current = restoredSafety;
       setSafetyLog(restoredSafety);
+      const restoredDecisions = loadTeachingDecisionLog();
+      decisionLogRef.current = restoredDecisions;
+      setDecisionLog(restoredDecisions);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -1050,7 +1104,13 @@ export default function App() {
     .filter((option) => option.pages.length > 0), [bookManifest, bookLevel]);
   const classroomStatus = useMemo<ClassroomSummary>(() => classroomSummary(activeCourse, classroom, ageMonths), [activeCourse, ageMonths, classroom]);
   const evidenceStats = useMemo<EvidenceSummary>(() => evidenceSummary(evidenceLedger), [evidenceLedger]);
-  const knowledgeStates = useMemo(() => deriveKnowledgeStates(evidenceLedger), [evidenceLedger]);
+  const nextTeachingDecision = useMemo(() => decideNextTeachingAction({
+    course: activeCourse,
+    progress: classroom,
+    knowledgeStates,
+    ageMonths,
+    remainingMs: settings.sessionMinutes * 60_000,
+  }), [activeCourse, ageMonths, classroom, knowledgeStates, settings.sessionMinutes]);
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
@@ -1237,6 +1297,7 @@ export default function App() {
             {classroomStatus.activeRef ? (
               <p className="course-progress-current"><span>当前</span>{classroomStatus.activeRef.unitTitle} · {classroomStatus.activeRef.activity.title}</p>
             ) : <p className="course-progress-current">全部活动都体验过了，可以任选模式复习。</p>}
+            <p className="course-progress-next"><span>建议</span>{nextTeachingDecision.rationale}</p>
             <div className="evidence-mini" aria-label="证据摘要">
               <span>听过 <strong>{evidenceStats.exposures}</strong></span>
               <span>发声 <strong>{evidenceStats.vocalizations}</strong></span>

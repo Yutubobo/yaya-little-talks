@@ -380,6 +380,8 @@ svg { flex-shrink: 0; }
 .course-progress-summary { background: #f5f9ee; border-color: #d5e2ca; }
 .object-library-summary .course-progress-current { margin-top: 6px; color: #55705c; font-size: 10px; line-height: 1.5; }
 .course-progress-current span { display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: 6px; background: #e1edda; color: #55705c; font-size: 8px; font-weight: 700; }
+.object-library-summary .course-progress-next { margin-top: 5px; padding: 5px 7px; border-radius: 8px; background: #fff8e8; color: #775f3e; font-size: 9px; line-height: 1.5; }
+.course-progress-next span { display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: 6px; background: #f1e3c4; color: #775f3e; font-size: 8px; font-weight: 700; }
 .object-library-summary .evidence-mini { display: flex; flex-wrap: wrap; gap: 5px 9px; margin-top: 6px; color: #7d8e7f; font-size: 9px; }
 .evidence-mini strong { color: #496652; font-weight: 700; }
 .object-library-summary .course-progress-note { color: #91a08f; font-size: 8px; }

@@ -147,7 +147,7 @@ export interface DialogueScaffoldState {
 }
 
 export type DialogueEvent =
-  | { type: 'child_output'; text: string }
+  | { type: 'child_output'; text: string; targetMatch?: 'target_phrase_heard' | 'partial_target' | 'other_speech'; confidence?: number }
   | { type: 'no_response' };
 
 export interface ChatMessage {

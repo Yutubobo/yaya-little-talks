@@ -11,6 +11,11 @@ import { COURSE_LIBRARY_STORAGE_KEY, migrateCourseLibrary, validateCoursePackage
 import { CLASSROOM_STORAGE_KEY, migrateClassroomStore, type ClassroomStore } from './classroom.ts';
 import { EVIDENCE_STORAGE_KEY, migrateEvidenceLedger, type EvidenceLedger } from './evidence.ts';
 import { SAFETY_STORAGE_KEY, migrateSafetyLog, type SafetyLog } from './safety.ts';
+import {
+  TEACHING_DECISION_STORAGE_KEY,
+  migrateTeachingDecisionLog,
+  type TeachingDecisionLog,
+} from './teachingOrchestrator.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
@@ -60,6 +65,7 @@ export interface Backup {
   classroom?: ClassroomStore;
   evidence?: EvidenceLedger;
   safety?: SafetyLog;
+  teachingDecisions?: TeachingDecisionLog;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -364,6 +370,22 @@ function validateSafetyBackup(value: unknown): void {
   });
 }
 
+function validateTeachingDecisionsBackup(value: unknown): void {
+  const log = objectValue(value);
+  if (!log) throw new Error('备份字段 teachingDecisions 类型错误，应为对象。');
+  expectVersion(log, 'teachingDecisions');
+  expectNonNegativeInteger(required(log, 'nextSeq', 'teachingDecisions'), 'teachingDecisions.nextSeq');
+  const entries = required(log, 'entries', 'teachingDecisions');
+  if (!Array.isArray(entries) || entries.length > 60) throw new Error('备份字段 teachingDecisions.entries 类型错误，应为不超过 60 项的数组。');
+  entries.forEach((item, index) => {
+    const entry = objectValue(item);
+    const decision = objectValue(entry?.decision);
+    if (!entry || typeof entry.id !== 'string' || typeof entry.recordedAt !== 'string' || !decision || typeof decision.action !== 'string') {
+      throw new Error(`备份字段 teachingDecisions.entries[${index}] 类型错误。`);
+    }
+  });
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -380,6 +402,7 @@ function validateBackup(value: unknown): Backup {
   if (Object.prototype.hasOwnProperty.call(backup, 'classroom')) validateClassroomBackup(backup.classroom);
   if (Object.prototype.hasOwnProperty.call(backup, 'evidence')) validateEvidenceBackup(backup.evidence);
   if (Object.prototype.hasOwnProperty.call(backup, 'safety')) validateSafetyBackup(backup.safety);
+  if (Object.prototype.hasOwnProperty.call(backup, 'teachingDecisions')) validateTeachingDecisionsBackup(backup.teachingDecisions);
   return backup as unknown as Backup;
 }
 
@@ -455,6 +478,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   const rawClassroom = readJson(storage, CLASSROOM_STORAGE_KEY);
   const rawEvidence = readJson(storage, EVIDENCE_STORAGE_KEY);
   const rawSafety = readJson(storage, SAFETY_STORAGE_KEY);
+  const rawTeachingDecisions = readJson(storage, TEACHING_DECISION_STORAGE_KEY);
   const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
@@ -470,6 +494,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   if (rawClassroom !== undefined) backup.classroom = migrateClassroomStore(rawClassroom);
   if (rawEvidence !== undefined) backup.evidence = migrateEvidenceLedger(rawEvidence);
   if (rawSafety !== undefined) backup.safety = migrateSafetyLog(rawSafety);
+  if (rawTeachingDecisions !== undefined) backup.teachingDecisions = migrateTeachingDecisionLog(rawTeachingDecisions);
   return backup;
 }
 
@@ -503,6 +528,7 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
   if (backup.classroom) values.push([CLASSROOM_STORAGE_KEY, serialized(backup.classroom)]);
   if (backup.evidence) values.push([EVIDENCE_STORAGE_KEY, serialized(backup.evidence)]);
   if (backup.safety) values.push([SAFETY_STORAGE_KEY, serialized(backup.safety)]);
+  if (backup.teachingDecisions) values.push([TEACHING_DECISION_STORAGE_KEY, serialized(backup.teachingDecisions)]);
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
   const originals = values.map(([key]) => [key, storage.getItem(key)] as const);
   const written: string[] = [];

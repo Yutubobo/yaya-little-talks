@@ -203,11 +203,11 @@ test('no turn at 23 months can surface comparing, imagination, or feeling guides
     { type: 'no_response' },
     { type: 'no_response' },
     { type: 'no_response' },
-    { type: 'child_output', text: 'dog' },
-    { type: 'child_output', text: 'a dog' },
-    { type: 'child_output', text: '小狗' },
-    { type: 'child_output', text: 'dog' },
-    { type: 'child_output', text: 'dog' },
+    { type: 'child_output', text: 'dog', targetMatch: 'target_phrase_heard' },
+    { type: 'child_output', text: 'a dog', targetMatch: 'target_phrase_heard' },
+    { type: 'child_output', text: '小狗', targetMatch: 'partial_target' },
+    { type: 'child_output', text: 'dog', targetMatch: 'target_phrase_heard' },
+    { type: 'child_output', text: 'dog', targetMatch: 'target_phrase_heard' },
   ];
   let state = createDialogueScaffold();
   for (const event of events) {
@@ -228,10 +228,17 @@ test('frontend scaffold state mirrors the server rules and reports snake_case fi
   assert.deepEqual(reportScaffold(silent), { level: 2, consecutive_no_response: 2, consecutive_english_responses: 0 });
   assert.equal(silent.degraded, true);
   assert.equal(silent.effectiveLevel, 1);
-  const upgraded = advanceDialogueScaffold(advanceDialogueScaffold(createDialogueScaffold(), { type: 'child_output', text: 'dog' }), { type: 'child_output', text: 'a dog' });
+  const upgraded = advanceDialogueScaffold(
+    advanceDialogueScaffold(createDialogueScaffold(), { type: 'child_output', text: 'dog', targetMatch: 'target_phrase_heard' }),
+    { type: 'child_output', text: 'a dog', targetMatch: 'target_phrase_heard' },
+  );
   assert.deepEqual(reportScaffold(upgraded), { level: 3, consecutive_no_response: 0, consecutive_english_responses: 0 });
   const chinese = advanceDialogueScaffold(createDialogueScaffold(), { type: 'child_output', text: '小狗' });
-  assert.deepEqual(reportScaffold(chinese), { level: 2, consecutive_no_response: 1, consecutive_english_responses: 0 });
+  assert.deepEqual(reportScaffold(chinese), { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 });
+  const englishLookingButUnmatched = advanceDialogueScaffold(createDialogueScaffold(), { type: 'child_output', text: 'hello banana', targetMatch: 'other_speech', confidence: 0.3 });
+  assert.deepEqual(reportScaffold(englishLookingButUnmatched), { level: 2, consecutive_no_response: 0, consecutive_english_responses: 0 });
+  const lowConfidence = advanceDialogueScaffold(createDialogueScaffold(), { type: 'child_output', text: 'dog', targetMatch: 'target_phrase_heard', confidence: 0.45 });
+  assert.equal(reportScaffold(lowConfidence).consecutive_english_responses, 0);
   assert.equal(normalizeGuideSelection(null), null);
   assert.equal(normalizeGuideSelection({ id: 'dog-1-naming-1', text: '   ' }), null);
 });

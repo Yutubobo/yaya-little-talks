@@ -11,9 +11,16 @@ test('导学小课堂会听音点图、提示重试、再次练习，并在全�
   });
   await page.goto('/');
 
+  await expect(page.getByRole('region', { name: '教材进度' })).toContainText('用实时示范接触');
   await page.getByRole('button', { name: '跟芽芽上课' }).click();
   const lesson = page.getByRole('region', { name: '导学小课堂' });
   await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.at(-1)?.decision)).toMatchObject({
+    action: 'play',
+    strategyId: 'guided-word-introduce',
+    activityKey: 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-words',
+    decisionVersion: 'yaya-teaching-orchestrator-v1',
+  });
   await expect(lesson).toContainText('再来点牛奶。');
   const pick = (name: string) => lesson.getByRole('button', { name, exact: true });
   await expect(pick('water')).toBeEnabled();

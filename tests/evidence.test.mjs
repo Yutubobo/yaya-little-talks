@@ -7,6 +7,7 @@ import {
   emptyEvidenceLedger,
   evidenceSummary,
   loadEvidenceLedger,
+  migrateLegacyExposures,
   migrateEvidenceLedger,
   saveEvidenceLedger,
 } from '../src/lib/evidence.ts';
@@ -84,4 +85,25 @@ test('证据账本可持久化、去损坏项，并限制事件上限', () => {
   assert.equal(loadEvidenceLedger(null).events.length, 0);
   assert.equal(loadEvidenceLedger({ getItem() { throw new Error('blocked'); } }).events.length, 0);
   assert.equal(saveEvidenceLedger(ledger, null), false);
+});
+
+test('旧课程曝光只幂等迁移为 exposure，不伪造理解证据，且保留历史时间', () => {
+  const initial = emptyEvidenceLedger();
+  const records = [
+    { sentenceId: 'meal-more-milk', exposureCount: 8, lastHeardAt: '2026-12-01T08:00:00.000Z' },
+    { sentenceId: 'meal-more-water', exposureCount: 0, lastHeardAt: '2026-12-01T08:00:00.000Z' },
+  ];
+  const first = migrateLegacyExposures(initial, records, NOW);
+  assert.equal(first.added, 1);
+  assert.equal(first.ledger.events.length, 1);
+  assert.equal(first.ledger.events[0].kind, 'exposure');
+  assert.equal(first.ledger.events[0].context, 'live');
+  assert.equal(first.ledger.events[0].targetId, 'meal-more-milk');
+  assert.equal(first.ledger.events[0].at, '2026-12-01T08:00:00.000Z');
+  assert.equal(first.ledger.events[0].id, 'legacy-exposure:meal-more-milk');
+  const second = migrateLegacyExposures(first.ledger, records, NOW);
+  assert.equal(second.added, 0);
+  assert.equal(second.ledger, first.ledger);
+  assert.equal(initial.events.length, 0);
+  assert.equal(migrateLegacyExposures(initial, records, new Date('invalid')).added, 0);
 });

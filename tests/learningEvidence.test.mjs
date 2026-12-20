@@ -63,6 +63,12 @@ test('跨活动、跨日期积累三次独立理解后才成为证据较充分�
   assert.equal(states[0].status, 'likely_mastered');
   assert.equal(states[0].comprehensionEvidenceCount, 3);
   assert.equal(states[0].transferEvidenceCount, 1);
+  const derivedEvents = deriveLearningEvents(ledger);
+  const transferEvents = derivedEvents.filter((event) => event.conceptId === 'word:apple' && event.eventType === 'transfer');
+  assert.equal(transferEvents.length, 1, '在第二个新活动/上下文独立成功时生成显式 transfer 事件');
+  assert.equal(transferEvents[0].outcome, 'success');
+  assert.ok(states[0].evidenceIds.includes(transferEvents[0].id));
+  assert.equal(states[0].evidenceIds.length, states[0].evidenceCount);
   assert.ok(states[0].confidence >= 0.7);
   assert.equal(states[0].nextReviewAt, null, '复习调度由独立适配器负责');
 
