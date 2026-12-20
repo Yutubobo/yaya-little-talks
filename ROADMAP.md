@@ -72,16 +72,24 @@
 
 ### G. 服务端权威内置课程与共享教学服务（本轮）
 
-- **远端推送与 CI 现状**：已通过仓库专用 Deploy Key（SSH over 443）把本地 `main` 推送到 `https://github.com/Yutubobo/yaya-little-talks`；首次 GitHub Actions `CI` 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过（`ubuntu-latest`、Node 24：`npm ci` → `npm test` → `npm run build` → 安装 Chromium → `npm run test:ui`）。之后每次推送 `main` 都会自动触发同一 CI。
+- **远端推送与 CI 现状**：已通过仓库专用 Deploy Key（SSH over 443）把本地 `main` 推送到 `https://github.com/Yutubobo/yaya-little-talks`；首次 GitHub Actions `CI` 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过（`ubuntu-latest`、Node 24：`npm ci` → `npm test` → `npm run build` → 安装 Chromium → `npm run test:ui`）。第二次纯文档提交运行 [`50592862034`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592862034) 在 Playwright 步骤偶发失败，本地同一套用例连续三遍 225/225 通过；已为 CI 增加单次重试、失败上传 HTML 报告/截图/trace，随后运行 [`50610055853`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50610055853) 通过。之后每次推送 `main` 都会自动触发同一 CI。
 - 新增 `shared/tutorService.mjs`（`runPlanTurn` / `runTalkTurn`）：规划、对话、课程上下文解析、回退与错误语义统一在两入口共享的教学服务中；Node 与 Netlify/Cloudflare 入口只保留 HTTP/JSON、限流、口令、CORS 适配，重复业务编排已收敛。
 - 新增 `shared/courseAuthority.mjs`：内置课程实时上下文由服务端目录按 `packageId + revision + activityKey + 年龄` 解析并生成候选；调用方提供的 `sentenceCandidates` 被忽略。TALKER 计划必须属于解析出的实时活动句或服务端内置参考句型库，伪造句卡直接 400 且不调用模型。
 - 本机导入课程包：客户端随实时上下文携带包信封，服务端每次请求重新做完整课程包校验（许可、署名、结构、活动类型、版本、月龄），只从对应 `live_dialogue` 活动生成候选，再返回不含完整包正文的课程描述。plan/talk JSON 限制提高到 256KB/512KB。
 - 新增 `GET /api/course-catalog`（托管入口对应路径）只返回内置课程版本、单元/课/活动类型、实时句 ID 等元数据，不返回正文或私有导入包。客户端 plan/talk 已携带 `courseContext`，每日句卡 `scopeKey` 包含课程身份；浏览器回归验证请求带上内置上下文。
 - 边界：没有 `courseContext` 的旧调用仍兼容旧白名单路径；本机导入包尚未上传/持久注册到服务端，因而不支持客户端只传 packageId；要真正实现方案里的服务端课程包注册表/多实例共享，仍需先确定数据库/对象存储与账号权限模型。
 
+### H. TXT / Markdown 教材导入 MVP（Phase 3 起点，本轮）
+
+- 新增 `src/lib/textbookImport.ts`：受控解析 `# 单元`、`## 课`、`### 听一听`（或“实时对话”）、`### 听词点图` 和 `-` 列表，生成符合 `yaya-course-package` v1 的草稿；自动生成稳定单元/课/活动/句子 ID，复用现有许可、版本、安装和课堂流程。
+- 安全与可靠性：只接受 `.txt`/`.md`/`.markdown`、UTF-8、文件≤512KB、正文≤128,000 字符；拒绝 HTML 标签、控制字符、普通段落、非法英文句长、未知 `optionId`、重复条目、空单元/空课；错误带具体行号，不静默丢弃。正文不作为系统指令、不执行、不上传。
+- 新增 `src/components/TextbookImportPanel.tsx` 家长预览与确认：粘贴文本或读取文件、编辑标题/ID/版本/月龄/权利人/署名/可选来源、预览单元/课/活动/句数、勾选权利确认；导入后切换当前课程并自动把版本加 1。课程包仍在 `yaya-course-library-v1`，随备份导出恢复；实时课堂的 `courseContext.source=local` 带完整信封，由服务端重新校验。
+- 已验证浏览器流程：文本/文件导入、错误行、权利确认、预览、课程库安装、版本递增、本机课程上下文传入 `/api/plan`。Node 测试覆盖确定性、安全拒绝、BOM/CRLF、自定义内容与安装校验。
+- 仍未完成：PDF 文本提取、EPUB/DOCX、OCR、文件上传解析服务、页码/章节来源保留、家长逐项修订、教材向量索引与跨设备教材库；`guided_reading` 文本生成也留给后续。
+
 ## 3. 仍然必须诚实说明的边界
 
-- 课程包导入是本机 JSON 文本导入；只能引用内置表情词表和随包四本绘本页，暂不支持任意图片、音频、整书 PDF 或远程资源。
+- 课程包导入是本机 JSON 或受控 TXT/Markdown 文本导入；JSON 只能引用内置表情词表和随包四本绘本页，文本 MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、整书 PDF/EPUB/DOCX、OCR 或远程资源。
 - 许可检查是结构与声明校验，不能确认上传者真的拥有授权；发布前仍需人工核实。商业绘本不因列出书名就自动获得授权。
 - 课堂控制器不是通用自主教学规划器：它按课程包顺序和规则状态机执行，LLM 只在当前实时句卡内提议一句，并不负责选择整节课或评估掌握。
 - 点选和文字重合证据只能表示一次界面表现或转写重合，不能代表长期记忆、发音、语言能力或学习成效；家长代点、猜测、ASR 错转和提示都会影响证据。
@@ -94,18 +102,18 @@
 | 顺序 | 建议交付 | 验收重点 |
 | --- | --- | --- |
 | 1 | 持久化服务端课程包注册表与私有资产包 | 把当前“内置目录已权威解析 + 本机包每次重验”升级为客户端只传 packageId/lessonId；多实例共享版本；处理授权图片/音频包及发布/删除 |
-| 2 | 有安全边界的教材资产包 | 允许授权的图片/音频本地打包并逐项保留来源许可；上传大小/MIME/解密/清理；PDF 只作有授权的人工整理流程，不直接复制进产品 |
+| 2 | 教材导入后续（Phase 3） | 先把文本 MVP 的预览确认扩展为 PDF 文本/EPUB/DOCX 提取与 OCR，保留页码章节；再补上传隔离、来源许可与删除；当前不把未验证的任意教材导入称为完整教材引擎 |
 | 3 | 推送并让 CI 真正运行 + 真实模型评估 | 先获得合法 GitHub 推送凭据，确认 GitHub Actions 绿灯；再用录制样本检查守句卡、守动作、月龄规则、沉默处理、误报情况；真实百炼/iOS 真机分别归档 |
 | 4 | 把规则总控升级到 Phase 2 完整闭环 | 生成多候选 TeachingDecision 后由模型在合法集合内选择；输出下一课 lesson-plan；记录决策结果并纳入回放/审计；真实证据研究验证策略有效后才调阈值，不用界面点击率代替 |
 | 5 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 6 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
-| 7 | 工程体验 | 当前生产 JS 约 564KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前生产 JS 约 581KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：269 个 Node 测试全部通过（本轮新增课程权威目录、共享 tutorService、本机课程包重验、计划越权/伪造句卡拒绝测试）。
-- `npm run test:ui`：75 个浏览器测试全部通过（更新实时回归验证 plan/talk 携带内置课程上下文，其他既有流程无回归）。
+- `npm test`：273 个 Node 测试全部通过（新增文本教材解析、安全拒绝、权利确认、确定性/安装测试）。
+- `npm run test:ui`：77 个浏览器测试全部通过（新增文本教材粘贴/文件读取、预览安装与版本递增；本机课程上下文进入实时请求）。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

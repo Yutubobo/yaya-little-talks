@@ -1089,6 +1089,19 @@ export default function App() {
     }
   };
 
+  const importTextbookPackage = (packageValue: CoursePackage) => {
+    const result = installCoursePackage(courseLibrary, packageValue, bookManifest.books);
+    if (!result.package) {
+      showToast(`导入失败：${result.errors.slice(0, 2).join('；')}`);
+      return false;
+    }
+    setCourseLibrary(result.library);
+    setGuidedLesson(null);
+    setBookSession(null);
+    showToast(`已校验并导入《${result.package.title}》r${result.package.revision}，现在已切换为当前课程。`);
+    return true;
+  };
+
   const exportCourseTemplate = () => {
     const json = JSON.stringify(createCoursePackageTemplate(), null, 2);
     const blob = new Blob([json], { type: 'application/json' });
@@ -1384,6 +1397,7 @@ export default function App() {
         onSoundSafety={updateSoundSafety}
         onActivateCourse={activateCoursePackage}
         onImportCourse={(file) => void importCourseFile(file)}
+        onImportTextbook={importTextbookPackage}
         onExportCourseTemplate={exportCourseTemplate}
         curriculum={curriculum}
         dailyPlan={dailyPlan}

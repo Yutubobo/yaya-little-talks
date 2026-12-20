@@ -14,6 +14,7 @@ import type { CurriculumState } from '../lib/curriculum';
 import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
 import type { SessionRecord } from '../lib/sessions';
+import { TextbookImportPanel } from './TextbookImportPanel';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
   js: '纯 JS 关键词检索',
@@ -57,6 +58,7 @@ interface SettingsSheetProps {
   onSoundSafety: (enabled: boolean) => void;
   onActivateCourse: (id: string) => void;
   onImportCourse: (file: File) => void;
+  onImportTextbook: (packageValue: CoursePackage) => boolean;
   onExportCourseTemplate: () => void;
   curriculum: CurriculumState;
   dailyPlan: DailyPlan | null;
@@ -67,7 +69,7 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const courseImportRef = useRef<HTMLInputElement>(null);
@@ -222,6 +224,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             </div>
             <p className="book-picker-credit">导入只读取 JSON 文本并校验结构、版本、许可、署名和随包资源引用，不执行其中内容；许可是对声明的检查，不替代法律审查。导入不会上传到服务器。</p>
           </div>
+          <TextbookImportPanel onImportTextbook={onImportTextbook} />
         </section>
 
         <section className="settings-section learning-progress" aria-label="学习进度">

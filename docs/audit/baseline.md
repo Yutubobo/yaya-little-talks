@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-20 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 564KB，Vite 给出 >500KB 非阻断提示）。
-- Node 测试：269 个通过，0 失败（新增了 TeachingOrchestrator、课程权威目录、共享 tutorService、本机课程包重验、显式 transfer 与迁移测试）。
-- Playwright：75 个通过，0 失败（新增了知识状态驱动导学选择/决策证据 ID 的浏览器用例）。
+- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 581KB，Vite 给出 >500KB 非阻断提示）。
+- Node 测试：273 个通过，0 失败（新增了 TXT/Markdown 教材解析、安全拒绝、权利确认、确定性与安装测试）。
+- Playwright：77 个通过，0 失败（新增了文本教材预览/导入/版本递增、本机课程上下文进入实时请求的浏览器用例）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -60,13 +60,14 @@ npm run test:ui
 - 本机数据最小化：安全事件/学习证据都不保存原始转写、音频或视频。
 - 规则教学总控 v1：`teachingOrchestrator.ts` 根据 `needs_review`、当前活动、年龄和剩余时长产出可追溯 `TeachingDecision`；实际实时/导学入口与侧栏建议使用它，决策日志可备份。显式 transfer 事件、旧曝光迁移、证据门控脚手架已补齐。
 - 共享教学业务服务：`shared/tutorService.mjs` 承接两入口的 plan/talk 编排；`shared/courseAuthority.mjs` 对内置课程按服务端目录解析候选，对本机包每次请求重新校验；客户端请求已带 `courseContext`，`/api/plan` JSON 限制提高到 256KB、talk 512KB；新增 `/api/course-catalog` 轻量目录。
-- 远端同步与 GitHub Actions：通过仓库专用 SSH Deploy Key 已把 `main` 推送到 `Yutubobo/yaya-little-talks`；首次 CI 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过（Node 24、`npm ci`、269 个 Node 测试、构建、Chromium、75 个 Playwright 测试）。后续推送会自动触发 `CI` 工作流。
-- CI：`.github/workflows/ci.yml` 在 push/PR 运行 `npm ci`、`npm test`、`npm run build` 和 Playwright Chromium 回归。
+- 远端同步与 GitHub Actions：通过仓库专用 SSH Deploy Key 已把 `main` 推送到 `Yutubobo/yaya-little-talks`；首次 CI 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过。第二次纯文档提交运行 [`50592862034`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592862034) 在 Playwright 步骤偶发失败（本地连续三遍 225/225 未复现）；CI 已增加单次重试、失败时保存 HTML 报告/截图/trace，随后 [`50610055853`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50610055853) 通过。
+- CI：`.github/workflows/ci.yml` 在 push/PR 运行 `npm ci`、`npm test`、`npm run build` 和 Playwright Chromium 回归；CI 环境带一次自动重试，失败时上传 `playwright-report` 与 `test-results` 7 天。
+- TXT/Markdown 教材导入 MVP：`textbookImport.ts` 受控解析 `# 单元`/`## 课`/`### 听一听`/`### 听词点图`，带行号拒绝 HTML、控制字符、普通段落、非法句长/optionId/重复项；家长面板可粘贴或读文件、编辑元数据、确认权利、预览后导入为版本化课程并自动递增版本。仅本地、仅实时对话/听词点图，不支持 PDF/OCR、图片/音频或 `guided_reading`。
 
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。
-- 教材导入仍是受限 JSON 课程包，未实现 PDF/EPUB/DOCX/OCR 和多格式文件管线；不执行上传内容，仅引用内置词库与随包四本 CC BY 绘本。
+- 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown 文本 MVP；仍未实现 PDF/EPUB/DOCX/OCR、文件上传解析服务、页码章节来源保留、逐项修订、向量索引；不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
 - `KnowledgeState` 是本机确定性规则 v1，尚未接真实教学实验校准；没有云端学生档案、家庭多租户、同步、删除/保留后台。
 - 声音守护为本机启发式 MVP，只覆盖实时麦克风流；阈值需实机标定，未验证真实哭声/脏话识别准确率。
 - 生产 JS 分块超过 500KB 的非阻断告警需后续按路由拆包。
