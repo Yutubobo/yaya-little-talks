@@ -193,12 +193,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `lessonPlanRuns` 已纳入备份校验、导出与事务式导入；坏 run 拒绝整次导入且不改现有数据；旧备份无该字段兼容。
 - 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、evidence 上限不一致、长标题溢出与时间线可读性问题。Phase A-2 的注册表/建议引擎见第 18 节；仍缺（A-2 执行/A-3）：自动执行重规划策略、模型候选选择/服务端重验、绘本共读/独立点图接入、所有课堂路径。
 
-### 18. Phase A-2 第一切片：策略注册表与确定性会话重规划建议
+### 18. Phase A-2：策略注册表、重规划建议与可视化示范执行
 
 - 新增 `src/lib/teachingStrategies.ts`（ADR 见 [`docs/adr/0002-session-replan-registry.md`](docs/adr/0002-session-replan-registry.md)）：统一登记现有 orchestrator 的全部 strategyId 与方案中的重规划策略；每条声明 action、适用活动类型、触发信号、按活动类型的期望证据、`maxRepeats`、fallback、说明与 `supported`。`supported=false` 的缩短句子/换指向/二选一/家长协助/换场景复习不进入候选、不冒充可执行。
 - 新增 `src/lib/sessionReplan.ts`：确定性 `evaluateSessionReplan`；优先级为时间不足 → 家长暂停/跳过 → 网络失败 → 连续沉默≥2 → talk 失败≥2 → 未达标/连续未命中 → 中断 → 已完成 → 无信号。输出 action、strategyId、原因码、说明、候选策略与 `modelSelectable`；连续失败/沉默只给 supported 候选，`maxRepeats` 耗尽则暂停，不继续施压。
-- App 已接入最近 outcome、活动类型、连续沉默（`onChildNoResponse`）、talk 失败（新增 `onTalkFailure/onTalkSuccess` 回调）与会话剩余时间；侧栏显示只读「下一步策略建议」与合法候选说明。候选 >1 时仅为后续“模型只在候选内选择”留接口，**当前不调用模型**。新决策/切换活动/儿童发声/新实时课清零信号，避免把上一活动的沉默/talk 失败错归因到新活动；剩余 1 分钟用一次性定时器刷新（无周期 tick）；活动类型未知时不会把 guided-only 策略当通用候选。
-- 边界：本切片只给建议，**不自动执行策略**；家长暂停/跳过/网络失败与 `repeatCounts` 预算参数引擎已支持，但 App 事件/本次会话策略次数尚未完全接线；导学“再练一次”期间仍显示上一次未达标建议直到新 outcome，属于下一片改进的旧结果驱动边界；依然没有任何模型/证据/掌握越权。`shorten_sentence` 等 planned 策略仍未实现。下一片 A-2b：把建议接到真实活动/会话策略执行、重复预算持久化、受约束模型选择与服务端重验。
+- App 已接入最近 outcome、活动类型、连续沉默（`onChildNoResponse`）、talk 失败（新增 `onTalkFailure/onTalkSuccess` 回调）与会话剩余时间；侧栏显示「下一步策略建议」与合法候选说明，导学对支持的策略会实际应用，实时课/暂停仍只作建议。候选 >1 时仅为后续“模型只在候选内选择”留接口，**当前不调用模型**。新决策/切换活动/儿童发声/新实时课清零信号，避免把上一活动的沉默/talk 失败错归因到新活动；剩余 1 分钟用一次性定时器刷新（无周期 tick）；活动类型未知时不会把 guided-only 策略当通用候选。
+- **A-2b 第一片已把建议变成真实导学动作**（ADR [`0003-replan-execution-preview.md`](docs/adr/0003-replan-execution-preview.md)）：未达标后再次进入导学，若重规划首选 `show_visual_example` 且活动匹配，会先出现“先看示范”预览（目标词/示范句），点“看好了，开始练习”后才开始听辨；预览不产生曝光/理解/掌握证据。`repeat_same_prompt` 则正常再导学，不再给额外预览。
+- 新增 `sessionReplanUsage.ts` / `yaya-replan-usage-v1`：真正应用策略时记录（按 decisionId+strategyId+activityKey 幂等、最多 60 条、30 分钟窗口计数），并传回 `evaluateSessionReplan.repeatCounts`；`show_visual_example` 用过一次后自动退回 `repeat_same_prompt`，再耗尽则暂停；这个预算约束**再次进入导学的路径**，“再练一次”同组件内不重开决策、不受 usage 预算约束。usage 纳入备份校验/导出/事务导入；坏策略/坏日期拒绝整次导入。
+- 边界：真实执行目前只覆盖导学的 `show_visual_example`/`repeat_same_prompt`；live 仍只显示建议，`pause_and_resume` 仍靠家长决定，不强制锁开始按钮；家长暂停/跳过/网络失败事件尚未接线；**模型仍未在重规划候选中选择**、没有 `/api/teaching/replan` 服务端重验；导学“再练一次”期间仍沿用上一次未达标建议直到新 outcome；`shorten_sentence` 等 planned 策略仍未实现。下一片 A-2b：实时/真实执行扩展、模型候选选择与服务端重验、parent/network 信号。
 
 ## 功能使用说明
 

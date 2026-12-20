@@ -345,3 +345,75 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
     return progress?.activities?.['unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-words']?.status;
   })).toBe('completed');
 });
+
+test('未达标后再次进入导学先执行 show_visual_example 示范，并记录策略使用预算', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const pick = (name: string) => lesson.getByRole('button', { name, exact: true });
+
+  // 制造 incomplete：milk 连续两次未独立找对，其余两项独立找对。
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('milk').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('mouth')).toBeEnabled();
+  await pick('mouth').click();
+  await expect(pick('milk')).toBeEnabled();
+  await pick('water').click();
+  await expect(pick('water')).toBeEnabled();
+  await pick('water').click();
+  await expect(lesson).toContainText('All done!');
+  await expect(lesson).toContainText('独立找对 2 / 3 个目标词');
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('incomplete');
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-strategy', 'show_visual_example');
+
+  await lesson.getByRole('button', { name: '完成', exact: true }).click();
+  await expect(lesson).toHaveCount(0);
+  await expect(advice).toHaveAttribute('data-strategy', 'show_visual_example');
+  const beforeUsage = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-replan-usage-v1') || '{}'));
+  expect(beforeUsage.entries ?? []).toHaveLength(0);
+  const evidenceCountBeforePreview = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}').events?.length || 0);
+
+  // 再次进入导学：先看示范，不直接开始听辨；usage 记一次 show_visual_example。
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const secondLesson = page.getByRole('region', { name: '导学小课堂' });
+  const example = secondLesson.getByRole('region', { name: '先看示范' });
+  await expect(example).toBeVisible();
+  await expect(example).toContainText('先看一遍，再自己找');
+  await expect(example).toContainText('milk');
+  await expect(example).toContainText('More milk.');
+  await expect(secondLesson.getByRole('button', { name: 'milk', exact: true })).toHaveCount(0);
+  // 示范预览不产生曝光/理解/表达证据，也不产生新 outcome。
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}').events?.length || 0)).toBe(evidenceCountBeforePreview);
+  expect((await readLatestDecision(page)).outcome).toBeUndefined();
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const secondDecision = await readLatestDecision(page);
+  const usage = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-replan-usage-v1') || '{}'));
+  expect(usage.entries).toHaveLength(1);
+  expect(usage.entries[0]).toMatchObject({
+    strategyId: 'show_visual_example',
+    decisionId: secondDecision.id,
+    activityKey: secondDecision.decision.activityKey,
+  });
+  const runAfterStart = (await readPlanRunStore(page)).runs.at(-1);
+  expect(runAfterStart.steps.find((step: { decisionId: string | null }) => step.decisionId === secondDecision.id)).toMatchObject({ status: 'running' });
+
+  await example.getByRole('button', { name: '看好了，开始练习' }).click();
+  await expect(example).toHaveCount(0);
+  await expect(secondLesson.getByRole('button', { name: 'milk', exact: true })).toBeEnabled();
+  // 示范本身不制造理解证据；此时仍未完成新的一次 outcome。
+  expect((await readLatestDecision(page)).outcome).toBeUndefined();
+});

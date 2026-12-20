@@ -114,6 +114,12 @@ import {
   startLessonPlanStep,
 } from './lib/lessonPlanRun';
 import { evaluateSessionReplan } from './lib/sessionReplan';
+import {
+  loadReplanUsageStore,
+  recentReplanRepeatCounts,
+  recordReplanUsage,
+  saveReplanUsageStore,
+} from './lib/sessionReplanUsage';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -214,6 +220,9 @@ export default function App() {
   const lessonPlanHistoryRef = useRef(lessonPlanHistory);
   const [lessonPlanRunStore, setLessonPlanRunStore] = useState(() => recoverInterruptedLessonPlanRuns(loadLessonPlanRunStore()).store);
   const lessonPlanRunStoreRef = useRef(lessonPlanRunStore);
+  const [replanUsageStore, setReplanUsageStore] = useState(loadReplanUsageStore);
+  const replanUsageStoreRef = useRef(replanUsageStore);
+  const [guidedReplanStrategy, setGuidedReplanStrategy] = useState<string | null>(null);
   const activeDecisionRef = useRef<{
     id: string;
     kind: 'guided_words' | 'live_dialogue';
@@ -221,6 +230,7 @@ export default function App() {
     evidenceIdsAtStart: string[];
   } | null>(null);
   const nextLessonPlanRef = useRef<LessonPlan | null>(null);
+  const replanAdviceRef = useRef<ReturnType<typeof evaluateSessionReplan> | null>(null);
   const pauseForSafetyRef = useRef<() => void>(() => undefined);
   const stopSpeechForSafetyRef = useRef<() => void>(() => undefined);
   const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
@@ -337,6 +347,10 @@ export default function App() {
   useEffect(() => {
     saveLessonPlanRunStore(lessonPlanRunStore);
   }, [lessonPlanRunStore]);
+
+  useEffect(() => {
+    saveReplanUsageStore(replanUsageStore);
+  }, [replanUsageStore]);
 
   useEffect(() => {
     const refresh = () => setClockNow(Date.now());
@@ -854,6 +868,7 @@ export default function App() {
 
   const openPointGame = () => {
     setSessionSignals({ silences: 0, talkFailures: 0 });
+    setGuidedReplanStrategy(null);
     settleActiveDecision('interrupted', '切换到听词点图，未完成当前活动');
     cancelPendingIdentification();
     stopSpeech();
@@ -872,6 +887,7 @@ export default function App() {
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback(() => {
     const planAtStart = nextLessonPlanRef.current;
+    const adviceAtStart = replanAdviceRef.current;
     const input = {
       course: activeCourse,
       progress: classroom,
@@ -894,6 +910,24 @@ export default function App() {
       const decisionId = recordTeachingDecision(decision, outcome.selection, planRef, 'guided_words');
       if (planAtStart) rememberLessonPlan(planAtStart, decisionId || undefined);
       beginLessonPlanRunStep(planAtStart, planRef, decisionId);
+      let appliedStrategy: string | null = null;
+      if (adviceAtStart?.action === 'change_strategy'
+        && adviceAtStart.activityKey === decision.activityKey
+        && (adviceAtStart.strategyId === 'show_visual_example' || adviceAtStart.strategyId === 'repeat_same_prompt')) {
+        appliedStrategy = adviceAtStart.strategyId;
+        if (decisionId && decision.activityKey) {
+          const usage = recordReplanUsage(replanUsageStoreRef.current, {
+            strategyId: appliedStrategy,
+            activityKey: decision.activityKey,
+            decisionId,
+          }, new Date());
+          if (usage?.changed) {
+            replanUsageStoreRef.current = usage.store;
+            setReplanUsageStore(usage.store);
+          }
+        }
+      }
+      setGuidedReplanStrategy(appliedStrategy);
       cancelPendingIdentification();
       stopSpeech();
       clearPendingAssistantMessages();
@@ -908,6 +942,7 @@ export default function App() {
   const closeGuidedLesson = useCallback(() => {
     settleActiveDecision('interrupted', '在完成全部目标前退出导学小课堂');
     setGuidedLesson(null);
+    setGuidedReplanStrategy(null);
     realtime.setLoopPaused(false);
   }, [realtime.setLoopPaused, settleActiveDecision]);
 
@@ -927,6 +962,7 @@ export default function App() {
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
     setSessionSignals({ silences: 0, talkFailures: 0 });
+    setGuidedReplanStrategy(null);
     settleActiveDecision('interrupted', '切换到绘本共读，未完成当前活动');
     cancelPendingIdentification();
     stopSpeech();
@@ -1318,6 +1354,9 @@ export default function App() {
       const restoredPlanRuns = recoverInterruptedLessonPlanRuns(loadLessonPlanRunStore(), new Date()).store;
       lessonPlanRunStoreRef.current = restoredPlanRuns;
       setLessonPlanRunStore(restoredPlanRuns);
+      const restoredReplanUsage = loadReplanUsageStore();
+      replanUsageStoreRef.current = restoredReplanUsage;
+      setReplanUsageStore(restoredReplanUsage);
       setWord(null);
       setPoint(null);
       setBbox(null);
@@ -1473,14 +1512,17 @@ export default function App() {
       lastOutcome: effectiveOutcome
         ? { status: effectiveOutcome.status, activityKey: effectiveOutcome.activityKey, resultSummary: effectiveOutcome.resultSummary }
         : null,
+      activityKey,
       activityType: activityRef?.activity.type ?? null,
       activityTitle: activityRef?.activity.title ?? null,
       consecutiveMisses: effectiveOutcome?.status === 'incomplete' ? 1 : 0,
       consecutiveHits: effectiveOutcome?.status === 'completed' ? 1 : 0,
       consecutiveSilences: sessionSignals.silences,
       talkFailures: sessionSignals.talkFailures,
+      repeatCounts: recentReplanRepeatCounts(replanUsageStore, new Date()),
     });
-  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
+  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, replanUsageStore, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
+  replanAdviceRef.current = replanAdvice;
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
@@ -1583,6 +1625,7 @@ export default function App() {
               voice={settings.voice}
               speed={settings.speed}
               configured={Boolean(config?.configured)}
+              replanStrategyId={guidedReplanStrategy}
               onEvidence={(event) => {
                 if (event.kind === 'exposure') {
                   recordActivityEvidence(guidedLesson.unitId, { kind: 'exposure', context: 'guided_words', targetId: event.targetId });
@@ -1706,7 +1749,7 @@ export default function App() {
                   {replanAdvice.candidates.length > 1 && (
                     <small>规则给出 {replanAdvice.candidates.length} 个合法策略候选：{replanAdvice.candidates.map((candidate) => candidate.label).join(' / ')}；后续只允许模型在候选内选择，仍须服务端重验。</small>
                   )}
-                  <small>这是建议，不自动执行、不新增证据、不宣布掌握。</small>
+                  <small>导学再次进入时会按建议应用已支持策略；实时课与暂停仍只作建议；不新增证据、不宣布掌握。</small>
                 </section>
               )}
               <details>

@@ -16,6 +16,7 @@ import { TEACHING_DECISION_STORAGE_KEY, appendTeachingDecision, decideNextTeachi
 import { buildLessonPlan } from '../src/lib/lessonPlan.ts';
 import { LESSON_PLAN_HISTORY_STORAGE_KEY, appendLessonPlanRecord, emptyLessonPlanHistory, lessonPlanRefForActivity } from '../src/lib/lessonPlanHistory.ts';
 import { LESSON_PLAN_RUN_STORAGE_KEY, applyLessonPlanOutcome, emptyLessonPlanRunStore, startLessonPlanStep } from '../src/lib/lessonPlanRun.ts';
+import { SESSION_REPLAN_USAGE_STORAGE_KEY, emptyReplanUsageStore, recordReplanUsage } from '../src/lib/sessionReplanUsage.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -350,9 +351,14 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.ok(appliedRun);
   const planRuns = appliedRun.store;
   const planHistory = appendLessonPlanRecord(emptyLessonPlanHistory(), plan, NOW, { decisionId: appendedDecision.entry.id }).history;
+  const replanUsage = recordReplanUsage(emptyReplanUsageStore(), {
+    strategyId: 'show_visual_example', activityKey: key, decisionId: appendedDecision.entry.id,
+  }, new Date(NOW.getTime() + 3000));
+  assert.ok(replanUsage);
   source.setItem(TEACHING_DECISION_STORAGE_KEY, JSON.stringify(decisions));
   source.setItem(LESSON_PLAN_HISTORY_STORAGE_KEY, JSON.stringify(planHistory));
   source.setItem(LESSON_PLAN_RUN_STORAGE_KEY, JSON.stringify(planRuns));
+  source.setItem(SESSION_REPLAN_USAGE_STORAGE_KEY, JSON.stringify(replanUsage.store));
 
   const backup = createBackup(source, NOW);
   assert.deepEqual(backup.courseLibrary, library);
@@ -362,6 +368,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(backup.teachingDecisions, decisions);
   assert.deepEqual(backup.lessonPlanHistory, planHistory);
   assert.deepEqual(backup.lessonPlanRuns, planRuns);
+  assert.deepEqual(backup.replanUsage, replanUsage.store);
 
   const target = populatedStorage();
   importAll(JSON.stringify(backup), target);
@@ -372,6 +379,7 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   assert.deepEqual(JSON.parse(target.getItem(TEACHING_DECISION_STORAGE_KEY)), decisions);
   assert.deepEqual(JSON.parse(target.getItem(LESSON_PLAN_HISTORY_STORAGE_KEY)), planHistory);
   assert.deepEqual(JSON.parse(target.getItem(LESSON_PLAN_RUN_STORAGE_KEY)), planRuns);
+  assert.deepEqual(JSON.parse(target.getItem(SESSION_REPLAN_USAGE_STORAGE_KEY)), replanUsage.store);
   assert.deepEqual(createBackup(target, NOW), backup);
 
   const bad = structuredClone(backup);
@@ -394,6 +402,13 @@ test('course library, unified classroom progress, and evidence ledger round-trip
   const runsBefore = runsTarget.snapshot();
   assert.throws(() => importAll(badRuns, runsTarget), /lessonPlanRuns\.runs\[0\]/);
   assert.deepEqual(runsTarget.snapshot(), runsBefore);
+
+  const badUsage = structuredClone(backup);
+  badUsage.replanUsage.entries[0].strategyId = 'shorten_sentence';
+  const usageTarget = populatedStorage();
+  const usageBefore = usageTarget.snapshot();
+  assert.throws(() => importAll(badUsage, usageTarget), /replanUsage\.entries/);
+  assert.deepEqual(usageTarget.snapshot(), usageBefore);
 });
 
 test('导入时任一存储写入失败都会回滚所有已写键，包括删除新建键', () => {

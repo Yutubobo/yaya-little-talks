@@ -276,6 +276,8 @@ svg { flex-shrink: 0; }
 .guided-lesson-result .guided-lesson-fact { color: #496652; font-size: 12px; }
 .guided-lesson-result .guided-lesson-disclaimer { color: #8a9985; font-size: 10px; }
 .guided-lesson-result-actions { display: flex; gap: 9px; margin-top: 3px; }
+.guided-lesson-example .guided-lesson-primary { margin-top: 4px; }
+.guided-lesson-example li small { line-height: 1.45; }
 
 .book-mode-switch { min-height: 30px; padding: 0 10px; border: 1px solid #cfdcc8; border-radius: 10px; background: #eef5e8; color: #496652; font-size: 10px; font-weight: 700; }
 .book-mode-switch:hover { background: #e2efda; }

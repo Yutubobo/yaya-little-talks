@@ -17,19 +17,20 @@ import type { SpeechSpeed, VoiceId } from '../lib/types';
 
 const FEEDBACK_PAUSE_MS = 1_300;
 
-type GuidedUiPhase = 'prompting' | 'awaiting' | 'feedback' | 'finished';
+type GuidedUiPhase = 'example' | 'prompting' | 'awaiting' | 'feedback' | 'finished';
 
 interface GuidedLessonProps {
   lesson: GuidedLesson;
   voice: VoiceId;
   speed: SpeechSpeed;
   configured: boolean;
+  replanStrategyId?: string | null;
   onEvidence?: (event: GuidedLessonEvidence) => void;
   onComplete: (summary: GuidedLessonSummary) => void;
   onClose: () => void;
 }
 
-export function GuidedLesson({ lesson, voice, speed, configured, onEvidence, onComplete, onClose }: GuidedLessonProps) {
+export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyId, onEvidence, onComplete, onClose }: GuidedLessonProps) {
   const { speak, stop } = useSpeech();
   const [state, setState] = useState<GuidedLessonState>(() => createGuidedLessonState(lesson));
   const [phase, setPhase] = useState<GuidedUiPhase>('prompting');
@@ -99,7 +100,11 @@ export function GuidedLesson({ lesson, voice, speed, configured, onEvidence, onC
     const initial = createGuidedLessonState(lesson);
     setState(initial);
     setSummary(null);
-    startPrompt(initial);
+    if (replanStrategyId === 'show_visual_example') {
+      setPhase('example');
+    } else {
+      startPrompt(initial);
+    }
     return () => {
       tokenRef.current += 1;
       clearNextTimer();
@@ -114,6 +119,11 @@ export function GuidedLesson({ lesson, voice, speed, configured, onEvidence, onC
     setState(fresh);
     setSummary(null);
     startPrompt(fresh);
+  };
+
+  const beginFromExample = () => {
+    // 示范只展示目标词，不产生理解证据；开始后仍需独立点选。
+    startPrompt(createGuidedLessonState(lesson));
   };
 
   const finishFeedback = useCallback((token: number, completed: GuidedAnswer) => {
@@ -178,7 +188,24 @@ export function GuidedLesson({ lesson, voice, speed, configured, onEvidence, onC
         <button type="button" className="guided-lesson-close" onClick={onClose} aria-label="退出导学小课堂"><X size={17} /></button>
       </div>
 
-      {phase === 'finished' ? (
+      {phase === 'example' ? (
+        <div className="guided-lesson-result guided-lesson-example" role="region" aria-label="先看示范">
+          <span className="guided-lesson-kicker">上一次还没有全部独立找对</span>
+          <h2>先看一遍，再自己找</h2>
+          <p>先看一遍目标词示范（开始后再听提示）；之后独立点对才算理解证据，提示后的命中仍只算部分，不代表掌握。</p>
+          <ul>
+            {lesson.targets.map((item) => (
+              <li key={item.id}>
+                <span aria-hidden="true">{item.option.emoji}</span>
+                <strong>{item.option.english}</strong>
+                <small>{item.modelEn} · {item.modelZh}</small>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="guided-lesson-primary" onClick={beginFromExample}>看好了，开始练习</button>
+          <p className="guided-lesson-disclaimer">这只是示范，不会增加掌握证据；不催促孩子，可以随时退出。</p>
+        </div>
+      ) : phase === 'finished' ? (
         <div className="guided-lesson-result" role="status">
           <span className="guided-lesson-medal" aria-hidden="true">🌱</span>
           <h2>All done!</h2>

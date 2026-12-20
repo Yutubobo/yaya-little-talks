@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-20 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 650KB，Vite 给出 >500KB 非阻断提示）。
-- Node 测试：403 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：88 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明与实时沉默建议不误归因导学 7 个场景）。
+- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 655KB，Vite 给出 >500KB 非阻断提示）。
+- Node 测试：407 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 4 项，以及既有结果/计划/FSRS/备份回归）。
+- Playwright：89 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学与 show_visual_example 真实执行 8 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -69,6 +69,7 @@ npm run test:ui
 - Phase 2 结果闭环：`RecordedTeachingDecision` 增加 `planRef` 与 `outcome`；`recordTeachingDecisionOutcome` 不可变、默认不覆盖已有结果（仅显式允许 incomplete→completed 的“再练一次”单向升级），导学完成/未达标/退出、切换入口或模式/课程、刷新关闭、实时结束/启动失败/被替代分别回写 completed/incomplete/interrupted，`evidenceCountDelta` 仅是证据事件增量。独立复核发现并修正：实时 completed 曾把历史已完成活动误当本次完成，现只按本次新增 live exposure 覆盖全部句卡判定；切换/刷新不再悬空；计划对比在仅 planId/时间变化时不再谎称已重排。新 `lessonPlanHistory.ts` 保存最近 12 份实际开始的计划，`compareLessonPlans` 按步骤/focus/pending 差异与匹配 outcome 生成“计划调整说明”；历史纳入备份导出/校验/事务导入，旧备份兼容、坏计划拒绝且不改数据。
 - Phase A-1 执行闭环（架构方案 v2.0）：新增 `lessonPlanRun.ts` / `docs/adr/0001-lesson-plan-run.md`，记录 LessonPlanRun/StepRun 的 `pending/ready/running/completed/skipped/blocked/interrupted`、决策/outcome 与真实 `evidenceIds`；Run 最多 30 个，本地 family/student 为 null；完成不降级、再练单向升级、下一步 ready、全部完成才 run completed；内容指纹相同（focus/时间只改 planId）复用同一 run 并重绑 stepId；重载/导入孤儿 running 收束 interrupted+paused。家长设置新增只读「教学执行时间线」；`lessonPlanRuns` 纳入备份校验/导出/事务导入。独立复核无阻断；修了重复 active run、导入孤儿 running、证据上限不一致、长标题移动端溢出和时间线可读性。当前只接实时课与听词点图导学；Phase A-2 重规划与 A-3 其余路径尚未完成。
 - Phase A-2a 策略与重规划建议：`teachingStrategies.ts` 注册表 + `sessionReplan.ts` 确定性引擎；优先级固定、supported/planned 分离、`maxRepeats` 预算；App 接实时 talk 失败/沉默与最近 outcome，侧栏显示只读「下一步策略建议」及候选。当前只给建议，不自动执行策略、不调用模型、不持久化本次 repeatCounts；parentPaused/networkError 参数已支持但 App 未完全接线。下一片 A-2b 执行/模型候选/重验。
+- Phase A-2b 第一片：`sessionReplanUsage.ts` / ADR 0003；未达标后再次进入导学，匹配的 `show_visual_example` 会先显示目标词/示范句的“先看示范”阶段（不产生证据），点“看好了，开始练习”才开始听辨；`repeat_same_prompt` 正常再导学。usage 按 supported/幂等/60 条/30 分钟窗口记录并传入 repeatCounts，show 用一次回退 repeat、耗尽暂停；`replanUsage` 纳入备份校验/导出/事务导入。live/暂停仍只建议；模型候选、服务端重验与 parent/network 事件尚未接线。
 
 ## 仍是后续阶段（不假装完成）
 
