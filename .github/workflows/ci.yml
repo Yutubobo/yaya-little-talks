@@ -9,8 +9,6 @@ jobs:
   test-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,10 +19,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - name: Run npm run test:ui
-        run: |
-          set -o pipefail
-          npm run test:ui 2>&1 | tee playwright-ui.log
+      - run: npm run test:ui
         env:
           CHROME_PATH: ''
       - name: Upload Playwright report on failure
@@ -37,12 +32,3 @@ jobs:
             test-results
           if-no-files-found: ignore
           retention-days: 7
-      - name: Publish Playwright failure report
-        if: failure()
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B ci-fail-report
-          git add -f playwright-ui.log
-          git commit -m "ci: Playwright failure report for run ${{ github.run_number }}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/ci-fail-report
