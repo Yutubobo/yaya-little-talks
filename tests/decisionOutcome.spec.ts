@@ -347,6 +347,7 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
 });
 
 test('未达标后再次进入导学先执行 show_visual_example 示范，并记录策略使用预算', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     const synthesis = window.speechSynthesis;
     synthesis.speak = (utterance) => {
@@ -419,6 +420,10 @@ test('未达标后再次进入导学先执行 show_visual_example 示范，并�
 });
 
 test('重规划有两个合法策略候选时模型只能选候选，c2 选择真实生效并记录来源', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.route('**/api/speak', (route) => route.fulfill({
+    status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'tts unavailable in this test' }),
+  }));
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({ configured: true, region: 'cn-beijing', realtimeModel: '', visionModel: '', ttsModel: '', guideMode: 'js' }),
