@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-21 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 663KB，Vite 给出 >500KB 非阻断提示）。
-- Node 测试：421 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：93 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链 12 个场景）。
+- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 688KB，Vite 给出 >500KB 非阻断提示）。
+- Node 测试：424 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项，以及既有结果/计划/FSRS/备份回归）。
+- Playwright：95 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用验证 14 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -74,6 +74,7 @@ npm run test:ui
 - Phase A-2b-3：`parentPaused`/`networkError` 信号接线（ADR 0005）；家长主“结束”（networkError 时保留网络归因）写 interrupted 并建议“家长已暂停”；连接中结束兜底 interrupted；实时 error/session.error、连接 failed/disconnected、start catch 非 DOMException（含 offer 502）给“网络或模型服务失败”，connected 清网络信号；completed 不被覆盖；普通 TTS/摄像头错误不误标。parentSkipped 未接；暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
 - Phase A-3 绘本引导共读：`preferredActivityKey`（家长选书顺序例外；覆盖的 needs_review/due 走 review，未覆盖明确保留；planId 含选书）+ `beginGuidedReading` / `BookReader` 回调（失败改自由翻读，不无决策放行）；首次引导/自由→引导先建 rule-only decision、计划第 1 步与 run，再记 guided_reading 证据；完成写 completed（摘要“共读任务全部走完…独立 1/3”），退出/切自由写 interrupted；自由翻读不建决策、不计入 outcome；再读一次不新开 decision。独立听词点图仍不进链；绘本不调模型。
 - Phase B-1 概念图：`conceptGraph.ts` / ADR 0007；统一 Concept/ConceptRelation/ConceptSource/LearningGoal；77 概念、44 关系（23 prerequisite/21 related，词→共读先修只按题干/正确项；内置仅 water→bathtub 第 3 页）、12 目标；目标来源按本单元活动过滤，关系合并两端全部/每次出现来源；来源 documentId/chunkId/page/quoteHash + version；legacy 别名与规范化不重写旧数据；校验先修无环/重复先修边/kind 前缀/目标年龄与来源；导入包反序 pageIndex 仍按页序；纯派生层，未接决策/计划/KnowledgeAnalysis/Agent/UI。
+- Phase B-2：`agentContracts.ts` / `knowledgeAgents.ts` / ADR 0008；`AgentRun`、`KnowledgeAnalysis`、`VoiceScript` Schema/校验；Knowledge Analyst 与 Voice Script Agent 规则模板（`rule-template-v1`、0ms 未计时、无模型调用）从概念图+课程来源生成只读解析和 ≤6 段脚本（含听词点图示范例子、相关概念提醒，sourceRefs/promptVersion/confidence/estimatedSeconds）；`runKnowledgeAgents` fail-closed 校验；Settings「知识点解析与语音脚本」按 kind 选概念、显示先备/来源/要点/例子/相关概念、逐段试听/停止、AgentRun 明细；**试听本地 TTS/设备语音，不走实时模型**（realtime active/starting 禁用并提示，切概念/关闭停止）；浏览器 2 项断言默认 word:ball、全 localStorage 仅 performance 可变化、无 agent 存储键、实时中零 realtime 新事件。AgentRun 不持久化；无 LLM/API；先修仍不门控。
 
 ## 仍是后续阶段（不假装完成）
 

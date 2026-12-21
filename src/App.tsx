@@ -73,6 +73,7 @@ import {
 } from './lib/evidence';
 import { buildGuidedReadingScript, type GuidedReadingScript } from './lib/guidedReading';
 import { guidedReadingOutcomeSummary } from './lib/guidedReadingOutcome';
+import { buildConceptGraph } from './lib/conceptGraph';
 import { deriveKnowledgeStates } from './lib/learningEvidence';
 import {
   acknowledgeSafetyEvent,
@@ -215,6 +216,7 @@ export default function App() {
   const [guidedLesson, setGuidedLesson] = useState<GuidedLessonModel | null>(null);
   const [courseLibrary, setCourseLibrary] = useState(loadCourseLibrary);
   const activeCourse = useMemo(() => getActiveCoursePackage(courseLibrary, BUILTIN_COURSE), [courseLibrary]);
+  const conceptGraph = useMemo(() => buildConceptGraph(activeCourse), [activeCourse]);
   const activeCourseRef = useRef(activeCourse);
   activeCourseRef.current = activeCourse;
   const [classroomStore, setClassroomStore] = useState(loadClassroomStore);
@@ -878,6 +880,20 @@ export default function App() {
       showToast(error instanceof Error ? error.message : '语音暂时没有播放成功，请再试一次。');
     }
   }, [config?.configured, playbackChange, realtime.active, realtime.speakText, recordCardExposure, settings, showToast, speak]);
+
+  // 家长知识脚本试听只走本地 TTS/设备语音，绝不走实时模型（不能把脚本当 user 消息发给课堂）。
+  const speakKnowledgePreview = useCallback(async (text: string) => {
+    try {
+      await speak({
+        text,
+        voice: settings.voice,
+        speed: settings.speed,
+        configured: Boolean(config?.configured),
+      });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : '语音暂时没有播放成功，请再试一次。');
+    }
+  }, [config?.configured, settings, showToast, speak]);
 
   const pointCardId = useCallback((item: PointGameItem) => (
     learningProfileRef.current.cards.find((card) => card.english.toLowerCase() === item.english.toLowerCase())?.id
@@ -1928,7 +1944,7 @@ export default function App() {
         parentConsent={parentConsent}
         onParentConsent={updateParentConsent}
         onClearLearning={clearLearning}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => { stopSpeech(); setSettingsOpen(false); }}
         onVoice={updateVoice}
         onSpeed={updateSpeed}
         onSessionMinutes={updateSessionMinutes}
@@ -1943,6 +1959,10 @@ export default function App() {
         classroom={classroomStatus}
         evidence={evidenceStats}
         knowledgeStates={knowledgeStates}
+        conceptGraph={conceptGraph}
+        onSpeakText={(text) => void speakKnowledgePreview(text)}
+        onStopSpeech={stopSpeech}
+        knowledgePreviewDisabled={realtime.active || starting}
         lessonPlanRuns={recentLessonPlanRuns}
         soundSafetyMonitoring={audioSafetyAgent.monitoring}
         safetyEvents={safetyLog.events}

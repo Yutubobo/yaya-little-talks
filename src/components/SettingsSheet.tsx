@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, Check, Database, Download, Globe2, LockKeyhole, Plus, Search, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
 import { AGE_DESCRIPTION, AGE_LABEL } from '../lib/ageProfile';
 import { SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
@@ -15,6 +15,8 @@ import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
 import type { SessionRecord } from '../lib/sessions';
 import type { LessonPlanRun, LessonPlanRunStatus, LessonPlanStepRunStatus } from '../lib/lessonPlanRun';
+import { conceptById, type ConceptGraph } from '../lib/conceptGraph';
+import { runKnowledgeAgents } from '../lib/knowledgeAgents';
 import { TextbookImportPanel } from './TextbookImportPanel';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
@@ -78,6 +80,10 @@ interface SettingsSheetProps {
   classroom: ClassroomSummary;
   evidence: EvidenceSummary;
   knowledgeStates: readonly KnowledgeState[];
+  conceptGraph?: ConceptGraph;
+  onSpeakText?: (text: string) => void;
+  onStopSpeech?: () => void;
+  knowledgePreviewDisabled?: boolean;
   lessonPlanRuns: readonly LessonPlanRun[];
   soundSafetyMonitoring: boolean;
   safetyEvents: readonly SafetyEvent[];
@@ -95,19 +101,34 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const courseImportRef = useRef<HTMLInputElement>(null);
   const [bookSlug, setBookSlug] = useState('');
   const [bookPage, setBookPage] = useState(0);
   const [creditsOpen, setCreditsOpen] = useState(false);
+  const [knowledgeConceptId, setKnowledgeConceptId] = useState('');
+  const [knowledgeSpokenId, setKnowledgeSpokenId] = useState<string | null>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
+
+  useEffect(() => {
+    if (!conceptGraph) return;
+    if (conceptGraph.concepts.some((concept) => concept.conceptId === knowledgeConceptId)) return;
+    setKnowledgeConceptId(conceptGraph.concepts.find((concept) => concept.kind === 'word')?.conceptId
+      || conceptGraph.concepts[0]?.conceptId || '');
+  }, [conceptGraph, knowledgeConceptId]);
+
+  const knowledgeResult = useMemo(() => (
+    conceptGraph && knowledgeConceptId
+      ? runKnowledgeAgents(conceptGraph, { conceptId: knowledgeConceptId, course: coursePackage })
+      : null
+  ), [conceptGraph, knowledgeConceptId, coursePackage]);
 
   const selectedBook = bookOptions.find((option) => option.book.slug === bookSlug) ?? bookOptions[0] ?? null;
   const selectedPageIndex = selectedBook ? Math.min(bookPage, selectedBook.pages.length - 1) : 0;
@@ -324,7 +345,144 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
               })}
             </ol>
           ) : <p className="lesson-timeline-empty">开始一次实时或导学课后，这里会显示计划步骤、决策、结果与证据；当前覆盖实时课和听词点图导学。</p>}
-          <p className="evidence-note">时间线只是本机执行记录，不代表掌握；绘本共读和独立点图尚未接入同一决策链。</p>
+          <p className="evidence-note">时间线只是本机执行记录，不代表掌握；绘本引导共读已接入，独立听词点图仍是练习工具、不在同一决策链。</p>
+        </section>
+
+        <section className="settings-section knowledge-analysis-section" aria-label="知识点解析与语音脚本">
+          <div className="setting-title-row">
+            <div><h3>知识点解析与语音脚本</h3><p>基于概念图与课程来源的规则模板；只读，不写学习状态</p></div>
+          </div>
+          {conceptGraph && conceptGraph.concepts.length > 0 ? (
+            <>
+              <label className="knowledge-concept-picker">
+                <span>选择知识点</span>
+                <select
+                  value={knowledgeConceptId}
+                  onChange={(event) => {
+                    if (speaking) onStopSpeech?.();
+                    setKnowledgeConceptId(event.target.value);
+                    setKnowledgeSpokenId(null);
+                  }}
+                  aria-label="选择知识点"
+                >
+                  {([
+                    ['word', '词汇'],
+                    ['sentence', '句子'],
+                    ['reading', '共读页'],
+                  ] as const).map(([kind, label]) => (
+                    <optgroup key={kind} label={label}>
+                      {conceptGraph.concepts.filter((concept) => concept.kind === kind).map((concept) => (
+                        <option key={concept.conceptId} value={concept.conceptId}>{concept.title}（{concept.conceptId}）</option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+              </label>
+              {knowledgeResult?.analysis ? (
+                <div className="knowledge-analysis" data-concept-id={knowledgeResult.analysis.conceptId} data-model-version={knowledgeResult.analysis.modelVersion}>
+                  <div className="knowledge-analysis-heading">
+                    <strong>{knowledgeResult.analysis.title}</strong>
+                    <small>{knowledgeResult.analysis.conceptId}</small>
+                  </div>
+                  <p>{knowledgeResult.analysis.plainExplanation}</p>
+                  <div className="knowledge-meta">
+                    <span>规则模板 · 0 次模型调用</span>
+                    <span>{knowledgeResult.analysis.modelVersion}</span>
+                    <span>{knowledgeResult.analysis.promptVersion}</span>
+                    <span>confidence {knowledgeResult.analysis.confidence}</span>
+                    <span>来源 {knowledgeResult.analysis.sourceRefs.length} 条</span>
+                  </div>
+                  {knowledgeResult.analysis.prerequisites.length > 0 && (
+                    <div className="knowledge-block">
+                      <strong>直接先备（课程文本派生，非研究验证的学习顺序）</strong>
+                      <ul>
+                        {knowledgeResult.analysis.prerequisites.map((conceptId) => (
+                          <li key={conceptId}>{conceptById(conceptGraph, conceptId)?.title || conceptId} <small>{conceptId}</small></li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="knowledge-block">
+                    <strong>要点</strong>
+                    <ul>
+                      {knowledgeResult.analysis.keyPoints.map((item, index) => (
+                        <li key={`${item.point}-${index}`}><b>{item.point}</b>：{item.explanation}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="knowledge-block">
+                    <strong>例子</strong>
+                    <ul>
+                      {knowledgeResult.analysis.examples.map((item, index) => (
+                        <li key={`${item.context}-${index}`}><b>{item.context}</b>：{item.example}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div className="knowledge-block">
+                    <strong>容易混淆 / 相关概念</strong>
+                    <ul>
+                      {knowledgeResult.analysis.commonConfusions.map((item, index) => (
+                        <li key={`${item.correction.slice(0, 20)}-${index}`}><b>{item.confusion}</b> {item.correction}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <p className="knowledge-age">{knowledgeResult.analysis.ageAdaptation}</p>
+                  <details className="knowledge-sources">
+                    <summary>查看来源（{knowledgeResult.analysis.sourceRefs.length}）</summary>
+                    <ul>
+                      {knowledgeResult.analysis.sourceRefs.map((source) => (
+                        <li key={`${source.chunkId}-${source.quoteHash}`}>
+                          <code>{source.documentId}</code> · <code>{source.chunkId}</code>
+                          {source.page ? ` · 第 ${source.page} 页` : ''} · <code>{source.quoteHash}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <div className="knowledge-voice">
+                    <div className="knowledge-voice-head">
+                      <strong>分段语音脚本</strong>
+                      <small>逐段试听；听过只代表听过，不代表掌握</small>
+                    </div>
+                    <ol>
+                      {knowledgeResult.voiceScripts.map((script) => (
+                        <li key={script.id} data-segment={script.segmentIndex}>
+                          <div><strong>{script.title}</strong><small>{script.estimatedSeconds} 秒 · {script.language} · 预留停顿 {script.pauseAfterMs}ms</small></div>
+                          <p>{script.text}</p>
+                          <button
+                            type="button"
+                            className="preview-button"
+                            onClick={() => { setKnowledgeSpokenId(script.id); onSpeakText?.(script.text); }}
+                            disabled={!onSpeakText || speaking || knowledgePreviewDisabled}
+                            aria-label={`试听本段：${script.title}`}
+                          >
+                            <Speaker size={15} />{knowledgeSpokenId === script.id && speaking ? '正在试听' : '试听本段'}
+                          </button>
+                        </li>
+                      ))}
+                    </ol>
+                    {knowledgePreviewDisabled && (
+                      <p className="evidence-note">实时课堂进行中：知识脚本试听已暂停，不会把脚本发送给实时模型；请结束实时对话后再试听。</p>
+                    )}
+                    {speaking && onStopSpeech && (
+                      <button type="button" className="preview-button" onClick={() => { setKnowledgeSpokenId(null); onStopSpeech(); }}>停止试听</button>
+                    )}
+                  </div>
+                  <details className="knowledge-agent-runs">
+                    <summary>查看 AgentRun（{knowledgeResult.agentRuns.length}）</summary>
+                    <ul>
+                      {knowledgeResult.agentRuns.map((run) => (
+                        <li key={run.agentRunId}>
+                          <code>{run.agent}</code> · {run.status} · {run.mode} · {run.modelVersion} · {run.promptVersion}
+                          {' '}· schema {run.schemaVersion} · 来源 {run.sourceRefKeys.length} · confidence {run.confidence ?? '—'} · {run.durationMs}ms
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                  <p className="evidence-note">Agent 只读概念图与课程来源，不写证据、知识状态或掌握；confidence 只表示来源/结构完整度，不是儿童掌握概率。语音脚本是规则模板，不是教材原文；试听只代表听过。</p>
+                </div>
+              ) : <p className="lesson-timeline-empty">没有找到这个知识点的解析。</p>}
+            </>
+          ) : <p className="lesson-timeline-empty">当前课程包没有可解析的概念。</p>}
         </section>
 
         <section className="settings-section">

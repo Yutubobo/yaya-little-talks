@@ -161,6 +161,13 @@
 - `validateConceptGraph`（来源/端点/自连/重复/目标引用/先修无环/重复先修边/kind 前缀/目标年龄）、`conceptTopologicalOrder`、`prerequisitesOf`、`conceptsForGoal`/`goalsForConcept`；`conceptGraph.test.mjs` 6 项（含多跳/干扰项/目标来源归属/导入包反序页序）。
 - 边界：纯派生层，尚未接入决策/计划/知识分析 UI/Agent；英文整词启发式、非认知验证；无持久化/编辑；未接 Phase C 教材来源。下一片 B-2：KnowledgeAnalysis/VoiceScript Schema、Knowledge Analyst/Voice Script Agent、AgentRun 与家长界面。
 
+### S. Phase B-2：KnowledgeAnalysis / VoiceScript Schema、规则模板 Agent 与家长知识界面（v2.0 方案）
+
+- `agentContracts.ts`：`AgentRun`（agent/status/mode/modelVersion/promptVersion/schemaVersion/inputHash/sourceRefKeys/confidence/startedAt/durationMs）、`buildAgentRun`/`validateAgentRun`；prompt 版本 `yaya-knowledge-analyst-prompt-v1` / `yaya-voice-script-prompt-v1`；rule-template 模式；ok run 必须有来源、promptVersion 与 agent 匹配。
+- `knowledgeAgents.ts`：`KnowledgeAnalysis`（解释/直接先备/要点/例子/易混淆/年龄适配/sourceRefs/confidence/版本）、`VoiceScript`（≤6 段，analysisId/segmentIndex/language/estimatedSeconds/pauseAfterMs/sourceRefs 字符串 key）；`buildKnowledgeAnalysis`、`buildVoiceScripts`、`runKnowledgeAgents`（只跑两个只读 Agent，0ms、无模型）；校验器拒绝坏来源/坏置信度/非直接先修/坏分段等；未知概念 error run。
+- 家长 Settings 新增「知识点解析与语音脚本」：按 kind 选概念、展示先备/要点/例子（含听词点图示范句）/容易混淆或相关概念/来源/版本、逐段试听/停止、AgentRun 明细；**知识试听走本地 TTS/设备语音、不走实时模型**：realtime active/starting 时禁用并提示，切换概念/关闭设置会停止播放；既有“试听声音”保持原路径（实时中走实时音色试听，既有回归依赖）；`runKnowledgeAgents` 返回前校验，坏输出 fail-closed。浏览器 2 项断言默认 `word:ball`、试听前后全部 localStorage 仅 performance 可变化、无 agent 存储键、实时中知识试听禁用且不新增 realtime 事件。新增 `knowledgeAgents.test.mjs` 3 项 + `knowledgeAnalysis.spec.ts` 2 项。
+- 边界：未接真实模型/LLM 路径/API；AgentRun 仅内存不持久化；解析为课程来源规则模板、不补百科；confidence 为来源完整度非掌握概率；VoiceScript 时长为估算、无音频缓存；先修仍不门控；Planner/Assessment/Learning Analyst 未做。下一片：Phase C PDF 文本导入 MVP。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown 文本导入；JSON 只能引用内置表情词表和随包四本绘本页，文本 MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、整书 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -181,14 +188,14 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前生产 JS 约 663KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前生产 JS 约 688KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：421 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项，以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：93 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链验证）。
+- `npm test`：424 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm run test:ui`：95 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

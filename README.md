@@ -222,6 +222,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `validateConceptGraph` 校验来源、端点、自连、重复、目标引用与 prerequisite 无环；`conceptTopologicalOrder` 有环返回 null；`prerequisitesOf` 去重依赖优先；`conceptsForGoal` / `goalsForConcept` 双向查询。
 - 边界：当前是**纯派生基础层**，尚未接入 `decideNextTeachingAction`/LessonPlan/知识分析 UI/Agent；先修是文本启发式而非认知科学验证；仅英文整词匹配；无持久化/可编辑图；未接 Phase C 教材来源。下一片 B-2：KnowledgeAnalysis / VoiceScript Schema、Knowledge Analyst / Voice Script Agent、AgentRun 与家长知识解析界面。
 
+### 21. Phase B-2：KnowledgeAnalysis / VoiceScript Schema、只读规则模板 Agent 与家长知识界面
+
+- 新增 ADR [`0008-knowledge-agents.md`](docs/adr/0008-knowledge-agents.md)、`agentContracts.ts`、`knowledgeAgents.ts`：`AgentRun`（agent、status、mode、modelVersion、promptVersion、schemaVersion、inputHash、sourceRefKeys、confidence、startedAt、durationMs）、`KnowledgeAnalysis`、`VoiceScript` 及校验器。
+- Knowledge Analyst（规则模板）：从 B-1 概念图 + 课程来源确定性生成解释、直接先备、要点、例子、易混淆、年龄适配、来源、confidence 与版本；不调模型；未知概念返回 error AgentRun、不编造。confidence 仅表示来源/结构完整度，不是儿童掌握概率。
+- Voice Script Agent（规则模板）：只做可听化、≤6 段（认识、要点、例子、易混淆、怎么记才有效）；每段含 analysisId、segmentIndex、language、estimatedSeconds、pauseAfterMs、`sourceRefs` 字符串 key；不改知识结论、不产生理解证据。
+- `runKnowledgeAgents` 只跑当前需要的两个只读 Agent（Knowledge Analyst → Voice Script），均为 `rule-template-v1`、0ms、无模型调用；返回 analysis、voiceScripts、agentRuns。AgentRun 是内存返回对象，未持久化。
+- 家长设置新增「知识点解析与语音脚本」：按 kind 选概念；展示解释/先备/要点/例子（含听词点图示范句）/容易混淆或相关概念/年龄适配/来源/置信度/版本；分段“试听本段/停止试听”与显示 AgentRun 明细。**知识试听走本地 TTS/设备语音，绝不走实时模型**：实时课进行中“试听本段”禁用并提示“不会把脚本发送给实时模型”，切概念/关闭设置会停止播放。既有“芽芽的声音→试听声音”保持原路径（实时中走实时音色试听，不属知识只读范围）。浏览器 2 项断言默认 `word:ball`、解析/试听前后全部 localStorage 仅允许 `yaya-performance-v1`（TTS 性能日志，非学习状态）变化、无 agent/analysis 存储键，以及实时中知识试听禁用且不新增 realtime 事件。
+- 边界：**未调用真实模型**（`mode='model'` 与 LLM 路径未实现，promptVersion 只是预留版本标记）；没有知识/语音 API 端点；AgentRun 不持久化/不进备份；解析不补外部百科；VoiceScript 时长为字符估算、无音频缓存；先修图仍只展示不门控；Planner/Assessment/Learning Analyst 未做。
+
 ## 功能使用说明
 
 ### 教材与课程包
