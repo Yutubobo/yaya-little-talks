@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-20 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 658KB，Vite 给出 >500KB 非阻断提示）。
+- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 659KB，Vite 给出 >500KB 非阻断提示）。
 - Node 测试：411 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：90 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行与重规划模型 c2 选择 9 个场景）。
+- Playwright：92 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议 11 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -71,12 +71,13 @@ npm run test:ui
 - Phase A-2a 策略与重规划建议：`teachingStrategies.ts` 注册表 + `sessionReplan.ts` 确定性引擎；优先级固定、supported/planned 分离、`maxRepeats` 预算；App 接实时 talk 失败/沉默与最近 outcome，侧栏显示只读「下一步策略建议」及候选。当前只给建议，不自动执行策略、不调用模型、不持久化本次 repeatCounts；parentPaused/networkError 参数已支持但 App 未完全接线。下一片 A-2b 执行/模型候选/重验。
 - Phase A-2b 第一片：`sessionReplanUsage.ts` / ADR 0003；未达标后再次进入导学，匹配的 `show_visual_example` 会先显示目标词/示范句的“先看示范”阶段（不产生证据），点“看好了，开始练习”才开始听辨；`repeat_same_prompt` 正常再导学。usage 按 supported/幂等/60 条/30 分钟窗口记录并传入 repeatCounts，show 用一次回退 repeat、耗尽暂停；`replanUsage` 纳入备份校验/导出/事务导入。live/暂停仍只建议；模型候选、服务端重验与 parent/network 事件尚未接线。
 - Phase A-2b-2：`replanChoice.ts` / ADR 0004；重规划策略候选转 TeachingCandidate 并复用 `/api/teaching/choose`，模型只能选候选；未配置/单候选规则，非法/超时/网络失败回退 c1。服务端 strategyId 允许下划线并对 change_strategy 白名单限定 show_visual_example/repeat_same_prompt；usage 可选 selection 记录来源并清洗/迁移/备份。浏览器验证 configured 模型 c2=repeat 生效、无预览、usage selection=model c2。live/pause/parent/network 仍未自动执行；无统一 Agent replan 服务。
+- Phase A-2b-3：`parentPaused`/`networkError` 信号接线（ADR 0005）；家长主“结束”（networkError 时保留网络归因）写 interrupted 并建议“家长已暂停”；连接中结束兜底 interrupted；实时 error/session.error、连接 failed/disconnected、start catch 非 DOMException（含 offer 502）给“网络或模型服务失败”，connected 清网络信号；completed 不被覆盖；普通 TTS/摄像头错误不误标。parentSkipped 未接；暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
 
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。
 - 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown 文本 MVP；仍未实现 PDF/EPUB/DOCX/OCR、文件上传解析服务、页码章节来源保留、逐项修订、向量索引；不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
-- Phase 2 仍未完成：outcome 尚未驱动会话内重规划、长期多课规划、先修关系、人工干预/回放；完成标准仍是文字标准而非逐步自动判定；Run/时间线只覆盖实时课与听词点图导学；模型只在多合法复习候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
+- Phase 2 仍未完成：outcome 已能驱动导学的有限重规划，但 live 重规划/长期多课规划/先修关系/人工干预/回放未完成；完成标准仍是文字标准而非逐步自动判定；Run/时间线只覆盖实时课与听词点图导学；模型只在多合法复习候选或导学重规划候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
 - 详细核对与后续顺序见 [`requirements-gap.md`](requirements-gap.md)。
 - `KnowledgeState` 是本机确定性规则 v1，尚未接真实教学实验校准；没有云端学生档案、家庭多租户、同步、删除/保留后台。
 - 声音守护为本机启发式 MVP，只覆盖实时麦克风流；阈值需实机标定，未验证真实哭声/脏话识别准确率。

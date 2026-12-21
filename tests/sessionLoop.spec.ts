@@ -225,3 +225,62 @@ test('实时课连续沉默的策略建议不会错带到随后开始的导学�
   await expect(page.getByRole('region', { name: '导学小课堂' })).toContainText('听词点图');
   await expect(page.getByRole('region', { name: '下一步策略建议' })).toHaveCount(0);
 });
+
+test('实时连接失败会给出网络暂停建议，不假装模型已回应', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await startProactiveSession(page);
+  await page.evaluate(() => {
+    const peers = (window as unknown as { realtimePeers: Array<{ connectionState: string; onconnectionstatechange: (() => void) | null }> }).realtimePeers;
+    const peer = peers.at(-1);
+    if (!peer) throw new Error('missing fake peer');
+    peer.connectionState = 'failed';
+    peer.onconnectionstatechange?.();
+  });
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(advice).toContainText('网络或模型服务失败');
+  await expect(advice).toContainText('不伪装成模型已成功回应');
+
+  // 连接恢复后清网络信号；随后真实 error/session.error 事件也会给同一建议。
+  await page.evaluate(() => {
+    const peers = (window as unknown as { realtimePeers: Array<{ connectionState: string; onconnectionstatechange: (() => void) | null }> }).realtimePeers;
+    const peer = peers.at(-1);
+    if (!peer) throw new Error('missing fake peer');
+    peer.connectionState = 'connected';
+    peer.onconnectionstatechange?.();
+  });
+  await expect(advice).toHaveCount(0);
+  await emitRealtime(page, { type: 'session.error', error: { message: 'upstream realtime failed' } });
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toContainText('网络或模型服务失败');
+
+  // 网络失败后按提示点“结束”：保留网络归因，不改写成“家长已暂停”。
+  await page.evaluate(() => {
+    const peers = (window as unknown as { realtimePeers: Array<{ connectionState: string; onconnectionstatechange: (() => void) | null }> }).realtimePeers;
+    const peer = peers.at(-1);
+    if (!peer) throw new Error('missing fake peer');
+    peer.connectionState = 'failed';
+    peer.onconnectionstatechange?.();
+  });
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await expect.poll(async () => (await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.at(-1)?.outcome?.status))).toBe('interrupted');
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toContainText('网络或模型服务失败');
+  await expect(advice).not.toContainText('家长已暂停');
+});
+
+test('实时启动失败（offer 502）也给出网络暂停建议并回写 interrupted', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.route('**/api/realtime/offer', (route) => route.fulfill({
+    status: 502, contentType: 'application/json', body: JSON.stringify({ error: 'upstream realtime failed' }),
+  }));
+  await page.goto('/');
+  await page.getByRole('button', { name: '实时', exact: true }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(advice).toContainText('网络或模型服务失败');
+  await expect.poll(async () => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.at(-1)?.outcome?.status)).toBe('interrupted');
+});

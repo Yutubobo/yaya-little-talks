@@ -44,6 +44,8 @@ interface RealtimeCallbacks {
   onChildSpeechStart: () => void;
   onTalkFailure?: (consecutiveFailures: number) => void;
   onTalkSuccess?: () => void;
+  onNetworkError?: () => void;
+  onNetworkRecovered?: () => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string, playback: AssistantPlayback) => void;
   onIdentifyRequest: (trigger: IdentificationTrigger, task: VisionTaskIdentity) => Promise<IdentificationToolResult>;
@@ -896,6 +898,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           activeNarrationText = null;
           activeResponseRef.current = null;
           if (activeRef.current) updatePhase('listening');
+          callbacksRef.current.onNetworkError?.();
           callbacksRef.current.onError(error?.message || '芽芽暂时没有连上，请重新开始。');
           flushTeaching();
         }
@@ -940,8 +943,12 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       };
       pc.onconnectionstatechange = () => {
         if (!isCurrentSession()) return;
-        if (pc.connectionState === 'connected') tryInitializeModel();
+        if (pc.connectionState === 'connected') {
+          tryInitializeModel();
+          callbacksRef.current.onNetworkRecovered?.();
+        }
         if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+          callbacksRef.current.onNetworkError?.();
           callbacksRef.current.onError('实时连接中断了，请结束后重新开始。');
         }
       };
@@ -1011,6 +1018,8 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       if (sessionUpdatedStartedAt !== null && !sessionUpdatedRecorded) {
         recordPerformance({ metric: 'realtime.session_updated', durationMs: performance.now() - sessionUpdatedStartedAt, status: 'error', errorCode: performanceErrorCode(error), requestId, sessionId });
       }
+      // 摄像头/麦克风的 DOMException 不是网络失败；其余启动失败（offer/SDP/连接）才算网络信号。
+      if (!(error instanceof DOMException)) callbacksRef.current.onNetworkError?.();
       stop();
       throw new Error(error instanceof DOMException ? cameraErrorMessage(error) : error instanceof Error ? error.message : '启动失败，请重试。');
     }

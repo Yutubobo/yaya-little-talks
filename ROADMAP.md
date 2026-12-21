@@ -139,6 +139,13 @@
 - usage 增可选 `selection`（mode/candidateIds/chosenCandidateId/promptVersion/model/fallbackReason），清洗/迁移/备份；浏览器验证 configured 模型 c2=repeat 真实生效、无预览、usage selection=model c2。
 - Node 新增 4 项（replanChoice 3 + usage selection 1）；边界：live/pause/parent/network 未自动执行；仅在 guided 两策略、>1 候选且已配置时发起重规划请求（基础+重规划各 7s 上限，串行最坏约 14s 回退 c1）；进入导学有 in-flight 防双击保护；服务端 change_strategy 白名单与注册表两处手工同步；selection 只记 usage；无统一 Agent replan 服务。下一片：live/家长/网络信号 + A-3 路径。
 
+### P. Phase A-2b-3：家长暂停与网络失败信号接线（v2.0 方案）
+
+- `sessionSignals` 增 `parentPaused/networkError`；家长主“结束”走 `pauseLiveLesson`（networkError 存在时保留网络归因），已建立会话写 interrupted，连接中结束兜底写 interrupted；建议为“家长已暂停”。已完成 outcome 不被这两信号覆盖。
+- `useRealtimeTutor` 新增 `onNetworkError/onNetworkRecovered`：实时 error/session.error、RTCPeerConnection failed/disconnected、start catch 的非 DOMException 启动失败（含 offer 502）标 networkError；connected 清网络信号；普通 TTS/摄像头错误不标，tryInitializeModel catch/20s 超时不标。建议为“网络或模型服务失败”，不伪装成功回应。
+- 新决策/新实时课/新活动/切模式/演示物品清全部信号；实时结束只清沉默/talk 失败，保留暂停/网络信号供展示；startLive 再清。`parentSkipped` 仍未接；暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
+- 新增/扩展 2 个网络浏览器用例：pc failed→重连→session.error→网络失败后结束；offer 502 启动失败；既有实时结束用例增加“家长已暂停”断言。下一片：A-3 绘本共读/独立听词点图接入 Run→decision→outcome；live 执行与跳过信号仍留待后续。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown 文本导入；JSON 只能引用内置表情词表和随包四本绘本页，文本 MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、整书 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -159,14 +166,14 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前生产 JS 约 658KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前生产 JS 约 659KB（Vite >500KB 提示），后续把管理后台/实验工具按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
 - `npm test`：411 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项，以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：90 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行与重规划模型 c2 验证）。
+- `npm run test:ui`：92 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

@@ -202,6 +202,10 @@ test('实时课堂结束会回写 interrupted，并关联到计划的实时步�
   expect(ended.outcome).toMatchObject({ status: 'interrupted', activityKey: started.decision.activityKey });
   expect(ended.outcome.resultSummary).toMatch(/实时课堂结束，本次仅完整播放 \d+\/\d+ 句/);
   expect(ended.outcome.evidenceCountDelta).toBeGreaterThanOrEqual(0);
+  const pausedAdvice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(pausedAdvice).toHaveAttribute('data-action', 'pause');
+  await expect(pausedAdvice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(pausedAdvice).toContainText('家长已暂停');
 
   const comparison = page.getByRole('region', { name: '计划调整说明' });
   await expect(comparison).toContainText(/上一计划提前结束/);

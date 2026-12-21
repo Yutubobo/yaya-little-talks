@@ -150,6 +150,17 @@ function courseContextFor(pkg: CoursePackage, activityKey: string): CourseContex
   };
 }
 
+interface SessionSignals {
+  silences: number;
+  talkFailures: number;
+  parentPaused: boolean;
+  networkError: boolean;
+}
+
+function noSessionSignals(): SessionSignals {
+  return { silences: 0, talkFailures: 0, parentPaused: false, networkError: false };
+}
+
 function safetyAlertText(kind: SafetyEvent['kind']): string {
   if (kind === 'possible_cry_like') {
     return '本机检测到持续的高能人声样模式，可能是哭闹，也可能是笑声、玩具或电视声。课堂已暂停，请家长先看看孩子；这不是对情绪或行为的确认。';
@@ -163,7 +174,7 @@ function safetyAlertText(kind: SafetyEvent['kind']): string {
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [clockNow, setClockNow] = useState(() => Date.now());
-  const [sessionSignals, setSessionSignals] = useState({ silences: 0, talkFailures: 0 });
+  const [sessionSignals, setSessionSignals] = useState<SessionSignals>(noSessionSignals);
   const [appPassphrase, setAppPassphrase] = useState(loadAppPassphrase);
   const [appPassphraseError, setAppPassphraseError] = useState('');
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
@@ -444,7 +455,7 @@ export default function App() {
       evidenceIdsAtStart: evidenceLedgerRef.current.events.map((event) => event.id),
     };
     // 新决策/新活动从零开始计连续沉默与 talk 失败，不能把上一活动的信号错归因到新活动。
-    setSessionSignals({ silences: 0, talkFailures: 0 });
+    setSessionSignals(noSessionSignals());
     return appended.entry.id;
   }, [settleActiveDecision]);
 
@@ -715,7 +726,7 @@ export default function App() {
     },
     onChildSpeechStart: () => {
       stopSpeech();
-      setSessionSignals({ silences: 0, talkFailures: 0 });
+      setSessionSignals((prev) => ({ ...prev, silences: 0, talkFailures: 0 }));
       commitEvidence({
         kind: 'vocalization',
         context: 'live',
@@ -726,7 +737,7 @@ export default function App() {
       setSessionSignals((prev) => ({ ...prev, talkFailures: Math.max(prev.talkFailures, Math.min(9, count || 0)) }));
     },
     onTalkSuccess: () => {
-      setSessionSignals((prev) => (prev.talkFailures ? { ...prev, talkFailures: 0 } : prev));
+    setSessionSignals((prev) => (prev.talkFailures ? { ...prev, talkFailures: 0 } : prev));
     },
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: (sessionId) => {
@@ -740,6 +751,8 @@ export default function App() {
       cancelPendingIdentification();
       showToast('今天的学习结束啦，明天再和芽芽一起说。');
     },
+    onNetworkError: () => setSessionSignals((prev) => ({ ...prev, networkError: true })),
+    onNetworkRecovered: () => setSessionSignals((prev) => (prev.networkError ? { ...prev, networkError: false } : prev)),
     onError: showToast,
     onPlaybackBlocked: () => showToast('请点一下“听一听”开启声音，或检查设备静音开关。'),
   }, () => ({
@@ -754,7 +767,7 @@ export default function App() {
       return;
     }
     finishSessionRecord();
-    setSessionSignals((prev) => (prev.silences || prev.talkFailures ? { silences: 0, talkFailures: 0 } : prev));
+    setSessionSignals((prev) => (prev.silences || prev.talkFailures ? { ...prev, silences: 0, talkFailures: 0 } : prev));
     const active = activeDecisionRef.current;
     if (active?.kind === 'live_dialogue') {
       const pkg = activeCourseRef.current;
@@ -870,7 +883,7 @@ export default function App() {
   ), []);
 
   const openPointGame = () => {
-    setSessionSignals({ silences: 0, talkFailures: 0 });
+    setSessionSignals(noSessionSignals());
     setGuidedReplanStrategy(null);
     settleActiveDecision('interrupted', '切换到听词点图，未完成当前活动');
     cancelPendingIdentification();
@@ -989,7 +1002,7 @@ export default function App() {
 
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
-    setSessionSignals({ silences: 0, talkFailures: 0 });
+    setSessionSignals(noSessionSignals());
     setGuidedReplanStrategy(null);
     settleActiveDecision('interrupted', '切换到绘本共读，未完成当前活动');
     cancelPendingIdentification();
@@ -1017,6 +1030,7 @@ export default function App() {
   }, [ageMonths, commitClassroom]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
+    setSessionSignals(noSessionSignals());
     settleActiveDecision('interrupted', '切换到演示物品，未完成当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
@@ -1091,7 +1105,7 @@ export default function App() {
     setWord(null);
     sessionTurnsRef.current = 0;
     sessionChildUtterancesRef.current = 0;
-    setSessionSignals({ silences: 0, talkFailures: 0 });
+    setSessionSignals(noSessionSignals());
     sessionAgeMonthsRef.current = prepared.ageMonths;
     lastObjectLabelRef.current = '';
     resetDialogueScaffold();
@@ -1125,6 +1139,18 @@ export default function App() {
     const card = profile.cards.find((item) => item.id === profile.currentCardId && item.english === word.english);
     void speakText(`这是${word.chinese}，${word.english}。${word.example}。${word.exampleChinese}。${practiceInvitation(word.english)}`, card?.id);
   };
+
+  const pauseLiveLesson = useCallback(() => {
+    // 家长主动点“结束”是暂停信号：保留证据与 run 的 interrupted 收束，但下一步建议明确读作家长暂停。
+    // 网络失败后按提示点“结束”不覆盖网络归因；连接中点结束也要兜底回写 interrupted。
+    setSessionSignals((prev) => ({ ...prev, parentPaused: prev.networkError ? prev.parentPaused : true }));
+    const wasActive = realtime.active;
+    flushAssistantMessages();
+    cancelPendingIdentification();
+    realtime.stop();
+    stopSpeech();
+    if (!wasActive) settleActiveDecision('interrupted', '实时课堂在连接完成前结束，未完成本次对话');
+  }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
 
   async function identifyLiveObject(trigger: IdentificationTrigger, identity: VisionTaskIdentity): Promise<IdentificationToolResult> {
     const requestId = identity.taskId;
@@ -1275,6 +1301,7 @@ export default function App() {
 
   const changeMode = (next: 'live' | 'demo') => {
     if (next === mode) return;
+    setSessionSignals(noSessionSignals());
     settleActiveDecision('interrupted', '切换学习模式，未完成当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
@@ -1530,6 +1557,7 @@ export default function App() {
     const runningStep = recentLessonPlanRuns.flatMap((run) => run.steps).find((step) => step.status === 'running') || null;
     // 新一次尝试正在进行时，旧 outcome 不能继续驱动“下一步”建议；只保留当前会话信号。
     const effectiveOutcome = outcome && (!runningStep || runningStep.decisionId === latestOutcomeEntry?.id) ? outcome : null;
+    const effectiveStatus = effectiveOutcome?.status ?? null;
     const activityKey = effectiveOutcome?.activityKey ?? runningStep?.activityKey ?? null;
     const activityRef = activityKey ? findActivityRef(activeCourse, activityKey) : null;
     const elapsedMs = realtime.active && sessionStartedAtRef.current !== null
@@ -1543,13 +1571,15 @@ export default function App() {
       activityKey,
       activityType: activityRef?.activity.type ?? null,
       activityTitle: activityRef?.activity.title ?? null,
-      consecutiveMisses: effectiveOutcome?.status === 'incomplete' ? 1 : 0,
-      consecutiveHits: effectiveOutcome?.status === 'completed' ? 1 : 0,
+      consecutiveMisses: effectiveStatus === 'incomplete' ? 1 : 0,
+      consecutiveHits: effectiveStatus === 'completed' ? 1 : 0,
       consecutiveSilences: sessionSignals.silences,
       talkFailures: sessionSignals.talkFailures,
+      parentPaused: sessionSignals.parentPaused === true && effectiveStatus !== 'completed',
+      networkError: sessionSignals.networkError === true && effectiveStatus !== 'completed',
       repeatCounts: recentReplanRepeatCounts(replanUsageStore, new Date()),
     });
-  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, replanUsageStore, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
+  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, replanUsageStore, sessionSignals.networkError, sessionSignals.parentPaused, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
   replanAdviceRef.current = replanAdvice;
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
@@ -1723,7 +1753,7 @@ export default function App() {
                   <BookOpen size={20} /><span>跟芽芽上课</span>
                 </button>
                 {(starting || realtime.active) && (
-                  <button type="button" className="stop-button" onClick={() => { flushAssistantMessages(); cancelPendingIdentification(); realtime.stop(); stopSpeech(); }} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
+                  <button type="button" className="stop-button" onClick={pauseLiveLesson} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
                 )}
               </div>
               <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
