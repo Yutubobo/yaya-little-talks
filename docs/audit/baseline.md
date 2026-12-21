@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-21 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（单个 JS 分块约 688KB，Vite 给出 >500KB 非阻断提示）。
-- Node 测试：424 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：95 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用验证 14 个场景）。
+- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 698KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- Node 测试：427 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项，以及既有结果/计划/FSRS/备份回归）。
+- Playwright：97 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝 16 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -63,7 +63,7 @@ npm run test:ui
 - 共享教学业务服务：`shared/tutorService.mjs` 承接两入口的 plan/talk 编排；`shared/courseAuthority.mjs` 对内置课程按服务端目录解析候选，对本机包每次请求重新校验；客户端请求已带 `courseContext`，`/api/plan` JSON 限制提高到 256KB、talk 512KB；新增 `/api/course-catalog` 轻量目录。
 - 远端同步与 GitHub Actions：通过仓库专用 SSH Deploy Key 已把 `main` 推送到 `Yutubobo/yaya-little-talks`；首次 CI 运行 [`50592454622`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592454622) 通过。第二次纯文档提交运行 [`50592862034`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50592862034) 在 Playwright 步骤偶发失败；截图与受控时钟实验共同确认是 `dialogue.spec.ts` superseded-response 用例在慢 CI 下被开场后 4 秒等待计时器插入主动重述，旧测试按调用次数分配句卡而污染 `pendingSpeechResponses` 队列。已把该用例改为暂停时钟 + 按 `childUtterance` 回复，并额外断言子轮转录顺序；连续 30 次通过。CI 的单次重试、HTML 报告/截图/trace 保留为兜底；后续 [`50610055853`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50610055853)、[`50614651271`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50614651271)、[`50617316384`](https://github.com/Yutubobo/yaya-little-talks/actions/runs/50617316384) 均通过。
 - CI：`.github/workflows/ci.yml` 在 push/PR 运行 `npm ci`、`npm test`、`npm run build` 和 Playwright Chromium 回归；CI 环境带一次自动重试，失败时上传 `playwright-report` 与 `test-results` 7 天。
-- TXT/Markdown 教材导入 MVP：`textbookImport.ts` 受控解析 `# 单元`/`## 课`/`### 听一听`/`### 听词点图`，带行号拒绝 HTML、控制字符、普通段落、非法句长/optionId/重复项；家长面板可粘贴或读文件、编辑元数据、确认权利、预览后导入为版本化课程并自动递增版本。仅本地、仅实时对话/听词点图，不支持 PDF/OCR、图片/音频或 `guided_reading`。
+- TXT/Markdown 教材导入 MVP：`textbookImport.ts` 受控解析 `# 单元`/`## 课`/`### 听一听`/`### 听词点图`（另有 ASCII Listen/Live Dialogue/Point/Listen and Point 别名；标题查找已改 `Object.hasOwn` 防原型链绕过），带行号拒绝 HTML、控制字符、普通段落、非法句长/optionId/重复项；家长面板可粘贴或读文件、编辑元数据、确认权利、预览后导入为版本化课程并自动递增版本；换文件会重置权利确认。仅本地、仅实时对话/听词点图，不支持扫描 OCR/图片/音频或 `guided_reading`。
 - 受约束的模型教学决策：`proposeTeachingCandidates` 只在存在多个合法复习候选时给模型选择；`/api/teaching/choose` 服务端重验课程/活动/年龄/动作/概念与安全标记；非法、超时或上游失败回退规则 c1；`selection` 记录选择来源与回退原因。新增 Node 12/min、Netlify 12/min、Cloudflare limiter 配置；旧活动/句卡单候选路径不调用模型。
 - 知识点 FSRS 与下一课 LessonPlan：`knowledgeReview.ts` 仅重放 comprehension 证据派生 `nextReviewAt`，不写 KnowledgeStatus/mastery；`review-due` 位于 `needs_review` 之后并只能选复习候选。`lessonPlan.ts` 生成确定性 1–4 步单课计划（时间预算、期望证据、完成标准、pendingReview/pendingDue、start_now/after_previous_step），侧栏展示，Settings 显示本地下次复习日期。独立复核发现并修正了 live 完成标准要求不可达 participation/comprehension 的阻断问题：期望证据按真实活动通道映射（live 仅 exposure/production），LessonPlan 与服务端候选都拒绝不可达证据；另修极端时间戳溢出、临近到期一次性定时器/聚焦刷新与 pendingDue 透明提示。
 - Phase 2 结果闭环：`RecordedTeachingDecision` 增加 `planRef` 与 `outcome`；`recordTeachingDecisionOutcome` 不可变、默认不覆盖已有结果（仅显式允许 incomplete→completed 的“再练一次”单向升级），导学完成/未达标/退出、切换入口或模式/课程、刷新关闭、实时结束/启动失败/被替代分别回写 completed/incomplete/interrupted，`evidenceCountDelta` 仅是证据事件增量。独立复核发现并修正：实时 completed 曾把历史已完成活动误当本次完成，现只按本次新增 live exposure 覆盖全部句卡判定；切换/刷新不再悬空；计划对比在仅 planId/时间变化时不再谎称已重排。新 `lessonPlanHistory.ts` 保存最近 12 份实际开始的计划，`compareLessonPlans` 按步骤/focus/pending 差异与匹配 outcome 生成“计划调整说明”；历史纳入备份导出/校验/事务导入，旧备份兼容、坏计划拒绝且不改数据。
@@ -75,11 +75,12 @@ npm run test:ui
 - Phase A-3 绘本引导共读：`preferredActivityKey`（家长选书顺序例外；覆盖的 needs_review/due 走 review，未覆盖明确保留；planId 含选书）+ `beginGuidedReading` / `BookReader` 回调（失败改自由翻读，不无决策放行）；首次引导/自由→引导先建 rule-only decision、计划第 1 步与 run，再记 guided_reading 证据；完成写 completed（摘要“共读任务全部走完…独立 1/3”），退出/切自由写 interrupted；自由翻读不建决策、不计入 outcome；再读一次不新开 decision。独立听词点图仍不进链；绘本不调模型。
 - Phase B-1 概念图：`conceptGraph.ts` / ADR 0007；统一 Concept/ConceptRelation/ConceptSource/LearningGoal；77 概念、44 关系（23 prerequisite/21 related，词→共读先修只按题干/正确项；内置仅 water→bathtub 第 3 页）、12 目标；目标来源按本单元活动过滤，关系合并两端全部/每次出现来源；来源 documentId/chunkId/page/quoteHash + version；legacy 别名与规范化不重写旧数据；校验先修无环/重复先修边/kind 前缀/目标年龄与来源；导入包反序 pageIndex 仍按页序；纯派生层，未接决策/计划/KnowledgeAnalysis/Agent/UI。
 - Phase B-2：`agentContracts.ts` / `knowledgeAgents.ts` / ADR 0008；`AgentRun`、`KnowledgeAnalysis`、`VoiceScript` Schema/校验；Knowledge Analyst 与 Voice Script Agent 规则模板（`rule-template-v1`、0ms 未计时、无模型调用）从概念图+课程来源生成只读解析和 ≤6 段脚本（含听词点图示范例子、相关概念提醒，sourceRefs/promptVersion/confidence/estimatedSeconds）；`runKnowledgeAgents` fail-closed 校验；Settings「知识点解析与语音脚本」按 kind 选概念、显示先备/来源/要点/例子/相关概念、逐段试听/停止、AgentRun 明细；**试听本地 TTS/设备语音，不走实时模型**（realtime active/starting 禁用并提示，切概念/关闭停止）；浏览器 2 项断言默认 word:ball、全 localStorage 仅 performance 可变化、无 agent 存储键、实时中零 realtime 新事件。AgentRun 不持久化；无 LLM/API；先修仍不门控。
+- Phase C-1：`pdfTextImport.ts` / ADR 0009 + `pdfjs-dist@5.4.624`（Apache-2.0）动态加载；本机浏览器逐页提取可搜索文本 PDF，校验 `.pdf`/≤8MB/`%PDF-`/≤80 页/≤128k 字符；空/伪造/带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无文本拒绝，扫描或无 Unicode 映射页 warning，轻微 xref 损坏可能被 PDF.js 恢复需审核；`PdfImportJob` 内存返回页级 chunk/行/字符（0-based 半开）/textHash/SHA-256 内容指纹（页间空行不归页，page/chunk hash 一致），不存原件/全文；提取文本进入原审核/发布；浏览器 2 项 + Node 3 项；独立复核无阻断并修加密口径/空行归属/别名提示/原型链/换文件权利重置。无 ImportJob API/私有存储/上传/删除/队列/索引/活动级 sourceRefs；无 OCR/EPUB/DOCX；非服务端隔离 Worker；主 JS 698KB + 动态 PDF 397KB/worker 1.08MB。
 
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。
-- 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown 文本 MVP；仍未实现 PDF/EPUB/DOCX/OCR、文件上传解析服务、页码章节来源保留、逐项修订、向量索引；不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
+- 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown + C-1 可搜索文本 PDF 本机 MVP；仍未实现 EPUB/DOCX/OCR、文件上传解析服务、服务端/活动级页码章节来源、逐项修订、向量索引；PDF 来源仅内存，不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
 - Phase 2 仍未完成：outcome 已能驱动导学的有限重规划，但 live 重规划/长期多课规划/先修关系/人工干预/回放未完成；完成标准仍是文字标准而非逐步自动判定；Run/时间线覆盖实时课、听词点图导学与绘本引导共读，独立听词点图仍不在链内；模型只在多合法复习候选或导学重规划候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
 - 详细核对与后续顺序见 [`requirements-gap.md`](requirements-gap.md)。
 - `KnowledgeState` 是本机确定性规则 v1，尚未接真实教学实验校准；没有云端学生档案、家庭多租户、同步、删除/保留后台。

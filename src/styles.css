@@ -848,6 +848,13 @@ svg { flex-shrink: 0; }
 .textbook-import-message.ok { background: #e5f2df; color: #416a45; }
 .textbook-import-message.error { background: #fae7dc; color: #a65f4b; }
 .textbook-import-panel .primary-small-button { min-height: 38px; justify-self: start; }
+.pdf-import-summary { display: grid; gap: 5px; padding: 9px 11px; border: 1px solid #dbe6d2; border-radius: 11px; background: #f8fbf4; color: #475a4b; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+.pdf-import-summary > p { margin: 0; }
+.pdf-import-summary code { font-size: 10px; }
+.pdf-import-summary .pdf-import-hash { color: #5f7363; font-size: 10px; }
+.pdf-import-sources summary { color: #496652; font-size: 11px; font-weight: 700; cursor: pointer; }
+.pdf-import-sources ol, .pdf-import-sources ul { display: grid; gap: 3px; margin: 5px 0 0; padding-left: 17px; }
+.pdf-import-sources li { color: #4c6050; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
 
 @media (max-width: 560px) {
   .textbook-import-grid { grid-template-columns: 1fr; }

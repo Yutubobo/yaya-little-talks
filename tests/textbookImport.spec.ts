@@ -34,7 +34,7 @@ test('家长可粘贴或读取 TXT/Markdown 教材、预览确认后安装为版
   expect(library.imported[0].license).toMatchObject({ holder: '家长本人', attribution: '本教材由家长提供并确认拥有使用权限。' });
 
   const customText = '# 公园散步\n## 看鸭子\n### 听一听\n- Look at the ducks. | 看那些鸭子。\n- Let us feed them. | 我们来喂它们吧。\n';
-  await region.getByLabel('选择 TXT 或 Markdown 教材文件').setInputFiles({
+  await region.getByLabel('选择 TXT、Markdown 或 PDF 教材文件').setInputFiles({
     name: 'park-walk.txt', mimeType: 'text/plain', buffer: Buffer.from(customText, 'utf8'),
   });
   await expect(region).toContainText('已读取：park-walk.txt');

@@ -112,6 +112,11 @@ const SECTION_TYPES: Record<string, ActivityDraft['type']> = {
   听一听: 'live_dialogue',
   实时对话: 'live_dialogue',
   听词点图: 'guided_words',
+  // PDF/ASCII 友好别名；仍只接受受控的这几种小节标题，不改变 TXT/Markdown 规则。
+  Listen: 'live_dialogue',
+  'Live Dialogue': 'live_dialogue',
+  Point: 'guided_words',
+  'Listen and Point': 'guided_words',
 };
 
 function cleanText(value: unknown, max: number): string {
@@ -241,7 +246,7 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
   const closeLesson = () => {
     closeActivity();
     if (lesson) {
-      if (lesson.activities.length < 1) errors.push(issue(lesson.line, `课“${lesson.title}”至少需要一个小节（### 听一听 或 ### 听词点图）。`));
+      if (lesson.activities.length < 1) errors.push(issue(lesson.line, `课“${lesson.title}”至少需要一个小节（### 听一听 或 ### 听词点图；英文别名 ### Listen / ### Point 亦可）。`));
       if (lesson.activities.length > 12) errors.push(issue(lesson.line, '每课最多 12 个活动。'));
     }
     lesson = null;
@@ -286,8 +291,8 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
         if (!lesson) { errors.push(issue(line, '“###”活动小节前必须先有“##”课标题。')); continue; }
         closeActivity();
         const label = cleanText(h3[1], 40);
-        const type = SECTION_TYPES[label];
-        if (!type) { errors.push(issue(line, `不支持的小节“${label}”；只支持“听一听”“实时对话”或“听词点图”。`)); continue; }
+        const type = Object.hasOwn(SECTION_TYPES, label) ? SECTION_TYPES[label] : undefined;
+        if (!type) { errors.push(issue(line, `不支持的小节“${label}”；只支持“听一听”“实时对话”“听词点图”或其英文别名 Listen / Live Dialogue / Point / Listen and Point。`)); continue; }
         if (lesson.activities.length >= 12) { errors.push(issue(line, '每课最多 12 个活动。')); continue; }
         const baseTitle = type === 'live_dialogue' ? `听一听：${lesson.title}` : `听词点图：${lesson.title}`;
         activity = type === 'live_dialogue'
@@ -298,7 +303,7 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
       }
       const bullet = raw.match(BULLET);
       if (bullet) {
-        if (!activity) { errors.push(issue(line, '列表条目必须放在活动小节（### 听一听 或 ### 听词点图）下面。')); continue; }
+      if (!activity) { errors.push(issue(line, '列表条目必须放在活动小节（### 听一听 或 ### 听词点图；英文别名 Listen / Point）下面。')); continue; }
         const payload = bullet[1].trim();
         if (activity.type === 'live_dialogue') {
           const parts = splitPayload(payload, 2);
@@ -321,7 +326,7 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
         }
         continue;
       }
-      errors.push(issue(line, '无法识别这一行；请使用“# 单元”“## 课”“### 听一听/听词点图”或“- 条目”，不要直接粘贴普通段落。'));
+      errors.push(issue(line, '无法识别这一行；请使用“# 单元”“## 课”“### 听一听/听词点图（或 Listen/Point）”或“- 条目”，不要直接粘贴普通段落。'));
     } catch {
       errors.push(issue(line, '该行解析失败，请检查标点与分隔符。'));
     }
