@@ -181,7 +181,7 @@ export function evaluateSessionReplan(input: SessionReplanInput | null | undefin
     const hits = integer(safe.consecutiveHits);
     const streak = hits > 1 ? `（连续独立命中 ${hits} 次）` : '';
     return decision('continue', null, ['completed'],
-      `上一次在「${activityTitle}」已完成本次目标${streak}：按当前规则计划继续下一步；一次完成不等于长期掌握，也不自动开启新内容。`, [], activityKey);
+      `上一次在「${activityTitle}」已完成本次教学活动${streak}（按活动完成标准，可能仍含提示后命中）：按当前规则计划继续下一步；一次完成不等于长期掌握，也不自动开启新内容。`, [], activityKey);
   }
   if (integer(safe.consecutiveHits) >= 2) {
     return decision('continue', null, ['consecutive_hits'],

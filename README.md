@@ -189,9 +189,9 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 新增 `src/lib/lessonPlanRun.ts`（ADR 见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)）：在不另建计划的前提下，用 `LessonPlanRun` / `LessonPlanStepRun` 记录“计划 → 步骤 → 决策 → 结果 → 证据”的执行生命周期。存储键 `yaya-lesson-plan-runs-v1`，最多 30 个 run；只在实际开始计划中的活动时创建/复用，不在渲染时创建。`familyId/studentId` 暂为 null，不伪造身份。复用按同一 `planId` 或**内容指纹相同**（时间/聚焦刷新只改 planId 时）判定，并重绑 stepId，避免重复 active run；页面重载/导入时若 running step 找不到进行中的课堂，会收束为 `interrupted` + paused 而不是永久“正在执行”。
 - 步骤状态：`pending / ready / running / completed / skipped / blocked / interrupted`；导学 `incomplete → blocked`，`interrupted → interrupted`，`completed → completed`；`completed` 不可降级，同一 decision 的再练可 `blocked → completed` 升级。完成一步会按规则把下一 pending 标为 ready 或把 run 标为 completed；提前退出/被替代/刷新会把 run 置 paused、步骤置 interrupted。
 - 决策 outcome 现在带真实 `evidenceIds`（本次开始时快照后新增的证据事件 ID，去重/可迁移），并派生 `evidenceCountDelta`；二者共同上限为 120 项（极长会话只保留前 120 个 ID），只来自证据账本，不从模型文本或摘要生成。开始与结束都通过现有 `planRef/decisionId` 关联，`outcomeId` 使用 `${decisionId}:outcome` 派生值，不新建第二套 Outcome 表。
-- 家长设置新增只读「教学执行时间线」：最近 3 个 run 的步骤状态、当前/下一步、决策 ID、outcome、结果摘要、证据数量与可展开的证据 ID；标题/下一步优先显示正在执行或最近有结果的步骤，长标题会换行，正文与颜色按可读性加粗加大。它只展示本机执行记录，不代表掌握；目前覆盖实时课与听词点图导学，绘本共读/独立点图尚未接入同一决策链。
+- 家长设置新增只读「教学执行时间线」：最近 3 个 run 的步骤状态、当前/下一步、决策 ID、outcome、结果摘要、证据数量与可展开的证据 ID；标题/下一步优先显示正在执行或最近有结果的步骤，长标题会换行，正文与颜色按可读性加粗加大。它只展示本机执行记录，不代表掌握；覆盖实时课、听词点图导学与绘本引导共读（A-3），独立听词点图仍是练习工具、尚未进同一决策链。
 - `lessonPlanRuns` 已纳入备份校验、导出与事务式导入；坏 run 拒绝整次导入且不改现有数据；旧备份无该字段兼容。
-- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、evidence 上限不一致、长标题溢出与时间线可读性问题。Phase A-2 的注册表/建议引擎见第 18 节；仍缺（A-2 执行/A-3）：自动执行重规划策略、模型候选选择/服务端重验、绘本共读/独立点图接入、所有课堂路径。
+- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、证据上限不一致、长标题溢出与时间线可读性问题。Phase A-2 见第 18 节、A-3 绘本共读见第 19 节；仍缺：live 重规划执行/parentSkipped/暂停锁定、独立听词点图进入同一链。
 
 ### 18. Phase A-2：策略注册表、重规划建议与可视化示范执行
 
@@ -204,6 +204,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **A-2b-2 已把重规划候选纳入受约束模型选择**（ADR [`0004-replan-model-choice.md`](docs/adr/0004-replan-model-choice.md)）：复用既有 `/api/teaching/choose`，不新增路由。`replanChoice.ts` 把注册表候选转换为 `TeachingCandidate`（action `change_strategy`、策略真实 expectedEvidence/concepts）；候选 >1 且已配置时模型只能选 c1/c2，未配置/单候选规则直出，非法 ID/超时/网络失败回退 c1。服务端把重规划 strategyId 白名单限定为当前可执行的 `show_visual_example`/`repeat_same_prompt`，拒绝 planned/自造策略。usage 新增可选 `selection`（模型/规则/回退来源）并可备份。
 - **A-2b-3 已接家长暂停与网络失败信号**（ADR [`0005-parent-network-signals.md`](docs/adr/0005-parent-network-signals.md)）：家长点主“结束”会置 `parentPaused`（网络失败后结束不覆盖网络归因），已建立实时课如实写 interrupted；连接中点结束也会兜底回写 interrupted；建议明确为“家长已暂停”。`useRealtimeTutor` 新增可选 `onNetworkError/onNetworkRecovered`：实时 `error/session.error`、RTCPeerConnection failed/disconnected、`start` catch 的非 DOMException 启动失败（含 offer 502）置 `networkError`，建议为“网络或模型服务失败，不伪装成模型已成功回应”；connectionState=connected 清网络信号。普通 TTS/摄像头错误不当作网络错误；tryInitializeModel catch 与 20s 建连超时仍只 onError。已完成 outcome 不被这两信号覆盖。新决策/新实时课/新活动/切模式/演示物品清零，实时结束只清沉默/talk 失败，保留暂停/网络信号供展示。
 - 边界仍诚实：`live` 仍只显示建议；`pause_and_resume` 不强制锁开始、不自动重连；`parentSkipped` 未接真实事件；仅 guided 两类策略真实执行，没有 `/api/teaching/replan` 独立端点/统一 Agent 重规划服务；模型选择只在 >1 候选且已配置时发起，重规划可能再增一次请求（基础+重规划各 7s 超时，串行最坏约 14s 后回退 c1），进入导学时有 in-flight 防双击保护；selection 记在 usage 而非独立决策日志；白名单与注册表是两处手工同步；`shorten_sentence` 等仍 planned。
+
+### 19. Phase A-3：绘本引导共读接入 decision → plan → run → outcome → evidence
+
+- 新增 ADR [`0006-guided-reading-run.md`](docs/adr/0006-guided-reading-run.md)：从设置打开引导共读、或自由翻读切“引导共读”时，先由 `beginGuidedReading` 按家长选定绘本生成 TeachingDecision（`preferredActivityKey`，guided_reading 池内，rule-only）与单步计划，记录 decision、计划历史并开始 run step，然后才记录 guided_reading 证据。
+- 引导共读的证据 ID 完整归入 outcome；自然共读完成走 `settleActiveDecision('completed')` 并沿用 `completeClassroomActivity`。完成标准沿用“走完全部共读任务即活动完成”，独立证据另计；摘要如实写 `共读任务全部走完（3 个）：独立找对 1 / 3 个；提示/揭示后 …；活动完成不等于全部独立掌握`。若是 needs_review/due 复习步骤且 0 独立理解证据，则如实写 incomplete、不完成课堂进度、保持待复习。
+- 切“自由翻读”、点退出绘本在完成前外出都会回写 `interrupted`；自由翻读不创建 decision，不计入 guided_reading outcome；完成后切自由不会把 completed 降级。
+- 新增 `preferredActivityKey`：只在当前模式池内的适龄活动生效；无效/不匹配回原规则。**家长选书是显式顺序例外**：选定绘本覆盖 needs_review/due 概念时按 review-needs/review-due 记录；未覆盖的复习概念仍保留在计划 criteria 中（不再写 must-first），不视为已复习；planId 指纹包含选书。计划/候选不会越出 guided_reading 池。
+- 边界：独立听词点图仍是练习工具，不进 decision/plan/run；绘本“再读一次”不新开 decision；引导共读为规则直出，不调用模型；若计划有后续步骤，完成后下一步 ready 但不自动开始；年龄/限制导致无法开始引导时会 toast 并改自由翻读，不会只记证据却没有 decision。
 
 ## 功能使用说明
 

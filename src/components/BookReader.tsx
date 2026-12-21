@@ -24,6 +24,8 @@ interface BookReaderProps {
   initialMode?: 'free' | 'guided';
   onGuidedEvidence?: (event: GuidedBookEvidence) => void;
   onGuidedComplete?: (summary: GuidedLessonSummary) => void;
+  onGuidedStart?: () => boolean | void;
+  onGuidedExit?: () => void;
   onFreePageExposure?: (targetId: string) => void;
   onClose: () => void;
 }
@@ -212,7 +214,7 @@ function FreeBookReader({ book, pages, startIndex = 0, voice, speed, configured,
   );
 }
 
-export function BookReader({ guidedScript = null, initialMode = 'free', onGuidedEvidence, onGuidedComplete, ...props }: BookReaderProps) {
+export function BookReader({ guidedScript = null, initialMode = 'free', onGuidedEvidence, onGuidedComplete, onGuidedStart, onGuidedExit, ...props }: BookReaderProps) {
   const [mode, setMode] = useState<'free' | 'guided'>(() => (guidedScript && initialMode === 'guided' ? 'guided' : 'free'));
   useEffect(() => {
     if (!guidedScript && mode === 'guided') setMode('free');
@@ -224,12 +226,15 @@ export function BookReader({ guidedScript = null, initialMode = 'free', onGuided
         voice={props.voice}
         speed={props.speed}
         configured={props.configured}
-        onSwitchFree={() => setMode('free')}
+        onSwitchFree={() => { onGuidedExit?.(); setMode('free'); }}
         onEvidence={onGuidedEvidence}
         onComplete={onGuidedComplete}
         onClose={props.onClose}
       />
     );
   }
-  return <FreeBookReader {...props} onSwitchToGuided={guidedScript ? () => setMode('guided') : undefined} />;
+  return <FreeBookReader {...props} onSwitchToGuided={guidedScript ? () => {
+    if (onGuidedStart?.() === false) return;
+    setMode('guided');
+  } : undefined} />;
 }

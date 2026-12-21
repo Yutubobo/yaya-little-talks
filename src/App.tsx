@@ -72,6 +72,7 @@ import {
   type EvidenceSummary,
 } from './lib/evidence';
 import { buildGuidedReadingScript, type GuidedReadingScript } from './lib/guidedReading';
+import { guidedReadingOutcomeSummary } from './lib/guidedReadingOutcome';
 import { deriveKnowledgeStates } from './lib/learningEvidence';
 import {
   acknowledgeSafetyEvent,
@@ -239,7 +240,7 @@ export default function App() {
   const guidedOpeningRef = useRef(false);
   const activeDecisionRef = useRef<{
     id: string;
-    kind: 'guided_words' | 'live_dialogue';
+    kind: 'guided_words' | 'live_dialogue' | 'guided_reading';
     activityKey: string | null;
     evidenceIdsAtStart: string[];
   } | null>(null);
@@ -440,7 +441,7 @@ export default function App() {
     decision: ReturnType<typeof decideNextTeachingAction>,
     selection: TeachingDecisionSelection | undefined,
     planRef: TeachingPlanRef | undefined,
-    kind: 'guided_words' | 'live_dialogue',
+    kind: 'guided_words' | 'live_dialogue' | 'guided_reading',
   ) => {
     // 新决策开始意味着上一活动被替代；先为上一尝试留下 interrupted，避免结果永远悬空。
     if (activeDecisionRef.current) settleActiveDecision('interrupted', '被新的教学活动替代，未完成原活动');
@@ -1000,6 +1001,38 @@ export default function App() {
     commitClassroom(completeClassroomActivity(current, pkg, summary.unitId, new Date(), ageMonths));
   }, [ageMonths, commitClassroom, settleActiveDecision]);
 
+  // 家长选定的绘本引导共读也进入 decision → plan → run → outcome → evidence 链；
+  // preferredActivityKey 只在 guided_reading 池内生效，不绕过模式、年龄或活动合法性。
+  const beginGuidedReading = useCallback((activityKey: string) => {
+    const ref = findActivityRef(activeCourse, activityKey);
+    if (!ref || ref.activity.type !== 'guided_reading') return null;
+    const input = {
+      course: activeCourse,
+      progress: classroom,
+      knowledgeStates,
+      ageMonths,
+      nowMs: Date.now(),
+      remainingMs: settings.sessionMinutes * 60_000,
+      sessionMinutes: settings.sessionMinutes,
+      requestedMode: 'guided_reading' as const,
+      preferredActivityKey: activityKey,
+    };
+    const decision = decideNextTeachingAction(input);
+    if (decision.activityKey !== activityKey || decision.action === 'finish' || decision.action === 'pause') return null;
+    const plan = buildLessonPlan(input);
+    const planRef = lessonPlanRefForActivity(plan, activityKey) || undefined;
+    const decisionId = recordTeachingDecision(decision, {
+      mode: 'rule-only' as const, candidateIds: ['c1'], chosenCandidateId: 'c1',
+    }, planRef, 'guided_reading');
+    if (plan.steps.length) rememberLessonPlan(plan, decisionId || undefined);
+    beginLessonPlanRunStep(plan, planRef, decisionId);
+    return decisionId;
+  }, [activeCourse, ageMonths, beginLessonPlanRunStep, classroom, knowledgeStates, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes]);
+
+  const endGuidedReading = useCallback(() => {
+    settleActiveDecision('interrupted', '切换到自由翻读，未完成本次共读任务');
+  }, [settleActiveDecision]);
+
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
     setSessionSignals(noSessionSignals());
@@ -1013,21 +1046,39 @@ export default function App() {
     setGuidedLesson(null);
     setSettingsOpen(false);
     const readingRef = guidedActivityForBook(activeCourse, classroom, book.slug);
-    const guidedScript = readingRef ? buildGuidedReadingScript(readingRef, bookManifest.books) : null;
-    setBookSession({ book, pageIndex, mode: mode === 'guided' && guidedScript ? 'guided' : 'free', guidedScript });
-  }, [activeCourse, bookManifest.books, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, settleActiveDecision, stopSpeech]);
+    const ageEligible = Boolean(readingRef && readingRef.minMonths <= ageMonths && ageMonths <= readingRef.maxMonths);
+    const guidedScript = readingRef && ageEligible ? buildGuidedReadingScript(readingRef, bookManifest.books) : null;
+    let startedGuided = false;
+    if (mode === 'guided' && guidedScript && readingRef) {
+      startedGuided = beginGuidedReading(readingRef.key) !== null;
+    }
+    if (mode === 'guided' && !startedGuided) {
+      showToast(readingRef && !ageEligible
+        ? '这本绘本的引导共读不适合当前月龄，已打开自由翻读。'
+        : '当前无法开始引导共读（年龄/时间/课程限制），已改为自由翻读。');
+    }
+    setBookSession({ book, pageIndex, mode: startedGuided ? 'guided' : 'free', guidedScript });
+  }, [activeCourse, ageMonths, beginGuidedReading, bookManifest.books, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, settleActiveDecision, showToast, stopSpeech]);
 
   const closeBook = useCallback(() => {
+    settleActiveDecision('interrupted', '退出绘本共读，未完成本次共读任务');
     setBookSession(null);
     realtime.setLoopPaused(false);
-  }, [realtime.setLoopPaused]);
+  }, [realtime.setLoopPaused, settleActiveDecision]);
 
   const completeBookReading = useCallback((summary: GuidedLessonSummary) => {
     const pkg = activeCourseRef.current;
     const current = getClassroomProgress(classroomStoreRef.current, pkg, ageMonths);
-    if (!summary.finished || !findActivityRef(pkg, summary.unitId)) return;
+    const ref = findActivityRef(pkg, summary.unitId);
+    if (!summary.finished || !ref || ref.activity.type !== 'guided_reading') return;
+    // 自然共读沿用既有课堂语义：走完共读任务即活动完成；若是 needs_review/due 复习步骤，则至少需 1 次独立理解证据，否则如实 incomplete。
+    const active = activeDecisionRef.current;
+    const activeEntry = active ? decisionLogRef.current.entries.find((entry) => entry.id === active.id) : null;
+    const { completed, resultSummary } = guidedReadingOutcomeSummary(summary, activeEntry?.decision.strategyId);
+    settleActiveDecision(completed ? 'completed' : 'incomplete', resultSummary);
+    if (!completed) return;
     commitClassroom(completeClassroomActivity(current, pkg, summary.unitId, new Date(), ageMonths));
-  }, [ageMonths, commitClassroom]);
+  }, [ageMonths, commitClassroom, settleActiveDecision]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
     setSessionSignals(noSessionSignals());
@@ -1671,6 +1722,14 @@ export default function App() {
                 }
               }}
               onGuidedComplete={completeBookReading}
+              onGuidedStart={() => {
+                const activityKey = bookSession.guidedScript?.activityKey;
+                if (!activityKey) return false;
+                const started = beginGuidedReading(activityKey) !== null;
+                if (!started) showToast('当前无法开始引导共读，请稍后再试。');
+                return started;
+              }}
+              onGuidedExit={endGuidedReading}
               onFreePageExposure={(targetId) => {
                 commitEvidence({ kind: 'exposure', context: 'free_reading', activityKey: null, targetId });
               }}

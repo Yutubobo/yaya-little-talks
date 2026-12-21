@@ -181,6 +181,7 @@ function planFingerprint(input: LessonPlanInput, nowMs: number, timeBudgetMs: nu
     courseRevision: input.course.revision,
     ageMonths: input.ageMonths,
     requestedMode: input.requestedMode ?? null,
+    ...(input.preferredActivityKey ? { preferredActivityKey: input.preferredActivityKey } : {}),
     course: input.course,
     progress: input.progress,
     knowledgeStates: orderedStates,
@@ -287,7 +288,7 @@ function stepCompletionCriterion(step: LessonPlanStep, states: ReadonlyMap<strin
     case 'guided-word-practice':
       return `${base}：需至少 1 次独立理解证据（听词点选命中且 independent=true，未 supported/revealed）；曝光、参与、提示后命中或家长口头反馈不算。`;
     case 'guided-reading':
-      return `${base}：需至少 1 次独立理解证据（共读点选命中且 independent=true，未 supported/revealed）；曝光、参与、提示后命中或只完成阅读不算。`;
+      return `${base}：本活动的完成标准=走完全部共读任务（finished）；只完成阅读不算理解达标：独立理解证据另计，共读点选命中且 independent=true（未 supported/revealed）才记 comprehension，曝光、参与、提示后命中只记部分；走完活动不等于掌握。`;
     case 'guided-word-consolidate':
       return `${base}：需至少 1 次独立理解证据（点选命中且 independent=true，未 supported/revealed）；若能在不同于首次成功场景的活动/上下文再次独立理解，证据账本才会派生 transfer；同一场景重复命中不算迁移，也不以此直接宣布掌握。`;
     default:
@@ -330,10 +331,12 @@ function buildCompletionCriteria(params: {
   timeBudgetMs: number;
   nowMs: number;
   requestedMode?: LessonPlanInput['requestedMode'];
+  preferredActivityKey?: string;
   primary: TeachingDecision;
 }): string[] {
-  const { status, steps, knowledgeStates, pendingReviewConceptIds, pendingDueConceptIds, timeBudgetMs, nowMs, requestedMode, primary } = params;
+  const { status, steps, knowledgeStates, pendingReviewConceptIds, pendingDueConceptIds, timeBudgetMs, nowMs, requestedMode, preferredActivityKey, primary } = params;
   const states = mapKnowledgeStates(knowledgeStates);
+  const preferredOverride = Boolean(preferredActivityKey && primary.activityKey === preferredActivityKey);
   const criteria: string[] = [];
   if (status === 'wrap_up') {
     const seconds = Math.max(0, Math.round(timeBudgetMs / 1000));
@@ -358,11 +361,28 @@ function buildCompletionCriteria(params: {
       ? reviewFocusConceptIds(step, states, nowMs)
       : [])));
     const allExperienced = steps.some((step) => step.strategyId === 'review-all-experienced');
-    if (needsReviewIds.length) {
-      criteria.push(`需要再复习优先（needs_review）：必须先完成 ${needsReviewIds.join('、')} 的复习步骤并取得新的独立理解证据；在此之前不推进新内容，也不允许用自然活动或模型选择绕过。`);
-    }
-    if (dueIds.length) {
-      criteria.push(`到期复习优先（review-due）：必须先完成 ${dueIds.join('、')} 的到期复习步骤；到期本身不代表遗忘或掌握，只产生新证据。`);
+    if (preferredOverride) {
+      const neededReviewIds = uniqueStrings(knowledgeStates.filter((state) => state.status === 'needs_review').map((state) => state.conceptId));
+      const neededDueIds = uniqueStrings(knowledgeStates
+        .filter((state) => state.status !== 'needs_review' && isKnowledgeReviewDue(state, nowMs))
+        .map((state) => state.conceptId));
+      const covered = uniqueStrings([...neededReviewIds, ...neededDueIds].filter((conceptId) => primary.conceptIds.includes(conceptId)));
+      const remaining = uniqueStrings([...neededReviewIds, ...neededDueIds].filter((conceptId) => !primary.conceptIds.includes(conceptId)));
+      const coveredMode = primary.strategyId === 'review-needs'
+        ? '按复习（review-needs）步骤记录'
+        : primary.strategyId === 'review-due'
+          ? '按到期复习（review-due）步骤记录'
+          : '仍按自然共读记录，不额外声称完成 must-first 复习';
+      if (covered.length || remaining.length) {
+        criteria.push(`家长已选定先进行「${primary.activityKey}」（家长选书顺序例外）：${covered.length ? `选定活动覆盖的待复习/到期概念 ${covered.join('、')} ${coveredMode}` : '先进行该活动不视为已完成任何待复习/到期概念'}${remaining.length ? `；未覆盖且不视为已复习的待复习/到期概念：${remaining.join('、')}，应在后续步骤或下一次优先安排。` : '；没有未覆盖的待复习/到期概念。'}`);
+      }
+    } else {
+      if (needsReviewIds.length) {
+        criteria.push(`需要再复习优先（needs_review）：必须先完成 ${needsReviewIds.join('、')} 的复习步骤并取得新的独立理解证据；在此之前不推进新内容，也不允许用自然活动或模型选择绕过。`);
+      }
+      if (dueIds.length) {
+        criteria.push(`到期复习优先（review-due）：必须先完成 ${dueIds.join('、')} 的到期复习步骤；到期本身不代表遗忘或掌握，只产生新证据。`);
+      }
     }
     if (allExperienced) {
       criteria.push('所有活动都已体验：本计划只安排短复习，不把“体验完”当作掌握或课程结束；证据不足时保持不确定。');
@@ -440,6 +460,7 @@ export function buildLessonPlan(input: LessonPlanInput): LessonPlan {
     remainingMs: timeBudgetMs,
     nowMs,
     ...(input.requestedMode ? { requestedMode: input.requestedMode } : {}),
+    ...(input.preferredActivityKey ? { preferredActivityKey: input.preferredActivityKey } : {}),
   };
 
   const primary = decideNextTeachingAction(decisionInput);
@@ -511,6 +532,7 @@ export function buildLessonPlan(input: LessonPlanInput): LessonPlan {
       timeBudgetMs,
       nowMs,
       requestedMode: input.requestedMode,
+      preferredActivityKey: input.preferredActivityKey,
       primary,
     })),
     policyVersion: primary.policyVersion,

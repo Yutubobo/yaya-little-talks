@@ -51,6 +51,8 @@ export interface TeachingDecisionInput {
   remainingMs?: number;
   nowMs?: number;
   requestedMode?: CourseActivityRef['activity']['type'];
+  /** 家长明确选定的活动（如点开某本绘本的引导共读）；仅在对应模式池内生效，不做跨模式/越权替换。 */
+  preferredActivityKey?: string;
 }
 
 export interface TeachingCandidate {
@@ -299,6 +301,18 @@ export function decideNextTeachingAction(input: TeachingDecisionInput): Teaching
       rationale: '当前课程包没有所选模式的活动，请改用已有活动；不会偷偷回退到别的课程。',
       safetyFlags: ['mode_unavailable'],
     });
+  }
+
+  // 家长主动选定的活动优先于自动排序（仍只允许当前模式池内的适龄活动）；未指定/不匹配时回到规则顺序。
+  if (input.preferredActivityKey) {
+    const preferredRef = pool.find((ref) => ref.key === input.preferredActivityKey);
+    if (preferredRef) {
+      // 家长选书是显式顺序例外，但若选定活动覆盖待复习/到期概念，仍按对应复习策略记录，不把复习静默吞掉。
+      const preferredConcepts = conceptsForActivityRef(preferredRef);
+      const coversNeedsReview = needsReview.some((state) => preferredConcepts.includes(state.conceptId));
+      const coversDue = dueReviewStates(knowledgeStates, input.nowMs).some((state) => preferredConcepts.includes(state.conceptId));
+      return decideForRef(preferredRef, states, coversNeedsReview ? 'review-needs' : coversDue ? 'review-due' : 'natural');
+    }
   }
 
   for (const state of needsReview) {
