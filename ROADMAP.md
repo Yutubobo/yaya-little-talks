@@ -93,7 +93,7 @@
 - 新增 `POST /api/teaching/choose`（托管入口 `/functions/v1/app/teaching/choose`）与 `shared/teachingChoice.mjs`：服务端重新验证课程包版本/许可/本机包信封、活动所属与月龄、动作与活动类型、概念必须属于该活动、期望证据/难度、候选不重复与安全标记；模型只能从候选 ID 中选择。
 - 新增 `runTeachingChoiceTurn`：上游失败、超时、非 JSON/候选外 ID 一律安全回退 `c1`；没有分歧时不调用模型。`selection` 写入教学决策日志：`mode`、候选集合、命中 ID、prompt 版本、model、回退原因，随备份保存。
 - Node、Netlify、Cloudflare 均增加独立限流（12/分钟）；提示注入测试把候选标题/理由放在 user JSON 并声明不可信，系统提示禁止新增/改写候选或调用工具。
-- 浏览器测试证明：两个合法复习候选时模型返回 `c2` 会真正打开对应活动；非法 `c9` 会回退规则首选并记录 `fallback` 原因。决策结果回写已由 K 节补齐；仍需完成：会话内重规划、先修关系与人工干预；完整核对见 `docs/audit/requirements-gap.md`。
+- 浏览器测试证明：两个合法复习候选时模型返回 `c2` 会真正打开对应活动；非法 `c9` 会回退规则首选并记录 `fallback` 原因。决策结果回写已由 K 节补齐；当时仍缺的会话内重规划见 M–P、纯派生概念图见 R（未接调度）；人工干预仍缺。完整核对见 `docs/audit/requirements-gap.md`。
 
 ### J. 知识点 FSRS 到期复习与下一课 LessonPlan
 
@@ -154,6 +154,13 @@
 - 退出/切自由翻读：写 interrupted、run step interrupted；自由翻读不创建 decision；完成后切自由不降级；`BookReader` 新增 onGuidedStart/onGuidedExit。
 - 浏览器 `guidedReading.spec.ts` 扩展原 2 用例并新增切换/再进入/退出第 3 用例（共 93 项）。边界：独立听词点图仍是练习工具不在链内；绘本“再读一次”不新开 decision；引导共读 rule-only 不调模型。下一片：Phase B 知识/Agent 职责或独立点图证据边界。
 
+### R. Phase B-1：统一概念模型、先修关系与学习目标映射（v2.0 方案）
+
+- 新增 `conceptGraph.ts` / ADR 0007：`Concept`（word/sentence/reading）、`ConceptRelation`、`ConceptSourceRef`、`LearningGoal`、`ConceptGraph`；规范 ID 沿用现有三类前缀，`legacyIds` 支持裸 ID 别名；`resolveConceptId`/`normalizeConceptIds` 不猜歧义/未知，不重写历史存储。
+- `buildConceptGraph(course)` 确定性派生：内置包 77 概念（18/48/11）、44 关系（23 prerequisite / 21 related）、12 个目标；概念/关系均带课程来源（documentId、chunkId、page?、quoteHash）与 version；先修来自词→句、词→共读页（**仅题干/正确选项，干扰项排除；只剩 water→bathtub 第 3 页**）、同书 pageIndex 升序页序；同主题词 related；全部 rationale 标 curriculum_derived/recommended 与非研究验证。目标来源按本单元 activity chunk 过滤（共享词来源不再错配）；关系来源合并两端全部/每次出现来源。
+- `validateConceptGraph`（来源/端点/自连/重复/目标引用/先修无环/重复先修边/kind 前缀/目标年龄）、`conceptTopologicalOrder`、`prerequisitesOf`、`conceptsForGoal`/`goalsForConcept`；`conceptGraph.test.mjs` 6 项（含多跳/干扰项/目标来源归属/导入包反序页序）。
+- 边界：纯派生层，尚未接入决策/计划/知识分析 UI/Agent；英文整词启发式、非认知验证；无持久化/编辑；未接 Phase C 教材来源。下一片 B-2：KnowledgeAnalysis/VoiceScript Schema、Knowledge Analyst/Voice Script Agent、AgentRun 与家长界面。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown 文本导入；JSON 只能引用内置表情词表和随包四本绘本页，文本 MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、整书 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -169,7 +176,7 @@
 | 顺序 | 建议交付 | 验收重点 |
 | --- | --- | --- |
 | 1 | 持久化服务端课程包注册表与私有资产包 | 把当前“内置目录已权威解析 + 本机包每次重验”升级为客户端只传 packageId/lessonId；多实例共享版本；处理授权图片/音频包及发布/删除 |
-| 2 | Phase A-2b 重规划执行与多课规划 | 把策略建议接到真实活动/会话执行与重复预算；模型只在合法候选内选择 + 服务端重验；跨多课长期计划、先修关系、人工回放/干预；真实研究验证策略有效后才调阈值 |
+| 2 | Phase B-2 知识分析与 Agent 职责（接 B-1 概念图） | KnowledgeAnalysis / VoiceScript Schema 与规则回退 Agent、AgentRun / promptVersion / sourceRefs / 置信度、家长知识解析界面；Agent 不写学习状态；先修图不接调度门控直到有验证 |
 | 3 | 教材导入后续（Phase 3） | 把文本 MVP 扩展为 PDF 文本/EPUB/DOCX 提取与 OCR，保留页码章节；上传隔离、来源许可与删除；不把文本 MVP 称为完整教材引擎 |
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
@@ -180,7 +187,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：415 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：421 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：93 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

@@ -1,6 +1,6 @@
 # 对照《芽芽AI自主教学系统升级工程实施方案》v1.0 的差距核对
 
-核对日期：2026-12-20。范围：实施方案第 0、5–10、13、17 节，以及当前仓库实际实现与测试。状态只按“已有可运行代码 + 回归验证”计，不把设计、提示词或待办检查表当成已完成。
+核对日期：2026-12-21（Phase B-1 后）。范围：实施方案第 0、5–10、13、17 节，以及当前仓库实际实现与测试。状态只按“已有可运行代码 + 回归验证”计，不把设计、提示词或待办检查表当成已完成。
 
 ## 1. 总览
 
@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | Phase 0 工程基线 | 基线、测试/构建、CI、部署入口、文档 | plan/talk/choice 已共享；identify/speak/guides 仍留在各入口适配 | 无阻断项 |
 | Phase 1 学习证据与知识状态 | LearningEvent、KnowledgeState、版本化阈值、显式 transfer、旧曝光迁移、证据 ID、脚手架证据门控；独立知识点 FSRS 排期、`nextReviewAt`、`review-due` 到期复习 | FSRS 只对 comprehension 重放排期；旧历史复习时间未迁移，表达/发音不参与复习卡；多学生/家庭隔离依赖 Phase 4 | 多学生/家庭隔离（依赖 Phase 4） |
-| Phase 2 自主教学中枢 | 结构化 TeachingDecision、合法候选、模型受约束选择/重验/回退、决策日志；单课 LessonPlan、到期复习优先；planRef/outcome、计划历史；LessonPlanRun/StepRun、evidenceIds、时间线、备份；A-2a 策略注册表/重规划建议；A-2b 导学 show_visual_example 预览、usage 预算；A-2b-2 重规划候选模型选择/服务端白名单重验/回退；A-2b-3 家长暂停/网络失败信号；A-3 绘本引导共读 decision/plan/run/outcome | 模型选择仍只在多个合法复习候选（基础）或导学重规划候选时启用；Run/时间线覆盖实时课、听词点图导学与绘本引导共读，独立听词点图仍不在链内；重规划仅导学两类策略真实执行，live/暂停仍只建议；完成标准仍是文字标准；计划只是下一课 | live 执行、parentSkipped、统一 Agent 重规划服务；独立听词点图证据/活动建模；先修关系；跨多课长期规划；人工干预/回放 |
+| Phase 2 自主教学中枢 | 结构化 TeachingDecision、合法候选、模型受约束选择/重验/回退、决策日志；单课 LessonPlan、到期复习优先；planRef/outcome、计划历史；LessonPlanRun/StepRun、evidenceIds、时间线、备份；A-2a 策略注册表/重规划建议；A-2b 导学 show_visual_example 预览、usage 预算；A-2b-2 重规划候选模型选择/服务端白名单重验/回退；A-2b-3 家长暂停/网络失败信号；A-3 绘本引导共读 decision/plan/run/outcome；B-1 纯派生概念图/先修关系/学习目标（77 概念、44 关系、12 目标，来源/校验/tests） | 模型选择仍只在多个合法复习候选（基础）或导学重规划候选时启用；Run/时间线覆盖实时课、听词点图导学与绘本引导共读，独立听词点图仍不在链内；重规划仅导学两类策略真实执行，live/暂停仍只建议；完成标准仍是文字标准；计划只是下一课；概念图尚未接调度/门控/知识分析 UI/Agent | live 执行、parentSkipped、统一 Agent 重规划服务；独立听词点图证据/活动建模；跨多课长期规划；人工干预/回放；B-2 KnowledgeAnalysis/VoiceScript/AgentRun/家长知识界面 |
 | Phase 3 教材引擎 | TXT/Markdown 受控文本导入、预览、权利确认、版本化课程包、本机包进入权威实时请求 | 仅实时对话 + 听词点图；仍本机、每次请求携带完整信封 | PDF/EPUB/DOCX/OCR、上传解析服务、页码/章节来源、逐项修订、向量索引、删除管线 |
 | Phase 4 云档案 | 本机备份导入导出、事务回滚 | 无账号/租户；localStorage 单设备 | 云数据库/对象存储、家庭与学生隔离、离线队列、跨设备同步、授权撤销与删除审计 |
 | 儿童安全与质量 | 词表/阈值声音守护、不当转写拦截、备份事务、Prompt Injection 测试、限流 | 真实声学与家长设置时段/频率限制未完整落地 | 真实设备标定、正式合规评估 |
@@ -49,6 +49,7 @@
 - Phase A-2b-2（架构方案 v2.0）：新增 `replanChoice.ts`，把重规划策略候选转为既有 TeachingCandidate 并复用 `/api/teaching/choose`；模型只能在候选内选，非法/超时/网络失败回退 c1；未配置/单候选规则直出。服务端允许 strategyId 下划线并对 change_strategy 加白名单（仅 show_visual_example/repeat_same_prompt），拒绝 planned/自造策略。usage 增可选 `selection`（mode/candidates/chosen/model/fallbackReason）并纳入清洗/迁移/备份；浏览器验证模型 c2=repeat 真实生效。
 - Phase A-2b-3（架构方案 v2.0）：`sessionSignals` 接 `parentPaused`（家长点主“结束”，网络失败后不覆盖网络归因；连接中结束兜底 interrupted）与 `networkError`（useRealtimeTutor onNetworkError：实时 error/session.error、RTCPeerConnection failed/disconnected、start catch 非 DOMException；onNetworkRecovered 在 connected 清除）；建议分别“家长已暂停”/“网络或模型服务失败”，completed 不被覆盖；普通 TTS/摄像头错误不误标，tryInitializeModel catch/20s 超时不标。新决策/新实时课/新活动/切模式清信号，实时结束保留暂停/网络供展示。`parentSkipped` 仍未接，暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
 - Phase A-3 绘本共读（架构方案 v2.0）：`TeachingDecisionInput.preferredActivityKey` 让家长选定的绘本在 guided_reading 池内优先（无效/不匹配回规则）；这是显式家长顺序例外：覆盖的 needs_review/due 按 review 策略记录，未覆盖复习概念保留在 criteria 不再声称 must-first；planId 指纹包含选书。`beginGuidedReading` 在建 GuidedBookReader 前生成 rule-only decision + 计划第 1 步 + run step（失败则改自由翻读/toast，不无决策放行），guided_reading 证据完整归入 evidenceIds；完成沿用“走完全部任务即活动完成”并如实写独立/提示数量与“不等于全部独立掌握”；切自由翻读/退出写 interrupted，自由翻读不建 decision 且不计入 outcome，完成后切自由不降级；“再读一次”不新开 decision（已断言）。独立听词点图仍不进链。
+- Phase B-1（架构方案 v2.0）：新增 `conceptGraph.ts`（ADR 0007）：`Concept`/`ConceptRelation`/`ConceptSourceRef`/`LearningGoal`；统一 ID 规范 v1 沿用 word/sentence/reading 前缀，legacy 裸 ID 可唯一解析、不重写旧存储；`buildConceptGraph` 从课程包确定性生成 77 概念/44 关系（23 prerequisite/21 related）/12 目标，全部概念与关系带来源+版本，全部 rationale 标“非研究验证”；先修（词→句、词→共读页仅题干/正确项、同书 pageIndex 升序页序）与同主题 related 均标 curriculum_derived/recommended；目标来源按本单元活动过滤；`validateConceptGraph` + 拓扑/传递先修/学习目标查询；坏图/先修环/重复先修边拒绝。当前为纯派生层，尚未接决策/计划/KnowledgeAnalysis/VoiceScript/Agent/UI。
 
 缺口 / 优化：
 
@@ -56,7 +57,7 @@
 2. **重规划执行只覆盖导学两类策略（A-2b）。** 已能真实进入“先看示范”/重复导学、记录预算，并在两候选时让模型受约束选择/服务端重验；家长暂停/网络失败已接建议层；但 live 仍只给建议、`pause_and_resume` 不强制锁开始，`repeatCounts` 只按 30 分钟全局窗口，`parentSkipped` 与 planned 策略（shorten_sentence/二选一/家长协助等）尚未接线；教学总控仍不会在会话内即时改策略，证据仍只驱动下一次独立决策。
 3. **模型候选范围仍窄。** 家长点“实时/导学”时用户模式是硬约束；基础决策仍只在需要再复习且存在多个合法活动时出现多候选；`change_strategy` 目前只在 guided 的 show_visual_example/repeat_same_prompt 两候选且已配置时由模型受约束选择。新内容、跨模式、难度升阶及 live 重规划仍由规则决定。这是有意的安全边界，不是完整自主总控。
 4. **重规划执行仍不完整（A-2b）。** 导学已能执行 show_visual_example/repeat_same_prompt、按 usage 预算回退、在候选内受约束选择并复用 `/api/teaching/choose` 重验；家长暂停/网络失败已接建议，但 parentSkipped 未接；没有 `/api/teaching/replan` 独立端点/统一 Agent 重规划服务，服务端不重跑触发信号/注册表（仅白名单+既有活动校验），实时课不自动执行；没有 daily time / 时段 / 教材范围等完整家长限制。
-5. **无先修关系与 LessonState。** 课程顺序由课程包和进度决定，没有 `ConceptRelation` 先修图、课时状态机或目标优先级队列。
+5. **先修图已有纯派生层，但尚未接入教学调度/门控；无 LessonState。** B-1 已生成 `ConceptRelation` 先修/关联边、`ConceptSourceRef` 来源与 `LearningGoal` 映射（文本启发式、非研究验证、英文整词、干扰项已排除）；但 `decideNextTeachingAction`/LessonPlan 仍不校验先修，不阻止未满足先修的活动；没有课时状态机或目标优先级队列，也没有知识分析 UI/Agent。
 6. **无人工干预/回放界面。** 家长可看到证据、知识点状态和最近 3 个 Run 时间线，但不能标记“代答/不认真”、回放完整决策链、手工跳过/调整下一步或编辑策略。
 
 ## 5. Phase 3 核对
@@ -78,14 +79,14 @@
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 415 通过；`npm run test:ui` 93 通过；构建通过（单 JS 分块约 663KB 非阻断）。
-- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、实时沉默/talk失败建议及清零、TXT/Markdown 导入安全、备份事务、声音守护、月龄规则、旧数据迁移等。
+- 当前本地结果：`npm test` 421 通过；`npm run test:ui` 93 通过；构建通过（单 JS 分块约 663KB 非阻断）。
+- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、实时沉默/talk失败建议及清零、TXT/Markdown 导入安全、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 
 ## 8. 建议的后续顺序（按实施方案依赖）
 
-1. **A-2b/A-3 剩余边界：** live 重规划执行/parentSkipped/暂停锁定；独立听词点图是否建模为课程活动/证据（目前是练习工具）；绘本“再读一次”是否新开 attempt；之后进入 Phase B（先修关系/知识分析/Agent 职责）。
-2. **Phase 2 扩展：先修关系与人工回放/干预。** 建 `ConceptRelation` 先修图和目标优先级；家长可回放决策链、标记“代答/不认真”或人工调整下一步，同时保留审计。
+1. **Phase B-2 知识分析与 Agent 职责：** 基于 B-1 概念图实现 `KnowledgeAnalysis` / `VoiceScript` Schema、Knowledge Analyst / Voice Script Agent（规则模板回退）、`AgentRun`/promptVersion/sourceRefs/置信度、家长知识解析界面；Agent 不得写学习状态；先修图仍不用于调度/掌握门控，除非另有验证。
+2. **A-2b/A-3 剩余边界：** live 重规划执行/parentSkipped/暂停锁定；独立听词点图是否建模为课程活动/证据（目前是练习工具）；绘本“再读一次”是否新开 attempt；人工回放/干预。
 3. **Phase 3：PDF 文本提取与审核预览。** 先做有授权 PDF 的文本、页码保留、导入任务状态、家长确认/修正；随后做 OCR、EPUB、DOCX 与索引。不要先做 OCR 再补解析可靠性。
 4. **Phase 4：先写 ADR 选型，再实现服务端档案。** 数据库/对象存储、家庭/学生权限模型、事件幂等、离线队列、删除/导出审计；未完成前不宣称跨设备。
 5. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 663KB 主 chunk。

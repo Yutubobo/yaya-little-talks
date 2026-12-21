@@ -162,7 +162,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `shared/tutorService.mjs` 的 `runTeachingChoiceTurn` 使用 `PLANNER_MODEL`，系统提示声明候选文字是不可信数据，模型只能输出候选 ID；`normalizeTeachingChoice` 拒绝候选外 ID、非 JSON 或不完整结果。上游失败、超时、非法输出统一安全回退到规则首选 `c1`，没有分歧时不调用模型。
 - `TeachingDecision` 的决策日志新增可选 `selection`：`mode`（`rule-only / model / fallback`）、`candidateIds`、`chosenCandidateId`、`promptVersion`、`model`、`fallbackReason`，随已有备份保存。浏览器回归验证模型选择真正改变导学活动，以及非法模型返回会回退。
 - 新增限流：Node `12/分钟`、Netlify `teaching-choose` 规则 `12/分钟`、Cloudflare `YAYA_TEACHING_CHOICE_LIMITER` `12/分钟`；同样受访问口令、同源和错误脱敏约束。
-- 边界：当前模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；LessonPlan 已是单课建议计划并会记录实际结果，但没有会话内重规划、长期多课规划或先修图。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
+- 边界（当时）：模型只在“多个合法复习候选”时参与，实时/新内容通常是单候选规则直出；LessonPlan 是单课建议计划并记录实际结果。后续已补会话内重规划（§18）、绘本共读接入（§19）与纯派生概念图（§20，未接调度/门控）；长期多课规划仍缺。完整差距核对见 [`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)。
 
 ### 15. 知识点 FSRS 复习排期与下一课 LessonPlan（本轮）
 
@@ -182,7 +182,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 侧栏「下一课计划」新增「计划调整说明」与可展开的“查看计划变化”；计划历史纳入备份导出、校验和事务式导入，旧备份没有该字段时仍兼容。
 - 浏览器端到端覆盖了“独立找对 2 / 3 → 未达标 → 点再练一次 → 3 / 3 → 同一 outcome 升级为 completed”、导学中刷新/切换入口/模式回写 interrupted、已完成 live 再进立刻结束不冒充 completed 等真实流程。
 - 已知边界：实时课候选每轮最多 5 句（`unseen.slice(0,5)`），内置实时活动有 6 句，因此首次实时 attempt 最多听 5/6、通常只能记 `interrupted`；第二轮补齐剩余句使课堂进度完成时，如果本次新增 exposure 未覆盖全部 6 句，仍按“本次”口径记 `interrupted`，不会把历史完成冒充为本次完成。计划对比会检测第一步之外共同步骤的顺序变化；但本机数据仍是单设备 localStorage，无账号/云同步。
-- 仍然未完成：结果用于计划对比与执行时间线，尚未驱动跨轮会话内重规划；没有长期多课计划、目标优先级队列、先修图或人工干预/回放；outcome 不是独立的学习效果评估。
+- 当时仍缺：结果用于计划对比与执行时间线，尚未驱动跨轮会话内重规划；没有长期多课计划、目标优先级队列、先修图或人工干预/回放；outcome 不是独立的学习效果评估。后续已补会话内重规划（§18）与纯派生概念图（§20，未接调度/门控）；长期多课与人工干预仍缺。
 
 ### 17. Phase A-1 执行闭环：LessonPlanRun、证据 ID 与家长时间线
 
@@ -212,6 +212,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 切“自由翻读”、点退出绘本在完成前外出都会回写 `interrupted`；自由翻读不创建 decision，不计入 guided_reading outcome；完成后切自由不会把 completed 降级。
 - 新增 `preferredActivityKey`：只在当前模式池内的适龄活动生效；无效/不匹配回原规则。**家长选书是显式顺序例外**：选定绘本覆盖 needs_review/due 概念时按 review-needs/review-due 记录；未覆盖的复习概念仍保留在计划 criteria 中（不再写 must-first），不视为已复习；planId 指纹包含选书。计划/候选不会越出 guided_reading 池。
 - 边界：独立听词点图仍是练习工具，不进 decision/plan/run；绘本“再读一次”不新开 decision；引导共读为规则直出，不调用模型；若计划有后续步骤，完成后下一步 ready 但不自动开始；年龄/限制导致无法开始引导时会 toast 并改自由翻读，不会只记证据却没有 decision。
+
+### 20. Phase B-1：统一概念模型、先修关系与学习目标映射
+
+- 新增 ADR [`0007-concept-graph.md`](docs/adr/0007-concept-graph.md) 与 `src/lib/conceptGraph.ts`：`Concept`（word/sentence/reading）、`ConceptRelation`、`ConceptSourceRef`、`LearningGoal` 与 `ConceptGraph`。
+- **统一概念 ID 规范 v1**：沿用现有 `word:` / `sentence:` / `reading:` 规范 ID，不重写证据/知识状态/决策/计划/run 存储；`legacyIds` 记裸 optionId/sentenceId/`bookSlug:pageIndex`，`resolveConceptId` 只解析规范或唯一别名（歧义/未知返回 null，不猜），`normalizeConceptIds` 返回迁移结果与 unresolved。
+- `buildConceptGraph(course)` 从课程包确定性派生（不调模型/不写存储/不改掌握）：当前内置包 77 个概念（18 word / 48 sentence / 11 reading）、44 条关系（23 prerequisite / 21 related）、12 个学习目标；每个概念/关系均带课程来源（documentId、chunkId、page?、quoteHash）与 version。学习目标来源只取**本单元活动**的 chunk（共享词不会把别的单元来源带进来）；关系来源合并两端全部/每次出现来源。
+- 先修边：句子包含目标词→word→sentence；共读页**题干/正确选项**包含目标词→word→reading（**干扰项不参与**，内置包只剩 `word:water→reading:bathtub-safari:2` 一条）；同绘本页按 pageIndex 升序→前页→后页（反序不倒置、同页不连）；同主题单元词汇建立 `related`（不冒充先后）。全部标 `curriculum_derived` / `recommended`，且全部 rationale 注明“非研究验证”。
+- `validateConceptGraph` 校验来源、端点、自连、重复、目标引用与 prerequisite 无环；`conceptTopologicalOrder` 有环返回 null；`prerequisitesOf` 去重依赖优先；`conceptsForGoal` / `goalsForConcept` 双向查询。
+- 边界：当前是**纯派生基础层**，尚未接入 `decideNextTeachingAction`/LessonPlan/知识分析 UI/Agent；先修是文本启发式而非认知科学验证；仅英文整词匹配；无持久化/可编辑图；未接 Phase C 教材来源。下一片 B-2：KnowledgeAnalysis / VoiceScript Schema、Knowledge Analyst / Voice Script Agent、AgentRun 与家长知识解析界面。
 
 ## 功能使用说明
 
