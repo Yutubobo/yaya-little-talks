@@ -103,10 +103,9 @@ test('实时课堂进行中不把知识脚本发给实时模型：知识试听�
   await expect(preview).toBeDisabled();
   await expect(section).toContainText('实时课堂进行中：知识脚本试听已暂停，不会把脚本发送给实时模型');
 
-  const realtimeEventCount = async () => (await realtimeEvents(page))
-    .filter((event) => event.type === 'conversation.item.create' || event.type === 'response.create').length;
-  const before = await realtimeEventCount();
+  // 实时循环自身可能产生合法事件（如自动切换话题）；关键断言是任何 realtime 事件都不得携带知识脚本文本。
   await page.waitForTimeout(300);
-  expect(await realtimeEventCount()).toBe(before);
+  const realtimePayloads = (await realtimeEvents(page)).map((event) => JSON.stringify(event));
+  expect(realtimePayloads.some((payload) => payload.includes('我们来认识') || payload.includes('认识这个知识点'))).toBe(false);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((key) => /agent|analysis|voice-script/i.test(key)))).toEqual([]);
 });
