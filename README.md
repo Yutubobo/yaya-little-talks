@@ -434,7 +434,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **家长学习目标**：新增 [`learningGoal.ts`](src/lib/learningGoal.ts)（`yaya-parent-goal-v1`，仅一个目标）；设置页“学习报告”区可选当前课程 12 个目标或“自动”；`teachingOrchestrator`/`lessonPlan` 增加 `preferredGoalId/preferredGoalConceptIds`，**只调整自然顺序**——`needs_review → 到期复习 → 目标自然顺序`，不越过月龄/模式/家长选书，模型仍从合法候选选择；计划指纹包含目标；切换/导入后无效目标自动清除。
   - 备份新增可选 `parentGoal`（校验往返；旧备份清除旧目标）；清空学习记录保留目标，清空全部本机数据一并删除。
 - **学习报告 UI**：设置页“学习报告”区展示阶段事实、评估汇总（证据较充分/正在积累/需要再复习/已接触）、薄弱点、复习建议、下一步（可定位 activityKey）、评估依据原始证据 ID；空态不伪造结论；顶部可选“本阶段学习目标”（适用性按真实规则：适龄且未完成活动与目标概念有交集；无适龄覆盖/活动全完成会标注暂不生效）。
-- 测试：`learningReport.test` 3（只读/计数/薄弱点/复习/下一步、无证据、目标优先且不越过复习）、`learningGoal.test` 1、`backup.test` parentGoal 往返/替换/坏数据、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新保留→备份导出）；`v1DataSafety` 清空保留 parentGoal。**Node 480、UI 115（3.5m）、build 主 JS 733.28KB（index-DcbQpr1r.js 733,282B）**。
+- 测试：`learningReport.test` 3（只读/计数/薄弱点/复习/下一步、无证据、目标优先且不越过复习）、`learningGoal.test` 1、`backup.test` parentGoal 往返/替换/坏数据、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新保留→备份导出）；`v1DataSafety` 清空保留 parentGoal。**Node 480、UI 115（3.7m）、build 主 JS 733.28KB（index-DcbQpr1r.js 733,282B）**；CI [run 57](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51199660828) success（`f80bb60`）。
 - 边界：仍无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、`objectiveId` 未改为目标 ID；报告不导出 PDF；10 步 E2E 是模拟/本机自动化，**真实百炼/真机/公网未验收**；B4/C/E/D/F 仍待。
 
 ## 功能使用说明

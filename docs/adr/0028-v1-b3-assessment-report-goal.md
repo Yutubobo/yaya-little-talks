@@ -69,7 +69,7 @@
   - 适用性一致性：23 月选 `goal:unit-25-dressing`（无适龄概念覆盖）→ 标注“暂不生效”且下一步不变；选 `goal:unit-25-bath`（月龄外但与适龄活动共享概念）→ 不标“暂不生效”、实际改为适龄的 meals 活动（标注与行为一致）。
 - `tests/v1LearningLoop.spec.ts`（1）十步自动化 E2E：进入 → 内置课程/当前单元 → 下一课计划 3 步 → 导学（milk/water/mouth 独立完成）→ outcome completed/evidenceIds → 规则评估 `正在积累 3`/独立理解命中 3/薄弱点 3/下一步/证据引用 → 刷新后报告仍在 → 导出备份含 evidence/classroom/lessonPlanRuns。
   - 这是模拟/本机自动化 E2E，**不是真实设备/真实百炼验收**。
-- 既有 v1DataSafety 清空学习记忆保留 parentGoal 断言；Node **480** pass；Playwright **115** pass（3.5m）；build 主 JS **733,282 B（733.28KB，index-DcbQpr1r.js）**。
+- 既有 v1DataSafety 清空学习记忆保留 parentGoal 断言；Node **480** pass；Playwright **115** pass（3.7m）；build 主 JS **733,282 B（733.28KB，index-DcbQpr1r.js）**；CI [run 57](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51199660828) success（`f80bb60`）。
 - 真实百炼/真实设备/公网/合规未验收；P1-6 的规则版已补，但真实 LLM 评估/真实儿童校准仍未做。
 
 ## 边界/残余

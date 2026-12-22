@@ -339,7 +339,7 @@
 - P1-6 规则版，ADR 0028：新增 `learningReport.ts`（`buildAssessmentResult`/`buildLearningReport`；只读派生、不写证据/不调模型；阶段窗口、评估汇总、薄弱点、FSRS 复习建议、下一步、证据 ID、caveat）；无证据不贴标签；报告 `now` 用真实当前时间（修挂载时 `clockNow` 导致新证据被 7 天窗口排除的问题）。
 - 家长目标：`learningGoal.ts`（`yaya-parent-goal-v1`）与设置页选择（自动 + 12 个 goals）；`teachingOrchestrator`/`lessonPlan` 增加 `preferredGoalId/preferredGoalConceptIds`，只在 `needs_review → 到期复习 → 自然顺序` 的最后一步偏好目标活动，不越过月龄/模式/家长选书；计划指纹包含目标；无效目标自动清除；备份可选 `parentGoal`（旧备份清除旧目标）；清空学习保留、全清删除。
 - 学习报告 UI：阶段事实/评估汇总/薄弱点/复习建议/下一步/评估依据；下一步 `li data-activity-key` 可追溯。
-- 测试：`learningReport.test` 3、`learningGoal.test` 1、`backup.test` parentGoal 1、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新→备份导出）；`v1DataSafety` 清空保留 parentGoal。Node **480**、UI **115**（3.5m）、build **733.28KB（index-DcbQpr1r.js 733,282B）**。
+- 测试：`learningReport.test` 3、`learningGoal.test` 1、`backup.test` parentGoal 1、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新→备份导出）；`v1DataSafety` 清空保留 parentGoal。Node **480**、UI **115**（3.7m）、build **733.28KB（index-DcbQpr1r.js 733,282B）**；CI run 57 success（`f80bb60`）。
 - 边界：无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、objectiveId 未改；无报告导出 PDF；十步 E2E 为本机模拟自动化，真实百炼/真机/公网未验收；B4/C/E/D/F 仍待。
 
 ## 3. 仍然必须诚实说明的边界
