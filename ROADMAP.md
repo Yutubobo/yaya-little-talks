@@ -312,6 +312,13 @@
 - 复核后加固：migrate 无账本仅首次/空库（0008 在 0005–0007 后、0009 只加 CHECK）；bootstrap 拒 CHANGE_ME/短密码；verify 断言 app 非 superuser/BYPASSRLS/worker 非 superuser；backup `.tmp`+`pg_restore -l` 后改名；restore 先预检/失败提示 dropdb；smoke loopback guard+新建角色回收+连跑两次通过；遗留 3 匿名卷已清理；pg-protocol CVE 提示。
 - 边界：**基础设施包 + 真实 PG 验证，不是云档案上线**；无真实同步 API/OIDC/连接池事务/常驻 Worker/真实 OSS 或本地磁盘对象存储适配器/签名 URL；App 仍 localStorage；单机无 HA/PITR、备份未加密、镜像未固定 digest、`.env` 文件密钥、Docker Hub 国内可能需镜像；无真实数据/合规/顶层 LICENSE。Node 467、UI 102、build 主 JS 约 711.91KB（pg 不进 bundle）。下一片：本地 pg 连接/事务层→本地同步 API→常驻 Worker→本地对象存储→登录，等笔记本到位后迁移部署。
 
+### AL. V1.0 单设备收尾：阶段 A 现状审计与范围冻结（2026-12-22）
+
+- 读取用户最新方案（V1.0 单设备收尾与轻量多 Agent），做 3 个只读独立审计（主流程/数据、Agent/模型、安全隐私），回到源码复核；交付 `docs/release/v1.0-current-state.md`、`v1.0-blockers.md`、`v1.0-acceptance-matrix.md`。
+- 基线：HEAD aa572ac；Node 467 pass、Playwright 102（CI run 52 success）、build 711.91KB；真实百炼/设备/公网未验收。
+- 结论：本地单设备无已证实 P0；P1：证据 600 条截断抹掉 KnowledgeState/FSRS、实时 exposure 未验播放完成（播放被拦仍记）、清空学习记忆不完整/无全量删除、全播完后跳过 classroom 已 completed、保存失败静默/旧备份部分合并、无 AssessmentResult/学习报告/家长目标；条件性公网 P0：CF 路径限流绕过、无口令开放、占位管理员密码；LAN 默认 0.0.0.0。
+- 阶段 A 后顺序：B1 数据正确性 → B2 播放/跳过 → B4 启动交互 → B3 报告/评估/目标 → C Agent 规范化 → E 安全隐私 → D/F 验收与发布文档；V2 多设备/Worker/复杂多 Agent 继续暂缓且 V1.0 不依赖。当前不能宣称 V1.0 已收尾。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。

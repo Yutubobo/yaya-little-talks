@@ -396,6 +396,13 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **复核后加固**：`migrate.sh` 无账本、仅空库首次（重跑 0001 会失败；0008 需在 0005–0007 后、0009 只加 CHECK）；`bootstrap` 拒绝 `CHANGE_ME_*`/短密码；`verify` 断言 app 非 superuser/BYPASSRLS、worker 非 superuser；`backup` 先 `.tmp`+`pg_restore -l` 校验再改名；`restore` 先归档预检、失败提示 `dropdb` 半恢复库；`postgres-smoke` 仅 loopback、改集群级角色但记录并回收新建角色（同容器连跑两次通过）、残留 3 个匿名卷已清理；`pg-protocol@1.16.1` 的 CVE-2026-142201 无修复版提示（连接参数仅本地 `.env`，后续不得让不可信输入影响 database/application_name）。
 - **仍未实现/不能宣称上线**：真实同步 API/OIDC/连接池事务适配、常驻 Worker/调度、真实 OSS/本地磁盘对象存储适配器、签名 URL/孤儿清理、pgvector/缓存/备份到期；App 仍只用 localStorage；单机无 HA/PITR、备份未加密、镜像未固定 digest、`.env` 文件密钥、Docker Hub 国内拉取可能需镜像；无真实儿童数据/合规评审/顶层 LICENSE。Node 467、UI 102、build 主 JS 约 711.91KB；`pg` 不进 App bundle。
 
+### 40. V1.0 单设备收尾：阶段 A 现状审计（2026-12-22）
+
+- 用户指定最新方案：《Yaya Little Talks V1.0 单设备收尾与轻量多 Agent 实施方案》（2026-12-22，本机文件）→ 本仓按单设备 V1.0 范围冻结，先审计再修阻塞，不把多设备同步/完整 Worker/复杂多 Agent 作为发布前置。
+- 审计交付：[`docs/release/v1.0-current-state.md`](docs/release/v1.0-current-state.md)、[`v1.0-blockers.md`](docs/release/v1.0-blockers.md)、[`v1.0-acceptance-matrix.md`](docs/release/v1.0-acceptance-matrix.md)。基线 HEAD `aa572ac`；Node 467 pass、Playwright 102（CI run 52）、build 711.91KB。
+- 结论：本地单设备**无已证实 P0**；但 10 步闭环尚未完整（缺家长目标、AssessmentResult/学习报告），并有 P1 数据正确性（600 条证据截断抹状态、播放未完成仍记 exposure、清空不完整、全播完后跳过 classroom 已推进、保存失败静默/旧备份部分合并）；条件性公网 P0（Cloudflare 路径限流绕过、未设口令开放、占位管理员密码）与 LAN 默认监听须在手机外网访问前修。**不能宣称 V1.0 已收尾或真实设备/百炼已验收。**
+- 后续按 blockers 顺序：B1 数据正确性 → B2 播放/跳过一致性 → B4 启动交互 → B3 学习报告/评估/目标 → C Agent 规范化 → E 安全隐私 → D/F 验收记录与发布文档。真实设备/模型项未执行前全部标“未验收”。
+
 ## 功能使用说明
 
 ### 教材与课程包
