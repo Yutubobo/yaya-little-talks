@@ -276,7 +276,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 删除：`queued→running→completed|failed`，失败可恢复；manifest 五步 `database_rows → object_storage → vector_index → cache → backup_retention`；执行前校验步骤完整；对象/向量/缓存失败或 verifyCleanup 残留/畸形不 completed；备份仅按 retentionDays 调度（scheduled，不立即物理删除）；completed 重跑幂等；`family` 仅 admin/service、`student` 受白名单、`consent` 仅 admin/service（不旁路撤销）；**`document/asset` 自 §27/D-4a 起强制 ownership resolver**；跨家庭拒绝；审计 requested/failed/completed（只数量/check）。
 - 导出：admin/parent/service，受限 parent 白名单；过期/无效 expiresAt 任务 failed 不写对象；payload 仅允许学生；递归查 `familyId/family_id` 跨家庭泄漏 fail-closed 不写对象；checksum/bytes/expiry、writer 返回 bytes 必须等于正文 UTF-8 长度否则 failed；writer 失败 failed（安全摘要，不回显原始错误/正文）；审计 requested/completed/failed；completed 重跑幂等。
 - 同意撤销：先家庭级 manage_consent 资格校验再读 consent（跨家庭不泄露存在性）；学生级白名单外与不存在统一 INVALID_EVENT；家庭级仅 admin/service；`revokedAt` → 审计 → follow-up targets（自动补 studentId 供白名单）建/执行删除；失败 errors+failed job 不伪造完成；重复撤销幂等。
-- 边界：无真实 DB 事务/对象存储/孤儿对象枚举/向量/缓存/备份/Worker/队列/定时重试/审计链/API；`deletion_jobs`/`export_jobs` SQL 表未接内存 job；`verifyCleanup` 依赖适配器；残留失败后重试只再 verify（需人工清理或按旧 manifest 重放）；consent 撤销与 follow-up 清理非原子，已撤销后重复调用不会自动重试 failed deletion；返回 auditEntries 未合并 follow-up 审计；scanForeignFamily 只识别字符串 familyId/family_id；execute 不重新认证 actor（job 须来自可信 Worker/DB）；**document/asset 删除自 D-4a 起强制服务端 ownership resolver（见 §27）；真实 DB 归属适配器仍待 D-4**；无真实云端/恢复演练/合规验收。
+- 边界：无真实 DB 事务/对象存储/孤儿对象枚举/向量/缓存/备份/Worker/队列/定时重试/审计链/API；`deletion_jobs`/`export_jobs` SQL 表未接内存 job；`verifyCleanup` 依赖适配器；残留失败后重试只再 verify（需人工清理或按旧 manifest 重放）；consent 撤销与 follow-up 清理非原子，已撤销后重复调用不会自动重试 failed deletion；返回 auditEntries 未合并 follow-up 审计；scanForeignFamily 只识别字符串 familyId/family_id；execute 不重新认证 actor（job 须来自可信 Worker/DB）；**document/asset 删除自 D-4a 起强制服务端 ownership resolver（见 §27）；D-4b 已提供可选 0003 + SQL resolver（§28，PGlite 本地验证；未执行迁移/未回填/未部署/未接 API）**；无真实云端/恢复演练/合规验收。
 
 ### 27. Phase D-4a：document/asset 删除目标的服务端归属解析强制
 
@@ -284,7 +284,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `createDeletionJob` 删除 `document`/`asset` 现在**必须**传 `ownership`（缺 resolver 即使 admin 也 `ARCHIVE_INVALID_EVENT`）；先家庭级 delete 资格校验再解析，解析归属 `studentId` 非空须过 `actorCan(...,'delete')`（受限 parent 仅白名单，越权/不存在统一 `ARCHIVE_INVALID_EVENT`），`studentId:null` 仅 admin/service（其他身份统一 INVALID_EVENT）；声明 `studentId` 与真实归属不一致拒绝；自定义 resolver 返回 undefined/缺字段比照归属无效；manifest 回填服务端解析值，不采信自报。
 - `authorizeDeletion` 直接调用不再接受 document/asset（关闭 D-3 的直接旁路）；`revokeConsentAndPurge` 接受并透传 `ownership`，consent 的 asset follow-up 按真实归属校验。
 - 测试：`archiveOwnership.test.mjs` 1 项 + `archiveLifecycle.test.mjs` 4 项更新（自报 a1 删 a2、缺 resolver、无归属家庭资源、consent follow-up）。
-- 边界：**只有接口 + 内存解析器 + 编排强制；无真实 DB 归属查询/API/schema 变更/UI/App 接入**。D-1 现有 `textbook_documents`/`content_assets` 只有 family_id/document_id、**没有 student_id 归属列**；真实 DB resolver 在 D-4 需 schema 归属列或归属推导；在那之前真实 document/asset 仅 admin/service 可删（无声明），有学生归属的 media-consent follow-up 因 consent.studentId 自动补充与 owner=null 不一致，**parent 与 admin 都会失败进入 errors（不伪造完成）**。不解决 student target 的存在性 oracle；resolver 异常上抛。
+- 边界：**D-4a 本身只有接口 + 内存解析器 + 编排强制；无真实 DB 归属查询/API/UI/App 接入**（D-4b 另以可选 `0003_archive_ownership.sql` + SQL resolver 增补，见 §28）。D-1 基础 `textbook_documents`/`content_assets` 仍没有 `student_id` 归属列（0003 为可选迁移、未回填/未部署）；未执行 0003 时真实 document/asset 仅 admin/service 可删（无声明），有学生归属的 media-consent follow-up 因 consent.studentId 自动补充与 owner=null 不一致，**parent 与 admin 都会失败进入 errors（不伪造完成）**。不解决 student target 的存在性 oracle；resolver 异常上抛。
+
+### 28. Phase D-4b：SQL 归属列迁移与真实数据库归属解析器（PGlite 验证）
+
+- 新增 ADR [`0015-archive-ownership-sql.md`](docs/adr/0015-archive-ownership-sql.md)、可选迁移 [`0003_archive_ownership.sql`](docs/backend/0003_archive_ownership.sql)、`archiveOwnershipSql.ts`、`tests/archiveOwnershipSql.test.mjs`（2 项，PGlite）。
+- 0003：`textbook_documents`/`content_assets` 增加可空 `student_id`（NULL=家庭级）；复合 FK `(family_id, student_id) → students(family_id, student_id)`，`on delete set null (student_id)`（删除学生只清归属、保留 family_id，不级联删内容）；索引；可重复执行；**不新增表/策略，RLS 不变**（family 级表，0002 表级 GRANT 自动覆盖列）。
+- `createSqlArchiveOwnershipResolver(client)`：最小 `ArchiveSqlClient.query` 接口（PGlite/pg 兼容，不 import 驱动）；document/asset 按 family+id 读取 `student_id`，排除 `deleted`/`deleted_at`（pending_delete 仍可解析）；行缺失/跨家庭 → null；非法归属抛 `ARCHIVE_INVALID_EVENT`。
+- PGlite 联调：复合 FK 拒跨家庭/不存在学生、删学生只清 student_id、重复执行幂等；真实 DB 归属解析 a1/a2/null/pending/deleted/跨家庭；受限 parent 用 SQL resolver 自报 a1 删 a2 被拒、a1 允许、owner=null 非 admin 统一 INVALID_EVENT；adminB 只读 family-b，跨家庭删除在解析前 FORBIDDEN。
+- 边界：**可选迁移/解析器 + PGlite 本地验证；无真实云 DB/连接池/部署、无 API/Worker/队列、无 UI/App 接入**；既有 document/asset 未回填 `student_id`、无写入入口/触发器/导入校验；未执行 0003 时 SQL resolver 不可用；parent 可经现有 family_parent_insert/update 写本家庭 `student_id`（复合 FK 限制同家庭）；**后果：受限 parent 可先把 a2 资源的 student_id 改成白名单 a1，再经 createDeletionJob 通过归属校验删除——当前无列级 UPDATE 限制/触发器；D-4 API 接入前必须用列级 UPDATE 限制、触发器或受控 RPC 解决**；owner=null 的 student-consent follow-up 仍失败（errors）；BYPASSRLS Worker 需依赖 actor/job 可信；未做真实 Postgres 角色/连接池验收。
 
 ## 功能使用说明
 

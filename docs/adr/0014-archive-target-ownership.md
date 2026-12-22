@@ -4,6 +4,7 @@
 - 日期：2026-12-22
 - 基线：`fe9453d`
 - 前置：ADR 0013（D-3 生命周期）
+- 续篇：ADR 0015（D-4b 通过可选迁移 `0003_archive_ownership.sql` 为 document/asset 增补 `student_id` 列与 SQL 解析器；基础 0001 仍无该列，未回填/未部署）
 
 ## 背景
 
@@ -22,11 +23,11 @@
    - resolver 返回的 `ownership.studentId` 必须是 `null` 或合法 `isArchiveId`；自定义 resolver 返回 `undefined`/缺字段视为归属无效并 `ARCHIVE_INVALID_EVENT`（不能把 `undefined` 当成 owner=null 放宽给 parent）。
    - `authorizeDeletion` 不再接受 document/asset（直接调用一律 `ARCHIVE_INVALID_EVENT`）；它们只能走 `createDeletionJob` + resolver，关闭 D-3 probe 的直接旁路。
    - `revokeConsentAndPurge` 新增可选 `ownership` 并透传给 follow-up `createDeletionJob`；media consent 的 asset target 必须按真实归属校验（consent studentId 自动补充仍会与解析值比对，不一致即拒绝）。
-3. **D-1 Schema 现状限制（必须诚实披露）**：当前 `docs/backend/0001_cloud_archive.sql` 的 `textbook_documents` 与 `content_assets` 只有 `family_id`/`document_id`，**没有 `student_id` 归属列**。真实 DB 归属适配器若不新增/推导归属关系，只能返回 `studentId:null` → 按本决策仅 admin/service 可删除 document/asset，且 **有学生归属的 media consent follow-up 会因撤销层自动补的 consent.studentId 与 owner=null 不一致而被拒绝（parent 与 admin 都失败，进入 errors/不伪造完成）**；只有直接以**无 studentId 声明**的 document/asset target 由 admin/service 删除才可成功，或由 Worker/带归属解析的适配器处理。不能声称已实现按学生归属的真实 DB 查询。本轮只提供接口 + 内存解析器 + 编排强制；D-4 需要：
+3. **D-1 Schema 现状限制（必须诚实披露）**：当前 `docs/backend/0001_cloud_archive.sql` 的 `textbook_documents` 与 `content_assets` 只有 `family_id`/`document_id`，**没有 `student_id` 归属列**（D-4b 通过**可选** `0003_archive_ownership.sql` 增补，见 ADR 0015；未回填/未部署）。真实 DB 归属适配器若不新增/推导归属关系，只能返回 `studentId:null` → 按本决策仅 admin/service 可删除 document/asset，且 **有学生归属的 media consent follow-up 会因撤销层自动补的 consent.studentId 与 owner=null 不一致而被拒绝（parent 与 admin 都失败，进入 errors/不伪造完成）**；只有直接以**无 studentId 声明**的 document/asset target 由 admin/service 删除才可成功，或由 Worker/带归属解析的适配器处理。不能声称已实现按学生归属的真实 DB 查询。本轮只提供接口 + 内存解析器 + 编排强制；D-4 需要：
    - 为 document/asset 增加可验证的学生归属（schema 新增列/关联表，或从来源/consent 关系确定）后，实现 DB 版 resolver；
    - API/Worker 用 DB 查询结果构造 resolver，绝不把请求体 `studentId` 直接传给 resolver/删除任务；
    - 对 D-1 现有 family 级资源，D-4 先保持 admin/service 清理策略并在文档/UI 说明。
-4. **不做**：无真实 SQL 归属查询、无 API、无 schema 变更、无 UI/App 接入；归属表只存在内存中；不改变 D-3 的审计/恢复/清理语义。
+4. **不做（D-4a 本身）**：无真实 SQL 归属查询、无 API、无 schema 变更（**D-4b 另以可选 0003 增补列与 SQL resolver，见 ADR 0015**）、无 UI/App 接入；归属表只存在内存中；不改变 D-3 的审计/恢复/清理语义。
 
 ## 边界
 

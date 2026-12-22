@@ -82,13 +82,15 @@ D-3 已完成（**纯编排 + 内存适配器，无真实云/Worker/API/UI**）�
 
 D-4a 已完成（**纯接口 + 内存归属解析器 + 编排强制；无真实 DB 归属查询/API/schema 变更/UI**）：ADR 0014、`archiveOwnership.ts`；`createDeletionJob` 对 document/asset 强制 `ownership`（缺解析器即使 admin 也拒），先家庭级资格校验再解析，解析归属学生过 `actorCan`（受限 parent 白名单；越权/不存在/owner=null 非 admin 统一 INVALID_EVENT），owner=null 仅 admin/service，自定义 resolver 返回 undefined/缺字段比照归属无效，声明 studentId 与真实归属不一致拒绝，manifest 回填服务端解析值；`authorizeDeletion` 直接调用不再接受 document/asset；`revokeConsentAndPurge` 透传 ownership。测试 1 项 + lifecycle 4 项更新；verifier16 无阻断。**D-1 schema 的 textbook_documents/content_assets 无 student_id 归属列**：真实 DB resolver 需 D-4 schema/归属推导；此前真实 document/asset 仅 admin/service 可删（无声明），有学生归属的 media-consent follow-up 因 consent.studentId 自动补充与 owner=null 不一致，parent 与 admin 都会失败并进入 errors（不伪造完成）。
 
+D-4b 已完成（**可选 SQL 迁移 + SQL 解析器 + PGlite 本地联调；无真实云 DB/API/Worker/UI**）：ADR 0015、`docs/backend/0003_archive_ownership.sql`、`archiveOwnershipSql.ts`、`archiveOwnershipSql.test.mjs` 2 项。0003 为 textbook_documents/content_assets 增加可空 student_id（NULL=家庭级）、复合 FK 防跨家庭/不存在学生、删学生只清 student_id 保留 family_id、幂等、不加表/策略；SQL resolver 按 family+id 读取并为 D-4a ownership 提供真实 DB 来源，PGlite 实测 RLS 下受限 parent a1/a2、owner=null、跨家庭与 createDeletionJob 白名单强制。边界：未执行 0003 则无归属列；既有行未回填/无写入入口/触发器/导入校验；parent 可经现有策略写本家庭 student_id（可先改归属再绕过白名单删除，D-4 API 前需列级 UPDATE 限制/触发器/受控 RPC）；owner=null 的 consent follow-up 仍失败；无真实 Postgres/连接池/Worker/API 验收。verifier17 无阻断；其测试/文档建议已补。
+
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、队列/重试/死信、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
 仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 446 通过；`npm run test:ui` 98 通过；构建通过（主 JS 约 708KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 当前本地结果：`npm test` 448 通过；`npm run test:ui` 98 通过；构建通过（主 JS 约 708KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 
@@ -96,5 +98,5 @@ D-4a 已完成（**纯接口 + 内存归属解析器 + 编排强制；无真实 
 
 1. **Phase C 剩余（C-3）：** 本机活动 sourceRefs 与来源记录已完成；下一步是服务端 ImportJob API/私有对象存储/上传/删除/队列、全文检索与 Tutor 按来源检索、段落级精确来源与逐项修订，随后 OCR/EPUB/DOCX。需要授权 PDF 样例与上传/私有存储/账号方案。
 2. **Phase B 剩余（不阻塞 C）：** 真实 LLM Agent 调用/超时重试/成本与 prompt 注入防护、AgentRun 持久化与评估、Planner/Assessment/Learning Analyst、先修图是否用于调度/门控（需验证）；A-2b/A-3 剩余：live 执行/parentSkipped/暂停锁定、独立听词点图建模、人工回放/干预。
-3. **Phase D 剩余（D-4/实装）：** D-1/D-2/D-3/D-4a 已做 ADR/Schema+RLS/Repository、outbox/同步客户端/flag、导出/删除/撤销/审计编排（内存适配器）、document/asset 删除归属解析强制（接口+内存 resolver；D-1 schema 无 student_id 归属列，真实 DB resolver 待 D-4）；继续真实同步端点+认证/限流/幂等入库、Worker/队列/重试、真实 DB/对象/向量/缓存/备份适配器、pull/多设备合并/冲突、真实云端与恢复演练。需要用户确认托管数据库/对象存储/OIDC/区域/预算并做合规评审；未完成前不宣称云档案/跨设备已完成。
+3. **Phase D 剩余（D-4/实装）：** D-1/D-2/D-3/D-4a/D-4b 已做 ADR/Schema+RLS/Repository、outbox/同步客户端/flag、导出/删除/撤销/审计编排（内存适配器）、document/asset 删除归属解析强制（接口+内存 resolver）、可选 0003 student_id 归属列 + SQL resolver（PGlite 实测）；继续真实同步端点+认证/限流/幂等入库、Worker/队列/重试、真实 DB（含 0003 执行/归属回填/写入授权）/对象/向量/缓存/备份适配器、pull/多设备合并/冲突、真实云端与恢复演练。需要用户确认托管数据库/对象存储/OIDC/区域/预算并做合规评审；未完成前不宣称云档案/跨设备已完成。
 4. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 708KB 主 chunk。

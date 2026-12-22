@@ -209,14 +209,21 @@
 - 导出受限 parent 白名单、过期/无效 expiresAt 任务 failed、跨家庭 familyId 泄漏 fail-closed 不写对象、checksum/bytes/expiry、writer bytes 必须等于正文否则 failed、writer/source 失败 failed（不回显原始错误/正文）、审计无正文、completed 幂等。
 - 同意撤销先资格校验再读 consent（无跨家庭 oracle）；学生级白名单外/不存在统一 INVALID_EVENT；家庭级仅 admin/service；revokedAt + 审计 + follow-up（自动补 studentId）删除；失败 errors + failed job 不伪造完成；重复撤销幂等（已撤销后不自动重试 failed deletion，需 Worker 重跑）。
 - 测试 `archiveLifecycle.test.mjs` 4 项（含 B1 残留审计无 key、B2 删除 target 授权、B3 存在性 oracle、same-now 重试、畸形 verify、过期、writer bytes）；Node 445、UI 98、build 708KB。verifier15 的 3 个阻断已修。
-- 边界：无真实 DB 事务/SDK/孤儿对象枚举/Worker/队列/定时重试/审计链/API/云验收；SQL job 表未接内存 job；consent 撤销与清理非原子；verifyCleanup 依赖适配器；残留失败重试只再 verify（需人工清理/按旧 manifest 重放）；execute 不重新认证 actor；scanForeignFamily 只认字符串字段；**document/asset 删除自 D-4a 起强制服务端 ownership resolver（见 Y）；真实 DB 归属适配器仍待 D-4**。下一片：真实云端 Worker/API 与恢复演练（需账号/合规）或 Phase B 剩余。
+- 边界：无真实 DB 事务/SDK/孤儿对象枚举/Worker/队列/定时重试/审计链/API/云验收；SQL job 表未接内存 job；consent 撤销与清理非原子；verifyCleanup 依赖适配器；残留失败重试只再 verify（需人工清理/按旧 manifest 重放）；execute 不重新认证 actor；scanForeignFamily 只认字符串字段；**document/asset 删除自 D-4a 起强制服务端 ownership resolver（见 Y）；D-4b 已提供可选 0003 + SQL resolver（Z，PGlite 本地验证；未执行迁移/未回填/未部署/未接 API）**。下一片：真实云端 Worker/API 与恢复演练（需账号/合规）或 Phase B 剩余。
 
 ### Y. Phase D-4a：document/asset 删除目标的服务端归属解析强制
 
 - 新增 ADR 0014、`archiveOwnership.ts`：`ArchiveOwnershipResolver` + 内存测试解析器 + `resolveOwnedDeletionTarget`。
 - `createDeletionJob` 对 document/asset 强制 `ownership`（缺解析器即使 admin 也拒）；先家庭级 delete 资格校验再解析；解析归属学生须过 `actorCan`（受限 parent 白名单；越权/不存在统一 INVALID_EVENT）；owner=null 仅 admin/service（其他身份统一 INVALID_EVENT）；resolver 返回 undefined/缺字段比照归属无效；声明 studentId 与真实归属不一致拒绝；manifest 回填服务端解析值；`authorizeDeletion` 直接调用不再接受 document/asset；`revokeConsentAndPurge` 透传 ownership。
 - 测试 `archiveOwnership.test.mjs` 1 项 + lifecycle 4 项更新（自报 a1 删 a2、缺 resolver、无归属家庭资产、consent follow-up）；Node 446、UI 98、build 708KB。
-- 边界：仅接口/内存解析器/编排强制；**无真实 DB 归属查询/API/schema 变更/UI**。D-1 schema 的 textbook_documents/content_assets 无 student_id 列，真实 DB resolver 需 D-4 schema/归属推导；在那之前真实 document/asset 仅 admin/service 可删（无声明），有学生归属的 media-consent follow-up 因 consent.studentId 自动补充与 owner=null 不一致，parent 与 admin 都会失败进入 errors（不伪造完成）；不解决 student target oracle；resolver 异常上抛。下一片：D-4 真实 DB 归属适配/Worker/API，或 Phase A-2b-4 live repeat/parentSkipped、B 剩余。
+- 边界：D-4a 本身仅接口/内存解析器/编排强制；**无真实 DB 归属查询/API/UI**（D-4b 另以可选 0003 + SQL resolver 增补，见 Z）。D-1 基础 schema 的 textbook_documents/content_assets 无 student_id 列（0003 可选、未回填/未部署）；未执行 0003 时真实 document/asset 仅 admin/service 可删（无声明），有学生归属的 media-consent follow-up 因 consent.studentId 自动补充与 owner=null 不一致，parent 与 admin 都会失败进入 errors（不伪造完成）；不解决 student target oracle；resolver 异常上抛。下一片：D-4 真实 DB 归属适配/Worker/API，或 Phase A-2b-4 live repeat/parentSkipped、B 剩余。
+
+### Z. Phase D-4b：SQL 归属列迁移与真实数据库归属解析器（PGlite 验证）
+
+- 新增 ADR 0015、可选迁移 `docs/backend/0003_archive_ownership.sql`、`archiveOwnershipSql.ts`、`archiveOwnershipSql.test.mjs` 2 项（PGlite）。
+- 0003：document/asset 可空 student_id（NULL=家庭级）、复合 FK 防跨家庭/不存在学生、on delete set null(student_id) 保留 family_id、索引、幂等；不新增表/策略，RLS 不变。
+- SQL resolver：最小 query 接口（PGlite/pg 兼容）；document/asset 按 family+id 读 student_id，排除 deleted/deleted_at；行缺失/跨家庭 → null；非法归属抛错；PGlite 实测 RLS 下受限 parent 归属解析 + createDeletionJob 白名单强制/自报 a1 删 a2 拒/owner=null 非 admin 拒/adminB 隔离。
+- 边界：可选迁移/解析器 + PGlite 本地验证；**无真实云 DB/连接池/部署/API/Worker/队列/UI**；不执行 0003 时无归属列；既有行未回填、无写入入口/触发器/导入校验；parent 可经 family_parent_insert/update 写本家庭 student_id，**可先把 a2 资源归属改成白名单 a1 再走删除——D-4 API 前必须加列级 UPDATE 限制/触发器/受控 RPC**；owner=null student-consent follow-up 仍失败；BYPASSRLS Worker 依赖 actor/job 可信；无真实 Postgres 验收。Node 448、UI 98、build 708KB。下一片：D-4 真实 Worker/API/部署与恢复演练（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -244,7 +251,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：446 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：448 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器与 PGlite 联调 2 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
