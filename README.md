@@ -249,6 +249,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 备份：可选 `textbookImportJobs`，导出/严格校验/事务导入；旧备份无字段兼容；坏记录使整份备份拒绝。
 - 边界：无服务端 ImportJob API/私有对象存储/上传/删除原件/队列；无全文检索/向量索引/Tutor 来源检索；无段落级精确活动来源；无旧课程来源回填、无删除课程；不保存 PDF 原件；筛选仅元数据包含匹配；仍不能确认授权归属。
 
+### 24. Phase D-1：云档案 ADR、Postgres Schema/RLS 与 Repository 契约
+
+- 新增 ADR [`0011-cloud-archive.md`](docs/adr/0011-cloud-archive.md)、[`docs/backend/0001_cloud_archive.sql`](docs/backend/0001_cloud_archive.sql)（29 表、82 条 RLS 策略）、[`docs/backend/0002_roles_grants.sql`](docs/backend/0002_roles_grants.sql)（非 owner 应用角色/最小授权/列级 INSERT/禁 TRUNCATE）与 [`docs/backend/README.md`](docs/backend/README.md)。**仅设计/本地验证，未部署任何云服务或账号。**
+- 选型建议：托管 PostgreSQL 15+（供应商/区域/预算待定；后续 pgvector）、私有 S3 兼容对象存储（短期签名 URL/服务端加密，不存二进制）、托管 OIDC 身份（不复用管理口令）；每请求 `SET LOCAL app.user_id`，不信任客户端 family/student；服务端 RLS + 业务层双检。
+- Schema：families/users/family_memberships/students/consents/preferences；29 表全部启用 RLS；`learning_events` 以 `(family,student,eventId)` 幂等、`server_seq` 作同步游标、仅 SELECT+INSERT；`agent_runs`/`model_call_logs` 不存儿童原始媒体；`content_assets` 只存私有 key；`idempotency_keys`、`export_jobs`、`deletion_jobs.manifest`、`audit_logs` 支持后续导出/删除/审计。
+- 权限：family_admin 全能力；parent 可管理教学/教材/同意/导出/发起删除，但家庭资料/成员管理仅 admin；member 只读；child 仅 read + `write_learning` 且**必须显式非空 `student_ids`**（空白名单 deny-all）；parent 的白名单同样限制学生读/写；同意/隐私/幂等仅 admin/parent；客户端无 DELETE 策略（须走 deletion_jobs/维护角色）；export/deletion INSERT 只能 queued/当前用户/空结果字段；`service` 全能力仅用于受控维护角色（BYPASSRLS），RLS 下 archive_app 无 service 写策略；跨家庭引用由复合 FK 拒绝；归档学生不会被 active 过滤锁死，维护角色删除带 import_job 的文档只清 document_id。
+- Repository：`archiveContracts.ts`（角色能力、作用域、事件/Outbox/游标校验、错误码）与 `archiveRepository.ts`（Evidence/Classroom/Course/Decision/ImportJob 接口 + LocalStorage 适配器，复用现有键/迁移/保存；evidence `eventId` 幂等追加；本机仅单一作用域，跨家庭/跨学生明确拒绝）。
+- PGlite（PostgreSQL WASM，devDependency）实际执行迁移并验证：29 表全部 RLS/82 策略；两个家庭互读 0 行、跨家庭 insert/引用拒；parent 白名单限制读/写；child 空白名单 deny-all；member 只读且看不到隐私偏好；客户端 DELETE 0 行且事件不级联；export/deletion 伪造 completed/requested_by/manifest 拒；users 自建/自改、audit 伪造、bootstrap/自封 admin 拒绝；learning_events UPDATE/DELETE 0 行；重复 eventId 拒绝。
+- 边界：**无云部署/账号/OIDC/真实数据库/对象存储/备份 PITR**；无认证中间件、RemoteRepository、同步/IndexedDB outbox、feature flag、导出/删除/撤销 Worker、pgvector、多设备验收；未接入 App（仍 localStorage）；SQL 仅 PGlite 验证，未在真实供应商角色/连接池/合规环境验证；`archive_worker` 未自动创建，`export_jobs` 无学生字段需 D-3 Worker 重验范围；供应商/区域/预算/保留期/儿童隐私法务与最终许可证需用户确认。
+
 ## 功能使用说明
 
 ### 教材与课程包

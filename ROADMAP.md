@@ -183,6 +183,15 @@
 - 备份可选 `textbookImportJobs`：导出/严格校验/事务导入；旧备份无字段兼容；坏记录拒绝整份备份。
 - 测试：`textbookImportSource.test.mjs` 2 项 + `textbookImportJobs.test.mjs` 3 项 + `pdfImport.spec.ts` 扩展（活动来源绑定、记录无正文、刷新/筛选/删除）。边界：仍无服务端 ImportJob/私有存储/上传/删除原件/队列/全文检索/向量/Tutor 来源检索；无段落级精确活动来源/旧课程回填/删除课程；不保存 PDF 原件。下一片：C-3 服务端存储/全文检索需外部账号，或 Phase D ADR。
 
+### V. Phase D-1：云档案 ADR、Postgres Schema/RLS、Repository 契约与本地适配器
+
+- 新增 ADR 0011、`docs/backend/0001_cloud_archive.sql`（29 表/82 条 RLS）、`docs/backend/0002_roles_grants.sql`（非 owner 应用角色/列级 INSERT/禁 TRUNCATE）、`docs/backend/README.md`；**仅设计 + PGlite 本地验证，未部署任何云服务/账号/连接**。
+- 建议托管 PostgreSQL 15+（后续 pgvector，供应商/区域/预算待定）、私有 S3 兼容对象存储（短期签名 URL/服务端加密/只存 key）、托管 OIDC；服务端每请求设置 `app.user_id`，RLS + 业务层双检；不保存儿童原始媒体/完整 prompt。
+- Schema：users/families/memberships/students/consents/preferences；learning_events 幂等 PK + server_seq 游标、仅 SELECT/INSERT、payload 契约 UTF-8 ≤20KB/DB≤30KB；29 表/82 条 RLS；同意/隐私/幂等仅 admin/parent 且受白名单限制；child 必须有非空 `student_ids`（空白名单 deny-all）；客户端无 DELETE 策略；export/deletion INSERT 仅 queued/当前用户/空结果字段；users 认证适配写、客户端只读自己；复合 FK 防跨家庭引用/唯一键投毒。
+- `archiveContracts.ts`：角色能力矩阵（child 仅 read+write_learning、parent 无 manage_members、service 仅受控维护角色语义）、scope/actor 授权、事件/Outbox/游标/幂等键校验、payload UTF-8 ≤20KB 与循环引用防护；`archiveRepository.ts`：五类接口 + LocalStorage 适配器（复用现有键；evidence eventId 幂等且上限 80；无效 draft 明确拒绝；child 只可 append 不能 save；仅单家庭作用域）。
+- PGlite 真实执行 SQL 测试：29 表/82 策略 + 0002 授权；两家庭互读 0 行、跨家庭 insert 与复合 FK 引用拒；parent/child 白名单、child 空白名单 deny-all、member 只读；归档/恢复可用；客户端 DELETE 0 行且事件不级联；export/deletion 伪造 completed/requester/manifest 拒；deletion target 范围/家庭级同意限制；audit 伪造拒；bootstrap/自封 admin 拒；learning_events 不可 UPDATE/DELETE 且不能显式写 server_seq、无 TRUNCATE；维护角色删带 import_job 的文档只清 document_id；重复 eventId 拒绝。
+- 边界：无真实云部署/账号/OIDC/数据库/对象存储/备份 PITR；无认证中间件、RemoteRepository、同步/outbox/feature flag、导出/删除/撤销 Worker、pgvector、多设备/家庭验收；未接入 App（仍 localStorage）；供应商/区域/预算/保留期/合规与许可证待用户确认。下一片 D-2：RemoteRepository + feature flag + IndexedDB outbox/同步 API/幂等/游标。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -191,7 +200,7 @@
 - 点选和文字重合证据只能表示一次界面表现或转写重合，不能代表长期记忆、发音、语言能力或学习成效；家长代点、猜测、ASR 错转和提示都会影响证据。
 - 声音守护是启发式旁路提示：哭声样频谱会被笑声、玩具或电视误触发，词表会漏掉谐音/方言并可能把成人背景说话中的明确用语作为暂停信号；不能确认是谁说的、不能替代家长查看孩子，也没有经真实数据验证的准确率。当前只覆盖实时麦克风开启期间，不支持回放音频文件。
 - 仍未验收真实百炼模型、真实麦克风/摄像头、托管线上入口、iPhone/iPad 真机与实际幼儿学习效果。
-- 课程包、进度、证据和会话都在本机浏览器，没有账号、云同步或跨设备恢复；清缓存会丢失。备份可导出但需手动保存。
+- 课程包、进度、证据和会话都在本机浏览器，没有账号、云同步或跨设备恢复；清缓存会丢失。备份可导出但需手动保存。D-1 只有云档案 ADR/Schema/契约与本机 Repository 适配器，未部署云；不要称“云档案已上线”。
 
 ## 4. 下一阶段优先级
 
@@ -201,7 +210,7 @@
 | 2 | Phase B-2 知识分析与 Agent 职责（接 B-1 概念图） | KnowledgeAnalysis / VoiceScript Schema 与规则回退 Agent、AgentRun / promptVersion / sourceRefs / 置信度、家长知识解析界面；Agent 不写学习状态；先修图不接调度门控直到有验证 |
 | 3 | 教材导入后续（Phase 3） | C-1 可搜索文本 PDF 本机提取；C-2 活动级 sourceRefs、本机导入来源记录/备份/筛选/删除；继续做服务端私有存储/上传删除/队列、全文检索/向量、OCR/EPUB/DOCX 与段落级来源；不把本机 MVP 称为完整教材引擎 |
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
-| 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
+| 5 | 家庭账号与数据生命周期 | D-1 已出云档案 ADR/Postgres Schema+RLS/Repository 契约；继续 D-2 RemoteRepository+feature flag+IndexedDB outbox/同步幂等、D-3 导出/删除/撤销 Worker；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
 | 7 | 工程体验 | 当前主 JS 约 708KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
@@ -209,7 +218,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：432 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：438 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：97 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
