@@ -7,6 +7,7 @@ import {
   type CourseGuidedWordsActivity,
   type CourseLiveActivity,
   type CoursePackage,
+  type CourseSourceRef,
   type CourseUnit,
 } from './coursePackage.ts';
 import { POINT_GAME_POOL } from './pointGame.ts';
@@ -31,9 +32,31 @@ export interface TextbookImportPreview {
     title: string;
     lessons: Array<{
       title: string;
-      activities: Array<{ type: 'live_dialogue' | 'guided_words'; title: string; itemCount: number }>;
+      activities: Array<{ type: 'live_dialogue' | 'guided_words'; title: string; itemCount: number; sourcePages?: number[] }>;
     }>;
   }>;
+}
+
+/** PDF 导入时由调用方传入的页级来源；parser 只把 PDF 行号映射为页级 chunk 引用，不读文件。 */
+export interface TextbookImportPageChunk {
+  page: number;
+  chunkId: string;
+  lineStart: number;
+  lineEnd: number;
+  charStart: number;
+  charEnd: number;
+  textHash: string;
+}
+
+export interface TextbookImportSourceOptions {
+  documentId: string;
+  /** 行号(0-based) → 1-based 页码；页间空行/未知为 0。 */
+  linePages: readonly number[];
+  pageChunks: readonly TextbookImportPageChunk[];
+}
+
+export interface TextbookImportOptions {
+  source?: TextbookImportSourceOptions;
 }
 
 export interface TextbookImportStats {
@@ -161,14 +184,41 @@ function makePreview(units: CourseUnit[]): TextbookImportPreview {
           type: activity.type === 'live_dialogue' ? 'live_dialogue' : 'guided_words',
           title: activity.title,
           itemCount: activity.type === 'live_dialogue' ? activity.sentences.length : activity.type === 'guided_words' ? activity.targets.length : 0,
+          ...(activity.sourceRefs?.length
+            ? { sourcePages: [...new Set(activity.sourceRefs.map((ref) => ref.page).filter((page): page is number => typeof page === 'number'))].sort((a, b) => a - b) }
+            : {}),
         })),
       })),
     })),
   };
 }
 
+function buildActivitySourceRefs(activity: ActivityDraft, source: TextbookImportSourceOptions | undefined): CourseSourceRef[] {
+  if (!source) return [];
+  const lines = [activity.startLine, ...(activity.type === 'live_dialogue'
+    ? activity.sentences.map((sentence) => sentence.line)
+    : activity.targets.map((target) => target.line))];
+  const pages = [...new Set(lines
+    .map((line) => source.linePages[line - 1] || 0)
+    .filter((page) => page > 0))]
+    .sort((a, b) => a - b);
+  return pages
+    .map((page) => source.pageChunks.find((chunk) => chunk.page === page))
+    .filter((chunk): chunk is TextbookImportPageChunk => Boolean(chunk))
+    .map((chunk) => ({
+      documentId: source.documentId,
+      chunkId: chunk.chunkId,
+      page: chunk.page,
+      lineStart: chunk.lineStart,
+      lineEnd: chunk.lineEnd,
+      charStart: chunk.charStart,
+      charEnd: chunk.charEnd,
+      quoteHash: chunk.textHash,
+    }));
+}
+
 // 安全、确定性的 TXT/Markdown 教材试读解析：只识别受控标题与列表，不接受 HTML/脚本，不静默丢弃错误行。
-export function parseTextbookImport(metadata: TextbookImportMetadata, text: string): TextbookImportResult {
+export function parseTextbookImport(metadata: TextbookImportMetadata, text: string, options: TextbookImportOptions = {}): TextbookImportResult {
   const errors: string[] = [];
   const warnings: string[] = [];
   const stats = emptyStats();
@@ -342,6 +392,7 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
       id: lessonDraft.id,
       title: lessonDraft.title,
       activities: lessonDraft.activities.map((activityDraft, activityIndex): CourseActivity => {
+        const sourceRefs = buildActivitySourceRefs(activityDraft, options.source);
         if (activityDraft.type === 'live_dialogue') {
           const live: CourseLiveActivity = {
             id: `${lessonDraft.id}-live${activityIndex > 0 ? `-${activityIndex + 1}` : ''}`,
@@ -352,6 +403,7 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
               en: sentence.en,
               zh: sentence.zh,
             })),
+            ...(sourceRefs.length ? { sourceRefs } : {}),
           };
           return live;
         }
@@ -360,6 +412,7 @@ export function parseTextbookImport(metadata: TextbookImportMetadata, text: stri
           type: 'guided_words',
           title: activityDraft.title,
           targets: activityDraft.targets.map((target) => ({ optionId: target.optionId, modelEn: target.modelEn, modelZh: target.modelZh })),
+          ...(sourceRefs.length ? { sourceRefs } : {}),
         };
         return words;
       }),

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, Upload } from 'lucide-react';
 import type { CoursePackage } from '../lib/coursePackage';
 import {
@@ -14,8 +14,24 @@ import {
   extractPdfTextbook,
   type PdfImportJob,
 } from '../lib/pdfTextImport';
+import {
+  deleteTextbookImportJobRecord,
+  loadTextbookImportJobs,
+  recordTextbookImportJob,
+  type TextbookImportJobsStore,
+} from '../lib/textbookImportJobs';
 
 const MAX_FILE_BYTES = 512 * 1024;
+
+function pageByLineFromPdfJob(job: PdfImportJob): number[] {
+  const pages = new Array<number>(job.lineCount).fill(0);
+  for (const chunk of job.chunks) {
+    for (let line = chunk.lineStart; line <= chunk.lineEnd; line += 1) {
+      if (line >= 1 && line <= job.lineCount) pages[line - 1] = chunk.page;
+    }
+  }
+  return pages;
+}
 
 interface TextbookImportPanelProps {
   onImportTextbook: (packageValue: CoursePackage) => boolean;
@@ -31,10 +47,30 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
   const [pdfJob, setPdfJob] = useState<PdfImportJob | null>(null);
   const [pdfEdited, setPdfEdited] = useState(false);
   const [pdfReading, setPdfReading] = useState(false);
+  const [importJobs, setImportJobs] = useState<TextbookImportJobsStore>(() => loadTextbookImportJobs());
+  const [jobFilter, setJobFilter] = useState('');
+
+  useEffect(() => {
+    const refresh = () => setImportJobs(loadTextbookImportJobs());
+    window.addEventListener('yaya-backup-restored', refresh);
+    return () => window.removeEventListener('yaya-backup-restored', refresh);
+  }, []);
 
   const result = useMemo(() => (text.trim()
-    ? parseTextbookImport({ ...meta, rightsConfirmed }, text)
-    : null), [meta, rightsConfirmed, text]);
+    ? parseTextbookImport(
+      { ...meta, rightsConfirmed },
+      text,
+      pdfJob?.status === 'extracted'
+        ? {
+          source: {
+            documentId: `pdf:${pdfJob.contentHash}`,
+            linePages: pageByLineFromPdfJob(pdfJob),
+            pageChunks: pdfJob.chunks,
+          },
+        }
+        : {},
+    )
+    : null), [meta, rightsConfirmed, text, pdfJob]);
   const firstErrors = result?.errors.slice(0, 6) || [];
 
   const updateMeta = <Key extends keyof TextbookImportMetadata>(key: Key, value: TextbookImportMetadata[Key]) => {
@@ -119,7 +155,29 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
       setMessage({ tone: 'error', text: '导入未完成：可能是课程 ID 或版本号已存在，请调整标题、ID 或把版本号加 1。' });
       return;
     }
-    setMessage({ tone: 'ok', text: `已导入《${imported.title}》r${imported.revision} 并切换为当前教材；版本号已自动加 1，修改后可再次导入。` });
+    let recorded = false;
+    let recordFailed = false;
+    if (pdfJob?.status === 'extracted') {
+      const sourceRefCount = imported.units.reduce((sum, unit) => sum + unit.lessons.reduce(
+        (lessonSum, lesson) => lessonSum + lesson.activities.reduce((activitySum, activity) => activitySum + (activity.sourceRefs?.length || 0), 0),
+        0,
+      ), 0);
+      const nextJobs = recordTextbookImportJob(pdfJob, {
+        courseId: imported.id,
+        courseRevision: imported.revision,
+        activityCount: result.stats.activities,
+        sourceRefCount,
+        textEdited: pdfEdited,
+      });
+      if (nextJobs) {
+        setImportJobs(nextJobs);
+        recorded = true;
+      } else recordFailed = true;
+    }
+    setMessage({
+      tone: 'ok',
+      text: `已导入《${imported.title}》r${imported.revision} 并切换为当前教材；版本号已自动加 1，修改后可再次导入。${recorded ? '已保存 PDF 来源记录（仅元数据/hash，不含原件或正文）。' : recordFailed ? '但来源记录未保存（本机存储不可用或已满）；已导入课程不受影响。' : ''}`,
+    });
     setMeta((current) => ({ ...current, revision: Math.min(100_000, current.revision + 1) }));
     setText('');
     setFileLabel('');
@@ -127,6 +185,22 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
     setPdfEdited(false);
     setRightsConfirmed(false);
   };
+
+  const deleteImportJob = (recordId: string) => {
+    const next = deleteTextbookImportJobRecord(recordId);
+    if (!next) {
+      setMessage({ tone: 'error', text: '删除来源记录失败；本机存储可能不可用。已导入课程包不受影响。' });
+      return;
+    }
+    setImportJobs(next);
+    setMessage({ tone: 'ok', text: '已删除这条来源记录；已导入课程包不受影响。' });
+  };
+
+  const filteredJobs = importJobs.jobs.filter((job) => {
+    const query = jobFilter.trim().toLowerCase();
+    if (!query) return true;
+    return `${job.fileName} ${job.courseId} ${job.contentHash}`.toLowerCase().includes(query);
+  });
 
   return (
     <details className="textbook-import-panel">
@@ -156,7 +230,7 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
             <p className="pdf-import-hash">内容指纹 <code>{pdfJob.contentHash}</code> · 仅本次导入内存，未上传、未保存 PDF 原件</p>
             {pdfJob.errors.length > 0 && <ul className="textbook-import-errors" role="alert">{pdfJob.errors.map((error) => <li key={error}>{error}</li>)}</ul>}
             {pdfJob.warnings.length > 0 && <ul className="textbook-import-warnings">{pdfJob.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>}
-            {pdfEdited && <p className="pdf-import-hash">已手动修改提取文本：下面的页码/chunk 定位仍对应原始 PDF 提取，修改后请以人工审核为准。</p>}
+            {pdfEdited && <p className="pdf-import-hash">已手动修改提取文本：页码/chunk 按原始 PDF 提取及原始行号生成，修改后行号相对位置可能变化，来源可能不再对应；请以人工审核为准，必要时重新读取 PDF。</p>}
             <details className="pdf-import-sources">
               <summary>查看页级来源（{pdfJob.chunks.length} 个 chunk）</summary>
               <ol>
@@ -170,6 +244,43 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
                 ))}
               </ul>
             </details>
+          </section>
+        )}
+        {importJobs.jobs.length > 0 && (
+          <section className="pdf-import-history" aria-label="PDF 导入来源记录">
+            <div className="pdf-import-history-head">
+              <strong>PDF 导入来源记录（本机）</strong>
+              <small>只保存元数据、页级定位与 hash，不含 PDF 原件或正文；随备份导出。删除记录不删除已导入课程。</small>
+            </div>
+            <label className="pdf-import-filter">
+              <span>筛选导入记录</span>
+              <input
+                type="search"
+                value={jobFilter}
+                onChange={(event) => setJobFilter(event.target.value)}
+                placeholder="按文件名、课程 ID 或内容指纹筛选"
+                aria-label="筛选导入记录"
+              />
+            </label>
+            {filteredJobs.length === 0 ? <p className="pdf-import-hash">没有匹配的导入记录。</p> : (
+              <ul className="pdf-import-history-list">
+                {filteredJobs.map((job) => (
+                  <li key={job.recordId} data-record-id={job.recordId}>
+                    <div><strong>{job.fileName}</strong><small>{job.importedAt} · 课程 {job.courseId} r{job.courseRevision} · {job.activityCount} 个活动 · {job.sourceRefCount} 条活动来源{job.textEdited ? ' · 导入前手动编辑过文本（来源按原始行号生成，编辑后可能不对应）' : ''}</small></div>
+                    <p>{job.pageCount} 页 · {job.textChars} 字符 · {job.chunks.length} 个页级 chunk · 内容指纹 <code>{job.contentHash}</code></p>
+                    <details>
+                      <summary>查看来源定位（{job.chunks.length} 个 chunk）</summary>
+                      <ol>
+                        {job.chunks.map((chunk) => (
+                          <li key={chunk.chunkId}><code>{chunk.chunkId}</code> · 第 {chunk.page} 页 · 行 {chunk.lineStart}–{chunk.lineEnd} · 字符 {chunk.charStart}–{chunk.charEnd} · <code>{chunk.textHash}</code></li>
+                        ))}
+                      </ol>
+                    </details>
+                    <button type="button" className="preview-button" aria-label={`删除来源记录：${job.fileName} r${job.courseRevision}`} onClick={() => deleteImportJob(job.recordId)}>删除记录</button>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         )}
         <details className="textbook-import-help">
@@ -210,7 +321,7 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
                   <div key={`${lesson.title}-${lessonIndex}`}>
                     <span>{lesson.title}</span>
                     {lesson.activities.map((activity, activityIndex) => (
-                      <small key={`${activity.title}-${activityIndex}`}>{activity.type === 'guided_words' ? '听词点图' : '实时对话'} · {activity.title}（{activity.itemCount} 项）</small>
+                      <small key={`${activity.title}-${activityIndex}`}>{activity.type === 'guided_words' ? '听词点图' : '实时对话'} · {activity.title}（{activity.itemCount} 项）{activity.sourcePages?.length ? ` · 来源页 ${activity.sourcePages.join('、')}` : ''}</small>
                     ))}
                   </div>
                 ))}

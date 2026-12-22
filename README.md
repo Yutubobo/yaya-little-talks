@@ -100,7 +100,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 家长设置的只读进度视图显示月龄、当前单元、教材与课程包位置、本周句卡曝光、主动发声次数、会话时长、分账证据和事实型里程碑；曝光只代表接触与参与，不代表说对或掌握。每句累计曝光次数仍按完整播放次数统计，含义不变；复习安排以 FSRS 为准。
 - 会话记录只保留开始时间、时长、AI 完成回合数和孩子主动发声次数，最多 180 条，不保存原始音频或完整对话。
-- “导出备份 / 导入恢复”覆盖设置、物品学习记录、日计划、课程和会话汇总五类 JSON 数据；本机存在相关数据时还会附带可校验的旧 `guidedLessons`、`courseLibrary`（导入课程包与当前激活项）、`classroom`（统一活动进度）、`evidence`（分账证据账本）、`safety`（不含原文/音频的安全提醒历史）和 `teachingDecisions`（可追溯的规则决策日志），旧备份仍可导入。导入先完整校验再写入，任一存储键写入失败会按逆序恢复已写键并删除新建键；损坏文件不会修改现有数据；备份不包含访问口令、原始媒体或完整对话。
+- “导出备份 / 导入恢复”覆盖设置、物品学习记录、日计划、课程和会话汇总五类 JSON 数据；本机存在相关数据时还会附带可校验的旧 `guidedLessons`、`courseLibrary`（导入课程包与当前激活项）、`classroom`（统一活动进度）、`evidence`（分账证据账本）、`safety`（不含原文/音频的安全提醒历史）、`teachingDecisions`（可追溯的规则决策日志）和 `textbookImportJobs`（PDF 导入来源元数据/定位/hash，不含正文），旧备份仍可导入。导入先完整校验再写入，任一存储键写入失败会按逆序恢复已写键并删除新建键；损坏文件不会修改现有数据；备份不包含访问口令、原始媒体或完整对话。
 - 浏览器存储不可用、清缓存或隐私模式会影响保存和恢复，不能把本机备份当成云同步。
 
 ### 8. 导学小课堂：规则驱动的自主导学闭环
@@ -152,8 +152,8 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `src/lib/textbookImport.ts` 提供确定性的文本教材解析与课程包草稿生成：只识别 `# 单元`、`## 课`、`### 听一听`（别名「实时对话」）和 `### 听词点图`，列表用 `|` 分隔 `English | 中文` 或 `optionId | English | 中文`。生成的课程包沿用 `yaya-course-package` v1 与现有安装/版本递增/课堂/证据流程，不另建一套教材格式。
 - 解析安全与可靠性：仅接受 `.txt` / `.md` / `.markdown`，文件上限 512KB、正文最多 128,000 字符且必须为 UTF-8；拒绝 HTML 标签、控制字符、未知普通段落、非法英文句长、未知点图 optionId、重复句子/目标词、无单元或空课；所有拒绝都给出具体行号，不静默丢弃。内容只作为教材数据，不执行、不作为系统指令、不发送到模型或云端。
 - 家长预览与确认：新增 `src/components/TextbookImportPanel.tsx`，可粘贴文本或读取文件，编辑标题/课程 ID/版本/月龄/权利人/署名/可选 HTTPS 来源链接；必须勾选「拥有使用或改编权」后才生成可读预览与「确认并导入为课程包」。导入成功后当前课程立即切换，版本号自动加 1 便于下次修订；课程库随既有备份一起导出/恢复。
-- 版式与来源：文本/PDF 导入目前只生成实时对话与听词点图，不支持 `guided_reading`、任意图片/音频、EPUB/DOCX 或扫描 OCR；PDF 仅支持可搜索文本并保留页级 chunk/行/字符来源（内存 job，不持久化）。许可标为 `project-owned` 并记录家庭声明权利人/署名，仍不是对真实授权的法律核验。导入后的本机包进入实时课堂时继续携带完整信封，由服务端每次重新做课程包校验和候选句解析。
-- 与完整 Phase 3 的差距：没有文件上传解析服务、服务端 OCR、活动级 PDF 来源/章节自动抽取、家长逐项修订、教材向量索引或跨设备教材库；下一批做 ImportJob 持久化、活动来源绑定与服务端存储，再做 OCR/EPUB/DOCX。
+- 版式与来源：文本/PDF 导入目前只生成实时对话与听词点图，不支持 `guided_reading`、任意图片/音频、EPUB/DOCX 或扫描 OCR；PDF 仅支持可搜索文本，活动可带页级 chunk/行/字符来源并随课程包持久化/备份，导入来源记录（仅元数据）保存在本机。许可标为 `project-owned` 并记录家庭声明权利人/署名，仍不是对真实授权的法律核验。导入后的本机包进入实时课堂时继续携带完整信封，由服务端每次重新做课程包校验和候选句解析。
+- 与完整 Phase 3 的差距：没有文件上传解析服务、服务端 OCR、段落级精确来源/章节自动抽取、家长逐项修订、教材向量索引或跨设备教材库；C-2 已做本机活动级来源绑定、导入来源记录与备份，下一步是服务端存储/检索、OCR/EPUB/DOCX。
 
 ### 14. 受约束的模型教学决策（Phase 2 增量）
 
@@ -236,8 +236,18 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 新增 ADR [`0009-pdf-text-import.md`](docs/adr/0009-pdf-text-import.md)、`pdfTextImport.ts`：`pdfjs-dist@5.4.624`（Apache-2.0）动态加载（PDF chunk 约 397KB、worker 约 1.08MB），在本机浏览器提取逐页文本，不上传、不发送模型；主 JS 因导入入口约 698KB。
 - 校验：仅 `.pdf`、≤8MB、`%PDF-` 文件头、页数 ≤80、文本 ≤128k 字符；空/伪造/带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无可提取文本拒绝；空文本页（扫描或字体无 Unicode 映射）warning、整份无文本拒绝并提示不支持 OCR/自定义 CMap；PDF.js 可恢复的轻微 xref 损坏可能仍能提取，需审核。
 - 页级来源：`PdfImportJob`（内存）含 SHA-256 内容指纹、页码、每页 charCount/textHash/预览、`pdf:<hash>:p<n>` chunk 及行/字符范围；只保留定位元数据，不保存 PDF 原件与完整页面文本到 job/存储。
-- 提取文本进入原审核/发布流程：可读/改、权利确认、预览、导入 rN 并自动递增版本；新增 `### Listen` / `### Live Dialogue` / `### Point` / `### Listen and Point` ASCII 小节别名（旧 TXT/Markdown 不变）；手动编辑后提示页码定位对应原始提取。
-- 边界：**仅本机内存 job**，无 ImportJob API/私有存储/上传/删除/队列/检索索引；无活动级 sourceRefs 持久化（当前页级来源可见）；无 OCR/EPUB/DOCX；非隔离服务 Worker（PDF.js worker 在本机浏览器）；多栏/表格/页眉未过滤，需家长审核；不能确认授权归属。下一片 C-2：ImportJob 持久化/来源绑定到活动与审核、检索/删除。
+- 提取文本进入原审核/发布流程：可读/改、权利确认、预览、导入 rN 并自动递增版本；新增 `### Listen` / `### Live Dialogue` / `### Point` / `### Listen and Point` ASCII 小节别名（旧 TXT/Markdown 不变）；手动编辑后提示来源按原始行号生成、编辑后可能不对应，以人工审核为准。
+- C-1 边界：当时仅本机内存 job；C-2 已补活动级 sourceRefs、本机来源记录与备份（见 §23）。仍无服务端 ImportJob API/私有存储/上传/删除原件/队列；无 OCR/EPUB/DOCX；非隔离服务 Worker（PDF.js worker 在本机浏览器）；多栏/表格/页眉未过滤，需家长审核；不能确认授权归属。
+
+### 23. Phase C-2：活动级 sourceRefs、本机 PDF 来源记录与备份
+
+- 新增 ADR [`0010-textbook-provenance-persistence.md`](docs/adr/0010-textbook-provenance-persistence.md)、`textbookImportJobs.ts`。
+- 活动级来源：`CourseLiveActivity` / `CourseGuidedWordsActivity` / `CourseGuidedReadingActivity` 可选 `sourceRefs`（documentId=`pdf:<contentHash>`、chunkId、page、lineStart/lineEnd、charStart/charEnd 半开、quoteHash）；`validateCoursePackage` 严格校验并保留；旧课程包无字段仍有效；`shared/courseAuthority.mjs` 复用同一校验。粒度是**页级 chunk**，同页多活动共享，不是精确活动段落区间；无映射时不伪造来源。
+- 解析与预览：`parseTextbookImport(...,{source:{documentId,linePages,pageChunks}})` 按活动行号→页→chunk 生成来源；预览显示“来源页 1、2”；导入后活动来源随 `yaya-course-library-v1`、备份、实时课程信封持久化。
+- 本机来源记录 `yaya-textbook-import-jobs-v1`：PDF **成功导入**后记录（最多 20 条，job+课程+revision 去重），含文件元数据、contentHash、pages/chunks 定位与 hash、warnings、importedAt、courseId/revision、活动数/来源数、textEdited；**不保存 PDF 原件、提取文本、页面正文预览或编辑文本**。严格校验坏 store；读取损坏回退为空，损坏备份拒绝。
+- 家长界面「PDF 导入来源记录（本机）」：按文件名/课程 ID/内容指纹筛选（非全文检索）、展开 chunk 定位、删除记录（不删除已导入课程/来源）、刷新后恢复；`textEdited` 提示来源按原始行号生成，编辑后可能不对应。
+- 备份：可选 `textbookImportJobs`，导出/严格校验/事务导入；旧备份无字段兼容；坏记录使整份备份拒绝。
+- 边界：无服务端 ImportJob API/私有对象存储/上传/删除原件/队列；无全文检索/向量索引/Tutor 来源检索；无段落级精确活动来源；无旧课程来源回填、无删除课程；不保存 PDF 原件；筛选仅元数据包含匹配；仍不能确认授权归属。
 
 ## 功能使用说明
 

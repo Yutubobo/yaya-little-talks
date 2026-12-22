@@ -33,11 +33,31 @@ export interface CourseAgeRange {
   maxMonths: number;
 }
 
+export const MAX_COURSE_ACTIVITY_SOURCE_REFS = 24;
+
+/**
+ * 活动级来源引用（C-2）：PDF 页级 chunk + 行/字符范围 + quoteHash。
+ * 只允许来自本机教材导入的受控元数据；不包含原文/原件。没有此字段的旧课程包保持有效。
+ */
+export interface CourseSourceRef {
+  documentId: string;
+  chunkId: string;
+  page?: number;
+  lineStart?: number;
+  lineEnd?: number;
+  /** 0-based，包含起始。 */
+  charStart?: number;
+  /** 0-based，不包含结束（半开区间）。 */
+  charEnd?: number;
+  quoteHash: string;
+}
+
 export interface CourseLiveActivity {
   id: string;
   type: 'live_dialogue';
   title: string;
   sentences: Array<{ id: string; en: string; zh: string }>;
+  sourceRefs?: CourseSourceRef[];
 }
 
 export interface CourseGuidedWordTarget {
@@ -51,6 +71,7 @@ export interface CourseGuidedWordsActivity {
   type: 'guided_words';
   title: string;
   targets: CourseGuidedWordTarget[];
+  sourceRefs?: CourseSourceRef[];
 }
 
 export interface CourseReadingChoice {
@@ -74,6 +95,7 @@ export interface CourseGuidedReadingActivity {
   type: 'guided_reading';
   title: string;
   prompts: CourseReadingPrompt[];
+  sourceRefs?: CourseSourceRef[];
 }
 
 export type CourseActivity = CourseLiveActivity | CourseGuidedWordsActivity | CourseGuidedReadingActivity;
@@ -256,6 +278,64 @@ function validateChoice(raw: unknown, path: string, errors: string[]): CourseRea
   return { id, labelEn, labelZh, ...(emoji ? { emoji } : {}) };
 }
 
+function validateSourceRefs(raw: unknown, path: string, errors: string[]): CourseSourceRef[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > MAX_COURSE_ACTIVITY_SOURCE_REFS) {
+    errors.push(`${path}：如有来源，需要 1–${MAX_COURSE_ACTIVITY_SOURCE_REFS} 项。`);
+    return undefined;
+  }
+  const refs: CourseSourceRef[] = [];
+  raw.slice(0, MAX_COURSE_ACTIVITY_SOURCE_REFS).forEach((item, index) => {
+    const refPath = `${path}[${index}]`;
+    const entry = objectValue(item);
+    if (!entry) {
+      errors.push(`${refPath}：应为对象。`);
+      return;
+    }
+    const documentId = text(entry.documentId, 240);
+    const chunkId = text(entry.chunkId, 160);
+    const quoteHash = text(entry.quoteHash, 100);
+    if (!documentId || !chunkId || !quoteHash) {
+      errors.push(`${refPath}：documentId、chunkId、quoteHash 不能为空。`);
+      return;
+    }
+    const page = entry.page;
+    if (page !== undefined && (!Number.isInteger(page) || (page as number) < 1 || (page as number) > 10_000)) {
+      errors.push(`${refPath}.page：须为 1–10000 的整数。`);
+      return;
+    }
+    const lineStart = entry.lineStart;
+    const lineEnd = entry.lineEnd;
+    if ((lineStart !== undefined || lineEnd !== undefined)
+      && (!Number.isInteger(lineStart) || !Number.isInteger(lineEnd) || (lineStart as number) < 1 || (lineEnd as number) < (lineStart as number))) {
+      errors.push(`${refPath}：lineStart/lineEnd 须为有效的 1-based 行范围。`);
+      return;
+    }
+    const charStart = entry.charStart;
+    const charEnd = entry.charEnd;
+    if ((charStart !== undefined || charEnd !== undefined)
+      && (!Number.isInteger(charStart) || !Number.isInteger(charEnd) || (charStart as number) < 0 || (charEnd as number) < (charStart as number))) {
+      errors.push(`${refPath}：charStart/charEnd 须为有效的 0-based 半开区间。`);
+      return;
+    }
+    refs.push({
+      documentId,
+      chunkId,
+      quoteHash,
+      ...(page !== undefined ? { page: page as number } : {}),
+      ...(lineStart !== undefined ? { lineStart: lineStart as number, lineEnd: lineEnd as number } : {}),
+      ...(charStart !== undefined ? { charStart: charStart as number, charEnd: charEnd as number } : {}),
+    });
+  });
+  if (refs.length !== raw.length) return undefined;
+  const keys = new Set(refs.map((ref) => `${ref.documentId}|${ref.chunkId}|${ref.page ?? ''}|${ref.quoteHash}`));
+  if (keys.size !== refs.length) {
+    errors.push(`${path}：来源引用不能重复。`);
+    return undefined;
+  }
+  return refs;
+}
+
 function validateActivity(
   raw: unknown,
   path: string,
@@ -275,6 +355,7 @@ function validateActivity(
   if (!ITEM_ID.test(id)) errors.push(`${path}.id：必须是小写字母、数字和连字符组成的稳定 ID。`);
   if (!title) errors.push(`${path}.title：不能为空。`);
   if (!id || !title) return null;
+  const sourceRefs = validateSourceRefs(value.sourceRefs, `${path}.sourceRefs`, errors);
 
   if (type === 'live_dialogue') {
     const rawSentences = Array.isArray(value.sentences) ? value.sentences : [];
@@ -300,7 +381,7 @@ function validateActivity(
     });
     if (sentences.length < 1 || errors.length) return null;
     warnings.push(`${path}：实时活动中的问句与词长仍会按孩子实际月龄再次过滤。`);
-    return { id, type, title, sentences };
+    return { id, type, title, sentences, ...(sourceRefs ? { sourceRefs } : {}) };
   }
 
   if (type === 'guided_words') {
@@ -327,7 +408,7 @@ function validateActivity(
       targets.push({ optionId, modelEn, modelZh });
     });
     if (targets.length < 3 || errors.length) return null;
-    return { id, type, title, targets };
+    return { id, type, title, targets, ...(sourceRefs ? { sourceRefs } : {}) };
   }
 
   if (type === 'guided_reading') {
@@ -371,7 +452,7 @@ function validateActivity(
       }
     });
     if (prompts.length < 1 || errors.length) return null;
-    return { id, type, title, prompts };
+    return { id, type, title, prompts, ...(sourceRefs ? { sourceRefs } : {}) };
   }
 
   errors.push(`${path}.type：只支持 live_dialogue、guided_words 或 guided_reading。`);

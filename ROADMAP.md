@@ -172,8 +172,16 @@
 
 - 新增 `pdfTextImport.ts` / ADR 0009 + `pdfjs-dist@5.4.624`（Apache-2.0）动态依赖：本机浏览器逐页文本提取；PDF chunk ~397KB、worker ~1.08MB；主 JS 约 698KB。文件校验：`.pdf`/≤8MB/`%PDF-`/≤80 页/≤128k 字符；空/伪造/带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无文本拒绝；扫描/无 Unicode 映射页 warning、整份无文本拒绝并提示 OCR/自定义 CMap 不支持；轻微 xref 损坏可能被 PDF.js 恢复，需审核。
 - `PdfImportJob`（内存）：SHA-256 内容指纹、pages（页码/预览/字符数/textHash/hasText）、chunks（pdf:<hash>:pN + line/char 0-based 半开范围 + textHash，页间空行不归页）、warnings/errors；不保存 PDF 原件/完整页面文本到 job 或存储。
-- 提取文本进入原受控审核/发布：可读改、权利确认、预览、导入 rN；新增 ASCII `Listen/Live Dialogue/Point/Listen and Point` 小节别名（旧 TXT/Markdown 不变）；手动编辑后提示页码定位仅对应原始提取；UI 展示 PDF 任务/指纹/页级来源。
-- 测试/复核：`pdfTextImport.test.mjs` 3 项（行重建、前置校验含加密标记/原型链、英文别名解析）；`pdfImport.spec.ts` 2 项（真实生成 PDF 2 页提取→审核→导入，page/chunk hash 与 char 边界；空白扫描/伪造 PDF 拒绝）。独立复核无阻断；已修加密口径/空行归属/别名提示/原型链/换文件权利重置/字体误诊措辞。边界：无 ImportJob API/服务端私有存储/上传/删除/检索索引；无活动级 sourceRefs 持久化；无 OCR/EPUB/DOCX；非服务端隔离 Worker；多栏/表格需审核。下一片 C-2：ImportJob 持久化、活动来源绑定、检索与删除。
+- 提取文本进入原受控审核/发布：可读改、权利确认、预览、导入 rN；新增 ASCII `Listen/Live Dialogue/Point/Listen and Point` 小节别名（旧 TXT/Markdown 不变）；手动编辑后提示来源按原始行号生成、编辑后可能不对应，以人工审核为准；UI 展示 PDF 任务/指纹/页级来源。
+- 测试/复核：`pdfTextImport.test.mjs` 3 项（行重建、前置校验含加密标记/原型链、英文别名解析）；`pdfImport.spec.ts` 2 项（真实生成 PDF 2 页提取→审核→导入，page/chunk hash 与 char 边界；空白扫描/伪造 PDF 拒绝）。独立复核无阻断；已修加密口径/空行归属/别名提示/原型链/换文件权利重置/字体误诊措辞。C-1 边界：无服务端 ImportJob API/私有存储/上传/删除/检索索引；无 OCR/EPUB/DOCX；非服务端隔离 Worker；多栏/表格需审核。C-2 已补活动级来源/本机记录（见 U）。
+
+### U. Phase C-2：活动级 sourceRefs、本机 PDF 来源记录与备份
+
+- 新增 ADR 0010 / `textbookImportJobs.ts`。活动可选 `sourceRefs`（documentId=`pdf:<contentHash>`、chunkId、page、line/chars 半开、quoteHash）；`validateCoursePackage` 严格校验并在返回中保留；旧课程包无字段仍有效，服务端校验复用同模块。
+- `parseTextbookImport(...,{source})` 按活动行→页→页级 chunk 生成来源；预览显示“来源页”；粒度是页级 chunk（同页活动共享），无映射不伪造。导入后来源随课程库/备份/实时信封持久化。
+- 本机来源记录 `yaya-textbook-import-jobs-v1`（最多 20、去重、严格校验）：文件元数据/contentHash/pages/chunks 定位/hash/课程关联/活动与来源数/textEdited；不存 PDF 原件、完整文本、页面预览或编辑文本。UI 可筛选（元数据，不是全文检索）、展开、删除记录（不删课程）；刷新可恢复。
+- 备份可选 `textbookImportJobs`：导出/严格校验/事务导入；旧备份无字段兼容；坏记录拒绝整份备份。
+- 测试：`textbookImportSource.test.mjs` 2 项 + `textbookImportJobs.test.mjs` 3 项 + `pdfImport.spec.ts` 扩展（活动来源绑定、记录无正文、刷新/筛选/删除）。边界：仍无服务端 ImportJob/私有存储/上传/删除原件/队列/全文检索/向量/Tutor 来源检索；无段落级精确活动来源/旧课程回填/删除课程；不保存 PDF 原件。下一片：C-3 服务端存储/全文检索需外部账号，或 Phase D ADR。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -191,18 +199,18 @@
 | --- | --- | --- |
 | 1 | 持久化服务端课程包注册表与私有资产包 | 把当前“内置目录已权威解析 + 本机包每次重验”升级为客户端只传 packageId/lessonId；多实例共享版本；处理授权图片/音频包及发布/删除 |
 | 2 | Phase B-2 知识分析与 Agent 职责（接 B-1 概念图） | KnowledgeAnalysis / VoiceScript Schema 与规则回退 Agent、AgentRun / promptVersion / sourceRefs / 置信度、家长知识解析界面；Agent 不写学习状态；先修图不接调度门控直到有验证 |
-| 3 | 教材导入后续（Phase 3） | C-1 已做可搜索文本 PDF 本机提取/页级来源；继续做 ImportJob 持久化与活动来源绑定、服务端私有存储/上传删除、OCR/EPUB/DOCX，保留更细粒度页码章节；不把本机 MVP 称为完整教材引擎 |
+| 3 | 教材导入后续（Phase 3） | C-1 可搜索文本 PDF 本机提取；C-2 活动级 sourceRefs、本机导入来源记录/备份/筛选/删除；继续做服务端私有存储/上传删除/队列、全文检索/向量、OCR/EPUB/DOCX 与段落级来源；不把本机 MVP 称为完整教材引擎 |
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | 最小化收集、保留期限、删除/导出、跨设备恢复；为 `yaya-safety-v1` 增加家长历史清理入口；未完成合规设计前不贸然把儿童数据放到云端 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 698KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 708KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：427 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项，以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：97 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝验证）。
+- `npm test`：432 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm run test:ui`：97 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

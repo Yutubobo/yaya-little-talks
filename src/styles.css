@@ -855,6 +855,23 @@ svg { flex-shrink: 0; }
 .pdf-import-sources summary { color: #496652; font-size: 11px; font-weight: 700; cursor: pointer; }
 .pdf-import-sources ol, .pdf-import-sources ul { display: grid; gap: 3px; margin: 5px 0 0; padding-left: 17px; }
 .pdf-import-sources li { color: #4c6050; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.pdf-import-history { display: grid; gap: 8px; padding: 10px 11px; border: 1px solid #dbe6d2; border-radius: 12px; background: #fbfdf8; color: #475a4b; font-size: 11px; line-height: 1.6; min-width: 0; }
+.pdf-import-history-head { display: grid; gap: 2px; }
+.pdf-import-history-head strong { color: #36583e; font-size: 12px; }
+.pdf-import-history-head small { color: #5f7363; font-size: 10px; line-height: 1.55; }
+.pdf-import-filter { display: grid; gap: 4px; color: #496652; font-size: 10px; font-weight: 700; }
+.pdf-import-filter input { width: 100%; min-height: 38px; padding: 6px 9px; border: 1px solid #cfdcc8; border-radius: 9px; background: #fff; color: #36583e; font-size: 12px; }
+.pdf-import-history-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.pdf-import-history-list > li { display: grid; gap: 5px; padding: 8px 9px; border: 1px solid #e1eadb; border-radius: 10px; background: #fff; min-width: 0; }
+.pdf-import-history-list > li > div { display: grid; gap: 2px; }
+.pdf-import-history-list strong { color: #36583e; font-size: 12px; overflow-wrap: anywhere; }
+.pdf-import-history-list small { color: #5f7363; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.pdf-import-history-list p { margin: 0; color: #4c6050; font-size: 10px; overflow-wrap: anywhere; }
+.pdf-import-history-list code { font-size: 9px; }
+.pdf-import-history-list summary { color: #496652; font-size: 11px; font-weight: 700; cursor: pointer; }
+.pdf-import-history-list ol { display: grid; gap: 3px; margin: 5px 0 0; padding-left: 17px; }
+.pdf-import-history-list li { color: #4c6050; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.pdf-import-history-list .preview-button { justify-self: start; min-height: 34px; }
 
 @media (max-width: 560px) {
   .textbook-import-grid { grid-template-columns: 1fr; }

@@ -21,8 +21,8 @@ npm run test:ui
 
 2026-12-21 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 698KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
-- Node 测试：427 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项，以及既有结果/计划/FSRS/备份回归）。
+- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 708KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- Node 测试：432 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项，以及既有结果/计划/FSRS/备份回归）。
 - Playwright：97 个通过，0 失败（新增导学完成、提前退出、实时结束、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝 16 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
@@ -75,12 +75,13 @@ npm run test:ui
 - Phase A-3 绘本引导共读：`preferredActivityKey`（家长选书顺序例外；覆盖的 needs_review/due 走 review，未覆盖明确保留；planId 含选书）+ `beginGuidedReading` / `BookReader` 回调（失败改自由翻读，不无决策放行）；首次引导/自由→引导先建 rule-only decision、计划第 1 步与 run，再记 guided_reading 证据；完成写 completed（摘要“共读任务全部走完…独立 1/3”），退出/切自由写 interrupted；自由翻读不建决策、不计入 outcome；再读一次不新开 decision。独立听词点图仍不进链；绘本不调模型。
 - Phase B-1 概念图：`conceptGraph.ts` / ADR 0007；统一 Concept/ConceptRelation/ConceptSource/LearningGoal；77 概念、44 关系（23 prerequisite/21 related，词→共读先修只按题干/正确项；内置仅 water→bathtub 第 3 页）、12 目标；目标来源按本单元活动过滤，关系合并两端全部/每次出现来源；来源 documentId/chunkId/page/quoteHash + version；legacy 别名与规范化不重写旧数据；校验先修无环/重复先修边/kind 前缀/目标年龄与来源；导入包反序 pageIndex 仍按页序；纯派生层，未接决策/计划/KnowledgeAnalysis/Agent/UI。
 - Phase B-2：`agentContracts.ts` / `knowledgeAgents.ts` / ADR 0008；`AgentRun`、`KnowledgeAnalysis`、`VoiceScript` Schema/校验；Knowledge Analyst 与 Voice Script Agent 规则模板（`rule-template-v1`、0ms 未计时、无模型调用）从概念图+课程来源生成只读解析和 ≤6 段脚本（含听词点图示范例子、相关概念提醒，sourceRefs/promptVersion/confidence/estimatedSeconds）；`runKnowledgeAgents` fail-closed 校验；Settings「知识点解析与语音脚本」按 kind 选概念、显示先备/来源/要点/例子/相关概念、逐段试听/停止、AgentRun 明细；**试听本地 TTS/设备语音，不走实时模型**（realtime active/starting 禁用并提示，切概念/关闭停止）；浏览器 2 项断言默认 word:ball、全 localStorage 仅 performance 可变化、无 agent 存储键、实时中零 realtime 新事件。AgentRun 不持久化；无 LLM/API；先修仍不门控。
-- Phase C-1：`pdfTextImport.ts` / ADR 0009 + `pdfjs-dist@5.4.624`（Apache-2.0）动态加载；本机浏览器逐页提取可搜索文本 PDF，校验 `.pdf`/≤8MB/`%PDF-`/≤80 页/≤128k 字符；空/伪造/带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无文本拒绝，扫描或无 Unicode 映射页 warning，轻微 xref 损坏可能被 PDF.js 恢复需审核；`PdfImportJob` 内存返回页级 chunk/行/字符（0-based 半开）/textHash/SHA-256 内容指纹（页间空行不归页，page/chunk hash 一致），不存原件/全文；提取文本进入原审核/发布；浏览器 2 项 + Node 3 项；独立复核无阻断并修加密口径/空行归属/别名提示/原型链/换文件权利重置。无 ImportJob API/私有存储/上传/删除/队列/索引/活动级 sourceRefs；无 OCR/EPUB/DOCX；非服务端隔离 Worker；主 JS 698KB + 动态 PDF 397KB/worker 1.08MB。
+- Phase C-1：`pdfTextImport.ts` / ADR 0009 + `pdfjs-dist@5.4.624`（Apache-2.0）动态加载；本机浏览器逐页提取可搜索文本 PDF，校验 `.pdf`/≤8MB/`%PDF-`/≤80 页/≤128k 字符；空/伪造/带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无文本拒绝，扫描或无 Unicode 映射页 warning，轻微 xref 损坏可能被 PDF.js 恢复需审核；`PdfImportJob` 内存返回页级 chunk/行/字符（0-based 半开）/textHash/SHA-256 内容指纹（页间空行不归页，page/chunk hash 一致），不存原件/全文；提取文本进入原审核/发布；浏览器 2 项 + Node 3 项；独立复核无阻断并修加密口径/空行归属/别名提示/原型链/换文件权利重置。
+- Phase C-2：`textbookImportJobs.ts` / ADR 0010；活动 `sourceRefs`（documentId=`pdf:<contentHash>`、chunkId、page、line/chars 半开、quoteHash）由 `parseTextbookImport(...,{source})` 按行→页→页级 chunk 生成，`validateCoursePackage` 严格校验并在课程库/备份/实时信封中持久化；旧课程无字段仍有效；预览显示“来源页”。本机 `yaya-textbook-import-jobs-v1`（≤20、去重、严格校验、不存 PDF 原件/正文预览）在导入成功后记录，UI 可按元数据筛选、展开、删除（不删课程）、刷新恢复；`Backup.textbookImportJobs` 导出/校验/事务导入（写回规范化 store），旧备份兼容、坏记录拒绝。测试 5 项 + PDF 浏览器扩展。仍无服务端 ImportJob API/私有存储/上传/删除原件/队列/全文检索/向量/Tutor 来源检索；页级来源非段落级；无旧课程回填/删除课程；主 JS 708KB。
 
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。
-- 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown + C-1 可搜索文本 PDF 本机 MVP；仍未实现 EPUB/DOCX/OCR、文件上传解析服务、服务端/活动级页码章节来源、逐项修订、向量索引；PDF 来源仅内存，不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
+- 教材导入目前是受限 JSON 课程包 + 受控 TXT/Markdown + C-1/C-2 可搜索文本 PDF 本机导入（活动级页 chunk sourceRefs、本机来源记录/备份）；仍未实现 EPUB/DOCX/OCR、服务端文件上传/私有存储/队列、全文检索/向量索引、段落级精确来源、逐项修订；不执行上传内容，JSON 仅引用内置词库与随包四本 CC BY 绘本。
 - Phase 2 仍未完成：outcome 已能驱动导学的有限重规划，但 live 重规划/长期多课规划/先修关系/人工干预/回放未完成；完成标准仍是文字标准而非逐步自动判定；Run/时间线覆盖实时课、听词点图导学与绘本引导共读，独立听词点图仍不在链内；模型只在多合法复习候选或导学重规划候选的分歧中参与，新内容和实时活动通常为单候选规则直出。
 - 详细核对与后续顺序见 [`requirements-gap.md`](requirements-gap.md)。
 - `KnowledgeState` 是本机确定性规则 v1，尚未接真实教学实验校准；没有云端学生档案、家庭多租户、同步、删除/保留后台。

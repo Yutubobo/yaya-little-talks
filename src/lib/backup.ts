@@ -34,6 +34,11 @@ import {
   migrateReplanUsageStore,
   type ReplanUsageStore,
 } from './sessionReplanUsage.ts';
+import {
+  TEXTBOOK_IMPORT_JOBS_STORAGE_KEY,
+  validateTextbookImportJobsStore,
+  type TextbookImportJobsStore,
+} from './textbookImportJobs.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
@@ -87,6 +92,7 @@ export interface Backup {
   lessonPlanHistory?: LessonPlanHistory;
   lessonPlanRuns?: LessonPlanRunStore;
   replanUsage?: ReplanUsageStore;
+  textbookImportJobs?: TextbookImportJobsStore;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -453,6 +459,12 @@ function validateReplanUsageBackup(value: unknown): void {
   }
 }
 
+function validateTextbookImportJobsBackup(value: unknown): void {
+  if (!validateTextbookImportJobsStore(value)) {
+    throw new Error('备份字段 textbookImportJobs 类型错误，应为有效的 PDF 导入来源记录（最多 20 条）。');
+  }
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -473,6 +485,7 @@ function validateBackup(value: unknown): Backup {
   if (Object.prototype.hasOwnProperty.call(backup, 'lessonPlanHistory')) validateLessonPlanHistoryBackup(backup.lessonPlanHistory);
   if (Object.prototype.hasOwnProperty.call(backup, 'lessonPlanRuns')) validateLessonPlanRunsBackup(backup.lessonPlanRuns);
   if (Object.prototype.hasOwnProperty.call(backup, 'replanUsage')) validateReplanUsageBackup(backup.replanUsage);
+  if (Object.prototype.hasOwnProperty.call(backup, 'textbookImportJobs')) validateTextbookImportJobsBackup(backup.textbookImportJobs);
   return backup as unknown as Backup;
 }
 
@@ -552,6 +565,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   const rawLessonPlanHistory = readJson(storage, LESSON_PLAN_HISTORY_STORAGE_KEY);
   const rawLessonPlanRuns = readJson(storage, LESSON_PLAN_RUN_STORAGE_KEY);
   const rawReplanUsage = readJson(storage, SESSION_REPLAN_USAGE_STORAGE_KEY);
+  const rawTextbookImportJobs = readJson(storage, TEXTBOOK_IMPORT_JOBS_STORAGE_KEY);
   const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
@@ -571,6 +585,10 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   if (rawLessonPlanHistory !== undefined) backup.lessonPlanHistory = migrateLessonPlanHistory(rawLessonPlanHistory);
   if (rawLessonPlanRuns !== undefined) backup.lessonPlanRuns = migrateLessonPlanRunStore(rawLessonPlanRuns);
   if (rawReplanUsage !== undefined) backup.replanUsage = migrateReplanUsageStore(rawReplanUsage);
+  if (rawTextbookImportJobs !== undefined) {
+    const jobs = validateTextbookImportJobsStore(rawTextbookImportJobs);
+    if (jobs) backup.textbookImportJobs = jobs;
+  }
   return backup;
 }
 
@@ -608,6 +626,11 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
   if (backup.lessonPlanHistory) values.push([LESSON_PLAN_HISTORY_STORAGE_KEY, serialized(backup.lessonPlanHistory)]);
   if (backup.lessonPlanRuns) values.push([LESSON_PLAN_RUN_STORAGE_KEY, serialized(backup.lessonPlanRuns)]);
   if (backup.replanUsage) values.push([SESSION_REPLAN_USAGE_STORAGE_KEY, serialized(backup.replanUsage)]);
+  if (backup.textbookImportJobs) {
+    // 写回严格校验后的规范化 store（剥离手改备份可能夹带的 preview/未知字段）。
+    const jobs = validateTextbookImportJobsStore(backup.textbookImportJobs);
+    if (jobs) values.push([TEXTBOOK_IMPORT_JOBS_STORAGE_KEY, serialized(jobs)]);
+  }
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
   const originals = values.map(([key]) => [key, storage.getItem(key)] as const);
   const written: string[] = [];
@@ -633,6 +656,14 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
     }
     if (rollbackFailed) throw new Error('本机存储写入失败，部分数据回滚失败；请勿继续使用并检查浏览器存储。', { cause: error });
     throw new Error('本机存储写入失败，已回滚到导入前状态。', { cause: error });
+  }
+  // 通知同页家长面板刷新本机来源记录等只读列表（storage 事件只在其他标签页触发）。
+  try {
+    if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+      window.dispatchEvent(new Event('yaya-backup-restored'));
+    }
+  } catch {
+    // 通知失败不影响已完成的备份恢复。
   }
   return backup;
 }

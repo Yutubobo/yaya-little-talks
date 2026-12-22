@@ -9,7 +9,7 @@
 | Phase 0 工程基线 | 基线、测试/构建、CI、部署入口、文档 | plan/talk/choice 已共享；identify/speak/guides 仍留在各入口适配 | 无阻断项 |
 | Phase 1 学习证据与知识状态 | LearningEvent、KnowledgeState、版本化阈值、显式 transfer、旧曝光迁移、证据 ID、脚手架证据门控；独立知识点 FSRS 排期、`nextReviewAt`、`review-due` 到期复习 | FSRS 只对 comprehension 重放排期；旧历史复习时间未迁移，表达/发音不参与复习卡；多学生/家庭隔离依赖 Phase 4 | 多学生/家庭隔离（依赖 Phase 4） |
 | Phase 2 自主教学中枢 | 结构化 TeachingDecision、合法候选、模型受约束选择/重验/回退、决策日志；单课 LessonPlan、到期复习优先；planRef/outcome、计划历史；LessonPlanRun/StepRun、evidenceIds、时间线、备份；A-2a 策略注册表/重规划建议；A-2b 导学 show_visual_example 预览、usage 预算；A-2b-2 重规划候选模型选择/服务端白名单重验/回退；A-2b-3 家长暂停/网络失败信号；A-3 绘本引导共读 decision/plan/run/outcome；B-1 纯派生概念图/先修关系/学习目标（77 概念、44 关系、12 目标）；B-2 KnowledgeAnalysis/VoiceScript Schema、只读规则模板 Knowledge Analyst/Voice Script Agent、AgentRun、家长知识解析界面 | 模型选择仍只在多个合法复习候选（基础）或导学重规划候选时启用；Run/时间线覆盖实时课、听词点图导学与绘本引导共读，独立听词点图仍不在链内；重规划仅导学两类策略真实执行，live/暂停仍只建议；完成标准仍是文字标准；计划只是下一课；概念图尚未接调度/门控；知识 Agent 仅规则模板、无 LLM/持久化 AgentRun | live 执行、parentSkipped、统一 Agent 重规划服务；独立听词点图证据/活动建模；跨多课长期规划；人工干预/回放；B 剩余：真实 LLM/持久化 AgentRun/其他 Agent/先修门控验证 |
-| Phase 3 教材引擎 | TXT/Markdown 受控文本导入、预览、权利确认、版本化课程包、本机包进入权威实时请求；C-1 可搜索文本 PDF 本机导入（pdfjs-dist 逐页提取、页级 chunk/行/字符/textHash、SHA-256 内容指纹、空页 warning/无文本拒绝）、ASCII 小节别名、PDF 来源/审核/导入 UI | 仅实时对话 + 听词点图；仍本机、每次请求携带完整信封；PDF 仅本机内存 job、页级定位，无活动级 sourceRefs 持久化 | EPUB/DOCX/OCR、服务端 ImportJob API/私有存储/上传/删除/队列、章节/段落级定位、逐项修订、向量索引 |
+| Phase 3 教材引擎 | TXT/Markdown 受控文本导入、预览、权利确认、版本化课程包、本机包进入权威实时请求；C-1 可搜索文本 PDF 本机导入（pdfjs-dist 逐页提取、页级 chunk/行/字符/textHash、SHA-256 内容指纹）；C-2 活动级 sourceRefs 随课程包/备份/实时信封持久化、本机导入来源记录（≤20、校验、筛选、删除）、备份往返、预览来源页 | 仅实时对话 + 听词点图；仍本机、每次请求携带完整信封；来源是页级 chunk（同页活动共享），无服务端 ImportJob/私有存储/全文检索/向量索引 | EPUB/DOCX/OCR、服务端上传/删除/队列/私有存储、全文检索、段落级精确来源、逐项修订 |
 | Phase 4 云档案 | 本机备份导入导出、事务回滚 | 无账号/租户；localStorage 单设备 | 云数据库/对象存储、家庭与学生隔离、离线队列、跨设备同步、授权撤销与删除审计 |
 | 儿童安全与质量 | 词表/阈值声音守护、不当转写拦截、备份事务、Prompt Injection 测试、限流 | 真实声学与家长设置时段/频率限制未完整落地 | 真实设备标定、正式合规评估 |
 
@@ -63,12 +63,12 @@
 
 ## 5. Phase 3 核对
 
-已实现：TXT/Markdown 受控解析、行号错误、安全拒绝（HTML/控制字符/普通段落/未知 optionId/重复）、预览、版权确认、版本递增、课程包安装、本机包权威信封。C-1：`pdfTextImport.ts` + `pdfjs-dist` 本机提取可搜索文本 PDF（扩展/魔数/8MB/80 页/128k 字符；带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无文本拒绝；轻微 xref 损坏可能被 PDF.js 恢复，需审核；空页/无 Unicode 映射 warning）；`PdfImportJob` 页级来源（page/chunk/line/char 0-based 半开/textHash/contentHash，空行不归页，page/chunk hash 一致）；提取文本进入原审核/导入；`Listen/Live Dialogue/Point/Listen and Point` ASCII 别名；`pdfImport.spec.ts` 2 项 + `pdfTextImport.test.mjs` 3 项。
+已实现：TXT/Markdown 受控解析、行号错误、安全拒绝（HTML/控制字符/普通段落/未知 optionId/重复）、预览、版权确认、版本递增、课程包安装、本机包权威信封。C-1：`pdfTextImport.ts` + `pdfjs-dist` 本机提取可搜索文本 PDF（扩展/魔数/8MB/80 页/128k 字符；带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无文本拒绝；轻微 xref 损坏可能被 PDF.js 恢复，需审核；空页/无 Unicode 映射 warning）；`PdfImportJob` 页级来源（page/chunk/line/char 0-based 半开/textHash/contentHash，空行不归页，page/chunk hash 一致）；提取文本进入原审核/导入；`Listen/Live Dialogue/Point/Listen and Point` ASCII 别名。**C-2**：活动 `sourceRefs`（documentId=`pdf:<hash>`、chunk/page/line/char/quoteHash）经 `parseTextbookImport({source})` 绑定并随课程库/备份/实时信封持久化；`validateCoursePackage` 严格校验；本机 `yaya-textbook-import-jobs-v1`（≤20、去重、严格校验、无正文预览）及备份 `textbookImportJobs`；家长 UI 来源记录筛选/展开/删除/刷新恢复。`textbookImportSource.test.mjs` 2 项 + `textbookImportJobs.test.mjs` 3 项 + `pdfTextImport.test.mjs` 3 项 + `pdfImport.spec.ts` 扩展。
 
 缺口：
 
 - PDF 文本仅 C-1 本机 MVP：`PdfImportJob` 只在 React 内存，刷新丢失；无服务端 ImportJob API/私有对象存储/上传/删除/队列/限流；非隔离服务 Worker（PDF.js 自带 worker 在浏览器解析，编排在主线程）；没有 MIME 双检/压缩炸弹防护。
-- 有页级 chunk/行/字符范围和内容指纹，但没有**活动→PDF 页码/sourceRefs** 绑定持久化，没有章节/段落级精确坐标、多栏/页眉页脚过滤或 OCR；扫描页只 warning，整份无文本拒绝。没有 `ContentAsset`/`ReviewApproval` 统一模型。
+- 活动级来源已持久化，但粒度仍是**页级 chunk**（同页活动共享）；没有段落/字符级精确活动区间、多栏/页眉页脚过滤或 OCR；扫描页只 warning，整份无文本拒绝。来源记录仅本机元数据，不保存 PDF 原件/正文；没有 `ContentAsset`/`ReviewApproval` 统一模型。
 - EPUB、DOCX、OCR 尚未开始；家长审核仍沿用 TXT 的元数据/权利确认/预览，不是逐项教材修订界面；没有教材检索索引或 Tutor 按教材来源检索/删除。
 - TXT/Markdown 是第二批格式的早期 MVP，不能当作“任意教材导入”已完成。
 
@@ -80,13 +80,13 @@
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 427 通过；`npm run test:ui` 97 通过；构建通过（主 JS 约 698KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
-- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、备份事务、声音守护、月龄规则、旧数据迁移等。
+- 当前本地结果：`npm test` 432 通过；`npm run test:ui` 97 通过；构建通过（主 JS 约 708KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 
 ## 8. 建议的后续顺序（按实施方案依赖）
 
-1. **Phase C 剩余（C-2）：** 把 `PdfImportJob` 持久化/纳入 ImportJob 模型与备份；将页级 chunk/sourceRefs 绑定到课程活动/教材文档并纳入审核；服务端/私有存储、上传/删除/队列、检索与 Tutor 引用；随后 OCR/EPUB/DOCX。需要授权 PDF 样例与上传/私有存储/账号方案。
+1. **Phase C 剩余（C-3）：** 本机活动 sourceRefs 与来源记录已完成；下一步是服务端 ImportJob API/私有对象存储/上传/删除/队列、全文检索与 Tutor 按来源检索、段落级精确来源与逐项修订，随后 OCR/EPUB/DOCX。需要授权 PDF 样例与上传/私有存储/账号方案。
 2. **Phase B 剩余（不阻塞 C）：** 真实 LLM Agent 调用/超时重试/成本与 prompt 注入防护、AgentRun 持久化与评估、Planner/Assessment/Learning Analyst、先修图是否用于调度/门控（需验证）；A-2b/A-3 剩余：live 执行/parentSkipped/暂停锁定、独立听词点图建模、人工回放/干预。
 3. **Phase D：先写 ADR 选型，再实现服务端档案。** 数据库/对象存储、家庭/学生权限模型、事件幂等、离线队列、删除/导出审计；未完成前不宣称跨设备。
-4. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 698KB 主 chunk。
+4. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 708KB 主 chunk。
