@@ -143,8 +143,8 @@
 
 - `sessionSignals` 增 `parentPaused/networkError`；家长主“结束”走 `pauseLiveLesson`（networkError 存在时保留网络归因），已建立会话写 interrupted，连接中结束兜底写 interrupted；建议为“家长已暂停”。已完成 outcome 不被这两信号覆盖。
 - `useRealtimeTutor` 新增 `onNetworkError/onNetworkRecovered`：实时 error/session.error、RTCPeerConnection failed/disconnected、start catch 的非 DOMException 启动失败（含 offer 502）标 networkError；connected 清网络信号；普通 TTS/摄像头错误不标，tryInitializeModel catch/20s 超时不标。建议为“网络或模型服务失败”，不伪装成功回应。
-- 新决策/新实时课/新活动/切模式/演示物品清全部信号；实时结束只清沉默/talk 失败，保留暂停/网络信号供展示；startLive 再清。`parentSkipped` 当时仍未接（D-4j/§36 已为 live 接 parentSkipped；导学/绘本仍无跳过）；暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
-- 新增/扩展 2 个网络浏览器用例：pc failed→重连→session.error→网络失败后结束；offer 502 启动失败；既有实时结束用例增加“家长已暂停”断言。下一片：A-3 绘本共读/独立听词点图接入 Run→decision→outcome；live 执行与导学/绘本跳过信号仍留待后续（live parentSkipped 已由 D-4j/§36 接）。
+- 新决策/新实时课/新活动/切模式/演示物品清全部信号；实时结束只清沉默/talk 失败，保留暂停/网络信号供展示；startLive 再清。`parentSkipped` 当时仍未接（D-4j/§36 已为 live/导学/绘本引导共读接 parentSkipped；自由翻读仍无跳过）；暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
+- 新增/扩展 2 个网络浏览器用例：pc failed→重连→session.error→网络失败后结束；offer 502 启动失败；既有实时结束用例增加“家长已暂停”断言。下一片：A-3 绘本共读/独立听词点图接入 Run→decision→outcome；live 执行与自由翻读/点图跳过仍留待后续（live/导学/绘本引导共读 parentSkipped 已由 D-4j/§36 接）。
 
 ### Q. Phase A-3：绘本引导共读接入 decision → plan → run → outcome → evidence（v2.0 方案）
 
@@ -281,12 +281,13 @@
 - 测试：导出/删除撤销 limited parent→tick2 重领复核失败→无写入/无 adapter 调用、DB attempts5/next null/storage null/verified false、安全 failureReason、3 条审计（requested+2 failed）、tick3 不再可领；student 目标移出 family 但白名单仍含旧 ID→复核拒/无 adapter/system 审计 detail 含删除目标不存在或无权访问。
 - 边界：只在 tick 内复核（直接 claim→execute 不经过）；复核→execute TOCTOU；无事务；审计失败被吞；仅 finish 成功时写 system 审计，leaseLost 时 attempts 未置 max 且不写审计、后续重领再复核；永久失败消耗剩余 attempts（DB attempts=max）；无 attempts 历史/独立 dead_letter 状态/告警/人工重放/UI；无 daemon；superuser Worker。Node 463、UI 98、build 708KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
-### AH. Phase A-2b-4a：家长跳过实时活动（parentSkipped 信号接线）
+### AH. Phase A-2b-4：家长跳过当前活动（live / 导学小课堂 / 绘本引导共读）
 
 - 新增 ADR 0023；`App.tsx` 接 `parentSkipped` 信号 + 实时课堂“跳过当前活动”按钮（`starting || realtime.active` 时与“结束”并列）；`skipLiveLesson` 停课堂/清信号→回写 interrupted，resultSummary “家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容”；即使句卡全播完也不标 completed；planRef/decision 保留。
 - 重规划输入 parentSkipped（completed 时不生效）→ pause/pause_and_resume/parent_skip 建议；不自动推进/不新增 decision/不新增 evidence（已有证据保留）；结束清 parentSkipped、跳过清 parentPaused；新决策/切模式清信号。
 - Playwright 新用例（decisionOutcome.spec.ts）：跳过→开始可见/跳过消失→outcome interrupted/planRef 同→resultSummary→pause/parent_skip 文案→decision 条数不变。
-- 边界：**仅 live 实时课堂**；导学/绘本仍只有既有退出 interrupted、无跳过按钮；听词点图/演示/自由翻读无跳过；无纠正/调整目标、live repeat、统一 Agent replan、`/api/teaching/replan`；跳过不删除已有证据；连接中跳过/无 live activeDecision 可写时（含 live 被导学替换后）只停连接、不写 outcome；不持久化独立跳过事件；无后端/API/多设备。**UI 99、Node 463、build 主 JS 约 709.07KB**。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或导学/绘本 parentSkipped + live repeat + 统一 Agent replan、B 剩余。
+- 补充导学/绘本引导共读：`GuidedLesson` onSkip（非 finished）、`GuidedBookReader` onSkip（非 finished/wrapping）、`BookReader.onGuidedSkip`；`skipGuidedLesson`/`skipBookReading` 设 parentSkipped→interrupted 精确文案→关闭当前活动，不自动推进/不新增决策；自由翻读不传 onSkip、无跳过按钮；`skipBookReading` 不依赖 App 侧 `bookSession.mode`（free→guided 为 BookReader 内部切换）。测试再增 2 项 Playwright：导学跳过→lesson 关闭/outcome interrupted 同 id/planRef/决策数不变/parent_skip 建议；绘本引导共读跳过→reader 关闭/同断言→自由翻读无跳过按钮→自由翻读顶栏“引导共读”→跳过→reader 关闭/新 decision interrupted 同 id/精确跳过文案/建议。
+- 边界：**live + 导学小课堂 + 绘本引导共读**；自由翻读/听词点图/演示无跳过；导学/绘本普通退出仍既有 interrupted 原因、不写 parentSkipped；finished/wrapping 隐藏跳过；本 decision 已产生终态 outcome（含再练一次/再读一次重启后）也隐藏跳过（outcome 仍 completed/incomplete 不能再标 parent_skip）；无纠正/调整目标、live repeat、暂停锁定、统一 Agent replan、`/api/teaching/replan`；跳过不删除已有证据；连接中跳过/无 live activeDecision 可写时（含 live 被导学替换后）只停连接、不写 outcome；不持久化独立跳过事件；无后端/API/多设备。**UI 101、Node 463、build 主 JS 约 709.92KB**。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或 live repeat + 统一 Agent replan、B 剩余。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -315,7 +316,7 @@
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
 - `npm test`：463 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker tick 2 项、Worker claim 后复核 3 项，以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：99 个浏览器测试全部通过（新增**家长跳过实时活动 parent_skip**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
+- `npm run test:ui`：101 个浏览器测试全部通过（新增**家长跳过实时活动/导学小课堂/绘本引导共读 parent_skip**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

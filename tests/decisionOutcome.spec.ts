@@ -262,6 +262,95 @@ test('家长跳过实时活动：立即结束、回写 interrupted 与家长跳�
   await expect(page.getByRole('region', { name: '下一步策略建议' })).toContainText('家长已暂停');
 });
 
+test('家长跳过导学小课堂：关闭导学、回写 interrupted 与 parent_skip 建议，不自动推进新活动', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(2);
+  const started = await readLatestDecision(page);
+  const countBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0);
+
+  await page.getByRole('button', { name: '跳过当前活动' }).click();
+  await expect(lesson).toHaveCount(0);
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const skipped = await readLatestDecision(page);
+  expect(skipped.id).toBe(started.id);
+  expect(skipped.planRef).toEqual(started.planRef);
+  expect(skipped.outcome.resultSummary).toBe('家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容');
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(advice).toContainText('家长已跳过当前活动');
+  await expect(advice).toContainText('等待下一次规则重算');
+  const countAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0);
+  expect(countAfter).toBe(countBefore);
+});
+
+test('家长跳过绘本引导共读：退出共读、回写 interrupted 与 parent_skip；自由翻读不提供跳过', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 20);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const settings = page.getByRole('dialog');
+  await settings.getByLabel('选一本书').selectOption('baby-babble');
+  await settings.getByLabel('选一页').selectOption('0');
+  await settings.getByRole('button', { name: '引导共读', exact: true }).click();
+  const reader = page.getByRole('region', { name: '绘本引导共读' });
+  await expect(reader).toContainText('引导共读：Baby Babble');
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(1);
+  const started = await readLatestDecision(page);
+  const countBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0);
+
+  await page.getByRole('button', { name: '跳过当前活动' }).click();
+  await expect(reader).toHaveCount(0);
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const skipped = await readLatestDecision(page);
+  expect(skipped.id).toBe(started.id);
+  expect(skipped.planRef).toEqual(started.planRef);
+  expect(skipped.outcome.resultSummary).toBe('家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容');
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(advice).toContainText('家长已跳过当前活动');
+  const countAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0);
+  expect(countAfter).toBe(countBefore);
+
+  // 自由翻读不在 decision/outcome 链内，不显示“跳过当前活动”（只有普通退出）。
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '自由翻读', exact: true }).click();
+  const free = page.getByRole('region', { name: '绘本模式' });
+  await expect(free).toContainText('请家长陪同');
+  await expect(page.getByRole('button', { name: '跳过当前活动' })).toHaveCount(0);
+
+  // 自由翻读→顶栏“引导共读”是 BookReader 内部切换（App 的 bookSession.mode 仍可能为 free）：
+  // 该路径的“跳过当前活动”也必须生效（verifier26 阻断回归）。
+  await free.getByRole('button', { name: '引导共读', exact: true }).click();
+  const reenteredReader = page.getByRole('region', { name: '绘本引导共读' });
+  await expect(reenteredReader).toContainText('引导共读：Baby Babble');
+  await expect.poll(async () => (await readLatestDecision(page))?.decision?.activityKey).toBeTruthy();
+  const reentered = await readLatestDecision(page);
+  await page.getByRole('button', { name: '跳过当前活动' }).click();
+  await expect(reenteredReader).toHaveCount(0);
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const skippedFromFree = await readLatestDecision(page);
+  expect(skippedFromFree.id).toBe(reentered.id);
+  expect(skippedFromFree.outcome.resultSummary).toBe('家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容');
+  await expect(page.getByRole('region', { name: '下一步策略建议' })).toContainText('家长已跳过当前活动');
+});
+
 test('已完成的实时活动再次进入后立即结束，不会把历史完成冒充成本次 completed', async ({ page }) => {
   const pkg = createBuiltinCoursePackage();
   const liveRefs = flattenCourseActivities(pkg).filter((ref) => (

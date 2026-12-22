@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, RotateCcw, Volume2, X } from 'lucide-react';
+import { BookOpen, Check, RotateCcw, SkipForward, Volume2, X } from 'lucide-react';
 import { useSpeech } from '../hooks/useSpeech';
 import {
   answerGuidedPick,
@@ -28,9 +28,10 @@ interface GuidedLessonProps {
   onEvidence?: (event: GuidedLessonEvidence) => void;
   onComplete: (summary: GuidedLessonSummary) => void;
   onClose: () => void;
+  onSkip?: () => void;
 }
 
-export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyId, onEvidence, onComplete, onClose }: GuidedLessonProps) {
+export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyId, onEvidence, onComplete, onClose, onSkip }: GuidedLessonProps) {
   const { speak, stop } = useSpeech();
   const [state, setState] = useState<GuidedLessonState>(() => createGuidedLessonState(lesson));
   const [phase, setPhase] = useState<GuidedUiPhase>('prompting');
@@ -38,6 +39,9 @@ export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyI
   const [revealId, setRevealId] = useState<string | null>(null);
   const [answer, setAnswer] = useState<GuidedAnswer | null>(null);
   const [summary, setSummary] = useState<GuidedLessonSummary | null>(null);
+  // 一旦本 decision 已产生终态 outcome（finished/onComplete），即使“再练一次”回到 prompting 也不再显示跳过，
+  // 避免 outcome 仍 completed/incomplete 却被标成 parent_skip 的口径冲突（skip 只适用于尚无终态的活动）。
+  const [outcomeSettled, setOutcomeSettled] = useState(false);
   const [offline, setOffline] = useState(!configured);
   const tokenRef = useRef(0);
   const nextTimerRef = useRef<number | null>(null);
@@ -130,6 +134,7 @@ export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyI
     if (token !== tokenRef.current) return;
     if (completed.state.phase === 'finished') {
       setPhase('finished');
+      setOutcomeSettled(true);
       onCompleteRef.current(completed.summary);
       return;
     }
@@ -185,6 +190,7 @@ export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyI
       <div className="guided-lesson-topbar">
         <span className="guided-lesson-title"><BookOpen size={15} />{lesson.title}</span>
         <span className="guided-lesson-count">已走完 {Math.min(finishedSummary.independentCount + finishedSummary.supportedCount, lesson.targets.length)} / {lesson.targets.length} 个目标词</span>
+        {onSkip && phase !== 'finished' && !outcomeSettled && <button type="button" className="guided-lesson-skip" onClick={onSkip} aria-label="跳过当前活动"><SkipForward size={15} /><span>跳过</span></button>}
         <button type="button" className="guided-lesson-close" onClick={onClose} aria-label="退出导学小课堂"><X size={17} /></button>
       </div>
 

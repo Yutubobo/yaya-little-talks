@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Check, RotateCcw, Volume2, X } from 'lucide-react';
+import { BookOpen, Check, RotateCcw, SkipForward, Volume2, X } from 'lucide-react';
 import { useSpeech } from '../hooks/useSpeech';
 import { BOOK_SESSION_LIMIT_MS } from '../lib/books';
 import type { GuidedLessonSummary } from '../lib/guidedLesson';
@@ -37,6 +37,7 @@ interface GuidedBookReaderProps {
   onEvidence?: (event: GuidedBookEvidence) => void;
   onComplete?: (summary: GuidedLessonSummary) => void;
   onClose: () => void;
+  onSkip?: () => void;
 }
 
 function formatLeft(ms: number) {
@@ -48,7 +49,7 @@ function taskTarget(task: GuidedReadingTask): string {
   return `${task.book.slug}:${task.prompt.pageIndex}`;
 }
 
-export function GuidedBookReader({ script, voice, speed, configured, onSwitchFree, onEvidence, onComplete, onClose }: GuidedBookReaderProps) {
+export function GuidedBookReader({ script, voice, speed, configured, onSwitchFree, onEvidence, onComplete, onClose, onSkip }: GuidedBookReaderProps) {
   const { speak, stop } = useSpeech();
   const [state, setState] = useState<GuidedReadingState>(() => createGuidedReadingState(script));
   const [phase, setPhase] = useState<GuidedBookPhase>('reading');
@@ -56,6 +57,8 @@ export function GuidedBookReader({ script, voice, speed, configured, onSwitchFre
   const [revealId, setRevealId] = useState<string | null>(null);
   const [answer, setAnswer] = useState<GuidedReadingAnswer | null>(null);
   const [summary, setSummary] = useState<GuidedLessonSummary | null>(null);
+  // 终态 outcome 已产生后（含“再读一次”重新进入任务）不再显示跳过：completed/incomplete 不能降级成 parent_skip。
+  const [outcomeSettled, setOutcomeSettled] = useState(false);
   const [offline, setOffline] = useState(!configured);
   const [sessionLeftMs, setSessionLeftMs] = useState(BOOK_SESSION_LIMIT_MS);
   const [sessionEpoch, setSessionEpoch] = useState(0);
@@ -183,6 +186,7 @@ export function GuidedBookReader({ script, voice, speed, configured, onSwitchFre
     if (token !== tokenRef.current) return;
     if (completed.state.phase === 'finished') {
       setPhase('finished');
+      setOutcomeSettled(true);
       setSummary(completed.summary);
       onCompleteRef.current?.(completed.summary);
       return;
@@ -245,6 +249,7 @@ export function GuidedBookReader({ script, voice, speed, configured, onSwitchFre
         <span className="book-reader-mode-label">引导共读</span>
         {onSwitchFree && <button type="button" className="book-mode-switch" onClick={onSwitchFree}>自由翻读</button>}
         <span className="book-reader-clock" aria-label="剩余时间">{formatLeft(sessionLeftMs)}</span>
+        {onSkip && phase !== 'finished' && phase !== 'wrapping' && !outcomeSettled && <button type="button" className="book-reader-skip" onClick={onSkip} aria-label="跳过当前活动"><SkipForward size={15} /><span>跳过</span></button>}
         <button type="button" className="book-reader-close" onClick={onClose} aria-label="退出绘本"><X size={17} /></button>
       </div>
 

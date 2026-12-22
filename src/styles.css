@@ -242,6 +242,7 @@ svg { flex-shrink: 0; }
 .guided-lesson-title { display: inline-flex; align-items: center; gap: 6px; color: #6f846a; font-size: 11px; font-weight: 700; letter-spacing: .4px; }
 .guided-lesson-count { margin-left: auto; color: #8a9985; font-size: 10px; }
 .guided-lesson-close { display: grid; place-items: center; width: 34px; min-height: 34px; border: 1px solid #d9ded0; border-radius: 12px; background: #fffdf8; color: #6f846a; }
+.guided-lesson-skip, .book-reader-skip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 34px; padding: 0 9px; border: 1px solid #ead6ce; border-radius: 12px; background: #fff7f2; color: #b96e58; font-size: 11px; font-weight: 700; }
 .guided-lesson-intro { display: grid; gap: 4px; text-align: center; }
 .guided-lesson-kicker { color: #8d9e81; font-size: 10px; font-weight: 700; letter-spacing: 1.3px; }
 .guided-lesson-intro p { margin: 0; color: var(--green); font-size: clamp(18px, 2.3vw, 25px); font-weight: 700; }
@@ -907,6 +908,11 @@ svg { flex-shrink: 0; }
 .knowledge-voice li small { color: #5f7363; font-size: 11px; }
 .knowledge-voice li p { margin: 0; color: #3e5043; font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .knowledge-voice .preview-button { justify-self: start; min-height: 40px; }
+
+@media (max-width: 560px) {
+  .guided-lesson-skip span, .book-reader-skip span { display: none; }
+  .guided-lesson-skip, .book-reader-skip { width: 34px; padding: 0; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }

@@ -191,7 +191,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 决策 outcome 现在带真实 `evidenceIds`（本次开始时快照后新增的证据事件 ID，去重/可迁移），并派生 `evidenceCountDelta`；二者共同上限为 120 项（极长会话只保留前 120 个 ID），只来自证据账本，不从模型文本或摘要生成。开始与结束都通过现有 `planRef/decisionId` 关联，`outcomeId` 使用 `${decisionId}:outcome` 派生值，不新建第二套 Outcome 表。
 - 家长设置新增只读「教学执行时间线」：最近 3 个 run 的步骤状态、当前/下一步、决策 ID、outcome、结果摘要、证据数量与可展开的证据 ID；标题/下一步优先显示正在执行或最近有结果的步骤，长标题会换行，正文与颜色按可读性加粗加大。它只展示本机执行记录，不代表掌握；覆盖实时课、听词点图导学与绘本引导共读（A-3），独立听词点图仍是练习工具、尚未进同一决策链。
 - `lessonPlanRuns` 已纳入备份校验、导出与事务式导入；坏 run 拒绝整次导入且不改现有数据；旧备份无该字段兼容。
-- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、证据上限不一致、长标题溢出与时间线可读性问题。Phase A-2 见第 18 节、A-3 绘本共读见第 19 节；仍缺：live 重规划执行/导学与绘本跳过/暂停锁定（live parentSkipped 已由 D-4j/§36 接）、独立听词点图进入同一链。
+- 验证：`lessonPlanRun.test.mjs` 40 项；outcome 证据 ID 21 项；备份往返/坏 run 回归；浏览器扩展了 run 状态、focus 复用、时间线与 evidenceIds 断言。独立复核未发现阻断问题，已修其指出的 focus 重复 run、导入孤儿 running、证据上限不一致、长标题溢出与时间线可读性问题。Phase A-2 见第 18 节、A-3 绘本共读见第 19 节；仍缺：live 重规划执行/暂停锁定（live、导学、绘本引导共读 parentSkipped 已由 D-4j/§36 接；自由翻读仍无跳过）、独立听词点图进入同一链。
 
 ### 18. Phase A-2：策略注册表、重规划建议与可视化示范执行
 
@@ -200,10 +200,10 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - App 已接入最近 outcome、活动类型、连续沉默（`onChildNoResponse`）、talk 失败（新增 `onTalkFailure/onTalkSuccess` 回调）与会话剩余时间；侧栏显示「下一步策略建议」与合法候选说明，导学对支持的策略会实际应用，实时课/暂停仍只作建议。候选 >1 时由 A-2b-2 的受约束模型选择处理（未配置/单候选规则直出）。新决策/切换活动/儿童发声/新实时课清零信号，避免把上一活动的沉默/talk 失败错归因到新活动；剩余 1 分钟用一次性定时器刷新（无周期 tick）；活动类型未知时不会把 guided-only 策略当通用候选。
 - **A-2b 第一片已把建议变成真实导学动作**（ADR [`0003-replan-execution-preview.md`](docs/adr/0003-replan-execution-preview.md)）：未达标后再次进入导学，若重规划首选 `show_visual_example` 且活动匹配，会先出现“先看示范”预览（目标词/示范句），点“看好了，开始练习”后才开始听辨；预览不产生曝光/理解/掌握证据。`repeat_same_prompt` 则正常再导学，不再给额外预览。
 - 新增 `sessionReplanUsage.ts` / `yaya-replan-usage-v1`：真正应用策略时记录（按 decisionId+strategyId+activityKey 幂等、最多 60 条、30 分钟窗口计数），并传回 `evaluateSessionReplan.repeatCounts`；`show_visual_example` 用过一次后自动退回 `repeat_same_prompt`，再耗尽则暂停；这个预算约束**再次进入导学的路径**，“再练一次”同组件内不重开决策、不受 usage 预算约束。usage 纳入备份校验/导出/事务导入；坏策略/坏日期拒绝整次导入。
-- A-2b-1 的边界（后续 0004 已补上重规划模型选择）：真实执行只覆盖导学的 `show_visual_example`/`repeat_same_prompt`；live 仍只显示建议，`pause_and_resume` 仍靠家长决定，不强制锁开始按钮；家长暂停/网络失败当时尚未接线、跳过当时未接（D-4j/§36 已为 live 接 parentSkipped；导学/绘本仍无跳过）；导学“再练一次”期间仍沿用上一次未达标建议直到新 outcome；`shorten_sentence` 等 planned 策略仍未实现。
+- A-2b-1 的边界（后续 0004 已补上重规划模型选择）：真实执行只覆盖导学的 `show_visual_example`/`repeat_same_prompt`；live 仍只显示建议，`pause_and_resume` 仍靠家长决定，不强制锁开始按钮；家长暂停/网络失败当时尚未接线、跳过当时未接（D-4j/§36 已为 live/导学/绘本引导共读接 parentSkipped；自由翻读仍无跳过）；导学“再练一次”期间仍沿用上一次未达标建议直到新 outcome；`shorten_sentence` 等 planned 策略仍未实现。
 - **A-2b-2 已把重规划候选纳入受约束模型选择**（ADR [`0004-replan-model-choice.md`](docs/adr/0004-replan-model-choice.md)）：复用既有 `/api/teaching/choose`，不新增路由。`replanChoice.ts` 把注册表候选转换为 `TeachingCandidate`（action `change_strategy`、策略真实 expectedEvidence/concepts）；候选 >1 且已配置时模型只能选 c1/c2，未配置/单候选规则直出，非法 ID/超时/网络失败回退 c1。服务端把重规划 strategyId 白名单限定为当前可执行的 `show_visual_example`/`repeat_same_prompt`，拒绝 planned/自造策略。usage 新增可选 `selection`（模型/规则/回退来源）并可备份。
 - **A-2b-3 已接家长暂停与网络失败信号**（ADR [`0005-parent-network-signals.md`](docs/adr/0005-parent-network-signals.md)）：家长点主“结束”会置 `parentPaused`（网络失败后结束不覆盖网络归因），已建立实时课如实写 interrupted；连接中点结束也会兜底回写 interrupted；建议明确为“家长已暂停”。`useRealtimeTutor` 新增可选 `onNetworkError/onNetworkRecovered`：实时 `error/session.error`、RTCPeerConnection failed/disconnected、`start` catch 的非 DOMException 启动失败（含 offer 502）置 `networkError`，建议为“网络或模型服务失败，不伪装成模型已成功回应”；connectionState=connected 清网络信号。普通 TTS/摄像头错误不当作网络错误；tryInitializeModel catch 与 20s 建连超时仍只 onError。已完成 outcome 不被这两信号覆盖。新决策/新实时课/新活动/切模式/演示物品清零，实时结束只清沉默/talk 失败，保留暂停/网络信号供展示。
-- 边界仍诚实：`live` 仍只显示建议；`pause_and_resume` 不强制锁开始、不自动重连；`parentSkipped` 当时未接真实事件（D-4j/§36 已为 live 接 parentSkipped；导学/绘本仍无跳过）；仅 guided 两类策略真实执行，没有 `/api/teaching/replan` 独立端点/统一 Agent 重规划服务；模型选择只在 >1 候选且已配置时发起，重规划可能再增一次请求（基础+重规划各 7s 超时，串行最坏约 14s 后回退 c1），进入导学时有 in-flight 防双击保护；selection 记在 usage 而非独立决策日志；白名单与注册表是两处手工同步；`shorten_sentence` 等仍 planned。
+- 边界仍诚实：`live` 仍只显示建议；`pause_and_resume` 不强制锁开始、不自动重连；`parentSkipped` 当时未接真实事件（D-4j/§36 已为 live/导学/绘本引导共读接 parentSkipped；自由翻读仍无跳过）；仅 guided 两类策略真实执行，没有 `/api/teaching/replan` 独立端点/统一 Agent 重规划服务；模型选择只在 >1 候选且已配置时发起，重规划可能再增一次请求（基础+重规划各 7s 超时，串行最坏约 14s 后回退 c1），进入导学时有 in-flight 防双击保护；selection 记在 usage 而非独立决策日志；白名单与注册表是两处手工同步；`shorten_sentence` 等仍 planned。
 
 ### 19. Phase A-3：绘本引导共读接入 decision → plan → run → outcome → evidence
 
@@ -359,14 +359,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 测试：导出/删除撤销 limited parent 后 tick1 失败→tick2 到期重领→复核失败不写入/不调用 adapter、DB attempts5/next null/storage null/verified false、安全 failureReason、3 条审计（requested+2 failed，system/authorization_changed/retryable false/attempts2）、tick3 不再可领；student 目标被移出 family 但请求人白名单仍含该 ID → 复核拒、不调用 adapter、system 审计 detail 含删除目标不存在或无权访问。
 - 边界：**只在 tick 内复核**（直接 claim→execute 的原语调用方不经过）；复核与 execute 之间仍有 TOCTOU；无事务；审计 append 失败被吞（仍永久失败但无审计）；**仅 finish 成功时写 system failed 审计**，leaseLost 时 attempts 未置 max 且不写审计（DB 仍 running，后续重领再复核）；永久失败消耗剩余 attempts（DB attempts=max，claim/审计保留本次 attempts）；无 attempts 历史/独立 dead_letter 状态/告警/人工重放/UI；无 daemon；superuser Worker；未做真实 Postgres/云验收。
 
-### 36. Phase A-2b-4a：家长跳过实时活动（parentSkipped 信号接线）
+### 36. Phase A-2b-4：家长跳过当前活动（live / 导学小课堂 / 绘本引导共读）
 
 - 新增 ADR [`0023-parent-skip-live.md`](docs/adr/0023-parent-skip-live.md)；`App.tsx` 新增 `parentSkipped` 信号、实时课堂“跳过当前活动”按钮（`starting || realtime.active` 时与“结束”并列）、`skipLiveLesson`。
 - 跳过：`parentPaused=false, parentSkipped=true` → flush/cancel/realtime.stop/stopSpeech → 回写 `interrupted`，`resultSummary='家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容'`；即使句卡全部播完也不标 completed；`planRef`/decision 保留。
 - 重规划：输入新增 `parentSkipped`（completed 时不生效）→ 建议 `data-action='pause'` / `data-strategy='pause_and_resume'`，显示“家长已跳过当前活动…等待下一次规则重算”；不自动推进/不新增 decision、不新增 evidence（已有 evidence 保留，不把跳过当掌握）。
 - 结束按钮清 `parentSkipped`（保持暂停/网络归因）；跳过清 `parentPaused`；`recordTeachingDecision`/新活动/切模式清全部信号；**live 结束 effect 用 `parentSkipRef` 而非把信号放进依赖，避免“跳过→立即再开始 live”时新 decision 在 starting 阶段被旧信号提前结算 interrupted**（verifier25 阻断回归）。
 - Playwright 新用例（`decisionOutcome.spec.ts`）：点击跳过→开始按钮可见/跳过消失→outcome interrupted 同 decision/planRef→resultSummary→建议 pause/parent_skip 文案→decision 条数不变；**跳过后 evidence 条数不变；随后再次开始 live→新 decision 无 outcome（starting 不被旧 parentSkipped 提前结算）→正常结束仍为暂停语义 interrupted/家长已暂停**。
-- 边界：**仅 live 实时课堂**；导学/绘本退出仍是既有 interrupted、无“跳过当前活动”按钮；听词点图/演示/自由翻读无跳过；无纠正/调整目标入口、无 live repeat、无统一 Agent replan、无 `/api/teaching/replan`；跳过不删除已有证据；连接中跳过/无 live activeDecision 可写时（含 live 被导学替换后）只停连接、不写 outcome，信号保留到下个新决策清零；不持久化独立跳过事件；无后端/API/多设备。UI 99、Node 463、build 主 JS 约 709.07KB。
+- **导学/绘本引导共读**：`GuidedLesson` 顶栏（非 finished）与 `GuidedBookReader` 顶栏（非 finished/wrapping）新增“跳过当前活动”按钮（`onSkip`/`onGuidedSkip`）；`skipGuidedLesson`/`skipBookReading` 同样设 parentSkipped→settle interrupted 精确跳过文案→关闭当前活动（导学/绘本）→不自动推进、不新增决策；自由翻读不传 onSkip、无跳过按钮（仍普通退出/不在 decision 链）。`skipBookReading` 不依赖 App 侧 `bookSession.mode`（**自由翻读顶栏→引导共读是 BookReader 内部切换，App 的 mode 可能仍为 free**；依赖它会静默失效，verifier26 阻断回归）。
+- 测试再增 2 项 Playwright：导学点击跳过→lesson 关闭→outcome interrupted 同 id/planRef→决策数不变→parent_skip 建议；绘本引导共读点击跳过→reader 关闭→同断言→自由翻读无“跳过当前活动”按钮→**自由翻读顶栏“引导共读”→跳过→reader 关闭/新 decision interrupted 同 id/精确跳过文案/parent_skip 建议**。
+- 边界：**live + 导学小课堂 + 绘本引导共读**；自由翻读/听词点图/演示无跳过；导学/绘本普通退出仍是既有 interrupted 原因、不写 parentSkipped；finished/wrapping 时隐藏跳过，且**本 decision 已产生终态 outcome（含“再练一次/再读一次”重启后）也隐藏跳过**（outcome 仍 completed/incomplete 不能再标 parent_skip）；无纠正/调整目标入口、无 live repeat、无暂停锁定、无统一 Agent replan、无 `/api/teaching/replan`；跳过不删除已有证据；连接中跳过/无 live activeDecision 可写时（含 live 被导学替换后）只停连接、不写 outcome，信号保留到下个新决策清零；不持久化独立跳过事件；无后端/API/多设备。**UI 101、Node 463、build 主 JS 约 709.92KB**。
 
 ## 功能使用说明
 

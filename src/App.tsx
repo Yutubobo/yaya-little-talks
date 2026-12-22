@@ -160,6 +160,8 @@ interface SessionSignals {
   networkError: boolean;
 }
 
+const PARENT_SKIP_SUMMARY = '家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容';
+
 function noSessionSignals(): SessionSignals {
   return { silences: 0, talkFailures: 0, parentPaused: false, parentSkipped: false, networkError: false };
 }
@@ -794,7 +796,7 @@ export default function App() {
       settleActiveDecision(
         completed ? 'completed' : 'interrupted',
         parentSkipped
-          ? '家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容'
+          ? PARENT_SKIP_SUMMARY
           : completed
           ? `本次实时句卡 ${playedCount}/${sentenceIds.length} 已完整播放`
           : `实时课堂结束，本次仅完整播放 ${playedCount}/${sentenceIds.length} 句`,
@@ -1013,6 +1015,18 @@ export default function App() {
     realtime.setLoopPaused(false);
   }, [realtime.setLoopPaused, settleActiveDecision]);
 
+  const skipGuidedLesson = useCallback(() => {
+    // 家长跳过导学当前活动：不把跳过当证据，不自动推进；保留 outcome/plan 绑定并给出 parent_skip 建议。
+    parentSkipRef.current = false;
+    setSessionSignals((prev) => ({ ...prev, parentPaused: false, parentSkipped: true }));
+    cancelPendingIdentification();
+    stopSpeech();
+    settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
+    setGuidedLesson(null);
+    setGuidedReplanStrategy(null);
+    realtime.setLoopPaused(false);
+  }, [cancelPendingIdentification, realtime.setLoopPaused, settleActiveDecision, stopSpeech]);
+
   const completeGuidedLesson = useCallback((summary: GuidedLessonSummary) => {
     if (!summary.finished) return;
     const pkg = activeCourseRef.current;
@@ -1090,6 +1104,17 @@ export default function App() {
     setBookSession(null);
     realtime.setLoopPaused(false);
   }, [realtime.setLoopPaused, settleActiveDecision]);
+
+  const skipBookReading = useCallback(() => {
+    // 仅引导共读有跳过的 outcome；BookReader 只在 GuidedBookReader 中透传 onGuidedSkip，
+    // 因此这里不能依赖 App 侧 bookSession.mode（自由翻读→引导共读是 BookReader 内部切换，App 的 mode 可能是旧值）。
+    parentSkipRef.current = false;
+    setSessionSignals((prev) => ({ ...prev, parentPaused: false, parentSkipped: true }));
+    stopSpeech();
+    settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
+    setBookSession(null);
+    realtime.setLoopPaused(false);
+  }, [realtime.setLoopPaused, settleActiveDecision, stopSpeech]);
 
   const completeBookReading = useCallback((summary: GuidedLessonSummary) => {
     const pkg = activeCourseRef.current;
@@ -1239,7 +1264,7 @@ export default function App() {
     cancelPendingIdentification();
     realtime.stop();
     stopSpeech();
-    if (!wasActive) settleActiveDecision('interrupted', '家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容');
+    if (!wasActive) settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
   }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
 
   async function identifyLiveObject(trigger: IdentificationTrigger, identity: VisionTaskIdentity): Promise<IdentificationToolResult> {
@@ -1770,6 +1795,7 @@ export default function App() {
                 return started;
               }}
               onGuidedExit={endGuidedReading}
+              onGuidedSkip={skipBookReading}
               onFreePageExposure={(targetId) => {
                 commitEvidence({ kind: 'exposure', context: 'free_reading', activityKey: null, targetId });
               }}
@@ -1800,6 +1826,7 @@ export default function App() {
               }}
               onComplete={completeGuidedLesson}
               onClose={closeGuidedLesson}
+              onSkip={skipGuidedLesson}
             />
           ) : pointGameOpen ? (
             <ListenAndPoint
