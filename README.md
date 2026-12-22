@@ -269,6 +269,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - RemoteRepository：`ArchiveRemoteApi` 抽象 + `createRemoteArchiveRepositories`（flag 门控 + actor 预检后委托；child 仅 append、member 只读；不套本机单家庭限制，最终由服务端 RLS 判定）。无 HTTP RemoteApi 实现。
 - 边界：无拉取/多设备合并/冲突解决、无真实同步 API/认证 token/定时同步/后台 flush/死信/限流抖动；**无跨标签/跨进程锁**（不同实例并发 flush 可能重复发送，依赖服务端 eventId 幂等，at-least-once 非 exactly-once）；IndexedDB 仅 Chromium 测试（Safari/iOS 未验证）；无效 IDB 记录被过滤但不清理；outbox 无配额/清理/attempts 上限；HTTP transport 无 timeout/401 刷新/429 Retry-After、serverTime 仅 Date.parse；feature flag 无 UI；未做真实后端/多设备验收。
 
+### 26. Phase D-3：导出/删除/同意撤销任务编排与只追加审计（本地适配器）
+
+- 新增 ADR [`0013-archive-lifecycle-jobs.md`](docs/adr/0013-archive-lifecycle-jobs.md)、`archiveAudit.ts`、`archiveDeletion.ts`、`archiveExport.ts`、`archiveRevocation.ts`。**纯编排 + 内存适配器测试；无真实 DB/对象存储/向量/缓存/备份/Worker，无 API/UI，未接入 App。**
+- 审计：`ArchiveAuditEntry/Sink` 只追加、重复 auditId 拒绝（随机 nonce 防 same-now 重试冲突）、按家庭读取；不写原始媒体/正文/对象 key/token；残留明细只写 `manifest.residual`，审计只写 residualCount/固定摘要；adapter 原始错误只留 manifest 步骤 error，不回显审计/failureReason。
+- 删除：`queued→running→completed|failed`，失败可恢复；manifest 五步 `database_rows → object_storage → vector_index → cache → backup_retention`；执行前校验步骤完整；对象/向量/缓存失败或 verifyCleanup 残留/畸形不 completed；备份仅按 retentionDays 调度（scheduled，不立即物理删除）；completed 重跑幂等；`family` 仅 admin/service、`student` 受白名单、`consent` 仅 admin/service（不旁路撤销）、`document/asset` 带 studentId 需白名单/无归属仅 admin/service；跨家庭拒绝；审计 requested/failed/completed（只数量/check）。
+- 导出：admin/parent/service，受限 parent 白名单；过期/无效 expiresAt 任务 failed 不写对象；payload 仅允许学生；递归查 `familyId/family_id` 跨家庭泄漏 fail-closed 不写对象；checksum/bytes/expiry、writer 返回 bytes 必须等于正文 UTF-8 长度否则 failed；writer 失败 failed（安全摘要，不回显原始错误/正文）；审计 requested/completed/failed；completed 重跑幂等。
+- 同意撤销：先家庭级 manage_consent 资格校验再读 consent（跨家庭不泄露存在性）；学生级白名单外与不存在统一 INVALID_EVENT；家庭级仅 admin/service；`revokedAt` → 审计 → follow-up targets（自动补 studentId 供白名单）建/执行删除；失败 errors+failed job 不伪造完成；重复撤销幂等。
+- 边界：无真实 DB 事务/对象存储/孤儿对象枚举/向量/缓存/备份/Worker/队列/定时重试/审计链/API；`deletion_jobs`/`export_jobs` SQL 表未接内存 job；`verifyCleanup` 依赖适配器；残留失败后重试只再 verify（需人工清理或按旧 manifest 重放）；consent 撤销与 follow-up 清理非原子，已撤销后重复调用不会自动重试 failed deletion；返回 auditEntries 未合并 follow-up 审计；scanForeignFamily 只识别字符串 familyId/family_id；execute 不重新认证 actor（job 须来自可信 Worker/DB）；**document/asset 的 target.studentId 目前是调用方声明，必须由 D-4 服务端从 DB 解析归属后才可放开受限 parent，不能信任请求体自报**；无真实云端/恢复演练/合规验收。
+
 ## 功能使用说明
 
 ### 教材与课程包

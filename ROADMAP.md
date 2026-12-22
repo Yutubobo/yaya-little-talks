@@ -201,6 +201,16 @@
 - HTTP transport 占位 `POST /api/archive/sync/push`（Bearer/fake fetch 测试）；RemoteRepository 通过 `ArchiveRemoteApi` 抽象 + flag/actor 预检委托；无 HTTP RemoteApi 实现。
 - 边界：无 pull/多设备合并/冲突解决、无服务端同步路由/认证 token/定时同步/后台 flush/死信/限流抖动；IndexedDB 仅 Chromium 测试；outbox 无配额/清理/attempts 上限；HTTP 无 timeout/401/429；未做真实后端验收。verifier14 无阻断；已修同实例并发游标回退/退避上限/NaN batch/scoped key/deviceId/IDB 等。下一片 D-3：导出/删除/撤销 Worker、审计、真实云端与多设备/恢复演练。
 
+### X. Phase D-3：导出/删除/同意撤销任务编排与只追加审计（本地适配器）
+
+- 新增 ADR 0013、`archiveAudit.ts`、`archiveDeletion.ts`、`archiveExport.ts`、`archiveRevocation.ts`；**纯编排 + 内存适配器；无真实 DB/对象存储/向量/缓存/备份/Worker、无 API/UI、未接 App**。
+- 审计只追加（重复 id 拒、随机 nonce 防 same-now 冲突、按家庭读）；不写原始媒体/正文/对象 key/token；residual 明细只留 manifest，审计只 residualCount/安全摘要；adapter 原始错误不回显审计/failureReason。
+- 删除状态机 `queued→running→completed|failed`，失败恢复；manifest 五步 DB→对象→向量→缓存→备份保留（scheduled）；执行前校验步骤完整；verify 残留/畸形/任一步失败不 completed；备份不立即删；completed 幂等；family/consent 仅 admin/service、student 白名单、asset/document 带 studentId 需白名单/无归属仅 admin/service；审计 requested/failed/completed（数量）。
+- 导出受限 parent 白名单、过期/无效 expiresAt 任务 failed、跨家庭 familyId 泄漏 fail-closed 不写对象、checksum/bytes/expiry、writer bytes 必须等于正文否则 failed、writer/source 失败 failed（不回显原始错误/正文）、审计无正文、completed 幂等。
+- 同意撤销先资格校验再读 consent（无跨家庭 oracle）；学生级白名单外/不存在统一 INVALID_EVENT；家庭级仅 admin/service；revokedAt + 审计 + follow-up（自动补 studentId）删除；失败 errors + failed job 不伪造完成；重复撤销幂等（已撤销后不自动重试 failed deletion，需 Worker 重跑）。
+- 测试 `archiveLifecycle.test.mjs` 4 项（含 B1 残留审计无 key、B2 删除 target 授权、B3 存在性 oracle、same-now 重试、畸形 verify、过期、writer bytes）；Node 445、UI 98、build 708KB。verifier15 的 3 个阻断已修。
+- 边界：无真实 DB 事务/SDK/孤儿对象枚举/Worker/队列/定时重试/审计链/API/云验收；SQL job 表未接内存 job；consent 撤销与清理非原子；verifyCleanup 依赖适配器；残留失败重试只再 verify（需人工清理/按旧 manifest 重放）；execute 不重新认证 actor；scanForeignFamily 只认字符串字段；**document/asset 的 target.studentId 为调用方声明，D-4 API 前必须由服务端从 DB 解析归属**。下一片：真实云端 Worker/API 与恢复演练（需账号/合规）或 Phase B 剩余。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -227,7 +237,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：441 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：445 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

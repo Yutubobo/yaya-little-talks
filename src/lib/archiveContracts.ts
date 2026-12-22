@@ -132,6 +132,17 @@ export function assertArchiveAccess(actor: ArchiveActor | null | undefined, scop
   }
 }
 
+/** 已验证 actor 在家庭内的有效角色（忽略畸形/非该家庭成员）。 */
+export function actorRolesInFamily(actor: ArchiveActor | null | undefined, familyId: string): ArchiveRole[] {
+  if (!actor || !isArchiveId(actor.userId) || !Array.isArray(actor.memberships) || !isArchiveId(familyId)) return [];
+  return actor.memberships
+    .filter((membership) => membership && membership.familyId === familyId
+      && ['family_admin', 'parent', 'member', 'child', 'service'].includes(membership.role)
+      && (membership.studentIds === undefined
+        || (Array.isArray(membership.studentIds) && membership.studentIds.every((id: string) => isArchiveId(id)))))
+    .map((membership) => membership.role);
+}
+
 /** 追加型学习事实事件：eventId 是幂等键；occurredAt 为客户端发生时间，receivedAt/server_seq 由服务端填。 */
 export interface ArchiveLearningEvent {
   eventId: string;
