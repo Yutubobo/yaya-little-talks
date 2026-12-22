@@ -104,6 +104,8 @@ npm run test:ui
 
 - Phase A-2b-4d 回归加固：`src/lib/liveRepeat.ts` `canRepeatLiveSentence` 纯守卫 + `tests/liveRepeatPolicy.test.mjs`（当前 live decision+liveActivityKey+advice 一致+未重说；guided/绘本/无 active/其它策略/已用拒绝）；`liveRepeat.spec` 改为两句对话、等每个 response.create、断言重说最后一句与 exposure targetId；`decisionOutcome`/`guidedReading` 在再练一次/再读一次后断言跳过按钮 count=0（outcomeSettled 隐藏）；`archiveWorkerQueue` 补 export retryable=0 拒绝；`archiveWorkerReauth` 新增白名单收紧→EXPORT_SCOPE_CHANGED（共4项）。Node 467、UI 102、build 主 JS 约 711.91KB。
 
+- Phase D-4l：ADR 0025 / `deploy/` / `scripts/postgres-smoke.mjs` / `pg@8.13.1`；**真实 PostgreSQL 17 本机 Docker 验证 + 自托管部署包**。0001–0009 真实 PG 成功（29 表/82 策略）；archive_app 登录 RLS 插请求/伪造 claimed_by 拒/UPDATE 0；archive_worker BYPASSRLS 真实连接跑通 `runArchiveWorkerTick` 删除+导出→completed→audit（导出只含 a1）；0009 坏 ID 拒；`POSTGRES-SMOKE-PASS`；bootstrap/verify `VERIFY-OK`；pg_dump→pg_restore --no-owner 到新库后 82 策略/GRANT/BYPASSRLS 保留。deploy：Compose PG17（仅 127.0.0.1）、.env 模板、迁移/角色/校验/备份/恢复、compose 兼容、OSS RAM 策略模板、cron；.env/backups 已忽略。用户决定云上（ECS+OSS）下月再说，先本地/自托管（闲置笔记本跑后台、PostgreSQL 17 本机装、本地磁盘对象存储）。复核后加固：migrate 无账本仅首次/空库（0008 在 0005–0007 后、0009 只加 CHECK）；bootstrap 拒 CHANGE_ME/短密码；verify 断言 app 非 superuser/BYPASSRLS、worker 非 superuser；backup `.tmp`+`pg_restore -l` 后改名；restore 预检/失败提示 dropdb；smoke loopback guard+回收新建角色+连跑两次通过；遗留 3 匿名卷已清理；pg-protocol CVE-2026-142201 提示。边界：**基础设施包+真实 PG 验证≠云档案上线**；无真实同步 API/OIDC/连接池事务/常驻 Worker/真实 OSS 或本地磁盘对象存储适配器/签名 URL；App 仍 localStorage；未部署用户 ECS/OSS；单机无 HA/PITR、备份未加密、镜像未固定 digest、.env 文件密钥、Docker Hub 国内可能需镜像；无真实数据/合规/顶层 LICENSE。Node 467、UI 102、build 主 JS 约 711.91KB（pg 不进 bundle）。
+
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。

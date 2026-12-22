@@ -20,7 +20,8 @@
     "build:netlify": "tsc --noEmit && vite build --mode sites",
     "start": "node server/index.mjs --production",
     "test": "node --test tests/*.test.mjs",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "smoke:postgres": "node scripts/postgres-smoke.mjs"
   },
   "dependencies": {
     "dotenv": "^17.2.3",
@@ -28,6 +29,7 @@
     "express-rate-limit": "^8.2.1",
     "lucide-react": "^0.468.0",
     "pdfjs-dist": "^5.4.624",
+    "pg": "^8.13.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "selfsigned": "^5.5.0",

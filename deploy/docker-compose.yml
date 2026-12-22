@@ -1,0 +1,34 @@
+name: yaya-cloud-archive
+
+# 单机 PostgreSQL 17 基础部署；只监听本机回环地址，不对公网开放 5432。
+# 这是基础设施，不代表云档案 API / Worker 已部署（见 deploy/README.md 的“尚未完成”）。
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: yaya-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-yaya_cloud}
+      POSTGRES_USER: ${POSTGRES_USER:-yaya_migrator}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 deploy/.env 设置 POSTGRES_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:${YAYA_PG_PORT:-5432}:5432"
+    volumes:
+      - yaya_pgdata:/var/lib/postgresql/data
+      - ../docs/backend:/migrations:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    shm_size: 256mb
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  yaya_pgdata:
+    name: yaya_pgdata

@@ -1,0 +1,34 @@
+{
+  "Version": "1",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": [
+        "oss:PutObject",
+        "oss:GetObject",
+        "oss:DeleteObject",
+        "oss:AbortMultipartUpload",
+        "oss:ListParts"
+      ],
+      "Resource": [
+        "acs:oss:*:*:YOUR_BUCKET/YOUR_PREFIX/*"
+      ]
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "oss:ListObjects"
+      ],
+      "Resource": [
+        "acs:oss:*:*:YOUR_BUCKET"
+      ],
+      "Condition": {
+        "StringLike": {
+          "oss:Prefix": [
+            "YOUR_PREFIX/*"
+          ]
+        }
+      }
+    }
+  ]
+}

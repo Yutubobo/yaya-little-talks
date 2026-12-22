@@ -1,0 +1,2 @@
+# 每日 03:20 备份（示例；先确认 deploy/.env 与 ossutil 配置）
+20 3 * * * cd /opt/yaya-little-talks/deploy && /usr/bin/env bash ./backup.sh >> /var/log/yaya-backup.log 2>&1

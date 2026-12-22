@@ -304,6 +304,14 @@
 - 测试 `archiveWorkerRun.test.mjs` 2 项：① 10 条 doc 无 ownership 排前 + `del-z-good` student-a1 → errors=10、initialized.deletion=1、processed del-z-good completed；doc 保持 queued/空 manifest、只有 good 有 requested 审计；② maxInitialize=2 + 3 条合法请求 → 只初始化前 2 条（cap-01 completed、cap-02 queued 已初始化、cap-03 queued 空 manifest），下次 tick 才初始化 cap-03 并完成 cap-02。
 - 边界：每类最多扫描 100 条；**前 100 条均失败（≥100 条连续失败）**仍可能挡住后面（无游标/轮转/拒绝状态）；initialized.errors **每类最多 100 条、两类合计最多 200 条**、仍不持久化/无告警；maxInitialize=0 仍跳过；成功数达上限后剩余留到下次；无 daemon/真实 Worker/API/UI；Node 465、UI 102、build 主 JS 约 711.36KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或统一 Agent replan、B 剩余。
 
+### AK. Phase D-4l：真实 PostgreSQL 17 本地验证 + 自托管部署包（云上待下月）
+
+- 新增 ADR 0025、`deploy/`（Compose PG17、env 模板、迁移/角色/校验/备份/恢复、`_compose.sh`、OSS RAM 策略模板、cron）、`scripts/postgres-smoke.mjs`、`pg@8.13.1`、`smoke:postgres`。
+- 本机 Docker 真实 PG17：0001–0009 成功（29 表/82 策略）；archive_app 真实登录 RLS 插请求/伪造 claimed_by 拒/UPDATE 0；archive_worker BYPASSRLS 真实连接跑通 `runArchiveWorkerTick` 删除+导出→audit；导出只含 a1；0009 坏 ID 拒；`POSTGRES-SMOKE-PASS`；bootstrap/verify `VERIFY-OK`；pg_dump→pg_restore --no-owner 到新库后 82 策略/GRANT/BYPASSRLS 保留。
+- 用户确认：云上（ECS+OSS）下月再说，先本地/自托管（闲置笔记本跑后台、PostgreSQL 17 本机装、本地磁盘对象存储）。未部署用户 ECS/OSS；本机验证容器/卷已清理。
+- 复核后加固：migrate 无账本仅首次/空库（0008 在 0005–0007 后、0009 只加 CHECK）；bootstrap 拒 CHANGE_ME/短密码；verify 断言 app 非 superuser/BYPASSRLS/worker 非 superuser；backup `.tmp`+`pg_restore -l` 后改名；restore 先预检/失败提示 dropdb；smoke loopback guard+新建角色回收+连跑两次通过；遗留 3 匿名卷已清理；pg-protocol CVE 提示。
+- 边界：**基础设施包 + 真实 PG 验证，不是云档案上线**；无真实同步 API/OIDC/连接池事务/常驻 Worker/真实 OSS 或本地磁盘对象存储适配器/签名 URL；App 仍 localStorage；单机无 HA/PITR、备份未加密、镜像未固定 digest、`.env` 文件密钥、Docker Hub 国内可能需镜像；无真实数据/合规/顶层 LICENSE。Node 467、UI 102、build 主 JS 约 711.91KB（pg 不进 bundle）。下一片：本地 pg 连接/事务层→本地同步 API→常驻 Worker→本地对象存储→登录，等笔记本到位后迁移部署。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。

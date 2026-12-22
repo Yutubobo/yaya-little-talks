@@ -387,6 +387,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 测试 `archiveWorkerRun.test.mjs` 新增 2 项（D-4h 2 + D-4k 2 = 4 项）：① 10 条 doc 无 ownership 排前 + `del-z-good` student-a1 → errors=10、initialized.deletion=1、processed del-z-good completed；10 条 doc 保持 queued/空 manifest、只有 good 有 requested 审计；② maxInitialize=2 + 3 条合法 student 请求 → 只初始化前 2 条（cap-01 completed、cap-02 queued 已初始化、cap-03 queued 空 manifest），下次 tick 才初始化 cap-03 并完成 cap-02。
 - 边界：每类最多扫描 **100** 条；**前 100 条均失败（≥100 条连续失败）**仍可能挡住后面请求（无游标/轮转/拒绝状态）；`initialized.errors` **每类最多 100 条、两类合计最多 200 条**，仍不持久化/无告警；`maxInitialize=0` 仍跳过初始化；成功数达上限后同 tick 未扫描的请求留到下次；无 daemon/真实 Worker/API/UI；Node 467、UI 102、build 主 JS 约 711.91KB。
 
+### 39. Phase D-4l：真实 PostgreSQL 17 本地验证 + 自托管部署包（云上待下月）
+
+- 新增 ADR [`0025-real-postgres-deploy-pack.md`](docs/adr/0025-real-postgres-deploy-pack.md)、[`deploy/`](deploy/README.md)（Docker Compose PostgreSQL 17、`.env.example`、迁移/登录角色/校验/备份/恢复、OSS RAM 策略模板）、`scripts/postgres-smoke.mjs`、`pg@8.13.1` 依赖与 `npm run smoke:postgres`。
+- **本机 Docker 真实 PostgreSQL 17 验证**：0001–0009 全部成功（**29 表/82 策略**）；真实 `archive_app` 登录角色 RLS 插请求/伪造 `claimed_by` 被拒/UPDATE 0 行；`archive_worker`（BYPASSRLS）真实连接跑通 `runArchiveWorkerTick` 的删除+导出→completed→audit；导出只含允许学生；0009 坏 ID 拒；`POSTGRES-SMOKE-PASS`。另验证 `bootstrap-roles.sql`/`verify.sql`（`VERIFY-OK`）与备份→`pg_restore --no-owner` 到新库后 82 策略+两角色 GRANT/BYPASSRLS 保留。
+- **部署包**：`deploy/migrate.sh`（按 0001→0009）、`bootstrap-roles.sh`（`archive_app` 登录+`archive_worker` LOGIN/BYPASSRLS，密码走 psql 变量/.env）、`verify.sh`、`backup.sh`（pg_dump -Fc + 可选 ossutil）、`restore.sh`（只恢复新库，保留 GRANT）、`_compose.sh` 兼容 `docker compose`/`docker-compose`、`oss-policy.example.json`、`cron.example`。`.env`/`backups/` 已忽略。
+- **用户决定**：云账号下月再准备；先本地/自托管（闲置笔记本跑后台、PostgreSQL 17 本机安装、本地磁盘对象存储，OSS 以后接）。当前未部署到用户 ECS/阿里云 OSS；本机验证容器/卷已清理。
+- **复核后加固**：`migrate.sh` 无账本、仅空库首次（重跑 0001 会失败；0008 需在 0005–0007 后、0009 只加 CHECK）；`bootstrap` 拒绝 `CHANGE_ME_*`/短密码；`verify` 断言 app 非 superuser/BYPASSRLS、worker 非 superuser；`backup` 先 `.tmp`+`pg_restore -l` 校验再改名；`restore` 先归档预检、失败提示 `dropdb` 半恢复库；`postgres-smoke` 仅 loopback、改集群级角色但记录并回收新建角色（同容器连跑两次通过）、残留 3 个匿名卷已清理；`pg-protocol@1.16.1` 的 CVE-2026-142201 无修复版提示（连接参数仅本地 `.env`，后续不得让不可信输入影响 database/application_name）。
+- **仍未实现/不能宣称上线**：真实同步 API/OIDC/连接池事务适配、常驻 Worker/调度、真实 OSS/本地磁盘对象存储适配器、签名 URL/孤儿清理、pgvector/缓存/备份到期；App 仍只用 localStorage；单机无 HA/PITR、备份未加密、镜像未固定 digest、`.env` 文件密钥、Docker Hub 国内拉取可能需镜像；无真实儿童数据/合规评审/顶层 LICENSE。Node 467、UI 102、build 主 JS 约 711.91KB；`pg` 不进 App bundle。
+
 ## 功能使用说明
 
 ### 教材与课程包
