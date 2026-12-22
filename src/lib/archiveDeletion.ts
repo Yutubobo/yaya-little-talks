@@ -114,6 +114,9 @@ function validateTarget(target: ArchiveDeletionTarget): void {
   if (target.targetType === 'student' && target.studentId !== undefined && target.studentId !== target.targetId) {
     throw new ArchiveAccessError('ARCHIVE_INVALID_SCOPE', 'student target 的 studentId 必须与 targetId 一致。');
   }
+  if (target.targetType === 'family' && target.targetId !== target.familyId) {
+    throw new ArchiveAccessError('ARCHIVE_INVALID_SCOPE', 'family target 的 targetId 必须等于 familyId。');
+  }
 }
 
 export function authorizeDeletion(actor: ArchiveActor | null | undefined, target: ArchiveDeletionTarget): void {
@@ -144,6 +147,8 @@ export async function createDeletionJob(options: {
   target: ArchiveDeletionTarget;
   /** document/asset 必填：从服务端 DB/记录解析真实归属；不得信任 target.studentId 自报。 */
   ownership?: ArchiveOwnershipResolver;
+  /** Worker 从 SQL 请求行初始化时复用请求 ID（必须 isArchiveId；仅受控调用方传）。 */
+  deletionJobId?: string;
   now?: Date;
   retentionDays?: number;
   audit?: ArchiveAuditSink;
@@ -179,7 +184,10 @@ export async function createDeletionJob(options: {
   const retentionDays = Number.isInteger(options.retentionDays) && (options.retentionDays as number) >= 0 && (options.retentionDays as number) <= 3_650
     ? options.retentionDays as number
     : 30;
-  const deletionJobId = `del-${fnv1a(`${effectiveTarget.familyId}|${effectiveTarget.targetType}|${effectiveTarget.targetId}|${now.getTime()}`)}`;
+  if (options.deletionJobId !== undefined && !isArchiveId(options.deletionJobId)) {
+    throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'deletionJobId 无效。');
+  }
+  const deletionJobId = options.deletionJobId ?? `del-${fnv1a(`${effectiveTarget.familyId}|${effectiveTarget.targetType}|${effectiveTarget.targetId}|${now.getTime()}`)}`;
   const job: ArchiveDeletionJob = {
     deletionJobId,
     familyId: effectiveTarget.familyId,

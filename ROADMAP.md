@@ -241,6 +241,16 @@
 - PGlite 实测：删除 queued→completed 往返+审计落库；导出往返/checksum/storage_key/受限 parent 映射/审计顺序；archive_app 可读、可 INSERT queued 空 manifest 请求、完整 manifest 被 RLS 拒、不能 UPDATE 状态/写审计；重复审计拒；0005 伪造 export payload 被拒/空 payload 请求 fail-closed。
 - 边界：**SQL 适配器 + 0005 + PGlite；无真实 Worker/队列/API/部署/UI，未自动接入 D-3 编排或 D-1 请求→Worker 流程**；app 请求行不能直接 store 加载、无 Worker 初始化/重新授权流程；无 claim/lease/乐观锁/并发互斥；job+audit 非原子；无轮询/重试/死信；未实现 blocked/expired；无审计链/保留策略；需 worker/owner 连接；无真实 Postgres/云验收。Node 452、UI 98、build 708KB。下一片：D-4 真实 Worker/API/部署与恢复演练（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
+### AC. Phase D-4e：Worker 请求→job 的重新授权与初始化（PGlite 联调）
+
+- 新增 ADR 0018、`archiveWorkerRequests.ts`、`archiveWorkerRequests.test.mjs` 2 项（PGlite：0001+0002+0003+seed+0004+0005+0006）、可选 `0006_deletion_request_target_guard.sql`。
+- 请求读取：listQueuedDeletionRequests（queued 空 manifest）/listQueuedExportRequests（queued 空 payload）；loadArchiveActorForRequest 从 family_memberships active 行重建 actor，非成员/撤销→null。
+- 删除：createDeletionJobFromRequest **重读请求行**（queued/空 manifest；重放拒），actor=DB requested_by；target 重新校验同家庭（family targetId=familyId；student/consent 查 DB；跨家庭/不存在 INVALID_EVENT；admin 跨家庭 family/consent/student 请求也拒）；doc/asset 需 ownership resolver；复用 ID；Worker now（不用客户端 created_at）；requested 审计同 ID。
+- 0006：deletion_jobs INSERT 策略收紧（family target=family、consent 同家庭存在、student 白名单）；app 跨家庭 family/consent 请求在 RLS 拒；未执行 0006 时 Worker 重校验仍拒。
+- 导出：createExportJobFromRequest 重读请求行、不信任 payload，按 actor 当前 student_ids 重算 allowed（limited→a1、admin→null 全部），requested=null，**Worker now 定 expiry=now+7d（不用客户端 created_at/expires_at）**；源列 a1/a2 只导出 a1；撤销成员/身份不符/已完成重放被拒。
+- `createDeletionJob`/`createExportJob` 新增受控可选 jobId 覆盖（isArchiveId 校验）；默认不变。
+- 边界：**请求→job + 0006 + PGlite；无 claim/lease/队列/并发锁/事务/真实 Worker/API/部署/UI**；list 后重复处理、create 重读但非原子、崩溃重试、无拒绝/阻塞回写/失败审计、无轮询/重试/死信/blocked/expired、读取→执行/保存 TOCTOU、无请求最大等待（Worker now 重新计时）、请求不能指定学生子集、list 坏行整批抛错、limit 无分页、ID 覆盖不查重、测试 superuser 为 Worker；无真实 Postgres/云验收。Node 454、UI 98、build 708KB。下一片：Worker claim/lease/队列/事务，或 A-2b-4 live repeat/parentSkipped、B 剩余。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -267,7 +277,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：452 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：454 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

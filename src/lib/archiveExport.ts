@@ -106,6 +106,8 @@ export async function createExportJob(options: {
   actor: ArchiveActor;
   familyId: string;
   studentIds?: string[];
+  /** Worker 从 SQL 请求行初始化时复用请求 ID（必须 isArchiveId；仅受控调用方传）。 */
+  exportJobId?: string;
   now?: Date;
   expiresInDays?: number;
   audit?: ArchiveAuditSink;
@@ -130,7 +132,10 @@ export async function createExportJob(options: {
       throw new ArchiveAccessError('ARCHIVE_FORBIDDEN', '导出学生超出当前身份的 student_ids 白名单。');
     }
   }
-  const exportJobId = `exp-${fnv1a(`${familyId}|${actor.userId}|${requested === null ? '*' : requested.join(',')}|${now.getTime()}`)}`;
+  if (options.exportJobId !== undefined && !isArchiveId(options.exportJobId)) {
+    throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'exportJobId 无效。');
+  }
+  const exportJobId = options.exportJobId ?? `exp-${fnv1a(`${familyId}|${actor.userId}|${requested === null ? '*' : requested.join(',')}|${now.getTime()}`)}`;
   const expiresAt = new Date(now.getTime() + days * 86_400_000).toISOString();
   const job: ArchiveExportJob = {
     exportJobId,

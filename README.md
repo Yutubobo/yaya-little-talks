@@ -311,6 +311,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - PGlite 实测：删除 job queued→completed 往返/审计 requested+completed 落库/重复审计拒绝/unknown null；导出 job 往返/checksum/storage_key/studentCount/受限 parent 学生映射/审计顺序与无正文；archive_app 可读本家庭 job、INSERT queued 空 manifest 请求、但完整 manifest save 被 RLS 拒、UPDATE 状态不生效、不能写审计；0005 后伪造 export payload 被拒、空 payload 请求可插入但不能直接加载。
 - 边界：**只有 SQL 适配器 + PGlite 本地验证；无真实 Worker/队列/API/部署/UI，不自动接入 D-3 编排或 D-1 请求→Worker 流程**；app 请求行（deletion_jobs.manifest='{}' / export_jobs.payload='{}'）不能直接 store 加载（`get` 抛错；**`list` 遇任一请求行/坏行也整体抛错，Worker 无法列举，需请求专用读取/跳过，未实现**）；无 Worker 初始化/重新授权流程；**未执行 0005 时旧策略仍允许 parent 写任意 export payload，Worker 绝不能信任 payload**；无 claim/lease/乐观锁/并发互斥；job+audit 非原子事务；无轮询/重试/死信；未实现 blocked/expired 转换；无审计链/保留策略；store 需 worker/owner 连接（不含认证）；未做真实 Postgres/云验收。`SQL job 表未接内存 job` 旧边界仍基本成立（只新增显式 save/load 适配器，未自动接线）。
 
+### 31. Phase D-4e：Worker 请求→job 的重新授权与初始化（PGlite 联调）
+
+- 新增 ADR [`0018-archive-worker-request-reauth.md`](docs/adr/0018-archive-worker-request-reauth.md)、`archiveWorkerRequests.ts`、`tests/archiveWorkerRequests.test.mjs`（2 项 PGlite）、可选 `0006_deletion_request_target_guard.sql`。
+- 请求读取：`listQueuedDeletionRequests`（仅 queued + manifest='{}'）/`listQueuedExportRequests`（仅 queued + payload='{}' + storage_key/completed 空）；`loadArchiveActorForRequest` 从 `family_memberships` 当前 active 行构造 actor（非成员/已撤销→null）。
+- 删除请求→job：`createDeletionJobFromRequest` **先用 client 重读请求行**（仅 queued/空 manifest；已完成重放拒绝）；actor 必须等于 DB requested_by；重新校验 target 属于请求家庭（family targetId=familyId；student/consent 查 DB 同家庭；跨家庭/不存在统一 INVALID_EVENT）；document/asset 需 ownership resolver；复用请求 ID；job now 用 Worker `now`（不使用客户端可写 created_at）；requested 审计同 ID。D-1 允许 parent 的 doc-a2 请求被拒；**超级用户写入的跨家庭 family/consent/student 请求也被 Worker 拒**。
+- 0006：重建 deletion_jobs INSERT 策略，family 要求 target_id=family_id+admin、consent 要求同家庭存在、student 继续白名单；可重复执行；未执行 0006 时 Worker 重校验仍拒绝。
+- 导出请求→job：`createExportJobFromRequest` 重读请求行（仅 queued/空 payload/无 storage/completed）且不读 payload 授权字段；按 actor **当前** student_ids 重算 allowed（受限 parent 仅 a1、admin 全部）；requested=null；job now/expiry 用 Worker `now`（expiresAt=now+7 天，**不再用客户端可写 created_at/expires_at**）；复用请求 ID；测试源列 a1/a2 仍只导出 a1。
+- `createDeletionJob`/`createExportJob` 新增受控可选 `deletionJobId`/`exportJobId` 覆盖（isArchiveId 校验）；默认行为不变。
+- 边界：**请求→job 逻辑 + 0006 + PGlite；无 claim/lease/队列/并发锁/事务/真实 Worker/API/部署/UI**；list 后多 Worker 可重复处理（create 重读行但仍非原子）；请求处理前仍 queued，崩溃可重试；无拒绝/阻塞回写/失败审计；无轮询/重试/死信/blocked/expired；读取与执行/保存间仍有 TOCTOU；Worker now 重新计 expiry（旧请求不会自动失效，无最大等待时间）；请求不能指定学生子集；list 遇坏行整批抛错；limit 20/100 无分页；复用 ID 选项受控但不查重；测试用 superuser 为 Worker；未做真实 Postgres/云验收。
+
 ## 功能使用说明
 
 ### 教材与课程包
