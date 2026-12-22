@@ -403,6 +403,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 结论：**仅本机回环访问前提下无已证实 P0**（同网 LAN 暴露时 0.0.0.0 + 占位管理员密码不满足该前提）；10 步闭环尚未完整（缺家长目标、AssessmentResult/学习报告），并有 P1 数据正确性（600 条证据截断抹状态、播放未完成仍记 exposure、清空不完整、全播完后跳过 classroom 已推进、保存失败静默/旧备份部分合并）；条件性公网 P0（Cloudflare 路径限流绕过、未设口令开放、占位管理员密码）与 LAN 默认监听须在手机外网访问前修。**不能宣称 V1.0 已收尾或真实设备/百炼已验收。**
 - 后续按 blockers 顺序：B1 数据正确性 → B2 播放/跳过一致性 → B4 启动交互 → B3 学习报告/评估/目标 → C Agent 规范化 → E 安全隐私 → D/F 验收记录与发布文档。真实设备/模型项未执行前全部标“未验收”。
 
+### 41. V1.0 B1a：证据保留优先 + 实时播放门控（2026-12-22）
+
+- 修复阶段 A 审计的 P1-1/P1-2，ADR [`0026-v1-b1-evidence-playback-gate.md`](docs/adr/0026-v1-b1-evidence-playback-gate.md)：
+  - **证据保留**：`evidence.ts` 新增 `compactEvidenceEvents`；**核心学习证据（selection/speech_target）600 + exposure 200 + vocalization 100（分开计数，总≤900；新追加必保留；按对象集合保留，重复 ID 不超限）**；`appendEvidence`/`migrateLegacyExposures`/`migrateEvidenceLedger` 统一压缩。追加 800 条曝光/700 条 vocalization 不再抹掉 3 条独立理解形成的 `likely_mastered` 与 `nextReviewAt`；`migrateEvidenceLedger` 重载一致。若核心学习证据 >600 仍只能留最新 600。
+  - **播放门控**：`useRealtimeTutor` 在 `audio.play()` 被拒时置 `playbackBlockedRef` + `onPlaybackBlocked`，`onplaying` 才解除并 `onPlaybackStarted`；App `onAssistantDone` 在 blocked 时不记卡片/句卡 exposure、不设置 `lastPlayedSentence`，提示“声音未播放，本次不会记为已听…”，因此 live 活动不自动完成、live repeat 不出现；新 session 开始前清 blocked；`response.done` 仍计会话回合/显示文本。
+- 测试：`learningEvidence.test.mjs` 新增证据截断/发声挤占回归；新 `tests/v1PlaybackGate.spec.ts`（真实 AudioContext 轨触发 ontrack + 去 autoplay + `play()` reject → 等 250ms 后 exposure=0/无 outcome/classroom 非 completed；二次沉默 repeat 建议但无按钮；派发 playing 后 exposure=1；结束→interrupted）；`backup.test` 新增 900 条往返。**Node 470、UI 103（3.3m）、build 主 JS 712.45KB（index-D5xW9eKF.js 712,445B）**。
+- 边界：exposure 只是接触（≤200 是保留上限，家长“听过”计数超过 200 后只反映最近 200 条）；vocalization 只留最近 100；账本总上限从 600 变为 900；核心学习证据 >600 仍丢最旧；若 `play()` 拒绝晚于 `response.done` 仍可能误记（残余竞态，ADR 0026 已披露）；播放门控以 `play()`/`onplaying` 为准，**不证明真实可闻/静音/耳机/真机**；TTS/导学/绘本/点读曝光不走此门控。P1-3（全量清除）、P1-4（全播完后跳过 classroom）、P1-5（保存失败/恢复语义）、P1-6（报告/评估/目标）仍待。
+
 ## 功能使用说明
 
 ### 教材与课程包

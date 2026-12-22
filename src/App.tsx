@@ -260,6 +260,7 @@ export default function App() {
   const activeCourseContextRef = useRef<CourseContext | null>(null);
   const lastPlayedSentenceRef = useRef<{ id: string; en: string; zh: string } | null>(null);
   const [lastPlayedSentence, setLastPlayedSentence] = useState<{ id: string; en: string; zh: string } | null>(null);
+  const realtimePlaybackBlockedRef = useRef(false);
   const [liveRepeatDecisionId, setLiveRepeatDecisionId] = useState<string | null>(null);
   const liveRepeatGuardRef = useRef<string | null>(null);
   const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number; mode: 'free' | 'guided'; guidedScript: GuidedReadingScript | null } | null>(null);
@@ -717,8 +718,11 @@ export default function App() {
       sessionTurnsRef.current += 1;
       pendingAssistantMessagesRef.current.set(responseId, { text, translation: playback.translation || undefined, pending: false });
       flushAssistantMessages();
-      if (playback.learningCardId) recordCardExposure(playback.learningCardId);
-      if (playback.sentenceId) {
+      // 音频未真正播放（自动播放被浏览器拦截等）时，不把 response.done 当作“已听”：
+      // 不记卡片/句卡 exposure，避免未听到就完成课堂/推进 FSRS。
+      const playbackBlocked = realtimePlaybackBlockedRef.current;
+      if (!playbackBlocked && playback.learningCardId) recordCardExposure(playback.learningCardId);
+      if (!playbackBlocked && playback.sentenceId) {
         const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
         if (sentence) {
           lastPlayedSentenceRef.current = sentence;
@@ -771,7 +775,13 @@ export default function App() {
     onNetworkError: () => setSessionSignals((prev) => ({ ...prev, networkError: true })),
     onNetworkRecovered: () => setSessionSignals((prev) => (prev.networkError ? { ...prev, networkError: false } : prev)),
     onError: showToast,
-    onPlaybackBlocked: () => showToast('请点一下“听一听”开启声音，或检查设备静音开关。'),
+    onPlaybackBlocked: () => {
+      realtimePlaybackBlockedRef.current = true;
+      showToast('声音未播放，本次不会记为已听。请点一下“听一听”或检查设备静音开关。');
+    },
+    onPlaybackStarted: () => {
+      realtimePlaybackBlockedRef.current = false;
+    },
   }, () => ({
     objectLabel: lastObjectLabelRef.current,
     ageMonths: sessionAgeMonths(),
@@ -783,6 +793,7 @@ export default function App() {
       if (sessionStartedAtRef.current === null) sessionStartedAtRef.current = Date.now();
       return;
     }
+    realtimePlaybackBlockedRef.current = false;
     finishSessionRecord();
     setSessionSignals((prev) => (prev.silences || prev.talkFailures ? { ...prev, silences: 0, talkFailures: 0 } : prev));
     const active = activeDecisionRef.current;
@@ -1222,7 +1233,9 @@ export default function App() {
       const nextProfile = startLearningSession(learningProfileRef.current);
       commitLearningProfile(nextProfile);
       const date = localDate();
-      await realtime.start(settings, {
+    // 新会话从干净门控开始：上一次 play() 被拒的 blocked 状态不能带入新 live。
+    realtimePlaybackBlockedRef.current = false;
+    await realtime.start(settings, {
         date,
         recentSentences: recentDailyPlanSentences(date),
         ageMonths: prepared.ageMonths,

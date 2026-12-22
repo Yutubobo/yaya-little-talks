@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 711KB / 711.91KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
-- Node 测试：467 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：102 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
+- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 712KB / 712.45KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- Node 测试：470 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- Playwright：103 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -105,6 +105,9 @@ npm run test:ui
 - Phase A-2b-4d 回归加固：`src/lib/liveRepeat.ts` `canRepeatLiveSentence` 纯守卫 + `tests/liveRepeatPolicy.test.mjs`（当前 live decision+liveActivityKey+advice 一致+未重说；guided/绘本/无 active/其它策略/已用拒绝）；`liveRepeat.spec` 改为两句对话、等每个 response.create、断言重说最后一句与 exposure targetId；`decisionOutcome`/`guidedReading` 在再练一次/再读一次后断言跳过按钮 count=0（outcomeSettled 隐藏）；`archiveWorkerQueue` 补 export retryable=0 拒绝；`archiveWorkerReauth` 新增白名单收紧→EXPORT_SCOPE_CHANGED（共4项）。Node 467、UI 102、build 主 JS 约 711.91KB。
 
 - Phase D-4l：ADR 0025 / `deploy/` / `scripts/postgres-smoke.mjs` / `pg@8.13.1`；**真实 PostgreSQL 17 本机 Docker 验证 + 自托管部署包**。0001–0009 真实 PG 成功（29 表/82 策略）；archive_app 登录 RLS 插请求/伪造 claimed_by 拒/UPDATE 0；archive_worker BYPASSRLS 真实连接跑通 `runArchiveWorkerTick` 删除+导出→completed→audit（导出只含 a1）；0009 坏 ID 拒；`POSTGRES-SMOKE-PASS`；bootstrap/verify `VERIFY-OK`；pg_dump→pg_restore --no-owner 到新库后 82 策略/GRANT/BYPASSRLS 保留。deploy：Compose PG17（仅 127.0.0.1）、.env 模板、迁移/角色/校验/备份/恢复、compose 兼容、OSS RAM 策略模板、cron；.env/backups 已忽略。用户决定云上（ECS+OSS）下月再说，先本地/自托管（闲置笔记本跑后台、PostgreSQL 17 本机装、本地磁盘对象存储）。复核后加固：migrate 无账本仅首次/空库（0008 在 0005–0007 后、0009 只加 CHECK）；bootstrap 拒 CHANGE_ME/短密码；verify 断言 app 非 superuser/BYPASSRLS、worker 非 superuser；backup `.tmp`+`pg_restore -l` 后改名；restore 预检/失败提示 dropdb；smoke loopback guard+回收新建角色+连跑两次通过；遗留 3 匿名卷已清理；pg-protocol CVE-2026-142201 提示。边界：**基础设施包+真实 PG 验证≠云档案上线**；无真实同步 API/OIDC/连接池事务/常驻 Worker/真实 OSS 或本地磁盘对象存储适配器/签名 URL；App 仍 localStorage；未部署用户 ECS/OSS；单机无 HA/PITR、备份未加密、镜像未固定 digest、.env 文件密钥、Docker Hub 国内可能需镜像；无真实数据/合规/顶层 LICENSE。Node 467、UI 102、build 主 JS 约 711.91KB（pg 不进 bundle）。
+
+- Phase V1.0-A：阶段 A 现状审计/范围冻结（`docs/release/v1.0-current-state.md`、`v1.0-blockers.md`、`v1.0-acceptance-matrix.md`）；3 个独立只读审计；基线 Node 467/UI 102/build 711.91；本地仅回环无已证实 P0，P1 6 项 + 条件性公网 P0 3 项；真实百炼/设备/公网未验收。
+- Phase V1.0-B1a：ADR 0026 / `evidence.ts` / `useRealtimeTutor.ts` / `App.tsx` / `learningEvidence.test.mjs` / `backup.test.mjs` / `tests/v1PlaybackGate.spec.ts`；**核心学习证据 600 + exposure 200 + vocalization 100，分开计数总≤900、新追加必保留、按对象保留**，追加 800 曝光/700 vocalization 不再抹掉 likely_mastered/FSRS；**实时播放被拦不记 exposure/不完成活动**、提示“不会记为已听”、不出现重说按钮；等 250ms 落盘、二次沉默 repeat 无按钮、playing 后 exposure=1；新 session 清 blocked；backup 900 条往返。Node 470、UI 103、build 712.45KB。边界：核心证据 >600 仍丢最旧；exposure≤200/vocalization≤100；play 拒绝晚于 response.done 仍可能误记（已披露）；播放门控以 play()/onplaying 为准，不代表真实可闻/真机验收；P1-3/4/5/6 仍待。
 
 ## 仍是后续阶段（不假装完成）
 

@@ -9,7 +9,7 @@ import type { SessionRecord } from './sessions.ts';
 import { GUIDED_LESSON_STORAGE_KEY, migrateGuidedLessonProgress, type GuidedLessonProgress } from './guidedLesson.ts';
 import { COURSE_LIBRARY_STORAGE_KEY, migrateCourseLibrary, validateCoursePackage, type CourseLibrary } from './coursePackage.ts';
 import { CLASSROOM_STORAGE_KEY, migrateClassroomStore, type ClassroomStore } from './classroom.ts';
-import { EVIDENCE_STORAGE_KEY, migrateEvidenceLedger, type EvidenceLedger } from './evidence.ts';
+import { EVIDENCE_STORAGE_KEY, MAX_TOTAL_EVIDENCE_EVENTS, migrateEvidenceLedger, type EvidenceLedger } from './evidence.ts';
 import { SAFETY_STORAGE_KEY, migrateSafetyLog, type SafetyLog } from './safety.ts';
 import {
   TEACHING_DECISION_STORAGE_KEY,
@@ -373,7 +373,9 @@ function validateEvidenceBackup(value: unknown): void {
   expectVersion(ledger, 'evidence');
   expectNonNegativeInteger(required(ledger, 'nextSeq', 'evidence'), 'evidence.nextSeq');
   const events = required(ledger, 'events', 'evidence');
-  if (!Array.isArray(events) || events.length > 600) throw new Error('备份字段 evidence.events 类型错误，应为不超过 600 项的数组。');
+  if (!Array.isArray(events) || events.length > MAX_TOTAL_EVIDENCE_EVENTS) {
+    throw new Error(`备份字段 evidence.events 类型错误，应为不超过 ${MAX_TOTAL_EVIDENCE_EVENTS} 项的数组。`);
+  }
   events.forEach((item, index) => {
     const event = objectValue(item);
     if (!event || typeof event.id !== 'string' || typeof event.at !== 'string' || typeof event.kind !== 'string' || typeof event.context !== 'string') {

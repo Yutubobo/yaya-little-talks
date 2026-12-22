@@ -1,6 +1,13 @@
 export const EVIDENCE_STORAGE_KEY = 'yaya-evidence-v1';
 export const EVIDENCE_VERSION = 1 as const;
+/** 核心学习证据（selection/speech_target，驱动 KnowledgeState/FSRS）上限。 */
 export const MAX_EVIDENCE_EVENTS = 600;
+/** 低信息曝光最多保留的条数；不挤占核心学习证据。 */
+export const MAX_EXPOSURE_EVIDENCE_EVENTS = 200;
+/** 发声参与信号（只计入参与量，不直接产生理解/表达）上限；不得挤掉核心学习证据。 */
+export const MAX_VOCALIZATION_EVIDENCE_EVENTS = 100;
+/** 总上限 = 核心 600 + 曝光 200 + 发声 100 = 900；追加新事件永远会保留（最新）。 */
+export const MAX_TOTAL_EVIDENCE_EVENTS = MAX_EVIDENCE_EVENTS + MAX_EXPOSURE_EVIDENCE_EVENTS + MAX_VOCALIZATION_EVIDENCE_EVENTS;
 
 export type EvidenceContext = 'live' | 'guided_words' | 'guided_reading' | 'free_reading' | 'object_reading';
 export type EvidenceKind = 'exposure' | 'vocalization' | 'selection' | 'speech_target';
@@ -120,6 +127,21 @@ export function emptyEvidenceLedger(): EvidenceLedger {
   return { version: EVIDENCE_VERSION, nextSeq: 1, events: [] };
 }
 
+/**
+ * 证据截断必须“先丢曝光、保学习证据”：exposure 只代表接触，不应把
+ * comprehension/production/selection 等高信息证据挤出账本、抹掉 KnowledgeState/FSRS。
+ * 核心学习证据（selection/speech_target）保留最新最多 600 条；曝光最多最新 200；vocalization
+ * 最多最新 100；三类分开计数（总上限 900）。新追加的事件一定在账本里；发声/曝光不会挤掉
+ * 核心学习证据。若核心证据本身超过 600，只能保留最新的；分页/归档不在 V1.0。
+ */
+export function compactEvidenceEvents(events: EvidenceEvent[]): EvidenceEvent[] {
+  const core = events.filter((event) => event.kind === 'selection' || event.kind === 'speech_target').slice(-MAX_EVIDENCE_EVENTS);
+  const vocalizations = events.filter((event) => event.kind === 'vocalization').slice(-MAX_VOCALIZATION_EVIDENCE_EVENTS);
+  const exposures = events.filter((event) => event.kind === 'exposure').slice(-MAX_EXPOSURE_EVIDENCE_EVENTS);
+  const kept = new Set<EvidenceEvent>([...core, ...vocalizations, ...exposures]);
+  return events.filter((event) => kept.has(event));
+}
+
 export function appendEvidence(ledger: EvidenceLedger, draft: EvidenceDraft, now = new Date()): { ledger: EvidenceLedger; event: EvidenceEvent } | null {
   if (Number.isNaN(now.getTime())) return null;
   const seq = Math.max(1, Math.min(MAX_SEQ, Math.floor(ledger.nextSeq) || 1));
@@ -154,7 +176,7 @@ export function appendEvidence(ledger: EvidenceLedger, draft: EvidenceDraft, now
     ledger: {
       version: EVIDENCE_VERSION,
       nextSeq: seq >= MAX_SEQ ? MAX_SEQ : seq + 1,
-      events: [...ledger.events, event].slice(-MAX_EVIDENCE_EVENTS),
+    events: compactEvidenceEvents([...ledger.events, event]),
     },
     event,
   };
@@ -225,7 +247,7 @@ export function migrateLegacyExposures(
     });
   }
   if (!additions.length) return { ledger, added: 0 };
-  const events = [...ledger.events, ...additions].sort((a, b) => a.at.localeCompare(b.at)).slice(-MAX_EVIDENCE_EVENTS);
+  const events = compactEvidenceEvents([...ledger.events, ...additions].sort((a, b) => a.at.localeCompare(b.at)));
   return {
     ledger: { ...ledger, events },
     added: additions.length,
@@ -285,7 +307,7 @@ export function migrateEvidenceLedger(input: unknown): EvidenceLedger {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return emptyEvidenceLedger();
   const raw = value as Record<string, unknown>;
   if (raw.version !== EVIDENCE_VERSION || !Array.isArray(raw.events)) return emptyEvidenceLedger();
-  const events = raw.events.map(sanitizeEvent).filter((event): event is EvidenceEvent => Boolean(event)).slice(-MAX_EVIDENCE_EVENTS);
+  const events = compactEvidenceEvents(raw.events.map(sanitizeEvent).filter((event): event is EvidenceEvent => Boolean(event)));
   return {
     version: EVIDENCE_VERSION,
     nextSeq: Math.max(1, count(raw.nextSeq) || events.length + 1),

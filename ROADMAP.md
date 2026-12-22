@@ -319,6 +319,12 @@
 - 结论：仅本机回环访问前提下无已证实 P0（同网 LAN 暴露不满足该前提）；P1：证据 600 条截断抹掉 KnowledgeState/FSRS、实时 exposure 未验播放完成（播放被拦仍记）、清空学习记忆不完整/无全量删除、全播完后跳过 classroom 已 completed、保存失败静默/旧备份部分合并、无 AssessmentResult/学习报告/家长目标；条件性公网 P0：CF 路径限流绕过、无口令开放、占位管理员密码；LAN 默认 0.0.0.0。
 - 阶段 A 后顺序：B1 数据正确性 → B2 播放/跳过 → B4 启动交互 → B3 报告/评估/目标 → C Agent 规范化 → E 安全隐私 → D/F 验收与发布文档；V2 多设备/Worker/复杂多 Agent 继续暂缓且 V1.0 不依赖。当前不能宣称 V1.0 已收尾。
 
+### AM. V1.0 B1a：证据保留优先 + 实时播放门控（2026-12-22）
+
+- 修阶段 A 审计 P1-1/P1-2，ADR 0026：`evidence.ts` `compactEvidenceEvents`（核心学习证据 600 + exposure 200 + vocalization 100，分开计数总≤900；新追加必保留；按对象保留；3 个入口统一）；`learningEvidence.test` 追加 800 曝光/700 vocalization 后仍 likely_mastered/nextReviewAt 不变、重载一致；`backup.test` 900 条往返。
+- `useRealtimeTutor` playbackBlocked + onPlaybackBlocked/onPlaybackStarted；App onAssistantDone blocked 时不记卡片/句卡 exposure、不设 lastPlayedSentence，提示“不会记为已听”；新 session 清 blocked；`v1PlaybackGate.spec.ts`（ontrack + 去 autoplay + play reject → 等 250ms 后 exposure0/无 outcome/classroom 非 completed；二次沉默 repeat 建议但无按钮；playing 后 exposure=1；结束 interrupted）。
+- Node 470、UI 103（3.3m）、build 主 JS 712.45KB（712,445B）；残余：play 拒绝晚于 response.done 仍可能误记（已披露）；P1-3/4/5/6 及 P2/C/E/D/F 仍待。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -339,14 +345,14 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 711.91KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 712.45KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：467 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：102 个浏览器测试全部通过（新增**家长跳过实时活动/导学小课堂/绘本引导共读 parent_skip、live repeat_same_prompt 真实重说**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
+- `npm test`：470 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm run test:ui`：103 个浏览器测试全部通过（新增**家长跳过实时活动/导学小课堂/绘本引导共读 parent_skip、live repeat_same_prompt 真实重说**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

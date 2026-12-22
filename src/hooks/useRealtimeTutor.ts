@@ -60,6 +60,8 @@ interface RealtimeCallbacks {
   onSessionEnd: () => void;
   onError: (message: string) => void;
   onPlaybackBlocked: () => void;
+  /** 音频真正开始播放（解除 playback_blocked 门控）。 */
+  onPlaybackStarted?: () => void;
 }
 
 interface ResponseDraft {
@@ -146,6 +148,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   const pendingTeachingRef = useRef<PendingTeaching | null>(null);
   const childSpeakingRef = useRef(false);
   const activeResponseRef = useRef<string | null>(null);
+  const playbackBlockedRef = useRef(false);
   const generationRef = useRef(0);
   const sessionAbortRef = useRef<AbortController | null>(null);
   const phaseRef = useRef<SessionPhase>('idle');
@@ -222,6 +225,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     updateSentRef.current = false;
     mediaStartedRef.current = false;
     draftsRef.current.clear();
+    playbackBlockedRef.current = false;
     if (videoRef.current) videoRef.current.srcObject = null;
     if (audioRef.current) {
       audioRef.current.onplaying = null;
@@ -937,10 +941,14 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         remoteStream.addTrack(event.track);
         audio.srcObject = remoteStream;
         audio.onplaying = () => {
-          if (isCurrentSession()) recordResponseMilestone('realtime.first_audio_playback');
+          if (!isCurrentSession()) return;
+          playbackBlockedRef.current = false;
+          callbacksRef.current.onPlaybackStarted?.();
+          recordResponseMilestone('realtime.first_audio_playback');
         };
         audio.play().catch(() => {
           if (!isCurrentSession()) return;
+          playbackBlockedRef.current = true;
           if (responseTiming && !responseTiming.playbackRecorded) {
             responseTiming.playbackRecorded = true;
             recordPerformance({ metric: 'realtime.first_audio_playback', durationMs: performance.now() - responseTiming.startedAt, status: 'error', errorCode: 'playback_blocked', requestId: responseTiming.requestId, sessionId });

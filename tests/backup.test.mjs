@@ -10,7 +10,7 @@ import { saveSessions } from '../src/lib/sessions.ts';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse.ts';
 import { COURSE_LIBRARY_STORAGE_KEY, createCoursePackageTemplate, emptyCourseLibrary, installCoursePackage } from '../src/lib/coursePackage.ts';
 import { CLASSROOM_STORAGE_KEY, completeClassroomActivity, createClassroomProgress, emptyClassroomStore, setClassroomProgress } from '../src/lib/classroom.ts';
-import { EVIDENCE_STORAGE_KEY, appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
+import { EVIDENCE_STORAGE_KEY, MAX_TOTAL_EVIDENCE_EVENTS, appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
 import { SAFETY_STORAGE_KEY, appendSafetyEvent, emptySafetyLog } from '../src/lib/safety.ts';
 import { TEACHING_DECISION_STORAGE_KEY, appendTeachingDecision, decideNextTeachingAction, emptyTeachingDecisionLog, recordTeachingDecisionOutcome } from '../src/lib/teachingOrchestrator.ts';
 import { buildLessonPlan } from '../src/lib/lessonPlan.ts';
@@ -449,4 +449,40 @@ test('导入时任一存储写入失败都会回滚所有已写键，包括删�
   const emptyTarget = failing(2);
   assert.throws(() => importAll(backup, emptyTarget), /已回滚到导入前状态/);
   assert.deepEqual(emptyTarget.snapshot(), {});
+});
+
+test('V1.0 B1a 备份校验支持分开上限后的 900 条证据并往返完整', () => {
+  let ledger = emptyEvidenceLedger();
+  for (let index = 0; index < 600; index += 1) {
+    ledger = appendEvidence(ledger, {
+      kind: 'selection', context: 'guided_words', activityKey: 'unit-a::lesson-a::words', targetId: 'milk',
+      outcome: 'hit', independent: index % 2 === 0, supported: index % 2 !== 0, revealed: false,
+    }, new Date(NOW.getTime() + index * 1000)).ledger;
+  }
+  for (let index = 0; index < 200; index += 1) {
+    ledger = appendEvidence(ledger, {
+      kind: 'exposure', context: 'live', activityKey: 'unit-a::lesson-a::live', targetId: 'meal-more-milk',
+    }, new Date(NOW.getTime() + 600_000 + index * 1000)).ledger;
+  }
+  for (let index = 0; index < 100; index += 1) {
+    ledger = appendEvidence(ledger, {
+      kind: 'vocalization', context: 'live', activityKey: 'unit-a::lesson-a::live',
+    }, new Date(NOW.getTime() + 900_000 + index * 1000)).ledger;
+  }
+  assert.equal(ledger.events.length, MAX_TOTAL_EVIDENCE_EVENTS);
+  assert.equal(ledger.events.filter((event) => event.kind === 'selection').length, 600);
+  assert.equal(ledger.events.filter((event) => event.kind === 'exposure').length, 200);
+  assert.equal(ledger.events.filter((event) => event.kind === 'vocalization').length, 100);
+
+  const source = memoryStorage();
+  source.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify(ledger));
+  const json = exportAll(source, NOW);
+  const target = memoryStorage();
+  assert.doesNotThrow(() => importAll(json, target));
+  const restored = JSON.parse(target.getItem(EVIDENCE_STORAGE_KEY));
+  assert.equal(restored.events.length, 900);
+  assert.equal(restored.events.filter((event) => event.kind === 'selection').length, 600);
+  assert.equal(restored.events.filter((event) => event.kind === 'exposure').length, 200);
+  assert.equal(restored.events.filter((event) => event.kind === 'vocalization').length, 100);
+  assert.deepEqual(restored.events.map((event) => event.id), ledger.events.map((event) => event.id));
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence.ts';
+import { appendEvidence, emptyEvidenceLedger, migrateEvidenceLedger } from '../src/lib/evidence.ts';
 import {
   MASTERY_POLICY,
   conceptDisplayName,
@@ -81,6 +81,57 @@ test('跨活动、跨日期积累三次独立理解后才成为证据较充分�
   states = deriveKnowledgeStates(ledger);
   assert.equal(states[0].status, 'needs_review');
   assert.equal(states[0].comprehensionEvidenceCount, 3, '一次没点中不清除历史成功证据');
+});
+
+test('证据截断先丢 exposure、保高信息证据：追加大量曝光不会抹掉 likely_mastered 与 FSRS nextReviewAt', () => {
+  let ledger = emptyEvidenceLedger();
+  ledger = guidedHit(ledger, '2026-12-18T01:00:00.000Z', 'unit-a::l1::words-a', 'apple');
+  ledger = guidedHit(ledger, '2026-12-18T02:00:00.000Z', 'unit-b::l2::words-b', 'apple');
+  ledger = guidedHit(ledger, '2026-12-19T01:00:00.000Z', 'unit-b::l2::words-b', 'apple');
+  const before = deriveKnowledgeStates(ledger).find((state) => state.conceptId === 'word:apple');
+  assert.equal(before.status, 'likely_mastered');
+  assert.ok(before.nextReviewAt);
+  const comprehensionBefore = before.comprehensionEvidenceCount;
+
+  for (let index = 0; index < 800; index += 1) {
+    ledger = append(ledger, {
+      kind: 'exposure', context: 'guided_words', activityKey: 'unit-b::l2::words-b', targetId: 'apple',
+    }, new Date(Date.UTC(2026, 11, 20, 0, 0, index)).toISOString());
+  }
+  assert.ok(ledger.events.length <= 900, '核心 600 + 曝光 200 + 发声 100 分开计数，总上限 900');
+  const exposureCount = ledger.events.filter((event) => event.kind === 'exposure').length;
+  assert.ok(exposureCount <= 200, '低信息 exposure 最多保留 200 条');
+  assert.equal(ledger.events.filter((event) => event.kind === 'selection').length, 3, '三条理解证据必须都保留');
+
+  const after = deriveKnowledgeStates(ledger).find((state) => state.conceptId === 'word:apple');
+  assert.ok(after);
+  assert.equal(after.status, 'likely_mastered', '追加 exposure 不得把证据较充分降级为已接触');
+  assert.equal(after.comprehensionEvidenceCount, comprehensionBefore);
+  assert.equal(after.nextReviewAt, before.nextReviewAt, 'FSRS 排期必须保持');
+  assert.equal(after.masteryEstimate, before.masteryEstimate);
+
+  // 重新载入（migrateEvidenceLedger）同样走压缩，不能重新截尾抹证据。
+  const migrated = migrateEvidenceLedger(JSON.stringify(ledger));
+  assert.deepEqual(migrated.events.map((event) => event.id), ledger.events.map((event) => event.id));
+  assert.equal(deriveKnowledgeStates(migrated).find((state) => state.conceptId === 'word:apple').status, 'likely_mastered');
+});
+
+test('V1.0 B1a 发声参与信号另有 100 上限：700 条 vocalization 不能挤掉 selection/KnowledgeState', () => {
+  let ledger = emptyEvidenceLedger();
+  ledger = guidedHit(ledger, '2026-12-18T01:00:00.000Z', 'unit-a::l1::words-a', 'apple');
+  ledger = guidedHit(ledger, '2026-12-18T02:00:00.000Z', 'unit-b::l2::words-b', 'apple');
+  ledger = guidedHit(ledger, '2026-12-19T01:00:00.000Z', 'unit-b::l2::words-b', 'apple');
+  const before = deriveKnowledgeStates(ledger).find((state) => state.conceptId === 'word:apple');
+  assert.equal(before.status, 'likely_mastered');
+  for (let index = 0; index < 700; index += 1) {
+    ledger = append(ledger, { kind: 'vocalization', context: 'live', activityKey: 'unit-b::l2::live' }, new Date(Date.UTC(2026, 11, 20, 1, 0, index)).toISOString());
+  }
+  assert.equal(ledger.events.filter((event) => event.kind === 'selection').length, 3, '3 条理解证据不能被 vocalization 挤掉');
+  assert.equal(ledger.events.filter((event) => event.kind === 'vocalization').length, 100, 'vocalization 独立上限 100');
+  assert.ok(ledger.events.length <= 900);
+  const after = deriveKnowledgeStates(ledger).find((state) => state.conceptId === 'word:apple');
+  assert.equal(after.status, 'likely_mastered');
+  assert.equal(after.nextReviewAt, before.nextReviewAt);
 });
 
 test('ASR 文字命中只作为低置信候选表达，不能单独升到证据较充分', () => {
