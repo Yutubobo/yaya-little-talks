@@ -182,6 +182,7 @@ function planFingerprint(input: LessonPlanInput, nowMs: number, timeBudgetMs: nu
     ageMonths: input.ageMonths,
     requestedMode: input.requestedMode ?? null,
     ...(input.preferredActivityKey ? { preferredActivityKey: input.preferredActivityKey } : {}),
+    ...(input.preferredGoalId ? { preferredGoalId: input.preferredGoalId, preferredGoalConceptIds: input.preferredGoalConceptIds ?? [] } : {}),
     course: input.course,
     progress: input.progress,
     knowledgeStates: orderedStates,
@@ -461,6 +462,8 @@ export function buildLessonPlan(input: LessonPlanInput): LessonPlan {
     nowMs,
     ...(input.requestedMode ? { requestedMode: input.requestedMode } : {}),
     ...(input.preferredActivityKey ? { preferredActivityKey: input.preferredActivityKey } : {}),
+    ...(input.preferredGoalId ? { preferredGoalId: input.preferredGoalId } : {}),
+    ...(input.preferredGoalConceptIds ? { preferredGoalConceptIds: input.preferredGoalConceptIds } : {}),
   };
 
   const primary = decideNextTeachingAction(decisionInput);

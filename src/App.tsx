@@ -39,6 +39,7 @@ import type { GuidedLesson as GuidedLessonModel, GuidedLessonSummary } from './l
 import { createBuiltinCoursePackage } from './lib/builtinCourse';
 import {
   getActiveCoursePackage,
+  flattenCourseActivities,
   installCoursePackage,
   loadCourseLibrary,
   saveCourseLibrary,
@@ -79,6 +80,8 @@ import { buildGuidedReadingScript, type GuidedReadingScript } from './lib/guided
 import { guidedReadingOutcomeSummary } from './lib/guidedReadingOutcome';
 import { buildConceptGraph } from './lib/conceptGraph';
 import { deriveKnowledgeStates } from './lib/learningEvidence';
+import { buildLearningReport } from './lib/learningReport';
+import { loadParentGoalSelection, saveParentGoalSelection } from './lib/learningGoal';
 import {
   acknowledgeSafetyEvent,
   appendSafetyEvent,
@@ -92,6 +95,7 @@ import {
 } from './lib/safety';
 import {
   appendTeachingDecision,
+  conceptsForActivityRef,
   decideNextTeachingAction,
   emptyTeachingDecisionLog,
   loadTeachingDecisionLog,
@@ -200,6 +204,7 @@ export default function App() {
   ageMonthsRef.current = ageMonths;
   const [parentConsent, setParentConsent] = useState(loadParentConsent);
   const [learningProfile, setLearningProfile] = useState<LearningProfile>(loadLearningProfile);
+  const [parentGoalSelection, setParentGoalSelection] = useState(() => loadParentGoalSelection());
   const [curriculum, setCurriculum] = useState<CurriculumState>(loadCurriculumState);
   const curriculumRef = useRef(curriculum);
   const [dailyPlan, setDailyPlan] = useState<DailyPlan | null>(() => loadDailyPlan(localDate()));
@@ -240,11 +245,39 @@ export default function App() {
   const [courseLibrary, setCourseLibrary] = useState(loadCourseLibrary);
   const activeCourse = useMemo(() => getActiveCoursePackage(courseLibrary, BUILTIN_COURSE), [courseLibrary]);
   const conceptGraph = useMemo(() => buildConceptGraph(activeCourse), [activeCourse]);
+  const parentGoal = useMemo(
+    () => (parentGoalSelection ? conceptGraph.goals.find((goal) => goal.goalId === parentGoalSelection.goalId) ?? null : null),
+    [conceptGraph, parentGoalSelection],
+  );
+  const goalPreference = useMemo(
+    () => (parentGoal ? { preferredGoalId: parentGoal.goalId, preferredGoalConceptIds: parentGoal.conceptIds } : {}),
+    [parentGoal],
+  );
+  useEffect(() => {
+    // 换课程/导入后旧目标不存在：清除，避免静默带走无效偏好。
+    if (parentGoalSelection && !parentGoal) {
+      saveParentGoalSelection(null);
+      setParentGoalSelection(null);
+    }
+  }, [parentGoalSelection, parentGoal]);
   const activeCourseRef = useRef(activeCourse);
   activeCourseRef.current = activeCourse;
   const [classroomStore, setClassroomStore] = useState(loadClassroomStore);
   const classroomStoreRef = useRef(classroomStore);
   const classroom = useMemo(() => getClassroomProgress(classroomStore, activeCourse, ageMonths), [activeCourse, ageMonths, classroomStore]);
+  // 目标是否真的能影响自然顺序：按 decideNextTeachingAction 的真实规则（适龄活动 + 概念交集 + 未完成）计算，
+  // 不能用 goal.ageMonths（跨单元共享概念时，月龄外的目标仍可能优先到适龄活动）。
+  const goalApplicability = useMemo(() => {
+    const eligible = flattenCourseActivities(activeCourse).filter((ref) => ageMonths >= ref.minMonths && ageMonths <= ref.maxMonths);
+    const eligibleConcepts = new Set(eligible.flatMap(conceptsForActivityRef));
+    const actionableConcepts = new Set(eligible
+      .filter((ref) => classroom.activities[ref.key]?.status !== 'completed')
+      .flatMap(conceptsForActivityRef));
+    return {
+      applicableGoalIds: conceptGraph.goals.filter((goal) => goal.conceptIds.some((id) => eligibleConcepts.has(id))).map((goal) => goal.goalId),
+      actionableGoalIds: conceptGraph.goals.filter((goal) => goal.conceptIds.some((id) => actionableConcepts.has(id))).map((goal) => goal.goalId),
+    };
+  }, [activeCourse, ageMonths, classroom, conceptGraph]);
   const classroomRef = useRef(classroom);
   classroomRef.current = classroom;
   const [evidenceLedger, setEvidenceLedger] = useState(loadEvidenceLedger);
@@ -990,6 +1023,7 @@ export default function App() {
       nowMs: Date.now(),
       requestedMode: 'guided_words',
       remainingMs: settings.sessionMinutes * 60_000,
+      ...goalPreference,
     } as const;
     void (async () => {
       try {
@@ -1053,7 +1087,7 @@ export default function App() {
         setGuidedOpening(false);
       }
     })();
-  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, config?.configured, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, config?.configured, goalPreference, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     settleActiveDecision('interrupted', '在完成全部目标前退出导学小课堂');
@@ -1220,6 +1254,7 @@ export default function App() {
       nowMs: Date.now(),
       requestedMode: 'live_dialogue',
       remainingMs: settings.sessionMinutes * 60_000,
+      ...goalPreference,
     });
     const decision = outcome.decision;
     const liveRef = findActivityRef(pkg, decision.activityKey);
@@ -1620,6 +1655,7 @@ export default function App() {
       liveRepeatGuardRef.current = null;
       importAll(json, window.localStorage);
       setSettings(loadTutorSettings());
+      setParentGoalSelection(loadParentGoalSelection());
       commitLearningProfile(loadLearningProfile());
       commitCurriculum(loadCurriculumState());
       setDailyPlan(loadDailyPlan(localDate()));
@@ -1716,6 +1752,29 @@ export default function App() {
     parentSkipRef.current = false;
     showToast('这台设备上的学习记录已清空；设置、课程包、授权与口令保留。');
     revealSettingsNotice();
+  };
+
+  const selectParentGoal = (goalId: string | null) => {
+    if (!goalId) {
+      if (!saveParentGoalSelection(null)) {
+        reportStorageFailure('学习目标');
+        return;
+      }
+      setParentGoalSelection(null);
+      showToast('已恢复自动学习目标（规则优先）。');
+      return;
+    }
+    const goal = conceptGraph.goals.find((item) => item.goalId === goalId);
+    if (!goal) {
+      showToast('这个学习目标不在当前课程中，未修改。');
+      return;
+    }
+    if (!saveParentGoalSelection(goal.goalId)) {
+      reportStorageFailure('学习目标');
+      return;
+    }
+    setParentGoalSelection({ version: 1, goalId: goal.goalId, selectedAt: new Date().toISOString() });
+    showToast(`本阶段学习目标：${goal.title}（只调整自然顺序；复习仍优先）`);
   };
 
   const clearAllData = async () => {
@@ -1824,7 +1883,8 @@ export default function App() {
     ageMonths,
     nowMs: clockNow,
     remainingMs: settings.sessionMinutes * 60_000,
-  }), [activeCourse, ageMonths, classroom, clockNow, knowledgeStates, settings.sessionMinutes]);
+    ...goalPreference,
+  }), [activeCourse, ageMonths, classroom, clockNow, goalPreference, knowledgeStates, settings.sessionMinutes]);
   const nextLessonPlan = useMemo(() => buildLessonPlan({
     course: activeCourse,
     progress: classroom,
@@ -1832,8 +1892,23 @@ export default function App() {
     ageMonths,
     nowMs: clockNow,
     sessionMinutes: settings.sessionMinutes,
-  }), [activeCourse, ageMonths, classroom, clockNow, knowledgeStates, settings.sessionMinutes]);
+    ...goalPreference,
+  }), [activeCourse, ageMonths, classroom, clockNow, goalPreference, knowledgeStates, settings.sessionMinutes]);
   nextLessonPlanRef.current = nextLessonPlan;
+  const conceptLabels = useMemo(
+    () => Object.fromEntries(conceptGraph.concepts.map((concept) => [concept.conceptId, concept.labels.zh || concept.title || concept.conceptId])),
+    [conceptGraph],
+  );
+  const learningReport = useMemo(() => buildLearningReport({
+    ledger: evidenceLedger,
+    sessions,
+    nextLessonPlan,
+    goal: parentGoal ? { goalId: parentGoal.goalId, title: parentGoal.title, conceptIds: parentGoal.conceptIds } : null,
+    conceptLabels,
+    // 不能用挂载时的 clockNow 当“现在”：否则刚产生的证据时间晚于它，会被 7 天窗口排除。
+    now: new Date(),
+    windowDays: 7,
+  }), [evidenceLedger, sessions, nextLessonPlan, parentGoal, conceptLabels, clockNow]);
   const planOutcomeNotes = useMemo<PlanOutcomeNote[]>(() => decisionLog.entries.flatMap((entry) => (
     entry.planRef && entry.outcome
       ? [{
@@ -2214,6 +2289,12 @@ export default function App() {
         speaking={speaking}
         learningCardCount={learningProfile.cards.length}
         hasLearningData={hasLearningData}
+        learningReport={learningReport}
+        goals={conceptGraph.goals}
+        selectedGoalId={parentGoal?.goalId ?? null}
+        applicableGoalIds={goalApplicability.applicableGoalIds}
+        actionableGoalIds={goalApplicability.actionableGoalIds}
+        onSelectGoal={selectParentGoal}
         notice={toast}
         storageWarning={storageWarning}
         onDismissStorageWarning={() => setStorageWarning(null)}

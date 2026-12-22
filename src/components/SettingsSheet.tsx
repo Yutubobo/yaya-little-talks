@@ -15,8 +15,10 @@ import { getCurrentUnit, stageForAge } from '../lib/curriculum';
 import type { DailyPlan } from '../lib/dailyPlan';
 import type { SessionRecord } from '../lib/sessions';
 import type { LessonPlanRun, LessonPlanRunStatus, LessonPlanStepRunStatus } from '../lib/lessonPlanRun';
-import { conceptById, type ConceptGraph } from '../lib/conceptGraph';
+import { LESSON_EVIDENCE_LABELS } from '../lib/lessonPlan';
+import { conceptById, type ConceptGraph, type LearningGoal } from '../lib/conceptGraph';
 import { runKnowledgeAgents } from '../lib/knowledgeAgents';
+import type { LearningReport } from '../lib/learningReport';
 import { TextbookImportPanel } from './TextbookImportPanel';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
@@ -63,6 +65,12 @@ interface SettingsSheetProps {
   speaking: boolean;
   learningCardCount: number;
   hasLearningData: boolean;
+  learningReport: LearningReport;
+  goals: readonly LearningGoal[];
+  selectedGoalId: string | null;
+  applicableGoalIds: readonly string[];
+  actionableGoalIds: readonly string[];
+  onSelectGoal: (goalId: string | null) => void;
   notice: string | null;
   storageWarning: string | null;
   onDismissStorageWarning: () => void;
@@ -106,7 +114,7 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, learningReport, goals, selectedGoalId, applicableGoalIds, actionableGoalIds, onSelectGoal, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -170,6 +178,13 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
     ['累计曝光 100 次', curriculum.milestones.hundredExposuresAt],
     ['历史单元播放里程碑（旧规则）', curriculum.milestones.firstUnitCompletedAt],
   ].filter((entry): entry is [string, string] => Boolean(entry[1]));
+  const selectedReportGoalApplicable = learningReport.goal ? applicableGoalIds.includes(learningReport.goal.goalId) : true;
+  const selectedReportGoalActionable = learningReport.goal ? actionableGoalIds.includes(learningReport.goal.goalId) : true;
+  const selectedReportGoalNote = !selectedReportGoalApplicable
+    ? '当前月龄没有覆盖该目标概念的适用活动，目标暂不生效（回退规则顺序）。'
+    : !selectedReportGoalActionable
+      ? '覆盖该目标概念的适用活动都已完成，目标暂不生效（回退规则顺序）。'
+      : '';
   return (
     <dialog
       ref={dialogRef}
@@ -328,6 +343,49 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             </ul>
           ) : <p>本周还没有句卡记录。</p>}
           <div className="milestone-list"><strong>已达成里程碑</strong>{milestones.length ? <ul>{milestones.map(([label, date]) => <li key={label}>{label}<small>{new Date(date).toLocaleDateString()}</small></li>)}</ul> : <p>尚未达成，会随真实使用自动记录。</p>}</div>
+        </section>
+
+        <section className="settings-section learning-report-section" aria-label="学习报告">
+          <div className="setting-title-row"><div><h3>学习报告（规则评估）</h3><p>阶段计数=最近 {learningReport.windowDays} 天；评估/薄弱点/复习建议=本机全部保留证据（非仅 7 天）；只读派生</p></div></div>
+          <div className="report-goal-row">
+            <label>本阶段学习目标
+              <select value={selectedGoalId ?? ''} onChange={(event) => onSelectGoal(event.target.value || null)}>
+                <option value="">自动（规则优先）</option>
+                {goals.map((goal) => {
+                  const applicable = applicableGoalIds.includes(goal.goalId);
+                  const actionable = actionableGoalIds.includes(goal.goalId);
+                  const note = !applicable
+                    ? '（当前月龄无适用活动，暂不生效）'
+                    : !actionable ? '（目标相关活动已完成，暂不生效）' : '';
+                  return <option key={goal.goalId} value={goal.goalId}>{goal.title}{note}</option>;
+                })}
+              </select>
+            </label>
+            <p>{learningReport.goal ? `已选「${learningReport.goal.title}」：只在自然顺序中优先覆盖该目标的活动；需要再复习/到期复习仍然优先；当前目标概念有证据 ${learningReport.goal.coveredConceptIds.length}/${learningReport.goal.conceptIds.length}。${selectedReportGoalNote}` : '跟随规则优先：需要再复习 → 到期复习 → 当前/下一项适龄活动。'}</p>
+          </div>
+          <div className="week-progress-facts"><span>近 {learningReport.windowDays} 天学习 <strong>{learningReport.period.activeDays}</strong> 天</span><span>会话 <strong>{learningReport.period.sessionCount}</strong> 次 · <strong>{learningReport.period.sessionMinutes.toFixed(1)}</strong> 分钟</span></div>
+          <p className="evidence-note">阶段计数：曝光 {learningReport.period.exposureCount} · 发声 {learningReport.period.vocalizationCount} · 独立理解命中 {learningReport.period.independentSelectionHits} · 目标词转写命中 {learningReport.period.targetSpeechHits}（曝光/发声只代表接触或参与，不是掌握）。</p>
+          <div className="report-block" aria-label="评估汇总">
+            <strong>评估汇总 · 策略 {learningReport.assessment.policyVersion}</strong>
+            <ul>
+              <li>证据较充分 {learningReport.assessment.counts.likely_mastered} · 正在积累 {learningReport.assessment.counts.developing} · 需要再复习 {learningReport.assessment.counts.needs_review} · 已接触 {learningReport.assessment.counts.introduced}</li>
+              <li>证据引用 {learningReport.assessment.evidenceIds.length} 条原始证据 ID；只由本机证据确定性规则生成，不写回、不调用模型。</li>
+            </ul>
+          </div>
+          <div className="report-block" aria-label="薄弱点">
+            <strong>薄弱点 / 待加强</strong>
+            {learningReport.weakPoints.length ? <ul>{learningReport.weakPoints.map((item) => <li key={item.conceptId}><strong>{item.label}</strong>（{knowledgeStatusLabel(item.status)}）：{item.reason} 建议：{item.suggestion}<small> 证据 {item.evidenceIds.length} 条{item.nextReviewAt ? ` · 下次复习 ${localDateLabel(item.nextReviewAt)}` : ''}</small></li>)}</ul> : <p>{learningReport.assessment.counts.likely_mastered || learningReport.assessment.counts.introduced ? '目前没有达到“薄弱点”规则阈值的概念；证据不足时不贴标签。' : '还没有足够证据；先完成一次活动或复习后再看。'}</p>}
+          </div>
+          <div className="report-block" aria-label="复习建议">
+            <strong>复习建议（当前到期 {learningReport.dueReviewCount}）</strong>
+            {learningReport.reviews.length ? <ul>{learningReport.reviews.map((item) => <li key={item.conceptId}><strong>{item.label}</strong>：{item.due ? '已到期，建议先复习' : '尚未到期'} · {localDateLabel(item.nextReviewAt)}<small> · 证据 {item.evidenceIds.length} 条</small></li>)}</ul> : <p>还没有 FSRS 复习排期；完成一次独立理解证据后会生成。</p>}
+          </div>
+          <div className="report-block" aria-label="下一步建议">
+            <strong>下一步（来自当前下一课计划）</strong>
+            {learningReport.nextSteps.length ? <ol>{learningReport.nextSteps.map((step) => <li key={step.stepId} data-activity-key={step.activityKey}>{step.title}：{step.reason}<small>（期望证据：{step.expectedEvidence.map((item) => LESSON_EVIDENCE_LABELS[item as keyof typeof LESSON_EVIDENCE_LABELS] || item).join('/')}）</small></li>)}</ol> : <p>当前没有可用的下一步计划；回到主界面重新生成。</p>}
+          </div>
+          <details className="report-evidence-refs"><summary>评估依据（{learningReport.assessment.evidenceIds.length} 条原始证据 ID）</summary><code>{learningReport.assessment.evidenceIds.slice(0, 24).join('、') || '暂无'}{learningReport.assessment.evidenceIds.length > 24 ? '…' : ''}</code></details>
+          <p className="evidence-note">{learningReport.caveats.join(' ')}</p>
         </section>
 
         <section className="settings-section lesson-timeline-section" aria-label="教学执行时间线">

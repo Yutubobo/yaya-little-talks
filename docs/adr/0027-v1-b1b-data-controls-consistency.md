@@ -52,7 +52,7 @@ V1.0 阶段 A 审计 P1：
 
 - **保存失败**：App 新增 `storageWarning` 状态与顶部 `role=alert aria-label="本机存储提醒"` 横幅；所有主要持久化 effect（设置、学习档案、curriculum、课程库、课堂、证据、安全、决策、计划历史、runs、replanUsage）检查 `save*` 布尔并调用 `reportStorageFailure(area)`；只显示一次（首次原因保留），可“知道了”关闭。提示用户存储可能已满/被禁用、记录可能未保存、尽快导出备份。
   - 仍不覆盖所有次要写入（如 persona 版本、性能遥测、sessions 内部写入等）；不是全局存储抽象。
-- **备份替换语义**：`importAll` 将备份未包含的 10 个可选受管键（guidedLegacy/courseLibrary/classroom/evidence/safety/teachingDecisions/lessonPlanHistory/lessonPlanRuns/replanUsage/textbookImportJobs）纳入同一事务：
+- **备份替换语义**：`importAll` 将备份未包含的 10 个可选受管键（guidedLegacy/courseLibrary/classroom/evidence/safety/teachingDecisions/lessonPlanHistory/lessonPlanRuns/replanUsage/textbookImportJobs；B3 再加 `parentGoal`，共 11 个）纳入同一事务：
   - 先写存在的键，再移除“备份没有但本机有”的受管键；成功后才返回；
   - 写入或移除失败时按逆序恢复原值（含此前被删的键）；无 `removeItem` 的环境回退写空字符串；无关键不动；口令/授权/persona/performance 不在备份也不动。
 - **导入收尾**：`importBackup` 在 `importAll` 前先 `settleActiveDecision('interrupted')`、停 realtime/语音、关导学/绘本/点图/replan/重说状态；成功后再重载状态；保留设置对话框打开以显示结果；toast 改为“备份已恢复：设置、课程与学习记录按备份替换；备份中未包含的可选记录已清除，口令与家长授权保留。” 确认文案同步说明“替换 + 结束当前活动”。

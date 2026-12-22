@@ -37,6 +37,7 @@ test('V1.0 B1b 清空学习记忆：清掉证据/课堂进度/物品卡，保留
     }));
     localStorage.setItem('yaya-classroom-v1', JSON.stringify(payload.store));
     localStorage.setItem('yaya-evidence-v1', JSON.stringify(payload.ledger));
+    localStorage.setItem('yaya-parent-goal-v1', JSON.stringify({ version: 1, goalId: 'goal:unit-23-play', selectedAt: '2026-12-15T08:00:00.000Z' }));
   }, { settings, library, store: seed.store, ledger: seed.ledger });
 
   await page.goto('/');
@@ -56,10 +57,12 @@ test('V1.0 B1b 清空学习记忆：清掉证据/课堂进度/物品卡，保留
     settings: JSON.parse(localStorage.getItem('yaya-settings-v1') || 'null'),
     consent: localStorage.getItem('yaya-parent-consent-v1'),
     library: localStorage.getItem('yaya-course-library-v1'),
+    parentGoal: localStorage.getItem('yaya-parent-goal-v1'),
   }));
   expect(kept.settings?.birthDate).toBe('2024-01-01');
   expect(kept.consent).toBeTruthy();
   expect(kept.library).toBeTruthy();
+  expect(kept.parentGoal).toBeTruthy();
 });
 
 test('V1.0 B1b 清除全部本机数据：个人设置/授权/口令/学习记录清空并回默认，无关键保留，取消不删除', async ({ page }) => {

@@ -17,6 +17,7 @@ import { buildLessonPlan } from '../src/lib/lessonPlan.ts';
 import { LESSON_PLAN_HISTORY_STORAGE_KEY, appendLessonPlanRecord, emptyLessonPlanHistory, lessonPlanRefForActivity } from '../src/lib/lessonPlanHistory.ts';
 import { LESSON_PLAN_RUN_STORAGE_KEY, applyLessonPlanOutcome, emptyLessonPlanRunStore, startLessonPlanStep } from '../src/lib/lessonPlanRun.ts';
 import { SESSION_REPLAN_USAGE_STORAGE_KEY, emptyReplanUsageStore, recordReplanUsage } from '../src/lib/sessionReplanUsage.ts';
+import { PARENT_GOAL_STORAGE_KEY } from '../src/lib/learningGoal.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -522,4 +523,26 @@ test('V1.0 B1b 替换语义回滚：删除缺失可选键失败时恢复已写�
   };
   assert.throws(() => importAll(json, tricky), /回滚/);
   assert.deepEqual(target.snapshot(), before, '已写键和被删除的可选键都必须恢复');
+});
+
+test('V1.0 B3 家长学习目标随备份往返；不含 parentGoal 的旧备份会清除旧目标', () => {
+  const source = populatedStorage();
+  source.setItem(PARENT_GOAL_STORAGE_KEY, JSON.stringify({ version: 1, goalId: 'goal:unit-23-play', selectedAt: NOW.toISOString() }));
+  const backup = createBackup(source, NOW);
+  assert.equal(backup.parentGoal?.goalId, 'goal:unit-23-play');
+  const target = populatedStorage();
+  importAll(JSON.stringify(backup), target);
+  assert.deepEqual(JSON.parse(target.getItem(PARENT_GOAL_STORAGE_KEY)), backup.parentGoal);
+
+  const old = createBackup(populatedStorage(), NOW);
+  assert.equal('parentGoal' in old, false);
+  importAll(JSON.stringify(old), target);
+  assert.equal(target.getItem(PARENT_GOAL_STORAGE_KEY), null);
+
+  const bad = structuredClone(backup);
+  bad.parentGoal = { version: 1, goalId: '', selectedAt: 'bad' };
+  const untouched = populatedStorage();
+  const before = untouched.snapshot();
+  assert.throws(() => importAll(bad, untouched), /parentGoal/);
+  assert.deepEqual(untouched.snapshot(), before);
 });

@@ -419,10 +419,23 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - **全播完后跳过**：`reopenClassroomActivity` + `activityCompletedAtStart`；本次开始时未完成、最后一句曝光刚自动 completed → 跳过时撤回为 in_progress/completedAt null/activeKey 回 live，保留 exposures/liveSentenceIds；outcome interrupted；下次 evidence 仍可完成。历史已完成不降级。**`participationSignal=true` 时**：跳过先 `discardParticipationWindow()`（4s 待结算曝光丢弃，后续不回写 completed/推进）；结束课堂先 `flushParticipationWindow()`（保留已听事实）；清空/导入时重置 `sessionSignals`/`parentSkipRef`，旧“家长已跳过/暂停/网络失败”建议不再残留。
   - **保存失败不再静默**：主要持久化 effect 检查 `save*` 布尔，显示顶部 `role=alert aria-label="本机存储提醒"` 横幅（记录可能未保存、尽快导出备份）。
   - **设置页内联反馈**：`<dialog>` top layer 会遮挡外部 toast/横幅；设置页内新增 `notice`（`role=status`）与 `storageWarning`（`role=alert`）内联副本，清空/导入结果与存储失败在设置页打开时也可见；导入成功重置聊天为欢迎语。
-  - **备份替换语义**：`importAll` 在同一事务写入备份键并移除“备份未包含但本机存在”的 10 个可选受管键；失败按逆序回滚（含被删键）；无关键/口令/授权不动。导入前先结束当前活动、停实时/语音、关导学/绘本/点图；成功 toast 明确“按备份替换、未包含可选记录已清除、口令与授权保留”。设置页保持打开显示结果。
+  - **备份替换语义**：`importAll` 在同一事务写入备份键并移除“备份未包含但本机存在”的 11 个可选受管键（B3 加 `parentGoal`）；失败按逆序回滚（含被删键）；无关键/口令/授权不动。导入前先结束当前活动、停实时/语音、关导学/绘本/点图；成功 toast 明确“按备份替换、未包含可选记录已清除、口令与授权保留”。设置页保持打开显示结果。
 - 测试：`localData.test` 2、`classroom.test` reopen、`backup.test` 替换语义、`v1DataSafety.spec.ts` 6（清空学习/全清并取消（含 performance 不复活）/保存失败警告/导入关闭导学/实时中清空不回写 session/导入后无旧跳过建议）、`v1SkipConsistency.spec.ts` 3（全播完跳/参与信号跳过/结束 flush）；既有家长跳过/清空/备份 UI 回归通过。**Node 475、UI 112（3.4m）、build 主 JS 719.04KB（index-foKgXehd.js 719,044B）**。
 - 独立复核 `verifier34`：4 项复核阻断（live 中清空回写 session、参与信号跳过 4s 回写、全清 pagehide 写回性能记录、清空/导入旧建议残留）均已修复并由其 probe 复验；干净全量 UI 112/112、Node 475、build 719.04KB；无未解决阻断。
 - 边界：清除不是安全擦除（不清浏览器磁盘缓存/已下载备份/系统备份）；reload 后会重建默认空数据；清空学习记录保留设置/课程/来源/授权/口令/persona/性能；保存失败横幅覆盖主要 App 持久化 effect，非全部次要写入；旧备份/坏备份事务回滚；备份仍明文；P1-6（AssessmentResult/LearningReport/家长目标）、B4、C、E、D/F 仍待。
+
+### 43. V1.0 B3：规则考核评估、学习报告与家长学习目标（2026-12-23）
+
+- **P1-6 规则版**：新增 [`learningReport.ts`](src/lib/learningReport.ts)（ADR [`0028-v1-b3-assessment-report-goal.md`](docs/adr/0028-v1-b3-assessment-report-goal.md)）：
+  - `buildAssessmentResult` 从既有 `KnowledgeState`（`yaya-learning-policy-v1`）只读派生 AssessmentResult：每个有证据概念的状态/置信度/掌握估计/理解·表达·迁移计数/`evidenceIds`/`nextReviewAt`/规则说明；不写证据、不调用模型、不把完成记录当能力。
+  - `buildLearningReport`：近 7 天阶段事实（学习天数、会话/分钟、曝光、发声、独立理解命中、转写样本、目标词命中）＋评估汇总＋薄弱点（只列 needs_review/developing，最多 3 个，带原因/建议/证据）＋复习建议（FSRS 排期，最近 5 个，标注到期）＋下一步（当前下一课计划前 3 步）＋原始证据 ID 追溯＋固定 caveat；标题明确“阶段计数=近 7 天，评估/薄弱点/复习=本机全部保留证据”。
+  - 无证据不贴掌握/薄弱；报告为纯派生，不单独持久化，可由原始证据重算；**不是医学/发展诊断，未用真实幼儿数据校准**。
+  - 修 B3 E2E 发现的时间窗口问题：报告 `now` 用真实当前时间，不能用挂载时 `clockNow`（否则刚产生的证据晚于它会被 7 天窗口排除）。
+- **家长学习目标**：新增 [`learningGoal.ts`](src/lib/learningGoal.ts)（`yaya-parent-goal-v1`，仅一个目标）；设置页“学习报告”区可选当前课程 12 个目标或“自动”；`teachingOrchestrator`/`lessonPlan` 增加 `preferredGoalId/preferredGoalConceptIds`，**只调整自然顺序**——`needs_review → 到期复习 → 目标自然顺序`，不越过月龄/模式/家长选书，模型仍从合法候选选择；计划指纹包含目标；切换/导入后无效目标自动清除。
+  - 备份新增可选 `parentGoal`（校验往返；旧备份清除旧目标）；清空学习记录保留目标，清空全部本机数据一并删除。
+- **学习报告 UI**：设置页“学习报告”区展示阶段事实、评估汇总（证据较充分/正在积累/需要再复习/已接触）、薄弱点、复习建议、下一步（可定位 activityKey）、评估依据原始证据 ID；空态不伪造结论；顶部可选“本阶段学习目标”（适用性按真实规则：适龄且未完成活动与目标概念有交集；无适龄覆盖/活动全完成会标注暂不生效）。
+- 测试：`learningReport.test` 3（只读/计数/薄弱点/复习/下一步、无证据、目标优先且不越过复习）、`learningGoal.test` 1、`backup.test` parentGoal 往返/替换/坏数据、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新保留→备份导出）；`v1DataSafety` 清空保留 parentGoal。**Node 480、UI 115（3.5m）、build 主 JS 733.28KB（index-DcbQpr1r.js 733,282B）**。
+- 边界：仍无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、`objectiveId` 未改为目标 ID；报告不导出 PDF；10 步 E2E 是模拟/本机自动化，**真实百炼/真机/公网未验收**；B4/C/E/D/F 仍待。
 
 ## 功能使用说明
 

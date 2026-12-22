@@ -53,6 +53,9 @@ export interface TeachingDecisionInput {
   requestedMode?: CourseActivityRef['activity']['type'];
   /** 家长明确选定的活动（如点开某本绘本的引导共读）；仅在对应模式池内生效，不做跨模式/越权替换。 */
   preferredActivityKey?: string;
+  /** 家长选定的本阶段学习目标；只影响“自然顺序”选活动，不越过 needs_review/到期复习/模式/月龄边界。 */
+  preferredGoalId?: string;
+  preferredGoalConceptIds?: string[];
 }
 
 export interface TeachingCandidate {
@@ -323,6 +326,15 @@ export function decideNextTeachingAction(input: TeachingDecisionInput): Teaching
   for (const state of dueReviewStates(knowledgeStates, input.nowMs)) {
     const reviewRef = pool.find((ref) => conceptsForActivityRef(ref).includes(state.conceptId));
     if (reviewRef) return decideForRef(reviewRef, states, 'review-due');
+  }
+
+  // 家长目标只调整“自然顺序”：在合法池内优先未完成、覆盖目标概念的活动；复习优先仍在其之前。
+  if (input.preferredGoalConceptIds?.length) {
+    const goalConcepts = new Set(input.preferredGoalConceptIds);
+    const goalRef = pool.find((ref) =>
+      progress.activities[ref.key]?.status !== 'completed'
+      && conceptsForActivityRef(ref).some((conceptId) => goalConcepts.has(conceptId)));
+    if (goalRef) return decideForRef(goalRef, states, 'natural');
   }
 
   if (requestedMode) {

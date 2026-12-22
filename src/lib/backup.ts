@@ -39,6 +39,11 @@ import {
   validateTextbookImportJobsStore,
   type TextbookImportJobsStore,
 } from './textbookImportJobs.ts';
+import {
+  PARENT_GOAL_STORAGE_KEY,
+  migrateParentGoalSelection,
+  type ParentGoalSelection,
+} from './learningGoal.ts';
 
 export const BACKUP_VERSION = 1 as const;
 
@@ -93,6 +98,7 @@ export interface Backup {
   lessonPlanRuns?: LessonPlanRunStore;
   replanUsage?: ReplanUsageStore;
   textbookImportJobs?: TextbookImportJobsStore;
+  parentGoal?: ParentGoalSelection;
 }
 
 const SETTINGS_STORAGE_KEY = 'yaya-settings-v1';
@@ -467,6 +473,10 @@ function validateTextbookImportJobsBackup(value: unknown): void {
   }
 }
 
+function validateParentGoalBackup(value: unknown): void {
+  if (!migrateParentGoalSelection(value)) throw new Error('备份字段 parentGoal 类型错误或不完整。');
+}
+
 function validateBackup(value: unknown): Backup {
   const backup = objectValue(value);
   if (!backup) throw new Error('备份内容必须是 JSON 对象。');
@@ -488,6 +498,7 @@ function validateBackup(value: unknown): Backup {
   if (Object.prototype.hasOwnProperty.call(backup, 'lessonPlanRuns')) validateLessonPlanRunsBackup(backup.lessonPlanRuns);
   if (Object.prototype.hasOwnProperty.call(backup, 'replanUsage')) validateReplanUsageBackup(backup.replanUsage);
   if (Object.prototype.hasOwnProperty.call(backup, 'textbookImportJobs')) validateTextbookImportJobsBackup(backup.textbookImportJobs);
+  if (Object.prototype.hasOwnProperty.call(backup, 'parentGoal')) validateParentGoalBackup(backup.parentGoal);
   return backup as unknown as Backup;
 }
 
@@ -568,6 +579,7 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   const rawLessonPlanRuns = readJson(storage, LESSON_PLAN_RUN_STORAGE_KEY);
   const rawReplanUsage = readJson(storage, SESSION_REPLAN_USAGE_STORAGE_KEY);
   const rawTextbookImportJobs = readJson(storage, TEXTBOOK_IMPORT_JOBS_STORAGE_KEY);
+  const rawParentGoal = readJson(storage, PARENT_GOAL_STORAGE_KEY);
   const backup: Backup = {
     version: BACKUP_VERSION,
     exportedAt: now.toISOString(),
@@ -590,6 +602,10 @@ export function createBackup(storage: StorageLike | null, now = new Date()): Bac
   if (rawTextbookImportJobs !== undefined) {
     const jobs = validateTextbookImportJobsStore(rawTextbookImportJobs);
     if (jobs) backup.textbookImportJobs = jobs;
+  }
+  if (rawParentGoal !== undefined) {
+    const parentGoal = migrateParentGoalSelection(rawParentGoal);
+    if (parentGoal) backup.parentGoal = parentGoal;
   }
   return backup;
 }
@@ -633,6 +649,7 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
     const jobs = validateTextbookImportJobsStore(backup.textbookImportJobs);
     if (jobs) values.push([TEXTBOOK_IMPORT_JOBS_STORAGE_KEY, serialized(jobs)]);
   }
+  if (backup.parentGoal) values.push([PARENT_GOAL_STORAGE_KEY, serialized(backup.parentGoal)]);
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
   // V1.0 备份恢复采用“替换”语义：备份未包含的可选本机记录必须清除，不能残留旧数据。
   const optionalManagedKeys = [
@@ -646,6 +663,7 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
     LESSON_PLAN_RUN_STORAGE_KEY,
     SESSION_REPLAN_USAGE_STORAGE_KEY,
     TEXTBOOK_IMPORT_JOBS_STORAGE_KEY,
+    PARENT_GOAL_STORAGE_KEY,
   ];
   const presentKeys = new Set(values.map(([key]) => key));
   const removals = optionalManagedKeys.filter((key) => !presentKeys.has(key));
