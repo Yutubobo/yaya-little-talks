@@ -411,6 +411,19 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 测试：`learningEvidence.test.mjs` 新增证据截断/发声挤占回归；新 `tests/v1PlaybackGate.spec.ts`（真实 AudioContext 轨触发 ontrack + 去 autoplay + `play()` reject → 等 250ms 后 exposure=0/无 outcome/classroom 非 completed；二次沉默 repeat 建议但无按钮；派发 playing 后 exposure=1；结束→interrupted）；`backup.test` 新增 900 条往返。**Node 470、UI 103（3.3m）、build 主 JS 712.45KB（index-D5xW9eKF.js 712,445B）**。
 - 边界：exposure 只是接触（≤200 是保留上限，家长“听过”计数超过 200 后只反映最近 200 条）；vocalization 只留最近 100；账本总上限从 600 变为 900；核心学习证据 >600 仍丢最旧；若 `play()` 拒绝晚于 `response.done` 仍可能误记（残余竞态，ADR 0026 已披露）；播放门控以 `play()`/`onplaying` 为准，**不证明真实可闻/静音/耳机/真机**；TTS/导学/绘本/点读曝光不走此门控。P1-3（全量清除）、P1-4（全播完后跳过 classroom）、P1-5（保存失败/恢复语义）、P1-6（报告/评估/目标）仍待。
 
+### 42. V1.0 B1b：数据管理、跳过一致性与保存/恢复语义（2026-12-23）
+
+- 修复阶段 A 审计 P1-3/P1-4/P1-5，ADR [`0027-v1-b1b-data-controls-consistency.md`](docs/adr/0027-v1-b1b-data-controls-consistency.md)：
+  - **清空学习记忆**：现在清物品卡、证据、课堂进度、curriculum、决策/计划/run、replanUsage、会话、安全提醒与今日句卡（12 键 + 12 个 state/ref），保留设置、课程包/导入来源、家长授权与口令；按钮按“是否有任何学习记录”禁用；新 `localData.ts` 列表可测。**清空/全清/导入前先丢弃待结算的参与窗口并清零 session refs，抑制 `stop()` 后 `finishSessionRecord` 回写旧会话**（直播中清空不会复活 sessions）。
+  - **清除全部本机数据**：强确认后删所有 `yaya-*`、删 outbox IndexedDB，并 `clearPerformanceRecords()`（pagehide 空缓存不写 []，旧性能记录不会被写回）；reload 前再清一次，回默认空状态；旧设置/授权/口令/同步 flag/cursor/学习记录/旧性能记录全部消失；无关键保留；取消不删。备份说明更新为明文 JSON 含出生日期/来源等。
+  - **全播完后跳过**：`reopenClassroomActivity` + `activityCompletedAtStart`；本次开始时未完成、最后一句曝光刚自动 completed → 跳过时撤回为 in_progress/completedAt null/activeKey 回 live，保留 exposures/liveSentenceIds；outcome interrupted；下次 evidence 仍可完成。历史已完成不降级。**`participationSignal=true` 时**：跳过先 `discardParticipationWindow()`（4s 待结算曝光丢弃，后续不回写 completed/推进）；结束课堂先 `flushParticipationWindow()`（保留已听事实）；清空/导入时重置 `sessionSignals`/`parentSkipRef`，旧“家长已跳过/暂停/网络失败”建议不再残留。
+  - **保存失败不再静默**：主要持久化 effect 检查 `save*` 布尔，显示顶部 `role=alert aria-label="本机存储提醒"` 横幅（记录可能未保存、尽快导出备份）。
+  - **设置页内联反馈**：`<dialog>` top layer 会遮挡外部 toast/横幅；设置页内新增 `notice`（`role=status`）与 `storageWarning`（`role=alert`）内联副本，清空/导入结果与存储失败在设置页打开时也可见；导入成功重置聊天为欢迎语。
+  - **备份替换语义**：`importAll` 在同一事务写入备份键并移除“备份未包含但本机存在”的 10 个可选受管键；失败按逆序回滚（含被删键）；无关键/口令/授权不动。导入前先结束当前活动、停实时/语音、关导学/绘本/点图；成功 toast 明确“按备份替换、未包含可选记录已清除、口令与授权保留”。设置页保持打开显示结果。
+- 测试：`localData.test` 2、`classroom.test` reopen、`backup.test` 替换语义、`v1DataSafety.spec.ts` 6（清空学习/全清并取消（含 performance 不复活）/保存失败警告/导入关闭导学/实时中清空不回写 session/导入后无旧跳过建议）、`v1SkipConsistency.spec.ts` 3（全播完跳/参与信号跳过/结束 flush）；既有家长跳过/清空/备份 UI 回归通过。**Node 475、UI 112（3.4m）、build 主 JS 719.04KB（index-foKgXehd.js 719,044B）**。
+- 独立复核 `verifier34`：4 项复核阻断（live 中清空回写 session、参与信号跳过 4s 回写、全清 pagehide 写回性能记录、清空/导入旧建议残留）均已修复并由其 probe 复验；干净全量 UI 112/112、Node 475、build 719.04KB；无未解决阻断。
+- 边界：清除不是安全擦除（不清浏览器磁盘缓存/已下载备份/系统备份）；reload 后会重建默认空数据；清空学习记录保留设置/课程/来源/授权/口令/persona/性能；保存失败横幅覆盖主要 App 持久化 effect，非全部次要写入；旧备份/坏备份事务回滚；备份仍明文；P1-6（AssessmentResult/LearningReport/家长目标）、B4、C、E、D/F 仍待。
+
 ## 功能使用说明
 
 ### 教材与课程包

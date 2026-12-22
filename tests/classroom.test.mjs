@@ -16,6 +16,7 @@ import {
   guidedLessonFromActivity,
   loadClassroomStore,
   migrateClassroomStore,
+  reopenClassroomActivity,
   saveClassroomStore,
   setClassroomProgress,
 } from '../src/lib/classroom.ts';
@@ -110,4 +111,27 @@ test('课堂进度能跨教材保存，重新加载后恢复，并清理损坏�
   assert.equal(saveClassroomStore(store, null), false);
   assert.deepEqual(migrateClassroomStore('{broken'), emptyClassroomStore());
   assert.equal(loadClassroomStore({ getItem() { throw new Error('blocked'); } }).progresses.length, 0);
+});
+
+test('V1.0 B1b 跳过可撤回本次自动完成：reopen 回到 in_progress/activeKey，保留 exposures 与句子覆盖', () => {
+  let progress = createClassroomProgress(pkg);
+  const sentences = liveRef.activity.sentences;
+  for (const sentence of sentences) {
+    progress = applyEvidenceToProgress(progress, pkg, event({ kind: 'exposure', context: 'live', targetId: sentence.id }));
+  }
+  assert.equal(progress.activities[liveRef.key].status, 'completed');
+  assert.notEqual(progress.activeKey, liveRef.key);
+  const beforeExposures = progress.activities[liveRef.key].exposures;
+  const beforeHeard = [...progress.activities[liveRef.key].liveSentenceIds];
+  const reopened = reopenClassroomActivity(progress, pkg, liveRef.key);
+  assert.equal(reopened.activities[liveRef.key].status, 'in_progress');
+  assert.equal(reopened.activities[liveRef.key].completedAt, null);
+  assert.equal(reopened.activeKey, liveRef.key);
+  assert.equal(reopened.activities[liveRef.key].exposures, beforeExposures);
+  assert.deepEqual(reopened.activities[liveRef.key].liveSentenceIds, beforeHeard);
+  assert.equal(reopenClassroomActivity(reopened, pkg, liveRef.key), reopened, '非 completed 状态不做变更');
+  assert.equal(reopenClassroomActivity(progress, pkg, 'missing-key'), progress);
+  // 后续新的 exposure 仍可重新完成（事实未丢）。
+  const again = applyEvidenceToProgress(reopened, pkg, event({ kind: 'exposure', context: 'live', targetId: sentences[0].id }));
+  assert.equal(again.activities[liveRef.key].status, 'completed');
 });

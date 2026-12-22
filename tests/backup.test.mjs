@@ -486,3 +486,40 @@ test('V1.0 B1a 备份校验支持分开上限后的 900 条证据并往返完整
   assert.equal(restored.events.filter((event) => event.kind === 'vocalization').length, 100);
   assert.deepEqual(restored.events.map((event) => event.id), ledger.events.map((event) => event.id));
 });
+
+test('V1.0 B1b 导入采用替换语义：旧备份未包含的可选学习记录被清除，无关键保留', () => {
+  const source = populatedStorage();
+  const json = exportAll(source, NOW);
+  const target = populatedStorage();
+  target.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify({ version: 1, nextSeq: 2, events: [{ id: 'old' }] }));
+  target.setItem(SAFETY_STORAGE_KEY, JSON.stringify({ version: 1, nextSeq: 2, events: [{ id: 'old' }] }));
+  target.setItem('unrelated-key', 'keep me');
+  importAll(json, target);
+  assert.equal(target.getItem(EVIDENCE_STORAGE_KEY), null, '备份没有 evidence → 旧 evidence 必须清除');
+  assert.equal(target.getItem(SAFETY_STORAGE_KEY), null, '备份没有 safety → 旧 safety 必须清除');
+  assert.equal(target.getItem('unrelated-key'), 'keep me');
+  assert.equal(createBackup(target, NOW).evidence, undefined);
+  assert.equal(createBackup(target, NOW).safety, undefined);
+});
+
+test('V1.0 B1b 替换语义回滚：删除缺失可选键失败时恢复已写键与原被删键', () => {
+  const source = populatedStorage();
+  const json = exportAll(source, NOW);
+  const target = populatedStorage();
+  target.setItem(EVIDENCE_STORAGE_KEY, JSON.stringify({ version: 1, nextSeq: 2, events: [{ id: 'old-evidence' }] }));
+  target.setItem(SAFETY_STORAGE_KEY, JSON.stringify({ version: 1, nextSeq: 2, events: [{ id: 'old-safety' }] }));
+  // GUIDED 在可选键移除顺序中排在 EVIDENCE 之前：先被成功删除，再在 EVIDENCE 删除时抛错，才能验证“被删键恢复”。
+  target.setItem('yaya-guided-lessons-v1', JSON.stringify({ version: 1, legacy: true }));
+  target.setItem('unrelated-key', 'keep me');
+  const before = target.snapshot();
+  const tricky = {
+    getItem: (key) => target.getItem(key),
+    setItem: (key, value) => target.setItem(key, value),
+    removeItem: (key) => {
+      if (key === EVIDENCE_STORAGE_KEY) throw new Error('remove failed');
+      target.removeItem(key);
+    },
+  };
+  assert.throws(() => importAll(json, tricky), /回滚/);
+  assert.deepEqual(target.snapshot(), before, '已写键和被删除的可选键都必须恢复');
+});

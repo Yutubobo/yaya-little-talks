@@ -125,7 +125,7 @@ test('curriculum exposure, session summary, progress, export and validated impor
   });
   page.on('dialog', (dialog) => void dialog.accept());
   await page.locator('.backup-section input[type="file"]').setInputFiles({ name: 'valid.json', mimeType: 'application/json', buffer: Buffer.from(exportedText) });
-  await expect(page.locator('.toast')).toContainText('备份已完整恢复');
+  await expect(page.locator('.toast')).toContainText('备份已恢复：设置、课程与学习记录按备份替换');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').voice)).toBe(backup.settings.voice);
 
   // 媒体/TTS 性能遥测是异步落盘的，不属于备份写入；无效备份不得改动其余任何键（含设置/学习/证据/课程）。

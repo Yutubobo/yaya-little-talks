@@ -634,16 +634,40 @@ export function importAll(json: string | unknown, storage: StorageLike): Backup 
     if (jobs) values.push([TEXTBOOK_IMPORT_JOBS_STORAGE_KEY, serialized(jobs)]);
   }
   if (!storage) throw new Error('当前环境无法写入本机存储，导入已取消。');
-  const originals = values.map(([key]) => [key, storage.getItem(key)] as const);
-  const written: string[] = [];
+  // V1.0 备份恢复采用“替换”语义：备份未包含的可选本机记录必须清除，不能残留旧数据。
+  const optionalManagedKeys = [
+    GUIDED_LESSON_STORAGE_KEY,
+    COURSE_LIBRARY_STORAGE_KEY,
+    CLASSROOM_STORAGE_KEY,
+    EVIDENCE_STORAGE_KEY,
+    SAFETY_STORAGE_KEY,
+    TEACHING_DECISION_STORAGE_KEY,
+    LESSON_PLAN_HISTORY_STORAGE_KEY,
+    LESSON_PLAN_RUN_STORAGE_KEY,
+    SESSION_REPLAN_USAGE_STORAGE_KEY,
+    TEXTBOOK_IMPORT_JOBS_STORAGE_KEY,
+  ];
+  const presentKeys = new Set(values.map(([key]) => key));
+  const removals = optionalManagedKeys.filter((key) => !presentKeys.has(key));
+  const originals = [...values.map(([key]) => key), ...removals].map((key) => [key, storage.getItem(key)] as const);
+  const touched: string[] = [];
   try {
     for (const [key, value] of values) {
       storage.setItem(key, value);
-      written.push(key);
+      touched.push(key);
+    }
+    for (const key of removals) {
+      if (storage.getItem(key) === null) continue;
+      if (typeof storage.removeItem === 'function') {
+        storage.removeItem(key);
+      } else {
+        storage.setItem(key, '');
+      }
+      touched.push(key);
     }
   } catch (error) {
     let rollbackFailed = false;
-    for (const key of [...written].reverse()) {
+    for (const key of [...touched].reverse()) {
       const previous = originals.find(([candidate]) => candidate === key)?.[1] ?? null;
       try {
         if (previous === null) {

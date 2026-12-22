@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, Check, Database, Download, Globe2, LockKeyhole, Plus, Search, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Check, Database, Download, Globe2, Info, LockKeyhole, Plus, Search, Share, ShieldCheck, Speaker, Trash2, Upload, X } from 'lucide-react';
 import { AGE_DESCRIPTION, AGE_LABEL } from '../lib/ageProfile';
 import { SESSION_MINUTE_OPTIONS, SPEEDS, VOICES } from '../lib/data';
 import { BOOK_PATTERNS } from '../lib/bookPatterns';
@@ -62,9 +62,14 @@ interface SettingsSheetProps {
   secure: boolean;
   speaking: boolean;
   learningCardCount: number;
+  hasLearningData: boolean;
+  notice: string | null;
+  storageWarning: string | null;
+  onDismissStorageWarning: () => void;
   parentConsent: boolean;
   onParentConsent: (accepted: boolean) => void;
   onClearLearning: () => void;
+  onClearAllData: () => void;
   onClose: () => void;
   onVoice: (voice: VoiceId) => void;
   onSpeed: (speed: SpeechSpeed) => void;
@@ -101,8 +106,9 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, parentConsent, onParentConsent, onClearLearning, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const courseImportRef = useRef<HTMLInputElement>(null);
   const [bookSlug, setBookSlug] = useState('');
@@ -123,6 +129,11 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
     setKnowledgeConceptId(conceptGraph.concepts.find((concept) => concept.kind === 'word')?.conceptId
       || conceptGraph.concepts[0]?.conceptId || '');
   }, [conceptGraph, knowledgeConceptId]);
+
+  useEffect(() => {
+    // 存储失败横幅在设置页顶部；若在页底触发，自动滚回顶部让家长看见。
+    if (open && storageWarning) sheetRef.current?.scrollTo({ top: 0 });
+  }, [open, storageWarning]);
 
   const knowledgeResult = useMemo(() => (
     conceptGraph && knowledgeConceptId
@@ -167,11 +178,19 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onClick={(event) => { if (event.target === dialogRef.current) onClose(); }}
     >
-      <div className="settings-sheet">
+      <div className="settings-sheet" ref={sheetRef}>
         <header className="settings-header">
           <div><span className="eyebrow">GROWN-UPS' CORNER</span><h2 id="settings-title">家长小设置</h2><p>选一个宝贝听着舒服的声音。</p></div>
           <button type="button" className="close-button" onClick={onClose} aria-label="关闭设置"><X size={22} /></button>
         </header>
+        {storageWarning && (
+          <div className="safety-alert-banner settings-inline-alert" role="alert" aria-label="设置页存储提醒">
+            <Info size={18} />
+            <div><strong>本机存储写入失败</strong><p>{storageWarning}</p></div>
+            <button type="button" onClick={onDismissStorageWarning}>知道了</button>
+          </div>
+        )}
+        {notice && <div className="settings-inline-notice" role="status">{notice}</div>}
 
         <section className="settings-section">
           <div className="setting-title-row"><div><h3>孩子出生日期</h3><p>{AGE_DESCRIPTION}，按实际回应温和调整节奏</p></div></div>
@@ -549,7 +568,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section backup-section">
-          <div className="setting-title-row"><div><h3>本机数据备份</h3><p>包含设置、句卡、课程和会话汇总；不包含原始音视频或完整对话</p></div></div>
+          <div className="setting-title-row"><div><h3>本机数据备份</h3><p>包含设置、物品卡、证据、课堂进度、决策/计划、会话、安全提醒、课程包与导入来源；不包含访问口令、家长授权、原始音视频或完整对话。备份为明文 JSON，含出生日期与教材来源，请妥善保管。</p></div></div>
           <div className="backup-actions">
             <button type="button" onClick={onExportBackup}><Download size={17} />导出备份</button>
             <button type="button" onClick={() => importInputRef.current?.click()}><Upload size={17} />导入恢复</button>
@@ -575,7 +594,8 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           </label>
           <div className="info-row"><ShieldCheck size={20} /><div><strong>{secure ? '当前是安全连接' : '当前未启用 HTTPS'}</strong><p>{secure ? '结束学习会停止本设备的摄像头、麦克风采集和实时发送。' : 'iPhone / iPad 真机需要 HTTPS 才能开启摄像头和麦克风。'}</p></div></div>
           <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理。本应用不主动把儿童原始音视频保存到自有数据库；百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
-          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 最多保存 60 张物品卡、播放次数和学习状态；当前有 {learningCardCount} 张，不保存原始音视频或完整对话。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={learningCardCount === 0}><Trash2 size={14} />清空学习记忆</button></div></div>
+          <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 保存物品卡、证据、课堂进度、决策/计划、会话、安全提醒、设置、课程包与导入来源；不保存原始音视频或完整转写。当前物品卡 {learningCardCount} 张；{hasLearningData ? '存在本机学习记录' : '还没有本机学习记录'}。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={!hasLearningData}><Trash2 size={14} />清空学习记忆</button><p>清空物品卡、证据、课堂进度、决策/计划、会话、安全提醒与今日句卡；保留设置、课程包、授权与口令。</p></div></div>
+          <div className="info-row"><Trash2 size={20} /><div><strong>清除全部本机数据</strong><p>删除这台设备上的全部 yaya-* 数据（含设置、课程包、导入来源、物品卡、学习记录、家长授权、访问口令与云档案 outbox）。重载后会恢复默认空状态，需重新配置与授权；此操作无法撤销，建议先导出备份。</p><button type="button" className="clear-learning-button" onClick={onClearAllData}>清除全部本机数据</button></div></div>
           <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>
           <div className="info-row"><Plus size={20} /><div><strong>添加到 iPhone / iPad 主屏幕</strong><p className="inline-help">在 Safari 点 <Share size={15} /> 分享，再选“添加到主屏幕”。横屏、竖屏都可以使用。</p></div></div>
           <div className="info-row"><Search size={20} /><div><strong>当前检索模式：{config?.guideMode ? GUIDE_MODE_LABEL[config.guideMode] : '未知'}</strong></div></div>

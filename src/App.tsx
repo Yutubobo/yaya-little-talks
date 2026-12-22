@@ -15,6 +15,7 @@ import { useAudioSafetyAgent } from './hooks/useAudioSafetyAgent';
 import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
 import {
   calculateAgeMonths,
+  createCurriculumState,
   getCurrentUnit,
   loadCurriculumState,
   recordChildUtterance,
@@ -27,7 +28,7 @@ import { apiUrl } from './lib/api';
 import { bookPagesForLevel, loadBookManifest, maxBookLevelForAge, type BookEntry } from './lib/books';
 import { APP_PASSPHRASE_REJECTED_EVENT, appPassphraseHeaders, clearAppPassphrase, loadAppPassphrase, reportAppPassphraseRejected, saveAppPassphrase } from './lib/access';
 import { captureVisibleFrame } from './lib/media';
-import { httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
+import { clearPerformanceRecords, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
 import { parseWordCard } from './lib/tutor';
@@ -56,6 +57,8 @@ import {
   guidedActivityForBook,
   guidedLessonFromActivity,
   loadClassroomStore,
+  emptyClassroomStore,
+  reopenClassroomActivity,
   saveClassroomStore,
   setClassroomProgress,
   type ClassroomProgress,
@@ -64,6 +67,7 @@ import {
 import {
   appendEvidence,
   classifySpeechAgainstTarget,
+  emptyEvidenceLedger,
   evidenceSummary,
   loadEvidenceLedger,
   migrateLegacyExposures,
@@ -79,6 +83,7 @@ import {
   acknowledgeSafetyEvent,
   appendSafetyEvent,
   classifyProfanity,
+  emptySafetyLog,
   loadSafetyLog,
   pendingSafetyEvents,
   saveSafetyLog,
@@ -88,6 +93,7 @@ import {
 import {
   appendTeachingDecision,
   decideNextTeachingAction,
+  emptyTeachingDecisionLog,
   loadTeachingDecisionLog,
   proposeTeachingCandidates,
   recordTeachingDecisionOutcome,
@@ -101,6 +107,7 @@ import { buildLessonPlan, LESSON_ACTION_LABELS, LESSON_EVIDENCE_LABELS, type Les
 import {
   appendLessonPlanRecord,
   compareLessonPlans,
+  emptyLessonPlanHistory,
   latestStoredPlan,
   lessonPlanRefForActivity,
   loadLessonPlanHistory,
@@ -109,6 +116,7 @@ import {
 } from './lib/lessonPlanHistory';
 import {
   applyLessonPlanOutcome,
+  emptyLessonPlanRunStore,
   latestLessonPlanRuns,
   loadLessonPlanRunStore,
   recoverInterruptedLessonPlanRuns,
@@ -118,6 +126,7 @@ import {
 import { evaluateSessionReplan } from './lib/sessionReplan';
 import { chooseReplanStrategy } from './lib/replanChoice';
 import {
+  emptyReplanUsageStore,
   loadReplanUsageStore,
   recentReplanRepeatCounts,
   recordReplanUsage,
@@ -127,6 +136,7 @@ import { canRepeatLiveSentence } from './lib/liveRepeat';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
+import { clearAllAppStorage, clearLearningRecordStorage, deleteArchiveOutboxDatabase } from './lib/localData';
 import { VisionTaskManager } from './lib/visionTasks';
 import type { AppConfig, BoundingBox, ChatMessage, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
 import './styles.css';
@@ -216,6 +226,15 @@ export default function App() {
   const visionTasksRef = useRef(new VisionTaskManager());
   const [celebrating, setCelebrating] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [storageWarning, setStorageWarning] = useState<string | null>(null);
+  const reportStorageFailure = useCallback((area: string) => {
+    setStorageWarning((current) => current ?? `本机存储写入失败（${area}）。浏览器存储可能已满或被禁用，刚才的更改可能没有保存。请尽快导出备份（如可用）并清理浏览器空间。`);
+  }, []);
+  const revealSettingsNotice = useCallback(() => {
+    window.requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('.settings-sheet')?.scrollTo({ top: 0 });
+    });
+  }, []);
   const [pointGameOpen, setPointGameOpen] = useState(false);
   const [guidedLesson, setGuidedLesson] = useState<GuidedLessonModel | null>(null);
   const [courseLibrary, setCourseLibrary] = useState(loadCourseLibrary);
@@ -249,6 +268,7 @@ export default function App() {
     kind: 'guided_words' | 'live_dialogue' | 'guided_reading';
     activityKey: string | null;
     evidenceIdsAtStart: string[];
+    activityCompletedAtStart: boolean;
   } | null>(null);
   // 仅真实 live 结束 effect 读取（不走 state 依赖，避免新 live 在 starting 时因信号清零被误结算为 interrupted）。
   const parentSkipRef = useRef(false);
@@ -296,8 +316,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveTutorSettings(settings);
-  }, [settings]);
+    if (!saveTutorSettings(settings)) reportStorageFailure('设置');
+  }, [settings, reportStorageFailure]);
 
   const commitLearningProfile = useCallback((next: LearningProfile) => {
     learningProfileRef.current = next;
@@ -305,8 +325,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveLearningProfile(learningProfile);
-  }, [learningProfile]);
+    if (!saveLearningProfile(learningProfile)) reportStorageFailure('物品卡与学习档案');
+  }, [learningProfile, reportStorageFailure]);
 
   const commitCurriculum = useCallback((next: CurriculumState) => {
     curriculumRef.current = next;
@@ -314,8 +334,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveCurriculumState(curriculum);
-  }, [curriculum]);
+    if (!saveCurriculumState(curriculum)) reportStorageFailure('每日句卡与课程进度');
+  }, [curriculum, reportStorageFailure]);
 
   useEffect(() => {
     const migrated = migrateLegacyExposures(evidenceLedgerRef.current, curriculumRef.current.records, new Date());
@@ -326,16 +346,16 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveCourseLibrary(courseLibrary);
-  }, [courseLibrary]);
+    if (!saveCourseLibrary(courseLibrary)) reportStorageFailure('课程库');
+  }, [courseLibrary, reportStorageFailure]);
 
   useEffect(() => {
-    saveClassroomStore(classroomStore);
-  }, [classroomStore]);
+    if (!saveClassroomStore(classroomStore)) reportStorageFailure('课堂进度');
+  }, [classroomStore, reportStorageFailure]);
 
   useEffect(() => {
-    saveEvidenceLedger(evidenceLedger);
-  }, [evidenceLedger]);
+    if (!saveEvidenceLedger(evidenceLedger)) reportStorageFailure('学习证据');
+  }, [evidenceLedger, reportStorageFailure]);
 
   const commitClassroom = useCallback((next: ClassroomProgress) => {
     const store = setClassroomProgress(classroomStoreRef.current, next);
@@ -360,24 +380,24 @@ export default function App() {
   }, [commitEvidence]);
 
   useEffect(() => {
-    saveSafetyLog(safetyLog);
-  }, [safetyLog]);
+    if (!saveSafetyLog(safetyLog)) reportStorageFailure('安全提醒');
+  }, [safetyLog, reportStorageFailure]);
 
   useEffect(() => {
-    saveTeachingDecisionLog(decisionLog);
-  }, [decisionLog]);
+    if (!saveTeachingDecisionLog(decisionLog)) reportStorageFailure('教学决策');
+  }, [decisionLog, reportStorageFailure]);
 
   useEffect(() => {
-    saveLessonPlanHistory(lessonPlanHistory);
-  }, [lessonPlanHistory]);
+    if (!saveLessonPlanHistory(lessonPlanHistory)) reportStorageFailure('计划历史');
+  }, [lessonPlanHistory, reportStorageFailure]);
 
   useEffect(() => {
-    saveLessonPlanRunStore(lessonPlanRunStore);
-  }, [lessonPlanRunStore]);
+    if (!saveLessonPlanRunStore(lessonPlanRunStore)) reportStorageFailure('计划执行记录');
+  }, [lessonPlanRunStore, reportStorageFailure]);
 
   useEffect(() => {
-    saveReplanUsageStore(replanUsageStore);
-  }, [replanUsageStore]);
+    if (!saveReplanUsageStore(replanUsageStore)) reportStorageFailure('策略使用记录');
+  }, [replanUsageStore, reportStorageFailure]);
 
   useEffect(() => {
     const refresh = () => setClockNow(Date.now());
@@ -461,11 +481,13 @@ export default function App() {
     if (!appended) return null;
     decisionLogRef.current = appended.log;
     setDecisionLog(appended.log);
+    const priorClassroom = getClassroomProgress(classroomStoreRef.current, activeCourseRef.current, ageMonthsRef.current);
     activeDecisionRef.current = {
       id: appended.entry.id,
       kind,
       activityKey: decision.activityKey,
       evidenceIdsAtStart: evidenceLedgerRef.current.events.map((event) => event.id),
+      activityCompletedAtStart: Boolean(decision.activityKey && priorClassroom.activities[decision.activityKey]?.status === 'completed'),
     };
     // 新决策/新活动开始：上一活动的跳过原因不能泄漏到新实时课。
     parentSkipRef.current = false;
@@ -584,6 +606,13 @@ export default function App() {
     window.clearTimeout(pending.timer);
     participationRef.current = null;
     finishSentenceExposure(pending.sentence, new Date(pending.playedAt), false);
+  }
+
+  function discardParticipationWindow() {
+    const pending = participationRef.current;
+    if (!pending) return;
+    window.clearTimeout(pending.timer);
+    participationRef.current = null;
   }
 
   const prepareCurriculum = useCallback((currentSettings: TutorSettings) => {
@@ -1268,6 +1297,8 @@ export default function App() {
     parentSkipRef.current = false;
     setSessionSignals((prev) => ({ ...prev, parentPaused: prev.networkError ? prev.parentPaused : true, parentSkipped: false }));
     const wasActive = realtime.active;
+    // 结束课堂保留已听事实：把仍在 4 秒参与窗口里的最后一句结算掉，再结算 outcome/课堂状态。
+    flushParticipationWindow();
     flushAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
@@ -1281,12 +1312,25 @@ export default function App() {
     parentSkipRef.current = true;
     setSessionSignals((prev) => ({ ...prev, parentPaused: false, parentSkipped: true }));
     const wasActive = realtime.active;
+    // 跳过不把待结算曝光当证据：取消 4 秒参与定时器，避免跳过 4 秒后 exposure 回写把活动自动完成/推进。
+    discardParticipationWindow();
+    // 跳过不推进：若本次尝试的 exposure 已把 live 活动自动标 completed（最后一句刚播完），
+    // 但该 activity 在本次开始时并未完成，则撤回本次自动完成，保持 outcome=interrupted 与课堂状态一致。
+    const active = activeDecisionRef.current;
+    if (active?.kind === 'live_dialogue' && active.activityKey && !active.activityCompletedAtStart) {
+      const pkg = activeCourseRef.current;
+      const progress = getClassroomProgress(classroomStoreRef.current, pkg, ageMonthsRef.current);
+      if (progress.activities[active.activityKey]?.status === 'completed') {
+        const reopened = reopenClassroomActivity(progress, pkg, active.activityKey);
+        if (reopened !== progress) commitClassroom(reopened);
+      }
+    }
     flushAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
     stopSpeech();
     if (!wasActive) settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
-  }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
+  }, [cancelPendingIdentification, commitClassroom, discardParticipationWindow, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
 
   const repeatSuggestedSentence = useCallback(() => {
     const sentence = lastPlayedSentenceRef.current;
@@ -1553,15 +1597,28 @@ export default function App() {
   };
 
   const importBackup = async (file: File) => {
-    if (!window.confirm('导入会替换这台设备上的设置、句卡和学习记录。确认继续吗？')) return;
+    if (!window.confirm('导入会替换这台设备上的学习记录与设置（备份中未包含的本机学习记录/可选数据会被清除），并结束当前活动；访问口令与家长授权保留。确认继续吗？')) return;
     try {
       const json = await file.text();
-      importAll(json, window.localStorage);
+      discardParticipationWindow();
+      sessionStartedAtRef.current = null;
+      sessionTurnsRef.current = 0;
+      sessionChildUtterancesRef.current = 0;
+      sessionAgeMonthsRef.current = null;
       settleActiveDecision('interrupted', '导入备份前结束当前活动');
       clearPendingAssistantMessages();
       cancelPendingIdentification();
       realtime.stop();
       stopSpeech();
+      setGuidedLesson(null);
+      setBookSession(null);
+      setPointGameOpen(false);
+      setGuidedReplanStrategy(null);
+      setLastPlayedSentence(null);
+      lastPlayedSentenceRef.current = null;
+      setLiveRepeatDecisionId(null);
+      liveRepeatGuardRef.current = null;
+      importAll(json, window.localStorage);
       setSettings(loadTutorSettings());
       commitLearningProfile(loadLearningProfile());
       commitCurriculum(loadCurriculumState());
@@ -1592,26 +1649,94 @@ export default function App() {
       setWord(null);
       setPoint(null);
       setBbox(null);
-      showToast('备份已完整恢复。');
+      setMessages([{ id: `restored-${Date.now()}`, role: 'assistant', text: INITIAL_MESSAGE }]);
+      setSessionSignals(noSessionSignals());
+      parentSkipRef.current = false;
+      showToast('备份已恢复：设置、课程与学习记录按备份替换；备份中未包含的可选记录已清除，口令与家长授权保留。');
+      revealSettingsNotice();
     } catch (error) {
       showToast(error instanceof Error ? error.message : '备份文件不正确，未修改现有数据。');
     }
   };
 
   const clearLearning = () => {
-    if (!window.confirm('确定清空这台设备上的物品卡、播放次数和最近学习状态吗？此操作无法撤销。')) return;
-    settleActiveDecision('interrupted', '清空学习记忆前结束当前活动');
+    if (!window.confirm('确定清空这台设备上的全部学习记录吗？将清除物品卡、证据、课堂进度、决策/计划、会话、安全提醒与今日句卡；设置、课程包、授权与口令保留。此操作无法撤销。')) return;
+    // 先丢弃待结算的参与窗口并抑制 stop() 后的 finishSessionRecord 回写；否则清空后会被本次会话写回。
+    discardParticipationWindow();
+    sessionStartedAtRef.current = null;
+    sessionTurnsRef.current = 0;
+    sessionChildUtterancesRef.current = 0;
+    sessionAgeMonthsRef.current = null;
+    settleActiveDecision('interrupted', '清空学习记录前结束当前活动');
     clearPendingAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
     stopSpeech();
+    clearLearningRecordStorage(window.localStorage);
     commitLearningProfile(clearLearningProfile());
+    commitCurriculum(createCurriculumState(settings.birthDate || null, new Date()));
+    const clearedClassroom = emptyClassroomStore();
+    classroomStoreRef.current = clearedClassroom;
+    setClassroomStore(clearedClassroom);
+    const clearedEvidence = emptyEvidenceLedger();
+    evidenceLedgerRef.current = clearedEvidence;
+    setEvidenceLedger(clearedEvidence);
+    const clearedSafety = emptySafetyLog();
+    safetyLogRef.current = clearedSafety;
+    setSafetyLog(clearedSafety);
+    const clearedDecisions = emptyTeachingDecisionLog();
+    decisionLogRef.current = clearedDecisions;
+    setDecisionLog(clearedDecisions);
+    const clearedPlanHistory = emptyLessonPlanHistory();
+    lessonPlanHistoryRef.current = clearedPlanHistory;
+    setLessonPlanHistory(clearedPlanHistory);
+    const clearedPlanRuns = emptyLessonPlanRunStore();
+    lessonPlanRunStoreRef.current = clearedPlanRuns;
+    setLessonPlanRunStore(clearedPlanRuns);
+    const clearedReplanUsage = emptyReplanUsageStore();
+    replanUsageStoreRef.current = clearedReplanUsage;
+    setReplanUsageStore(clearedReplanUsage);
+    setDailyPlan(null);
+    setSessions([]);
+    setGuidedLesson(null);
+    setBookSession(null);
+    setPointGameOpen(false);
+    setGuidedReplanStrategy(null);
+    setLastPlayedSentence(null);
+    lastPlayedSentenceRef.current = null;
+    setLiveRepeatDecisionId(null);
+    liveRepeatGuardRef.current = null;
     setMode('demo');
     setWord(null);
     setPoint(null);
     setBbox(null);
     setMessages([{ id: `cleared-${Date.now()}`, role: 'assistant', text: INITIAL_MESSAGE }]);
-    showToast('这台设备上的学习记忆已清空。');
+    // 旧 pause/skip/network 信号属于已清空的活动；不清会让“下一步策略建议”继续显示旧家长已跳过/暂停文案。
+    setSessionSignals(noSessionSignals());
+    parentSkipRef.current = false;
+    showToast('这台设备上的学习记录已清空；设置、课程包、授权与口令保留。');
+    revealSettingsNotice();
+  };
+
+  const clearAllData = async () => {
+    if (!window.confirm('确定清除这台设备上的全部本机数据吗？将删除设置、课程包与导入来源、物品卡、全部学习记录、家长授权与访问口令，并删除云档案 outbox（若存在）；此操作无法撤销，建议先导出备份。')) return;
+    discardParticipationWindow();
+    sessionStartedAtRef.current = null;
+    sessionTurnsRef.current = 0;
+    sessionChildUtterancesRef.current = 0;
+    sessionAgeMonthsRef.current = null;
+    settleActiveDecision('interrupted', '清除全部本机数据前结束当前活动');
+    clearPendingAssistantMessages();
+    cancelPendingIdentification();
+    realtime.stop();
+    stopSpeech();
+    clearPerformanceRecords();
+    clearAllAppStorage(window.localStorage);
+    await deleteArchiveOutboxDatabase();
+    // stop()/active=false 的 effect 可能刚回写 interrupted；reload 前再清一次，确保全量删除。
+    clearPerformanceRecords();
+    clearAllAppStorage(window.localStorage);
+    window.location.reload();
   };
 
   const activateCoursePackage = useCallback((id: string) => {
@@ -1782,6 +1907,9 @@ export default function App() {
       : realtime.active
         ? realtime.muted ? '点一下继续说话' : '我在听，直接说'
         : '开始和芽芽对话';
+  let hasLegacyGuidedData = false;
+  try { hasLegacyGuidedData = Boolean(window.localStorage.getItem('yaya-guided-lessons-v1')); } catch { hasLegacyGuidedData = false; }
+  const hasLearningData = learningProfile.cards.length > 0 || evidenceLedger.events.length > 0 || classroomStore.progresses.length > 0 || curriculum.records.length > 0 || sessions.length > 0 || decisionLog.entries.length > 0 || lessonPlanHistory.plans.length > 0 || lessonPlanRunStore.runs.length > 0 || replanUsageStore.entries.length > 0 || safetyLog.events.length > 0 || dailyPlan !== null || hasLegacyGuidedData;
 
   return (
     <div className="app-shell">
@@ -1822,6 +1950,17 @@ export default function App() {
           >
             {latestSafety.severity === 'pause' ? '家长确认，继续课堂' : '知道了'}
           </button>
+        </section>
+      )}
+
+      {storageWarning && (
+        <section className="safety-alert-banner storage-warning-banner" role="alert" aria-label="本机存储提醒">
+          <Info size={20} />
+          <div>
+            <strong>本机存储写入失败</strong>
+            <p>{storageWarning}</p>
+          </div>
+          <button type="button" onClick={() => setStorageWarning(null)}>知道了</button>
         </section>
       )}
 
@@ -2074,9 +2213,14 @@ export default function App() {
         secure={window.isSecureContext}
         speaking={speaking}
         learningCardCount={learningProfile.cards.length}
+        hasLearningData={hasLearningData}
+        notice={toast}
+        storageWarning={storageWarning}
+        onDismissStorageWarning={() => setStorageWarning(null)}
         parentConsent={parentConsent}
         onParentConsent={updateParentConsent}
         onClearLearning={clearLearning}
+        onClearAllData={() => void clearAllData()}
         onClose={() => { stopSpeech(); setSettingsOpen(false); }}
         onVoice={updateVoice}
         onSpeed={updateSpeed}

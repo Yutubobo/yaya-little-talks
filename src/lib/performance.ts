@@ -173,6 +173,8 @@ function cancelScheduledPersistence() {
 export function flushPerformanceRecords() {
   cancelScheduledPersistence();
   if (typeof window === 'undefined' || !recordsCache) return;
+  // 空缓存不写 []：清理完全部本机数据后 pagehide 不得重新创建 yaya-performance-v1。
+  if (recordsCache.length === 0) return;
   try {
     window.localStorage.setItem(PERFORMANCE_STORAGE_KEY, JSON.stringify(recordsCache));
   } catch {

@@ -267,6 +267,30 @@ export function completeClassroomActivity(
   };
 }
 
+/**
+ * 家长跳过时撤销“本次自动完成”：如果活动不是本次开始时已完成（调用方判断），
+ * 仅把状态从 completed 退回 in_progress、清 completedAt，并让 activeKey 回到该活动。
+ * 保留已发生的 exposures/liveSentenceIds 等事实；之后新的证据仍可再次完成它。
+ */
+export function reopenClassroomActivity(
+  progress: ClassroomProgress,
+  pkg: CoursePackage,
+  key: string,
+): ClassroomProgress {
+  if (progress.packageId !== pkg.id || progress.packageRevision !== pkg.revision) return progress;
+  const ref = findActivityRef(pkg, key);
+  const current = progress.activities[key];
+  if (!ref || !current || current.status !== 'completed') return progress;
+  return {
+    ...progress,
+    activeKey: key,
+    activities: {
+      ...progress.activities,
+      [key]: { ...copyActivityProgress(current), status: 'in_progress', completedAt: null },
+    },
+  };
+}
+
 export function applyEvidenceToProgress(
   progress: ClassroomProgress,
   pkg: CoursePackage,

@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 712KB / 712.45KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
-- Node 测试：470 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：103 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
+- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 719KB / 719.04KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- Node 测试：475 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- Playwright：112 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -108,6 +108,8 @@ npm run test:ui
 
 - Phase V1.0-A：阶段 A 现状审计/范围冻结（`docs/release/v1.0-current-state.md`、`v1.0-blockers.md`、`v1.0-acceptance-matrix.md`）；3 个独立只读审计；基线 Node 467/UI 102/build 711.91；本地仅回环无已证实 P0，P1 6 项 + 条件性公网 P0 3 项；真实百炼/设备/公网未验收。
 - Phase V1.0-B1a：ADR 0026 / `evidence.ts` / `useRealtimeTutor.ts` / `App.tsx` / `learningEvidence.test.mjs` / `backup.test.mjs` / `tests/v1PlaybackGate.spec.ts`；**核心学习证据 600 + exposure 200 + vocalization 100，分开计数总≤900、新追加必保留、按对象保留**，追加 800 曝光/700 vocalization 不再抹掉 likely_mastered/FSRS；**实时播放被拦不记 exposure/不完成活动**、提示“不会记为已听”、不出现重说按钮；等 250ms 落盘、二次沉默 repeat 无按钮、playing 后 exposure=1；新 session 清 blocked；backup 900 条往返。Node 470、UI 103、build 712.45KB。边界：核心证据 >600 仍丢最旧；exposure≤200/vocalization≤100；play 拒绝晚于 response.done 仍可能误记（已披露）；播放门控以 play()/onplaying 为准，不代表真实可闻/真机验收；P1-3/4/5/6 仍待。
+
+- Phase V1.0-B1b：ADR 0027 / `localData.ts` / `App.tsx` / `SettingsSheet.tsx` / `classroom.ts` / `backup.ts` / tests（localData 2、classroom reopen、backup 替换、`v1DataSafety.spec.ts` 6（含实时中清空不回写 session/导入后无旧建议）、`v1SkipConsistency.spec.ts` 3（含参与信号跳过/结束 flush））；**清空学习记录 vs 清除全部本机数据**（保留设置/课程/来源/授权/口令；全清含 outbox、reload 前再清、默认空状态）；**全播完后跳过撤回本次自动完成**（reopen in_progress/activeKey 回 live，保留 exposures/liveSentenceIds）；**保存失败可见横幅**；**备份替换语义**（缺失可选键删除、失败回滚）、导入前结束活动/关闭导学绘本点图。Node 475、UI 112、build 719.04KB（719,044B）；清空前丢弃参与窗口/清零 session refs，直播中清空不回写 session；参与信号下跳过丢待定曝光/结束 flush；全清清性能缓存且 pagehide 空缓存不写 []；清空/导入重置 sessionSignals；设置页内联 notice/alert（不被 dialog 遮挡）、legacy guided 计入 hasLearningData、导入重置 messages、backup 删除失败回滚测试。边界：清除非安全擦除；reload 后重建默认空数据；清空学习记录仍保留设置/课程/来源/授权/口令/persona/性能；保存失败横幅非所有次要写入；P1-6 与 B4/C/E/D/F 仍待。
 
 ## 仍是后续阶段（不假装完成）
 
