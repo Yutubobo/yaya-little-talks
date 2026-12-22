@@ -329,7 +329,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 续租 `renewDeletionClaim`/`renewExportClaim`：worker+attempts 匹配才续；非持有者/错 attempts → null。
 - 完成守卫 `finishDeletionClaim`/`finishExportClaim`：仅 completed/failed；`WHERE workerId+attempts+status='running'`；成功 true/0 行 false；写回 manifest/payload/状态/完成时间/expiry，清 lease，保留 claimed_by；过期重领后旧 worker 写回被拒。
 - 测试：删除/导出各覆盖 claim→他人 claim null→续租→execute→错 worker false→正确 finish true→completed 不再可领；过期重领 attempts=2、迟到 w1 finish false、行仍 w2 running、w2 finish true；app 不能插入 claimed_by/attempts 的请求；payload/storage/studentCount/allowed 保留。
-- 边界：**claim/lease 逻辑 + 0007 + PGlite；无轮询/队列 daemon/真实 Worker/API/部署/UI**；**store.save*Job 现依赖 0007 的 claimed_by 守卫列，未执行 0007 会缺列失败；D-4d/D-4e 测试也已加载 0007**；无自动重试/退避/死信/最大 attempts；failed 不可自动重领（无 requeue）；无事务包裹 claim→execute→finish / job→audit / D-4e create→save；**租约不停止旧 Worker 外部副作用**（finish 只防 DB 覆盖；真实适配器须幂等）；PGlite 单连接顺序测试，未做真实 Postgres 多连接并发压测；`finish` 要求 lease 未过期（过期未重领也 false，需 renew 后再 finish）；`renew` 可延长过期未重领的租约/无上限，attempts 必填；`store.save*Job` 仅更新 queued 且未 claim 行（迟到 save 不重置 running）；claim SQL 要求数值 version/schemaVersion + steps/学生数组类型（坏行仍可能在 claim 后读失败成 running 至 lease 到期）；`finish` 不重验 target/ownership（用 claim 返回 job）；lease 时间来自调用方 now（跨 Worker 时钟偏差，生产应用 DB 时间/NTP）；`claimed_by` 无认证/FK/历史/告警；**重跑 0005/0006 后须重跑 0007**；测试 superuser 为 Worker；未做真实 Postgres/云验收。
+- 边界：**claim/lease 逻辑 + 0007/0008 + PGlite；无轮询/队列 daemon/真实 Worker/API/部署/UI**；**store.save*Job 现依赖 0007 的 claimed_by 守卫列；claim/finish SQL 还引用 0008 的 next_attempt_at/max_attempts，故 0007+0008 是 D-4f 函数必需（D-4d/D-4e 测试加载 0007；D-4f/D-4g 测试加载 0007+0008）**；D-4g 的失败重试/退避/死信见 §33；无事务包裹 claim→execute→finish / job→audit / D-4e create→save；**租约不停止旧 Worker 外部副作用**（finish 只防 DB 覆盖；真实适配器须幂等）；PGlite 单连接顺序测试，未做真实 Postgres 多连接并发压测；`finish` 要求 lease 未过期（过期未重领也 false，需 renew 后再 finish）；`renew` 可延长过期未重领的租约/无上限，attempts 必填；`store.save*Job` 仅更新 queued 且未 claim 行（迟到 save 不重置 running）；claim SQL 要求数值 version/schemaVersion + steps/学生数组类型（坏行仍可能在 claim 后读失败成 running 至 lease 到期）；`finish` 不重验 target/ownership（用 claim 返回 job）；lease 时间来自调用方 now（跨 Worker 时钟偏差，生产应用 DB 时间/NTP）；`claimed_by` 无认证/FK/历史/告警；**重跑 0005/0006/0007 后须重跑 0008**；测试 superuser 为 Worker；未做真实 Postgres/云验收。
+
+### 33. Phase D-4g：失败重试、指数退避与最大尝试（死信边界）
+
+- 新增 ADR [`0020-archive-worker-retry-backoff.md`](docs/adr/0020-archive-worker-retry-backoff.md)、`tests/archiveWorkerRetry.test.mjs`（2 项 PGlite）、可选 `0008_worker_retry_backoff.sql`。
+- 0008（0001+0002+0005+0006+0007 后最后执行；可重复）：两 job 表加 `next_attempt_at`、`max_attempts`（默认 5，CHECK 1..20）+ retry 索引；重建 queued INSERT 策略要求 next_attempt_at 空、max_attempts=5（app 不能伪造/放大重试）；**重跑 0005/0006/0007 后须再跑 0008**。
+- claim 扩展：`attempts < max_attempts` 且（queued/failed 且 next_attempt_at 空或到期；或 running 且 lease 过期）；claim 清 next_attempt_at、attempts+1。failed 达到 max_attempts = 死信（不再可领；无独立 dead_letter 状态）。
+- finish failed：attempts < max_attempts 时 `next_attempt_at = now + min(300s, 2^(attempts-1)×1s)`（1s→2s→…→300s）；completed/死信 next=null；仍要求 worker+attempts+running+lease 未过期。
+- PGlite 实测：删除/导出首次 failed → 退避 1s → 未到期 claim null → 到期等号重领 attempts2 → 成功 completed（next 清空）；max_attempts=2/1 死信（next null、不再可领）；app 不能设 max_attempts/next_attempt_at。
+- 边界：**重试逻辑 + 0008 + PGlite；无轮询 daemon/真实 Worker/API/部署/UI**；无死信表/告警/人工重放 UI/独立状态；无 jitter；退避基于 Worker now（时钟偏差）；无事务；租约不停止旧外部副作用，适配器须幂等；**running 过期且 attempts>=max 不会自动转 failed/死信，会停留 running**；无 attempts 历史/指标；D-4f/D-4g 测试均加载 0007+0008（claim/finish SQL 依赖 0008；D-4f 的“failed 不可重领”仅在未加载 0008 时成立）；测试 superuser 为 Worker；未做真实 Postgres/云验收。
 
 ## 功能使用说明
 

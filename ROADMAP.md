@@ -256,7 +256,15 @@
 - 新增 ADR 0019、`archiveWorkerQueue.ts`、`archiveWorkerQueue.test.mjs` 2 项、可选 `0007_worker_claim_lease.sql`。
 - 0007：claimed_by/claimed_at/lease_expires_at/attempts + CHECK + claim 索引；重建 queued INSERT 策略禁止 app 伪造 claim 字段；可重复；不新增表/策略数量。
 - 原子 claim（UPDATE + FOR UPDATE SKIP LOCKED；仅已初始化 manifest v1/payload schemaVersion1；queued 或 running lease 过期；attempts+1；familyId 可选；lease 1s–1h/默认60s）；renew（worker+attempts 匹配）；finish 守卫（completed/failed；worker+attempts+running 否则 false；清 lease 保留 claimed_by）；PGlite 实测 claim/续租/过期重领 attempts2/迟到写回 false/完成后不可领。
-- 边界：**无轮询/daemon/真实 Worker/API/部署/UI**；无自动重试/退避/死信/最大 attempts；failed 无 requeue；无事务包裹 claim→execute→finish / job→audit / create→save；**租约不停止旧 Worker 外部副作用**（真实适配器须幂等）；PGlite 单连接顺序未做多连接并发压测；finish 要求 lease 未过期（过期未重领也 false，需 renew）；renew 可延长过期未重领租约/无上限、attempts 必填；store.save 仅更新 queued 未 claim 行；claim 校验数值 version/schemaVersion + steps/数组类型（坏行仍可能 claim 后读失败）；finish 不重验 target/ownership；lease 时间来自调用方 now（时钟偏差）；claimed_by 无认证/FK/历史；**重跑 0005/0006 后须重跑 0007**；测试 superuser 为 Worker。Node 456、UI 98、build 708KB。下一片：真实 Worker/队列/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
+- 边界：**无轮询/daemon/真实 Worker/API/部署/UI**；0008 前无自动重试/退避/死信/最大 attempts，failed 无 requeue（D-4g 0008 见 AE；D-4f 测试已加载 0008）；无事务包裹 claim→execute→finish / job→audit / create→save；**租约不停止旧 Worker 外部副作用**（真实适配器须幂等）；PGlite 单连接顺序未做多连接并发压测；finish 要求 lease 未过期（过期未重领也 false，需 renew）；renew 可延长过期未重领租约/无上限、attempts 必填；store.save 仅更新 queued 未 claim 行；claim 校验数值 version/schemaVersion + steps/数组类型（坏行仍可能 claim 后读失败）；finish 不重验 target/ownership；lease 时间来自调用方 now（时钟偏差）；claimed_by 无认证/FK/历史；**重跑 0005/0006 后须重跑 0007**；测试 superuser 为 Worker。Node 456、UI 98、build 708KB。下一片：真实 Worker/队列/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
+
+### AE. Phase D-4g：失败重试、指数退避与最大尝试（死信边界）
+
+- 新增 ADR 0020、`archiveWorkerRetry.test.mjs` 2 项、可选 `0008_worker_retry_backoff.sql`（最后执行；可重复）。
+- 0008：next_attempt_at/max_attempts（默认5，1..20）+ retry 索引；INSERT 策略要求 next 空/max=5（app 不能伪造）；**重跑 0005/0006/0007 后须再跑 0008**。
+- claim：attempts<max 且（queued/failed 且 next 空或到期；或 running lease 过期）；清 next、attempts+1；failed attempts>=max 为死信不可领；finish failed attempts<max 写 `now + min(300s, 2^(attempts-1)×1s)`，completed/死信清 next；仍要求 worker+attempts+running+lease 未过期。
+- PGlite 实测删除/导出失败→退避 1s→未到期 null→到期等号重领 attempts2→成功 completed；max=2/1 死信不再可领；app 不能设 max_attempts/next_attempt_at。
+- 边界：无轮询 daemon/真实 Worker/API/部署/UI；无死信表/告警/人工重放/独立状态；无 jitter；退避基于 Worker now；无事务；租约不停止旧副作用（适配器须幂等）；running 过期且 attempts>=max 不自动死信，停留 running；无 attempts 历史/指标；D-4f/D-4g 测试均加载 0007+0008（claim/finish SQL 依赖 0008）；测试 superuser 为 Worker。Node 458、UI 98、build 708KB。下一片：真实 Worker/daemon/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -284,7 +292,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：456 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：458 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

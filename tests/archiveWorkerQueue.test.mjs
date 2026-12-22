@@ -26,6 +26,7 @@ const grantsSql = fs.readFileSync('docs/backend/0002_roles_grants.sql', 'utf8');
 const exportGuardSql = fs.readFileSync('docs/backend/0005_export_request_payload_guard.sql', 'utf8');
 const deletionGuardSql = fs.readFileSync('docs/backend/0006_deletion_request_target_guard.sql', 'utf8');
 const leaseSql = fs.readFileSync('docs/backend/0007_worker_claim_lease.sql', 'utf8');
+const retrySql = fs.readFileSync('docs/backend/0008_worker_retry_backoff.sql', 'utf8');
 const NOW = new Date('2026-12-22T14:00:00.000Z');
 const at = (ms) => new Date(NOW.getTime() + ms);
 
@@ -49,6 +50,7 @@ async function openDb() {
   await db.exec(deletionGuardSql);
   await db.exec(leaseSql);
   await db.exec(leaseSql); // 幂等
+  await db.exec(retrySql); // D-4g：claim/finish SQL 引用 next_attempt_at/max_attempts
   await db.exec("select set_config('app.user_id', 'u-admin-a', false)");
   return db;
 }

@@ -9,8 +9,9 @@ import type { ArchiveExportJob } from './archiveExport.ts';
  * - 仅 claim 已初始化 job（deletion manifest version=1 / export payload schemaVersion=1），不 claim 空请求；
  * - 原子 claim：单条 UPDATE + 子查询 FOR UPDATE SKIP LOCKED；queued 或 running 且 lease 过期可领；
  * - claim 记录 claimed_by/claimed_at/lease_expires_at/attempts+1；
- * - finish 必须同时匹配 workerId + attempts + status='running'（防迟到/旧租约 worker 覆盖新 claim）；
- * - 无真实队列/轮询/重试/死信；failed 不自动重领（需后续 requeue 策略）；无事务包裹 job+audit。
+ * - finish 必须同时匹配 workerId + attempts + status='running' + lease 未过期（防迟到/旧租约 worker 覆盖新 claim）；
+ * - D-4g（0008）：failed 在 next_attempt_at 到期后可 claim 重试；finish failed 写指数退避，attempts>=max_attempts 为死信（不再可领）；
+ * - 无真实队列/轮询 daemon；无事务包裹 job+audit；租约不停止外部副作用（适配器须幂等）。
  */
 
 export const DEFAULT_ARCHIVE_LEASE_MS = 60_000;
@@ -78,13 +79,17 @@ export async function claimDeletionJob(
   const leaseExpiresAt = new Date(now.getTime() + leaseMs).toISOString();
   const result = await client.query<ClaimRow>(
     `update public.deletion_jobs
-        set status = 'running', claimed_by = $1, claimed_at = $2, lease_expires_at = $3, attempts = attempts + 1
+        set status = 'running', claimed_by = $1, claimed_at = $2, lease_expires_at = $3, attempts = attempts + 1, next_attempt_at = null
       where deletion_job_id = (
         select deletion_job_id from public.deletion_jobs
          where ($4::text is null or family_id = $4)
            and manifest->'version' = '1'::jsonb
            and jsonb_typeof(manifest->'steps') = 'array'
-           and (status = 'queued' or (status = 'running' and lease_expires_at is not null and lease_expires_at <= $2))
+           and attempts < max_attempts
+           and (
+             (status in ('queued', 'failed') and (next_attempt_at is null or next_attempt_at <= $2))
+             or (status = 'running' and lease_expires_at is not null and lease_expires_at <= $2)
+           )
          order by created_at asc, deletion_job_id asc
          for update skip locked
          limit 1
@@ -119,14 +124,18 @@ export async function claimExportJob(
   const leaseExpiresAt = new Date(now.getTime() + leaseMs).toISOString();
   const result = await client.query<ClaimRow>(
     `update public.export_jobs
-        set status = 'running', claimed_by = $1, claimed_at = $2, lease_expires_at = $3, attempts = attempts + 1
+        set status = 'running', claimed_by = $1, claimed_at = $2, lease_expires_at = $3, attempts = attempts + 1, next_attempt_at = null
       where export_job_id = (
         select export_job_id from public.export_jobs
          where ($4::text is null or family_id = $4)
            and payload->'schemaVersion' = '1'::jsonb
            and jsonb_typeof(payload->'requestedStudentIds') in ('null', 'array')
            and jsonb_typeof(payload->'allowedStudentIds') in ('null', 'array')
-           and (status = 'queued' or (status = 'running' and lease_expires_at is not null and lease_expires_at <= $2))
+           and attempts < max_attempts
+           and (
+             (status in ('queued', 'failed') and (next_attempt_at is null or next_attempt_at <= $2))
+             or (status = 'running' and lease_expires_at is not null and lease_expires_at <= $2)
+           )
          order by created_at asc, export_job_id asc
          for update skip locked
          limit 1
@@ -214,7 +223,12 @@ export async function finishDeletionClaim(
   const now = validNow(options.now);
   const result = await client.query<{ deletion_job_id: string }>(
     `update public.deletion_jobs
-        set status = $1, manifest = $2::jsonb, failure_reason = $3, completed_at = $4, lease_expires_at = null
+        set status = $1, manifest = $2::jsonb, failure_reason = $3, completed_at = $4, lease_expires_at = null,
+            next_attempt_at = case
+              when $1 = 'failed' and attempts < max_attempts
+              then $8::timestamptz + make_interval(secs => least(300, power(2, least(9, attempts - 1))))
+              else null
+            end
       where deletion_job_id = $5 and claimed_by = $6 and attempts = $7 and status = 'running'
         and lease_expires_at > $8
       returning deletion_job_id`,
@@ -247,7 +261,12 @@ export async function finishExportClaim(
   });
   const result = await client.query<{ export_job_id: string }>(
     `update public.export_jobs
-        set status = $1, storage_key = $2, payload = $3::jsonb, completed_at = $4, expires_at = $5, lease_expires_at = null
+        set status = $1, storage_key = $2, payload = $3::jsonb, completed_at = $4, expires_at = $5, lease_expires_at = null,
+            next_attempt_at = case
+              when $1 = 'failed' and attempts < max_attempts
+              then $9::timestamptz + make_interval(secs => least(300, power(2, least(9, attempts - 1))))
+              else null
+            end
       where export_job_id = $6 and claimed_by = $7 and attempts = $8 and status = 'running'
         and lease_expires_at > $9
       returning export_job_id`,
