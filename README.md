@@ -257,7 +257,17 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 权限：family_admin 全能力；parent 可管理教学/教材/同意/导出/发起删除，但家庭资料/成员管理仅 admin；member 只读；child 仅 read + `write_learning` 且**必须显式非空 `student_ids`**（空白名单 deny-all）；parent 的白名单同样限制学生读/写；同意/隐私/幂等仅 admin/parent；客户端无 DELETE 策略（须走 deletion_jobs/维护角色）；export/deletion INSERT 只能 queued/当前用户/空结果字段；`service` 全能力仅用于受控维护角色（BYPASSRLS），RLS 下 archive_app 无 service 写策略；跨家庭引用由复合 FK 拒绝；归档学生不会被 active 过滤锁死，维护角色删除带 import_job 的文档只清 document_id。
 - Repository：`archiveContracts.ts`（角色能力、作用域、事件/Outbox/游标校验、错误码）与 `archiveRepository.ts`（Evidence/Classroom/Course/Decision/ImportJob 接口 + LocalStorage 适配器，复用现有键/迁移/保存；evidence `eventId` 幂等追加；本机仅单一作用域，跨家庭/跨学生明确拒绝）。
 - PGlite（PostgreSQL WASM，devDependency）实际执行迁移并验证：29 表全部 RLS/82 策略；两个家庭互读 0 行、跨家庭 insert/引用拒；parent 白名单限制读/写；child 空白名单 deny-all；member 只读且看不到隐私偏好；客户端 DELETE 0 行且事件不级联；export/deletion 伪造 completed/requested_by/manifest 拒；users 自建/自改、audit 伪造、bootstrap/自封 admin 拒绝；learning_events UPDATE/DELETE 0 行；重复 eventId 拒绝。
-- 边界：**无云部署/账号/OIDC/真实数据库/对象存储/备份 PITR**；无认证中间件、RemoteRepository、同步/IndexedDB outbox、feature flag、导出/删除/撤销 Worker、pgvector、多设备验收；未接入 App（仍 localStorage）；SQL 仅 PGlite 验证，未在真实供应商角色/连接池/合规环境验证；`archive_worker` 未自动创建，`export_jobs` 无学生字段需 D-3 Worker 重验范围；供应商/区域/预算/保留期/儿童隐私法务与最终许可证需用户确认。
+- 边界（**截至 D-1**；D-2 已补客户端 outbox/同步骨架/flag/RemoteRepository 骨架，见 §25，仍无真实后端）：**无云部署/账号/OIDC/真实数据库/对象存储/备份 PITR**；无认证中间件、真实 RemoteRepository、同步服务端、导出/删除/撤销 Worker、pgvector、多设备验收；未接入 App（仍 localStorage）；SQL 仅 PGlite 验证，未在真实供应商角色/连接池/合规环境验证；`archive_worker` 未自动创建，`export_jobs` 无学生字段需 D-3 Worker 重验范围；供应商/区域/预算/保留期/儿童隐私法务与最终许可证需用户确认。
+
+### 25. Phase D-2：离线 Outbox、幂等同步客户端、Feature Flag 与 RemoteRepository 骨架
+
+- 新增 ADR [`0012-archive-sync-outbox.md`](docs/adr/0012-archive-sync-outbox.md)、`archiveSync.ts`、`archiveOutbox.ts`、`archiveRemoteRepository.ts`。**无真实后端/账号/同步端点，feature flag 默认关闭，App 未接入，前端 bundle 不变。**
+- Feature flag `yaya-archive-sync-enabled-v1`：仅 `'true'` 启用，无 UI 开关；未启用时 RemoteRepository 抛 `ARCHIVE_SYNC_DISABLED`。
+- Offline outbox：`SyncOutboxStore` 抽象 + Memory 测试实现 + **真实 IndexedDB 适配器**（`yaya-archive-sync-v1/outbox`，按 createdAt→localId 排序/持久化/删除；浏览器测试写入→重开→回读→删除）。`localId` 由 scope+eventId FNV 确定性生成；每次 put 严格校验。
+- 同步客户端：enqueue 校验 actor `write_learning`/事件作用域/deviceId 统一为客户端、同事件幂等不入队两次；flush 同实例串行化、只取到期条目、默认 20/最大 50 批量（NaN 回退）、按 eventKey 去重；回执 accepted/duplicate 必须是发送子集（跨表重复/坏 serverTime 拒绝）；**先持久化游标再删已确认条目**（游标保存失败不丢事件）；网络失败/部分/坏回执保留并指数退避（1s→5min），不丢 outbox、不推进游标；**单实例串行化下游标 max 只增**（可选按 scope+device 隔离的 localStorage 游标，不匹配游标被忽略；跨标签/跨实例共享游标仍可能回退，D-3 需 Web Locks/服务端 CAS）。
+- HTTP transport 占位：`POST /api/archive/sync/push` + 可选 Bearer；校验状态/JSON/回执；**服务端路由未实现**，测试用 fake fetch，不发真实网络。
+- RemoteRepository：`ArchiveRemoteApi` 抽象 + `createRemoteArchiveRepositories`（flag 门控 + actor 预检后委托；child 仅 append、member 只读；不套本机单家庭限制，最终由服务端 RLS 判定）。无 HTTP RemoteApi 实现。
+- 边界：无拉取/多设备合并/冲突解决、无真实同步 API/认证 token/定时同步/后台 flush/死信/限流抖动；**无跨标签/跨进程锁**（不同实例并发 flush 可能重复发送，依赖服务端 eventId 幂等，at-least-once 非 exactly-once）；IndexedDB 仅 Chromium 测试（Safari/iOS 未验证）；无效 IDB 记录被过滤但不清理；outbox 无配额/清理/attempts 上限；HTTP transport 无 timeout/401 刷新/429 Retry-After、serverTime 仅 Date.parse；feature flag 无 UI；未做真实后端/多设备验收。
 
 ## 功能使用说明
 

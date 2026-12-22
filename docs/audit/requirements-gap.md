@@ -1,6 +1,6 @@
 # 对照《芽芽AI自主教学系统升级工程实施方案》v1.0 的差距核对
 
-核对日期：2026-12-21（Phase B-2 后）。范围：实施方案第 0、5–10、13、17 节，以及当前仓库实际实现与测试。状态只按“已有可运行代码 + 回归验证”计，不把设计、提示词或待办检查表当成已完成。
+核对日期：2026-12-22（Phase D-2 后）。范围：实施方案第 0、5–10、13、17 节，以及当前仓库实际实现与测试。状态只按“已有可运行代码 + 回归验证”计，不把设计、提示词或待办检查表当成已完成。
 
 ## 1. 总览
 
@@ -10,7 +10,7 @@
 | Phase 1 学习证据与知识状态 | LearningEvent、KnowledgeState、版本化阈值、显式 transfer、旧曝光迁移、证据 ID、脚手架证据门控；独立知识点 FSRS 排期、`nextReviewAt`、`review-due` 到期复习 | FSRS 只对 comprehension 重放排期；旧历史复习时间未迁移，表达/发音不参与复习卡；多学生/家庭隔离依赖 Phase 4 | 多学生/家庭隔离（依赖 Phase 4） |
 | Phase 2 自主教学中枢 | 结构化 TeachingDecision、合法候选、模型受约束选择/重验/回退、决策日志；单课 LessonPlan、到期复习优先；planRef/outcome、计划历史；LessonPlanRun/StepRun、evidenceIds、时间线、备份；A-2a 策略注册表/重规划建议；A-2b 导学 show_visual_example 预览、usage 预算；A-2b-2 重规划候选模型选择/服务端白名单重验/回退；A-2b-3 家长暂停/网络失败信号；A-3 绘本引导共读 decision/plan/run/outcome；B-1 纯派生概念图/先修关系/学习目标（77 概念、44 关系、12 目标）；B-2 KnowledgeAnalysis/VoiceScript Schema、只读规则模板 Knowledge Analyst/Voice Script Agent、AgentRun、家长知识解析界面 | 模型选择仍只在多个合法复习候选（基础）或导学重规划候选时启用；Run/时间线覆盖实时课、听词点图导学与绘本引导共读，独立听词点图仍不在链内；重规划仅导学两类策略真实执行，live/暂停仍只建议；完成标准仍是文字标准；计划只是下一课；概念图尚未接调度/门控；知识 Agent 仅规则模板、无 LLM/持久化 AgentRun | live 执行、parentSkipped、统一 Agent 重规划服务；独立听词点图证据/活动建模；跨多课长期规划；人工干预/回放；B 剩余：真实 LLM/持久化 AgentRun/其他 Agent/先修门控验证 |
 | Phase 3 教材引擎 | TXT/Markdown 受控文本导入、预览、权利确认、版本化课程包、本机包进入权威实时请求；C-1 可搜索文本 PDF 本机导入（pdfjs-dist 逐页提取、页级 chunk/行/字符/textHash、SHA-256 内容指纹）；C-2 活动级 sourceRefs 随课程包/备份/实时信封持久化、本机导入来源记录（≤20、校验、筛选、删除）、备份往返、预览来源页 | 仅实时对话 + 听词点图；仍本机、每次请求携带完整信封；来源是页级 chunk（同页活动共享），无服务端 ImportJob/私有存储/全文检索/向量索引 | EPUB/DOCX/OCR、服务端上传/删除/队列/私有存储、全文检索、段落级精确来源、逐项修订 |
-| Phase 4 云档案 | 本机备份导入导出、事务回滚；D-1 云选型 ADR、Postgres 29 表/82 条 RLS、family/student/consent 实体、Repository 契约与 LocalStorage 适配器、事件/幂等/游标契约；PGlite 实测跨家庭隔离/child 白名单/追加型事件 | 无真实云部署/账号/认证；无 RemoteRepository、离线 outbox、跨设备同步、导出/删除 Worker；App 仍 localStorage | 托管 DB/对象存储接入、OIDC 中间件、RemoteRepository+feature flag、IndexedDB outbox/同步 API、导出/删除/撤销审计 Worker与真实隔离/恢复验收 |
+| Phase 4 云档案 | 本机备份导入导出、事务回滚；D-1 ADR/Postgres 29 表/82 条 RLS/Repository 契约+LocalStorage；D-2 离线 outbox（真实 IndexedDB 适配器）、幂等同步客户端/退避/游标/部分回执、默认关闭 feature flag、HTTP transport 占位与 RemoteRepository 骨架 | 无真实云部署/账号/认证/同步路由；无 pull/多设备合并/冲突解决、定时同步、导出/删除 Worker；App 仍 localStorage | 托管 DB/对象存储/OIDC、真实 `/api/archive/sync/*` 与认证、pull/多设备/冲突/定时同步、导出/删除/撤销审计 Worker 与真实隔离/恢复验收 |
 | 儿童安全与质量 | 词表/阈值声音守护、不当转写拦截、备份事务、Prompt Injection 测试、限流 | 真实声学与家长设置时段/频率限制未完整落地 | 真实设备标定、正式合规评估 |
 
 ## 2. Phase 0 核对
@@ -76,17 +76,19 @@
 
 D-1 已完成（**仅设计 + 本地 WASM 验证，未部署**）：ADR 0011（Postgres 15+/pgvector 后续、私有 S3 兼容对象存储/短期签名 URL/加密、托管 OIDC、备份/PITR、导出/级联删除/撤销与审计策略）；`docs/backend/0001_cloud_archive.sql` 29 表/82 条 RLS + `0002_roles_grants.sql`（非 owner archive_app、列级 learning_events INSERT、禁 TRUNCATE、撤销 PUBLIC 函数执行）；`learning_events` 幂等 PK+server_seq、仅追加、payload 契约 UTF-8 ≤20KB/DB≤30KB；`archiveContracts.ts` 角色矩阵（child 仅 read+write_learning 且需非空 studentIds、parent 无 manage_members、service 仅受控维护角色语义）、事件/Outbox/游标/错误码；`archiveRepository.ts` 五类 Repository 接口 + LocalStorage 适配器（复用现有存储、单家庭作用域、evidence eventId≤80 幂等、无效 draft 拒绝）。PGlite 实跑验证跨家庭互读、跨家庭 insert 与复合 FK 引用拒、parent/child 白名单、child 空白名单 deny-all、member 只读、归档/恢复、客户端 DELETE 0 行且不级联、export/deletion 伪造 completed/requester/manifest 拒、deletion target/家庭级同意限制、audit/users 防伪造、bootstrap/自封 admin 拒、维护角色删带 import_job 的文档只清 document_id、UPDATE/DELETE 0 行；复核 verifier13 的 A–D RLS 缺口、import_jobs SET NULL 误清、archived 锁死与本地契约 bug 已修并加测试。
 
-仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、RemoteRepository、feature flag、IndexedDB outbox、同步 API/重试/游标、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
+D-2 已完成（同样**没有真实后端/认证**）：ADR 0012、`archiveSync.ts`、`archiveOutbox.ts`、`archiveRemoteRepository.ts`；feature flag 默认关且无 UI；IndexedDB outbox 真浏览器持久化；同步客户端 enqueue 幂等/权限/作用域、flush 同实例串行化/批量/到期/退避、回执子集与重叠/坏 serverTime 校验、先持久化游标再只删确认项、**单实例下游标只增**、失败不丢不推进、attempts=11 退避 300s 封顶、scoped localStorage 游标、跨 scope 不匹配忽略；HTTP transport 占位（无服务端路由，path 补 `/`）；RemoteRepository 抽象委托（无 HTTP API 实现）。跨实例/跨标签并发仍可能重复发送与共享游标回退，已披露；verifier14 的并发/退避/NaN batch/游标/deviceId/IDB 等发现已修并加测试。
+
+仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 438 通过；`npm run test:ui` 97 通过；构建通过（主 JS 约 708KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
-- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、备份事务、声音守护、月龄规则、旧数据迁移等。
+- 当前本地结果：`npm test` 441 通过；`npm run test:ui` 98 通过；构建通过（主 JS 约 708KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 
 ## 8. 建议的后续顺序（按实施方案依赖）
 
 1. **Phase C 剩余（C-3）：** 本机活动 sourceRefs 与来源记录已完成；下一步是服务端 ImportJob API/私有对象存储/上传/删除/队列、全文检索与 Tutor 按来源检索、段落级精确来源与逐项修订，随后 OCR/EPUB/DOCX。需要授权 PDF 样例与上传/私有存储/账号方案。
 2. **Phase B 剩余（不阻塞 C）：** 真实 LLM Agent 调用/超时重试/成本与 prompt 注入防护、AgentRun 持久化与评估、Planner/Assessment/Learning Analyst、先修图是否用于调度/门控（需验证）；A-2b/A-3 剩余：live 执行/parentSkipped/暂停锁定、独立听词点图建模、人工回放/干预。
-3. **Phase D 剩余（D-2/D-3）：** D-1 已有 ADR/Schema+RLS/契约/本地 Repository；继续 RemoteRepository+feature flag、IndexedDB outbox/同步 API/幂等/游标/重试、导出/删除/撤销 Worker 与真实云端验收。需要用户确认托管数据库/对象存储/OIDC/区域/预算并做合规评审；未完成前不宣称云档案/跨设备已完成。
+3. **Phase D 剩余（D-3）：** D-1 ADR/Schema+RLS/Repository、D-2 outbox/同步客户端/flag/RemoteRepository 骨架已完成；继续真实同步端点+认证/限流/幂等入库、pull/多设备合并/冲突/定时同步、导出/删除/撤销 Worker、审计与真实云端验收。需要用户确认托管数据库/对象存储/OIDC/区域/预算并做合规评审；未完成前不宣称云档案/跨设备已完成。
 4. **工程与真实验收：** 真实模型录制样本、真机/iOS、托管平台发布与限流验证；持久化服务端课程注册表与私有资产包；拆包减少约 708KB 主 chunk。

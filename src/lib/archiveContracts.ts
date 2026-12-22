@@ -39,7 +39,10 @@ export type ArchiveErrorCode =
   | 'ARCHIVE_INVALID_SCOPE'
   | 'ARCHIVE_INVALID_EVENT'
   | 'ARCHIVE_LOCAL_SCOPE_ONLY'
-  | 'ARCHIVE_STORAGE_WRITE_FAILED';
+  | 'ARCHIVE_STORAGE_WRITE_FAILED'
+  | 'ARCHIVE_SYNC_DISABLED'
+  | 'ARCHIVE_SYNC_UNAVAILABLE'
+  | 'ARCHIVE_SYNC_INVALID_RESPONSE';
 
 export class ArchiveAccessError extends Error {
   readonly code: ArchiveErrorCode;
