@@ -42,4 +42,6 @@ end $$;
 
 -- 现有 RLS 策略不变：textbook_documents/content_assets 仍为家庭级表（成员可读、admin/parent 可写）。
 -- 归属列是删除授权的输入（D-4a resolver），不是新的读权限边界；读取控制沿用 family 级策略。
--- 0002 的表级 GRANT 自动覆盖新增列；无新表/新函数/新序列，不需要额外 GRANT。
+-- 未执行 D-4c 0004 时，0002 的表级 GRANT 自动覆盖新增列；若执行 0004，archive_app 的 student_id
+-- INSERT/UPDATE 列权限会被收回，只能经 family_admin RPC 写归属（见 0004）。0004 之后重跑 0002 会恢复表级
+-- 权限，必须再执行 0004。无新表/新函数/新序列（0003 本身）。

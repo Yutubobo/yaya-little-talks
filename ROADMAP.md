@@ -225,6 +225,13 @@
 - SQL resolver：最小 query 接口（PGlite/pg 兼容）；document/asset 按 family+id 读 student_id，排除 deleted/deleted_at；行缺失/跨家庭 → null；非法归属抛错；PGlite 实测 RLS 下受限 parent 归属解析 + createDeletionJob 白名单强制/自报 a1 删 a2 拒/owner=null 非 admin 拒/adminB 隔离。
 - 边界：可选迁移/解析器 + PGlite 本地验证；**无真实云 DB/连接池/部署/API/Worker/队列/UI**；不执行 0003 时无归属列；既有行未回填、无写入入口/触发器/导入校验；parent 可经 family_parent_insert/update 写本家庭 student_id，**可先把 a2 资源归属改成白名单 a1 再走删除——D-4 API 前必须加列级 UPDATE 限制/触发器/受控 RPC**；owner=null student-consent follow-up 仍失败；BYPASSRLS Worker 依赖 actor/job 可信；无真实 Postgres 验收。Node 448、UI 98、build 708KB。下一片：D-4 真实 Worker/API/部署与恢复演练（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
+### AA. Phase D-4c：归属写入加固——收回 student_id 列权限 + 仅 family_admin RPC
+
+- 新增 ADR 0016、可选 `0004_ownership_write_guard.sql`、`tests/archiveOwnershipGuard.test.mjs` 2 项（PGlite：0001→0002→0003→seed→0004×2）。
+- 0004：收回 archive_app 对 document/asset 的表级 INSERT/UPDATE；INSERT 按列授予除 student_id 外全部列；**UPDATE 另收回关联/定位列**（doc: document_id/family_id/student_id；asset: asset_id/family_id/document_id/storage_key/student_id）；`archive_app` 不能直接写 student_id 或改挂文档/改 storage_key，title/status/deleted_at 等仍可写；RLS 不变。SECURITY DEFINER RPC `app.set_archive_target_student`（search_path 固定、revoke PUBLIC、grant archive_app）：仅 family_admin；常量映射+参数化；同家庭学生/23503；空串/空白 22023；不存在/P0002；NULL=家庭级。
+- 闭合实测：limited parent 直写 student_id（含 CTE/ON CONFLICT）与改 document_id/storage_key 均失败；resolver 仍返 a2 → createDeletionJob 拒；admin RPC 改归 a1 后 resolver 跟随、asset-a2 仍拒；`has_column_privilege`/PUBLIC execute/函数权限断言。
+- 边界：可选迁移 + PGlite 本地验证；**无真实云 DB/连接池/API/Worker/UI**；未执行 0004 仍暴露 0003 parent 写归属绕过；需在 0002+0003 后由 owner/迁移 role 执行（SECURITY DEFINER owner 需可绕 RLS 更新两表）；**0004 后重跑 0002 会恢复表级 grant 并重新暴露，必须再跑 0004**；未来加列要补列级 GRANT；service/BYPASSRLS 维护角色仍可直接写归属（可信 Worker/运维）；family_admin 可任意改同家庭归属（管理员权限）；parent 无上传设归属 RPC/API/UI；**parent 仍可改 title/status/deleted_at 等非保护列（含软删），Worker 不得据软删状态直接物理删除**；不保证 asset/document 归属一致；无审计/审批/变更历史；不替代认证层。Node 450、UI 98、build 708KB。verifier18 无阻断；关联列/空串/PUBLIC 测试/文档已补。下一片：D-4 真实 Worker/API/部署与恢复演练（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -251,7 +258,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：448 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器与 PGlite 联调 2 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：450 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

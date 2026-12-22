@@ -35,7 +35,7 @@ D-4a 已把 `document`/`asset` 删除强制要求 `ArchiveOwnershipResolver`，�
 
 - 0003 为**可选**迁移；未执行时 D-4a 的 SQL 解析器不能用于真实 DB（列不存在会报错）；仍可用内存 resolver 做测试。
 - 现有 `textbook_documents`/`content_assets` 行默认 `student_id NULL` → 仅 admin/service 可删；有学生归属的 consent follow-up 需要先由导入/管理流程写入 `student_id`，否则 enrichment 与 owner=null 冲突仍会失败（errors，不伪造完成）。
-- 无归属权限校验写入：任何 `archive_app` 的 family_admin/parent 可按现有 family_parent_insert/update 写 `student_id`（受复合 FK 限制在同家庭）。**后果：受限 parent 可先把 a2 资源的 `student_id` 改成白名单 a1，再经 createDeletionJob 的 resolver 归属校验删除**；RLS 未限制 UPDATE 的 `student_id` 列，也无触发器。D-4 API 接入前必须用列级 UPDATE 限制、触发器或受控 RPC 解决；当前不能宣称归属写入已受更细粒度保护，也未把此攻击面写成已关闭。
+- 无归属权限校验写入（**0003 单独执行时**）：任何 `archive_app` 的 family_admin/parent 可按现有 family_parent_insert/update 写 `student_id`（受复合 FK 限制在同家庭）。**后果：受限 parent 可先把 a2 资源的 `student_id` 改成白名单 a1，再经 createDeletionJob 的 resolver 归属校验删除**；RLS/0003 未限制 UPDATE 的 `student_id` 列，也无触发器。**D-4c 的 `0004_ownership_write_guard.sql`（见 ADR 0016）已收回 archive_app 对 student_id 的列级 INSERT/UPDATE，仅 family_admin 经 RPC 可改归属**；0004 是可选迁移，未执行 0004 时该缺口仍在，不能宣称已关闭。真实 API/Worker 写入仍须走 RPC/维护角色并做认证验收。
 - RLS 对 document/asset 仍是家庭级可读（child/member 也可读家庭级元数据）；归属列不是新的读边界，不改变 D-1 的隐私模型。
 - SQL 解析器未区分任务来源（worker 用 BYPASSRLS 时可解析所有家庭）；依赖 actor 资格与 job 可信存储。
 - 无真实数据库/API/Worker 验收；PGlite 仅本地模拟；未跑真实 Postgres 角色/连接池。
