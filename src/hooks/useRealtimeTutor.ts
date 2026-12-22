@@ -38,6 +38,12 @@ interface SpeechPlaybackOptions {
   translation?: string;
 }
 
+export interface RealtimeSpeechOptions {
+  learningCardId?: string;
+  sentenceId?: string;
+  translation?: string;
+}
+
 interface RealtimeCallbacks {
   onChildTranscript: (text: string) => void;
   onChildNoResponse: () => void;
@@ -258,9 +264,10 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     runtimeRef.current?.requestIdentification(trigger);
   }, []);
 
-  const speakText = useCallback((text: string, learningCardId?: string) => {
+  const speakText = useCallback((text: string, optionsOrCard?: string | RealtimeSpeechOptions) => {
     if (!activeRef.current || !runtimeRef.current || !text.trim()) return false;
-    return runtimeRef.current.speakText(text.trim(), { learningCardId });
+    const options = typeof optionsOrCard === 'string' ? { learningCardId: optionsOrCard } : (optionsOrCard ?? {});
+    return runtimeRef.current.speakText(text.trim(), options);
   }, []);
 
   // 只暂停主动会话循环，麦克风和实时朗读保持可用，点图游戏用同一通道朗读。

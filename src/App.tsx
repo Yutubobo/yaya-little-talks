@@ -258,6 +258,9 @@ export default function App() {
   const liveActivityRefRef = useRef<CourseActivityRef | null>(null);
   const activeCourseContextRef = useRef<CourseContext | null>(null);
   const lastPlayedSentenceRef = useRef<{ id: string; en: string; zh: string } | null>(null);
+  const [lastPlayedSentence, setLastPlayedSentence] = useState<{ id: string; en: string; zh: string } | null>(null);
+  const [liveRepeatDecisionId, setLiveRepeatDecisionId] = useState<string | null>(null);
+  const liveRepeatGuardRef = useRef<string | null>(null);
   const [bookSession, setBookSession] = useState<{ book: BookEntry; pageIndex: number; mode: 'free' | 'guided'; guidedScript: GuidedReadingScript | null } | null>(null);
   const bookManifest = useMemo(() => loadBookManifest(), []);
   const micBeforeSpeechRef = useRef(false);
@@ -464,6 +467,8 @@ export default function App() {
     };
     // 新决策/新活动开始：上一活动的跳过原因不能泄漏到新实时课。
     parentSkipRef.current = false;
+    setLiveRepeatDecisionId(null);
+    liveRepeatGuardRef.current = null;
     // 新决策/新活动从零开始计连续沉默与 talk 失败，不能把上一活动的信号错归因到新活动。
     setSessionSignals(noSessionSignals());
     return appended.entry.id;
@@ -716,6 +721,7 @@ export default function App() {
         const sentence = dailyPlan?.sentences.find((item) => item.id === playback.sentenceId);
         if (sentence) {
           lastPlayedSentenceRef.current = sentence;
+          setLastPlayedSentence({ id: sentence.id, en: sentence.en, zh: sentence.zh });
           const now = new Date();
           if (!settings.participationSignal) {
             finishSentenceExposure(sentence, now, false);
@@ -1190,6 +1196,7 @@ export default function App() {
     const courseContext = courseContextFor(pkg, liveRef.key);
     activeCourseContextRef.current = courseContext;
     lastPlayedSentenceRef.current = null;
+    setLastPlayedSentence(null);
     const heardIds = new Set(curriculumRef.current.records.filter((record) => record.exposureCount > 0).map((record) => record.sentenceId));
     const heard = liveActivity.sentences.filter((sentence) => heardIds.has(sentence.id));
     const unseen = liveActivity.sentences.filter((sentence) => !heardIds.has(sentence.id)).slice(0, 5);
@@ -1266,6 +1273,39 @@ export default function App() {
     stopSpeech();
     if (!wasActive) settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
   }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
+
+  const repeatSuggestedSentence = useCallback(() => {
+    const sentence = lastPlayedSentenceRef.current;
+    const advice = replanAdviceRef.current;
+    if (!sentence || !realtime.active || advice?.strategyId !== 'repeat_same_prompt') return;
+    const active = activeDecisionRef.current;
+    const liveKey = liveActivityRefRef.current?.key;
+    // 必须仍是当前 live 活动：进入导学/绘本时 realtime 只 paused 仍 active，但 active decision 已变成导学，
+    // 不能拿旧 live 的 lastPlayedSentence 去执行 guided 的 repeat_same_prompt 建议（verifier28 阻断）。
+    if (!active || active.kind !== 'live_dialogue' || !liveKey || active.activityKey !== liveKey) return;
+    if (advice.activityKey !== liveKey) return;
+    if (liveRepeatDecisionId === active.id) return;
+    if (liveRepeatGuardRef.current === active.id) return;
+    const activityKey = liveKey;
+    liveRepeatGuardRef.current = active.id;
+    const started = realtime.speakText(sentence.en, { sentenceId: sentence.id, translation: sentence.zh });
+    if (!started) {
+      liveRepeatGuardRef.current = null;
+      showToast('当前不能重说，请稍后再试。');
+      return;
+    }
+    const usage = recordReplanUsage(replanUsageStoreRef.current, {
+      strategyId: 'repeat_same_prompt',
+      activityKey,
+      decisionId: active.id,
+      selection: { mode: 'rule-only', candidateIds: ['c1'], chosenCandidateId: 'c1' },
+    }, new Date());
+    setLiveRepeatDecisionId(active.id);
+    if (usage?.changed) {
+      replanUsageStoreRef.current = usage.store;
+      setReplanUsageStore(usage.store);
+    }
+  }, [liveRepeatDecisionId, realtime.active, realtime.speakText, showToast]);
 
   async function identifyLiveObject(trigger: IdentificationTrigger, identity: VisionTaskIdentity): Promise<IdentificationToolResult> {
     const requestId = identity.taskId;
@@ -1702,6 +1742,15 @@ export default function App() {
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
   const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
+  const liveRepeatReady = Boolean(
+    activeDecisionRef.current?.kind === 'live_dialogue'
+    && realtime.active
+    && replanAdvice.strategyId === 'repeat_same_prompt'
+    && replanAdvice.activityKey
+    && replanAdvice.activityKey === liveActivityRefRef.current?.key
+    && lastPlayedSentence
+    && liveRepeatDecisionId === null,
+  );
   const primaryLabel = starting
     ? '正在连接…'
     : mode === 'demo'
@@ -1933,10 +1982,16 @@ export default function App() {
                 <section className="replan-advice" aria-label="下一步策略建议" data-action={replanAdvice.action} data-strategy={replanAdvice.strategyId || ''}>
                   <div><strong>下一步策略</strong><small>{replanAdvice.strategyLabel || '按当前规则计划继续'}</small></div>
                   <p>{replanAdvice.rationale}</p>
+                  {liveRepeatReady && lastPlayedSentence && (
+                    <>
+                      <button type="button" className="replan-apply-button" onClick={repeatSuggestedSentence}>按建议重说上一次句卡</button>
+                      <small>只重听「{lastPlayedSentence.en}」这一句：走同一实时朗读通道、记录听取 exposure 与策略 usage；不算独立掌握，同一活动仅按建议重说一次，不绕过重说预算。</small>
+                    </>
+                  )}
                   {replanAdvice.candidates.length > 1 && (
                     <small>规则给出 {replanAdvice.candidates.length} 个合法策略候选：{replanAdvice.candidates.map((candidate) => candidate.label).join(' / ')}；后续只允许模型在候选内选择，仍须服务端重验。</small>
                   )}
-                  <small>导学再次进入时会按建议应用已支持策略；实时课与暂停仍只作建议；不新增证据、不宣布掌握。</small>
+                  <small>导学再次进入时会按建议应用已支持策略；实时课仅 repeat_same_prompt 可由按钮执行（每活动一次），其它/暂停仍只作建议；不新增掌握、不宣布掌握。</small>
                 </section>
               )}
               <details>

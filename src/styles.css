@@ -437,6 +437,8 @@ svg { flex-shrink: 0; }
 .replan-advice strong { color: #6b542e; font-size: 11px; }
 .replan-advice small { color: #645b47; font-size: 10px; overflow-wrap: anywhere; }
 .replan-advice p { margin: 0; color: #4c4333; font-size: 11px; overflow-wrap: anywhere; }
+.replan-apply-button { justify-self: start; min-height: 36px; padding: 0 13px; border: 1px solid #1c5043; border-radius: 11px; background: var(--green); color: var(--site-on-accent); font-size: 11px; font-weight: 700; }
+.replan-apply-button:hover { background: #286557; }
 .replan-advice[data-action="pause"], .replan-advice[data-action="finish"] { background: #f8f3ec; border-color: #e5d7c7; }
 .object-library-summary .evidence-mini { display: flex; flex-wrap: wrap; gap: 5px 9px; margin-top: 6px; color: #7d8e7f; font-size: 9px; }
 .evidence-mini strong { color: #496652; font-weight: 700; }

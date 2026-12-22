@@ -143,8 +143,8 @@
 
 - `sessionSignals` 增 `parentPaused/networkError`；家长主“结束”走 `pauseLiveLesson`（networkError 存在时保留网络归因），已建立会话写 interrupted，连接中结束兜底写 interrupted；建议为“家长已暂停”。已完成 outcome 不被这两信号覆盖。
 - `useRealtimeTutor` 新增 `onNetworkError/onNetworkRecovered`：实时 error/session.error、RTCPeerConnection failed/disconnected、start catch 的非 DOMException 启动失败（含 offer 502）标 networkError；connected 清网络信号；普通 TTS/摄像头错误不标，tryInitializeModel catch/20s 超时不标。建议为“网络或模型服务失败”，不伪装成功回应。
-- 新决策/新实时课/新活动/切模式/演示物品清全部信号；实时结束只清沉默/talk 失败，保留暂停/网络信号供展示；startLive 再清。`parentSkipped` 当时仍未接（D-4j/§36 已为 live/导学/绘本引导共读接 parentSkipped；自由翻读仍无跳过）；暂停/网络建议不锁开始、不自动重连；live repeat 仍未真实执行。
-- 新增/扩展 2 个网络浏览器用例：pc failed→重连→session.error→网络失败后结束；offer 502 启动失败；既有实时结束用例增加“家长已暂停”断言。下一片：A-3 绘本共读/独立听词点图接入 Run→decision→outcome；live 执行与自由翻读/点图跳过仍留待后续（live/导学/绘本引导共读 parentSkipped 已由 D-4j/§36 接）。
+- 新决策/新实时课/新活动/切模式/演示物品清全部信号；实时结束只清沉默/talk 失败，保留暂停/网络信号供展示；startLive 再清。`parentSkipped` 当时仍未接（D-4j/§36 已为 live/导学/绘本引导共读接 parentSkipped；自由翻读仍无跳过）；暂停/网络建议不锁开始、不自动重连；live `repeat_same_prompt` 已由家长点击按钮执行一次（其它 live 策略仍未真实执行）。
+- 新增/扩展 2 个网络浏览器用例：pc failed→重连→session.error→网络失败后结束；offer 502 启动失败；既有实时结束用例增加“家长已暂停”断言。下一片：A-3 绘本共读/独立听词点图接入 Run→decision→outcome；其它 live 策略执行与自由翻读/点图跳过仍留待后续（live/导学/绘本引导共读 parentSkipped 已由 D-4j/§36 接；live repeat_same_prompt 已通过按钮接入）。
 
 ### Q. Phase A-3：绘本引导共读接入 decision → plan → run → outcome → evidence（v2.0 方案）
 
@@ -288,7 +288,13 @@
 - 重规划输入 parentSkipped（completed 时不生效）→ pause/pause_and_resume/parent_skip 建议；不自动推进/不新增 decision/不新增 evidence（已有证据保留）；结束清 parentSkipped、跳过清 parentPaused；新决策/切模式清信号。
 - Playwright 新用例（decisionOutcome.spec.ts）：跳过→开始可见/跳过消失→outcome interrupted/planRef 同→resultSummary→pause/parent_skip 文案→decision 条数不变。
 - 补充导学/绘本引导共读：`GuidedLesson` onSkip（非 finished）、`GuidedBookReader` onSkip（非 finished/wrapping）、`BookReader.onGuidedSkip`；`skipGuidedLesson`/`skipBookReading` 设 parentSkipped→interrupted 精确文案→关闭当前活动，不自动推进/不新增决策；自由翻读不传 onSkip、无跳过按钮；`skipBookReading` 不依赖 App 侧 `bookSession.mode`（free→guided 为 BookReader 内部切换）。测试再增 2 项 Playwright：导学跳过→lesson 关闭/outcome interrupted 同 id/planRef/决策数不变/parent_skip 建议；绘本引导共读跳过→reader 关闭/同断言→自由翻读无跳过按钮→自由翻读顶栏“引导共读”→跳过→reader 关闭/新 decision interrupted 同 id/精确跳过文案/建议。
-- 边界：**live + 导学小课堂 + 绘本引导共读**；自由翻读/听词点图/演示无跳过；导学/绘本普通退出仍既有 interrupted 原因、不写 parentSkipped；finished/wrapping 隐藏跳过；本 decision 已产生终态 outcome（含再练一次/再读一次重启后）也隐藏跳过（outcome 仍 completed/incomplete 不能再标 parent_skip）；无纠正/调整目标、live repeat、暂停锁定、统一 Agent replan、`/api/teaching/replan`；跳过不删除已有证据；连接中跳过/无 live activeDecision 可写时（含 live 被导学替换后）只停连接、不写 outcome；不持久化独立跳过事件；无后端/API/多设备。**UI 101、Node 463、build 主 JS 约 709.92KB**。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或 live repeat + 统一 Agent replan、B 剩余。
+- 边界：**live + 导学小课堂 + 绘本引导共读**；自由翻读/听词点图/演示无跳过；导学/绘本普通退出仍既有 interrupted 原因、不写 parentSkipped；finished/wrapping 隐藏跳过；本 decision 已产生终态 outcome（含再练一次/再读一次重启后）也隐藏跳过（outcome 仍 completed/incomplete 不能再标 parent_skip）；无纠正/调整目标、无其它 live 策略执行（`repeat_same_prompt` 已由 AI 执行）、无暂停锁定、无统一 Agent replan、`/api/teaching/replan`；跳过不删除已有证据；连接中跳过/无 live activeDecision 可写时（含 live 被导学替换后）只停连接、不写 outcome；不持久化独立跳过事件；无后端/API/多设备。**UI 101、Node 463、build 主 JS 约 709.92KB**。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或统一 Agent replan、B 剩余。
+
+### AI. Phase A-2b-4c：实时课 `repeat_same_prompt` 真实执行
+- 新增 ADR 0024、`tests/liveRepeat.spec.ts` 1 项 Playwright；`useRealtimeTutor.speakText` 兼容 string / `{learningCardId?,sentenceId?,translation?}`。
+- 条件：**当前 active decision 是 live**（`kind==='live_dialogue'` 且 activityKey===liveActivityRef.key===advice.activityKey；防导学/绘本打开时 live 连接仍 active 却误重说旧 live 句卡，verifier28 阻断回归）+ `realtime.active` + 建议 `repeat_same_prompt` + 上次句卡存在 + 本 decision 未重说 → “按建议重说上一次句卡”按钮；点击经同一实时朗读通道重说（`conversation.item.create`+`response.create`），成功后记 usage（repeat_same_prompt/decisionId/activityKey/rule-only c1）并隐藏（同一 decision 最多一次）；失败不消耗预算；完成 response 记 live exposure；不新增 outcome/decision、不掌握、不完成活动。
+- 测试：假时钟+mock plan/talk→连续沉默 2 次得 repeat_same_prompt→点按钮→真实重说最后一句→usage/按钮消失→exposure 增加→outcome 仍未完成。
+- 边界：仅 live `repeat_same_prompt`；shorten_sentence/pause 等仍只建议；非本地音频回放（TTS 逐字朗读，依赖模型/音色节奏）；无 sentenceId 无按钮；每 decision 一次；新 decision 清 liveRepeatDecisionId/guard，但 usage 为 30 分钟全局预算（窗口内已用过 repeat_same_prompt 时新 live 建议可能直接 pause/无按钮）；liveRepeatDecisionId 仅内存；usage 已写 localStorage；recordReplanUsage 异常时可能已发声无 usage；不改完成标准；无服务端审计/真实百炼。UI 102、Node 463、build 主 JS 约 711.36KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或统一 Agent replan、B 剩余。
 
 ## 3. 仍然必须诚实说明的边界
 
