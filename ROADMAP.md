@@ -266,6 +266,14 @@
 - PGlite 实测删除/导出失败→退避 1s→未到期 null→到期等号重领 attempts2→成功 completed；max=2/1 死信不再可领；app 不能设 max_attempts/next_attempt_at。
 - 边界：无轮询 daemon/真实 Worker/API/部署/UI；无死信表/告警/人工重放/独立状态；无 jitter；退避基于 Worker now；无事务；租约不停止旧副作用（适配器须幂等）；running 过期且 attempts>=max 不自动死信，停留 running；无 attempts 历史/指标；D-4f/D-4g 测试均加载 0007+0008（claim/finish SQL 依赖 0008）；测试 superuser 为 Worker。Node 458、UI 98、build 708KB。下一片：真实 Worker/daemon/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
+### AF. Phase D-4h：单次 Worker tick 编排（初始化→claim→execute→finish→审计）
+
+- 新增 ADR 0021、`archiveWorkerRun.ts`、`archiveWorkerRun.test.mjs` 2 项（PGlite：0001+0002+seed+0005+0006+0007+0008+0009×2）。
+- `runArchiveWorkerTick`：初始化本家庭 queued 请求（各≤10；actor→D-4e create→save；单条错误进 errors、不阻塞、保持 queued）；每次处理一个 job（deletion 优先，否则 export）：claim→execute（audit）→finish；返回 `{initialized,processed,leaseLost}`；同一 tick 同一 now。
+- 0009：CHECK job/target ID 格式 + created_at 2000–2100 区间（拒 ±infinity 与极端年份）；防 app 畸形行毒化整族 list/tick；maxInitialize:0 真正跳过（修复 fallback 20）；头部初始化错误可饿死后续请求/冻结 now 下 leaseLost 语义已披露。
+- 测试：删除 tick 成功+doc 无 ownership 错误不阻塞+第二 tick 空转；导出 tick 失败退避→空转→到期重领成功（attempts2、输出仅 a1、审计 requested+failed+completed、storage/payload 保留）。
+- 边界：单 tick + PGlite；**无 daemon/定时器/while/sleep/信号/并发池/真实 Worker/API/UI**；调用方调度；必须传 familyId；无 family 发现；无事务（部分写/requested 审计可能重复/异常路径无审计）；租约不停止外部副作用（适配器须幂等）；冻结 now 下 leaseLost 仅 DB finish 0 行；无 sleep 等到期/死信表/告警/人工重放；初始化错误不持久化/头部错误可饿死后续；0009 未执行时畸形行可毒化 list/tick；同刻审计顺序不保证；superuser Worker。Node 460、UI 98、build 708KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -292,7 +300,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：458 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：460 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker tick 2 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

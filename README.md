@@ -340,6 +340,17 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - PGlite 实测：删除/导出首次 failed → 退避 1s → 未到期 claim null → 到期等号重领 attempts2 → 成功 completed（next 清空）；max_attempts=2/1 死信（next null、不再可领）；app 不能设 max_attempts/next_attempt_at。
 - 边界：**重试逻辑 + 0008 + PGlite；无轮询 daemon/真实 Worker/API/部署/UI**；无死信表/告警/人工重放 UI/独立状态；无 jitter；退避基于 Worker now（时钟偏差）；无事务；租约不停止旧外部副作用，适配器须幂等；**running 过期且 attempts>=max 不会自动转 failed/死信，会停留 running**；无 attempts 历史/指标；D-4f/D-4g 测试均加载 0007+0008（claim/finish SQL 依赖 0008；D-4f 的“failed 不可重领”仅在未加载 0008 时成立）；测试 superuser 为 Worker；未做真实 Postgres/云验收。
 
+### 34. Phase D-4h：单次 Worker tick 编排（初始化→claim→execute→finish→审计）
+
+- 新增 ADR [`0021-archive-worker-tick.md`](docs/adr/0021-archive-worker-tick.md)、`archiveWorkerRun.ts`、`tests/archiveWorkerRun.test.mjs`（2 项 PGlite）、可选 `0009_request_row_shape_guard.sql`。
+- `runArchiveWorkerTick({client,workerId,familyId,ownership?,deletionAdapters?,exportSource?,exportWriter?,audit?,now?,leaseMs?,maxInitialize?})`：
+  - 初始化本家庭 queued 请求（各最多 maxInitialize=10；**maxInitialize:0 真正跳过初始化**）：load actor→D-4e create（重读/重授权→D-3 job→requested 审计）→store.save（完整 manifest/payload）；单条失败进 `initialized.errors`，不阻塞其他请求，请求保持 queued（后续 tick 重试；无拒绝/阻塞回写）；**前 10 条都失败会占满槽位、合法请求饿到后续 tick**。
+  - 每次 tick 处理一个 job：deletion 优先，claim→execute（D-3 + audit）→finish 守卫；否则 export claim→execute→finish；返回 `{initialized,processed}`，`processed.leaseLost` 表示 finish 失败。
+  - 同一 tick 同一 now；跨 tick 重试由调度器传新 now；deletion 优先可能使导出饥饿；每 tick 仅一个 job。
+- 0009：CHECK 约束 job/target ID 格式与 created_at 2000–2100 区间（拒 ±infinity/极端年份），防 app 畸形行毒化整族 list/tick；可重复；未执行时风险仍在；已有非法行会致迁移失败。
+- 测试：0009 拒坏 ID/infinity；maxInitialize:0 空转；删除 tick 成功（student-a1）+ doc 请求无 ownership 初始化错误不阻塞、doc 保持 queued/无审计、第二 tick 空转；导出 tick 失败退避→tick 空转→到期重领成功（attempts2、输出仅 a1、审计 requested+failed+completed、storage_key/studentCount/allowed 保留）。
+- 边界：**单 tick + PGlite；无 daemon/定时器/while/sleep/信号/并发池/真实 Worker/API/部署/UI**；调用方自行调度；必须传 familyId；无 family 发现；无事务（初始化/claim/execute/finish/audit 可能部分写；requested 审计可能重复；异常路径无审计）；租约不停止外部副作用，适配器须幂等；**冻结 now：tick 内不会因真实执行耗时 leaseLost；leaseLost 只在 DB finish 0 行（外部重领等）时 true，不表示审计/外部副作用未发生**；无 sleep 等到期、无死信表/告警/人工重放；初始化错误不持久化/头部错误可饿死后续请求；**已初始化 job 到期重领不再复核成员关系/权限（D-4e 只在初始化时重读；撤销 parent 后已保存 job 仍可被重领完成；claim 时复核仍是待办）**；初始化错误/意外 failureReason 为截断原始 Error.message（仅返回调用方、不持久化）；0009 未执行时 app 畸形行可令 list/tick 抛错；同刻审计顺序不保证；superuser Worker；未做真实 Postgres/云验收。
+
 ## 功能使用说明
 
 ### 教材与课程包

@@ -12,6 +12,7 @@
 - `0006_deletion_request_target_guard.sql`：**可选** D-4e 删除请求目标归属防护：重建 `deletion_jobs_parent_request_insert` 策略——family 要求 `target_id=family_id`+admin；consent 要求同家庭 `parental_consents` 存在；student 继续 `can_access_student`；可重复执行；需在 0001 后执行；Worker 仍会重新校验。
 - `0007_worker_claim_lease.sql`：**可选** D-4f Worker claim/lease：两 job 表加 `claimed_by/claimed_at/lease_expires_at/attempts`（attempts>=0 CHECK、claim 索引）；重建 queued 请求 INSERT 策略要求 claim 字段为空/attempts=0（app 不能伪造）；可重复执行；需在 0001+0002+0005+0006 后执行；未执行时 claim 函数缺列报错。
 - `0008_worker_retry_backoff.sql`：**可选（D-4f/D-4g 重试链路需）**：两 job 表加 `next_attempt_at`/`max_attempts`（默认5，CHECK 1..20）+ retry 索引；重建 queued INSERT 策略要求 next 空/max=5（app 不能伪造/放大重试）；可重复；**须最后执行；重跑 0005/0006/0007 后须再跑 0008**。
+- `0009_request_row_shape_guard.sql`：**可选**：deletion/export job ID 与 deletion target_id 格式 CHECK、created_at 2000–2100 区间 CHECK（拒 ±infinity/极端年份）；防 app 畸形行毒化整族 list/tick；可重复；需在 0001 后；已有非法行会致迁移失败。
 - 设计依据：[ADR 0011](../adr/0011-cloud-archive.md)。
 - 契约/本地适配器：`src/lib/archiveContracts.ts`、`src/lib/archiveRepository.ts`。
 - D-4a 归属解析强制：[ADR 0014](../adr/0014-archive-target-ownership.md)、`src/lib/archiveOwnership.ts`；D-4b SQL 解析器：[ADR 0015](../adr/0015-archive-ownership-sql.md)、`src/lib/archiveOwnershipSql.ts`；D-4c 归属写入加固：[ADR 0016](../adr/0016-archive-ownership-write-guard.md)、`0004_ownership_write_guard.sql`。
@@ -19,6 +20,7 @@
 - D-4e Worker 请求→job 重新授权：[ADR 0018](../adr/0018-archive-worker-request-reauth.md)、`src/lib/archiveWorkerRequests.ts`（未接 claim/lease/队列/真实 Worker）。
 - D-4f Worker claim/lease/续租/完成守卫：[ADR 0019](../adr/0019-archive-worker-claim-lease.md)、`src/lib/archiveWorkerQueue.ts`（仅 PGlite 顺序联调；无轮询/daemon/真实 Worker）。
 - D-4g 失败重试/退避/死信：[ADR 0020](../adr/0020-archive-worker-retry-backoff.md)、`tests/archiveWorkerRetry.test.mjs`、`0008_worker_retry_backoff.sql`（claim/finish 在 `archiveWorkerQueue.ts` 内；无 daemon/真实 Worker）。
+- D-4h 单次 Worker tick：[ADR 0021](../adr/0021-archive-worker-tick.md)、`src/lib/archiveWorkerRun.ts`、`tests/archiveWorkerRun.test.mjs`（调用方调度；无 daemon/真实 Worker）。
 
 ## 本地验证
 
@@ -44,6 +46,8 @@
 
 `tests/archiveWorkerRetry.test.mjs` 在 PGlite 上执行 `0001 + 0002 + seed + 0005 + 0006 + 0007 + 0008×2`：app 不能设 max_attempts/next_attempt_at；删除/导出首次 failed → finish 写 `next_attempt_at=finish now+1s`；退避未到期 claim null；到期等号重领 attempts=2 并清 next；成功 finish completed/next null；`max_attempts=2/1` 的 job 达上限后 next null、不再可领（死信）；导出成功写 storage_key/payload 保留。
 
+`tests/archiveWorkerRun.test.mjs` 在 PGlite 上执行 `0001 + 0002 + seed + 0005 + 0006 + 0007 + 0008 + 0009×2`：0009 拒坏 job ID/target_id/±infinity/280000 年；maxInitialize:0 不初始化/不处理；一次 tick 初始化 queued 请求（D-4e 重读/重授权→D-3 job→save）→ claim→execute→finish→审计；无 ownership 的 doc 请求初始化错误不阻塞其他请求且保持 queued；删除 tick 成功、第二 tick 空转；导出 tick 失败→退避→空转→到期重领成功（attempts2、输出仅 a1、审计 requested+failed+completed、storage/payload 保留）。
+
 PGlite 只是 SQL 语法/RLS 逻辑的本地验证，**不能替代真实托管 Postgres 的权限/连接池/备份/合规验收**。
 
 ## 真实部署前（待用户/运维提供）
@@ -57,6 +61,6 @@ PGlite 只是 SQL 语法/RLS 逻辑的本地验证，**不能替代真实托管 
 
 ## 明确未做
 
-- 未在真实供应商执行迁移（含 0003/0004/0005/0006/0007），未配置备份/PITR、对象存储、认证、队列；未回填既有 document/asset 的 `student_id`，无写入 UI/导入校验；0004 RPC 已本地 PGlite 验证但未接 API/认证层；D-4d 只有显式 SQL 适配器，无 Worker/队列/自动持久化接线，无 `archive_worker` 角色自动创建；D-4e 只有请求→job 重授权/重读逻辑；D-4f 只有 claim/lease/续租/finish 守卫（PGlite 顺序测试，无轮询/daemon/真实 Worker/事务，租约不停止旧 Worker 外部副作用），测试以 superuser 为 Worker。
+- 未在真实供应商执行迁移（含 0003/0004/0005/0006/0007/0008/0009），未配置备份/PITR、对象存储、认证、队列；未回填既有 document/asset 的 `student_id`，无写入 UI/导入校验；0004 RPC 已本地 PGlite 验证但未接 API/认证层；D-4d 只有显式 SQL 适配器，无 Worker/队列/自动持久化接线，无 `archive_worker` 角色自动创建；D-4e 只有请求→job 重授权/重读逻辑；D-4f 只有 claim/lease/续租/finish 守卫；D-4g 只有重试/退避/死信边界；D-4h 只有单次 tick 编排（无 daemon/定时器/调度器/并发池/真实 Worker/事务，租约不停止旧 Worker 外部副作用），测试以 superuser 为 Worker。
 - 已有内存/客户端骨架（D-2 outbox/同步客户端、D-3 编排、D-4a 归属解析、D-4b SQL 解析器），但**无真实远程同步/Worker/API/DB 适配器部署、无 pgvector、无真实云端验收**。
 - 未接入当前 App；未改变现有 localStorage/备份行为。
