@@ -251,6 +251,13 @@
 - `createDeletionJob`/`createExportJob` 新增受控可选 jobId 覆盖（isArchiveId 校验）；默认不变。
 - 边界：**请求→job + 0006 + PGlite；无 claim/lease/队列/并发锁/事务/真实 Worker/API/部署/UI**；list 后重复处理、create 重读但非原子、崩溃重试、无拒绝/阻塞回写/失败审计、无轮询/重试/死信/blocked/expired、读取→执行/保存 TOCTOU、无请求最大等待（Worker now 重新计时）、请求不能指定学生子集、list 坏行整批抛错、limit 无分页、ID 覆盖不查重、测试 superuser 为 Worker；无真实 Postgres/云验收。Node 454、UI 98、build 708KB。下一片：Worker claim/lease/队列/事务，或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
+### AD. Phase D-4f：Worker claim / lease / 续租 / 完成守卫（PGlite 联调）
+
+- 新增 ADR 0019、`archiveWorkerQueue.ts`、`archiveWorkerQueue.test.mjs` 2 项、可选 `0007_worker_claim_lease.sql`。
+- 0007：claimed_by/claimed_at/lease_expires_at/attempts + CHECK + claim 索引；重建 queued INSERT 策略禁止 app 伪造 claim 字段；可重复；不新增表/策略数量。
+- 原子 claim（UPDATE + FOR UPDATE SKIP LOCKED；仅已初始化 manifest v1/payload schemaVersion1；queued 或 running lease 过期；attempts+1；familyId 可选；lease 1s–1h/默认60s）；renew（worker+attempts 匹配）；finish 守卫（completed/failed；worker+attempts+running 否则 false；清 lease 保留 claimed_by）；PGlite 实测 claim/续租/过期重领 attempts2/迟到写回 false/完成后不可领。
+- 边界：**无轮询/daemon/真实 Worker/API/部署/UI**；无自动重试/退避/死信/最大 attempts；failed 无 requeue；无事务包裹 claim→execute→finish / job→audit / create→save；**租约不停止旧 Worker 外部副作用**（真实适配器须幂等）；PGlite 单连接顺序未做多连接并发压测；finish 要求 lease 未过期（过期未重领也 false，需 renew）；renew 可延长过期未重领租约/无上限、attempts 必填；store.save 仅更新 queued 未 claim 行；claim 校验数值 version/schemaVersion + steps/数组类型（坏行仍可能 claim 后读失败）；finish 不重验 target/ownership；lease 时间来自调用方 now（时钟偏差）；claimed_by 无认证/FK/历史；**重跑 0005/0006 后须重跑 0007**；测试 superuser 为 Worker。Node 456、UI 98、build 708KB。下一片：真实 Worker/队列/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -277,7 +284,7 @@
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：454 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：456 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：98 个浏览器测试全部通过（新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

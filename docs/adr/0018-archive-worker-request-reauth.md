@@ -44,7 +44,7 @@ D-4d 的 SQL 表可存 app 的 queued 请求行（deletion manifest='{}'；expor
 
 ## 验证
 
-- `tests/archiveWorkerRequests.test.mjs` 2 项（PGlite：0001+0002+0003+seed+0004+0005+0006；superuser 为 Worker、archive_app 为请求方）：
+- `tests/archiveWorkerRequests.test.mjs` 2 项（PGlite：0001+0002+0003+seed+0004+0005+0006+0007；superuser 为 Worker、archive_app 为请求方；0007 供 store save 守卫）：
   1. 删除：limited parent 插入 student-a1 请求（允许）与 doc-a2 请求（D-1/0006 仍允许 parent document 请求）；admin 插入跨家庭 family/consent 请求被 0006 RLS 拒；list 只返回 queued 空 manifest 请求；load actor 当前 parent 白名单；student-a1 请求→D-3 job（同 ID、Worker now）→执行完成→store 保存→审计 requested/completed 同 ID；**已完成请求重放被拒且不重复审计**；doc-a2 请求因 ownership 重授权拒、保持 queued/无审计；actor 不一致/空 `FORBIDDEN`；doc 无 ownership resolver 拒；**超级用户写入的跨家庭 family/consent/student 请求行→Worker 重新校验全部 `ARCHIVE_INVALID_EVENT`、行保持 queued、无审计**。
   2. 导出：limited parent/admin 空 payload 请求；list 顺序；limited allowed=['student-a1']（重算）、admin null；执行 limited 源列 a1/a2 仅导出 a1；save/get 保持 allowed/studentCount；审计 requested/completed 同 ID、无正文；actor 不一致/空 `FORBIDDEN`；已完成重放拒；撤销 membership 后 load=null、新 queued 请求不能初始化。
 - Node 454（452+2）；build 主 JS 约 708KB（新模块不进入 App bundle）；独立复核后补。

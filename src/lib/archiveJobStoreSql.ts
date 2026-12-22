@@ -170,7 +170,9 @@ export function createSqlArchiveJobStore(client: ArchiveSqlClient): ArchiveJobSt
          where public.deletion_jobs.family_id = excluded.family_id
            and public.deletion_jobs.requested_by = excluded.requested_by
            and public.deletion_jobs.target_type = excluded.target_type
-           and public.deletion_jobs.target_id = excluded.target_id`,
+           and public.deletion_jobs.target_id = excluded.target_id
+           and public.deletion_jobs.status = 'queued'
+           and public.deletion_jobs.claimed_by is null`,
         [
           job.deletionJobId, job.familyId, job.requestedBy, job.targetType, job.targetId, job.status,
           JSON.stringify(job.manifest), job.failureReason ?? null, job.createdAt, job.completedAt ?? null,
@@ -216,7 +218,9 @@ export function createSqlArchiveJobStore(client: ArchiveSqlClient): ArchiveJobSt
                completed_at = excluded.completed_at,
                expires_at = excluded.expires_at
          where public.export_jobs.family_id = excluded.family_id
-           and public.export_jobs.requested_by = excluded.requested_by`,
+           and public.export_jobs.requested_by = excluded.requested_by
+           and public.export_jobs.status = 'queued'
+           and public.export_jobs.claimed_by is null`,
         [
           job.exportJobId, job.familyId, job.requestedBy, job.status, job.format, job.storageKey ?? null,
           payload, job.createdAt, job.completedAt ?? null, job.expiresAt,

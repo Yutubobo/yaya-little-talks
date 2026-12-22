@@ -321,6 +321,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - `createDeletionJob`/`createExportJob` 新增受控可选 `deletionJobId`/`exportJobId` 覆盖（isArchiveId 校验）；默认行为不变。
 - 边界：**请求→job 逻辑 + 0006 + PGlite；无 claim/lease/队列/并发锁/事务/真实 Worker/API/部署/UI**；list 后多 Worker 可重复处理（create 重读行但仍非原子）；请求处理前仍 queued，崩溃可重试；无拒绝/阻塞回写/失败审计；无轮询/重试/死信/blocked/expired；读取与执行/保存间仍有 TOCTOU；Worker now 重新计 expiry（旧请求不会自动失效，无最大等待时间）；请求不能指定学生子集；list 遇坏行整批抛错；limit 20/100 无分页；复用 ID 选项受控但不查重；测试用 superuser 为 Worker；未做真实 Postgres/云验收。
 
+### 32. Phase D-4f：Worker claim / lease / 续租 / 完成守卫（PGlite 联调）
+
+- 新增 ADR [`0019-archive-worker-claim-lease.md`](docs/adr/0019-archive-worker-claim-lease.md)、`archiveWorkerQueue.ts`、`tests/archiveWorkerQueue.test.mjs`（2 项 PGlite）、可选 `0007_worker_claim_lease.sql`。
+- 0007：两 job 表加 `claimed_by/claimed_at/lease_expires_at/attempts` + attempts>=0 CHECK + claim 索引；重建两条 queued INSERT 策略要求 claim 字段为空/attempts=0（app 不能伪造 claim）；不新增表/策略数量；可重复执行。
+- 原子 claim：`claimDeletionJob`/`claimExportJob` 用单条 UPDATE + 子查询 `FOR UPDATE SKIP LOCKED`；**仅 claim 已初始化 job**（manifest version=1 / payload schemaVersion=1；空请求先经 D-4e create+save）；queued 或 running 且 lease 过期可领；设 running/claimed_by/claimed_at/lease/attempts+1；可限定 familyId；lease 默认 60s/限制 1s–1h；now 由 Worker 传。
+- 续租 `renewDeletionClaim`/`renewExportClaim`：worker+attempts 匹配才续；非持有者/错 attempts → null。
+- 完成守卫 `finishDeletionClaim`/`finishExportClaim`：仅 completed/failed；`WHERE workerId+attempts+status='running'`；成功 true/0 行 false；写回 manifest/payload/状态/完成时间/expiry，清 lease，保留 claimed_by；过期重领后旧 worker 写回被拒。
+- 测试：删除/导出各覆盖 claim→他人 claim null→续租→execute→错 worker false→正确 finish true→completed 不再可领；过期重领 attempts=2、迟到 w1 finish false、行仍 w2 running、w2 finish true；app 不能插入 claimed_by/attempts 的请求；payload/storage/studentCount/allowed 保留。
+- 边界：**claim/lease 逻辑 + 0007 + PGlite；无轮询/队列 daemon/真实 Worker/API/部署/UI**；**store.save*Job 现依赖 0007 的 claimed_by 守卫列，未执行 0007 会缺列失败；D-4d/D-4e 测试也已加载 0007**；无自动重试/退避/死信/最大 attempts；failed 不可自动重领（无 requeue）；无事务包裹 claim→execute→finish / job→audit / D-4e create→save；**租约不停止旧 Worker 外部副作用**（finish 只防 DB 覆盖；真实适配器须幂等）；PGlite 单连接顺序测试，未做真实 Postgres 多连接并发压测；`finish` 要求 lease 未过期（过期未重领也 false，需 renew 后再 finish）；`renew` 可延长过期未重领的租约/无上限，attempts 必填；`store.save*Job` 仅更新 queued 且未 claim 行（迟到 save 不重置 running）；claim SQL 要求数值 version/schemaVersion + steps/学生数组类型（坏行仍可能在 claim 后读失败成 running 至 lease 到期）；`finish` 不重验 target/ownership（用 claim 返回 job）；lease 时间来自调用方 now（跨 Worker 时钟偏差，生产应用 DB 时间/NTP）；`claimed_by` 无认证/FK/历史/告警；**重跑 0005/0006 后须重跑 0007**；测试 superuser 为 Worker；未做真实 Postgres/云验收。
+
 ## 功能使用说明
 
 ### 教材与课程包

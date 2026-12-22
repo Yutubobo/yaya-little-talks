@@ -12,6 +12,7 @@ import { buildAuditEntry } from '../src/lib/archiveAudit.ts';
 const schemaSql = fs.readFileSync('docs/backend/0001_cloud_archive.sql', 'utf8');
 const grantsSql = fs.readFileSync('docs/backend/0002_roles_grants.sql', 'utf8');
 const exportGuardSql = fs.readFileSync('docs/backend/0005_export_request_payload_guard.sql', 'utf8');
+const leaseSql = fs.readFileSync('docs/backend/0007_worker_claim_lease.sql', 'utf8');
 const NOW = new Date('2026-12-22T12:00:00.000Z');
 const adminA = { userId: 'u-admin-a', memberships: [{ familyId: 'family-a', role: 'family_admin' }] };
 
@@ -20,6 +21,7 @@ async function openDb() {
   await db.exec(schemaSql);
   await db.exec(grantsSql);
   await db.exec(exportGuardSql);
+  await db.exec(leaseSql);
   await db.exec(exportGuardSql); // 幂等
   await db.exec(`
     insert into public.users(user_id, auth_subject, display_name) values

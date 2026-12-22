@@ -22,6 +22,7 @@ const ownershipSql = fs.readFileSync('docs/backend/0003_archive_ownership.sql', 
 const guardSql = fs.readFileSync('docs/backend/0004_ownership_write_guard.sql', 'utf8');
 const exportGuardSql = fs.readFileSync('docs/backend/0005_export_request_payload_guard.sql', 'utf8');
 const deletionGuardSql = fs.readFileSync('docs/backend/0006_deletion_request_target_guard.sql', 'utf8');
+const leaseSql = fs.readFileSync('docs/backend/0007_worker_claim_lease.sql', 'utf8');
 const NOW = new Date('2026-12-22T13:00:00.000Z');
 
 async function openDb() {
@@ -53,6 +54,7 @@ async function openDb() {
   await db.exec(guardSql);
   await db.exec(exportGuardSql);
   await db.exec(deletionGuardSql);
+  await db.exec(leaseSql);
   await db.exec("select set_config('app.user_id', 'u-admin-a', false)");
   return db;
 }
