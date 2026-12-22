@@ -12,6 +12,10 @@ import {
   type ArchiveAuditEntry,
   type ArchiveAuditSink,
 } from './archiveAudit.ts';
+import {
+  resolveOwnedDeletionTarget,
+  type ArchiveOwnershipResolver,
+} from './archiveOwnership.ts';
 
 /**
  * D-3 删除任务编排（纯逻辑 + 可注入适配器；无真实 DB/对象存储/向量/Worker）：
@@ -126,13 +130,8 @@ export function authorizeDeletion(actor: ArchiveActor | null | undefined, target
     throw new ArchiveAccessError('ARCHIVE_FORBIDDEN', '同意行删除只允许家庭管理员/服务角色；请走同意撤销入口（revokeConsentAndPurge）。');
   }
   if (target.targetType === 'document' || target.targetType === 'asset') {
-    if (target.studentId) {
-      if (!actorCan(actor, { familyId: target.familyId, studentId: target.studentId }, 'delete')) {
-        throw new ArchiveAccessError('ARCHIVE_FORBIDDEN', '当前身份不能删除该学生关联的文档/资产（可能不在 student_ids 白名单）。');
-      }
-    } else if (!roles.includes('family_admin') && !roles.includes('service')) {
-      throw new ArchiveAccessError('ARCHIVE_FORBIDDEN', '未标明所属学生的文档/资产删除仅限家庭管理员或受控服务角色。');
-    }
+    // 直接调用 authorizeDeletion 无法获得可信归属；document/asset 必须经 createDeletionJob + 归属解析器。
+    throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'document/asset 删除必须经 createDeletionJob 的服务端归属解析授权。');
   }
 }
 
@@ -143,28 +142,54 @@ function initialSteps(): ArchiveDeletionStep[] {
 export async function createDeletionJob(options: {
   actor: ArchiveActor;
   target: ArchiveDeletionTarget;
+  /** document/asset 必填：从服务端 DB/记录解析真实归属；不得信任 target.studentId 自报。 */
+  ownership?: ArchiveOwnershipResolver;
   now?: Date;
   retentionDays?: number;
   audit?: ArchiveAuditSink;
 }): Promise<ArchiveDeletionJob> {
   const { actor, target } = options;
-  authorizeDeletion(actor, target);
+  validateTarget(target);
+  // 先做家庭级资格校验再解析目标，避免无资格者用解析器结果探测目标存在性。
+  assertArchiveAccess(actor, { familyId: target.familyId }, 'delete');
+  let effectiveTarget: ArchiveDeletionTarget = target;
+  if (target.targetType === 'document' || target.targetType === 'asset') {
+    const ownership = await resolveOwnedDeletionTarget(options.ownership, {
+      familyId: target.familyId,
+      targetType: target.targetType,
+      targetId: target.targetId,
+      studentId: target.studentId,
+    });
+    const roles = actorRolesInFamily(actor, target.familyId);
+    if (ownership.studentId === null) {
+      if (!roles.includes('family_admin') && !roles.includes('service')) {
+        // 与“归属其他学生/不存在”同一错误，避免受限家长据错误码枚举资源类型/存在性。
+        throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', '删除目标不存在或无权访问。');
+      }
+    } else if (!actorCan(actor, { familyId: target.familyId, studentId: ownership.studentId }, 'delete')) {
+      // 与“目标不存在”同一错误，避免受限家长借删除接口枚举其他学生资源。
+      throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', '删除目标不存在或无权访问。');
+    }
+    effectiveTarget = { ...target, studentId: ownership.studentId ?? undefined };
+  } else {
+    authorizeDeletion(actor, target);
+  }
   const now = options.now ?? new Date();
   if (Number.isNaN(now.getTime())) throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', '删除任务时间无效。');
   const retentionDays = Number.isInteger(options.retentionDays) && (options.retentionDays as number) >= 0 && (options.retentionDays as number) <= 3_650
     ? options.retentionDays as number
     : 30;
-  const deletionJobId = `del-${fnv1a(`${target.familyId}|${target.targetType}|${target.targetId}|${now.getTime()}`)}`;
+  const deletionJobId = `del-${fnv1a(`${effectiveTarget.familyId}|${effectiveTarget.targetType}|${effectiveTarget.targetId}|${now.getTime()}`)}`;
   const job: ArchiveDeletionJob = {
     deletionJobId,
-    familyId: target.familyId,
+    familyId: effectiveTarget.familyId,
     requestedBy: actor.userId,
-    targetType: target.targetType,
-    targetId: target.targetId,
+    targetType: effectiveTarget.targetType,
+    targetId: effectiveTarget.targetId,
     status: 'queued',
     manifest: {
       version: 1,
-      target: { ...target },
+      target: { ...effectiveTarget },
       requestedBy: actor.userId,
       createdAt: now.toISOString(),
       retentionDays,
@@ -175,12 +200,12 @@ export async function createDeletionJob(options: {
   };
   if (options.audit) {
     await appendAuditEntry(options.audit, buildAuditEntry({
-      familyId: target.familyId,
+      familyId: effectiveTarget.familyId,
       actorUserId: actor.userId,
       actorType: 'user',
       action: 'archive.deletion.requested',
-      targetType: target.targetType,
-      targetId: target.targetId,
+      targetType: effectiveTarget.targetType,
+      targetId: effectiveTarget.targetId,
       metadata: { deletionJobId, retentionDays },
       now,
       idSuffix: `delreq-${deletionJobId.slice(-8)}`,

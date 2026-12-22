@@ -18,6 +18,7 @@ import {
   type ArchiveDeletionJob,
   type ArchiveDeletionTarget,
 } from './archiveDeletion.ts';
+import type { ArchiveOwnershipResolver } from './archiveOwnership.ts';
 
 /**
  * D-3 同意撤销：家长/管理员撤销 consent → 记录 revokedAt → 触发 follow-up 删除任务
@@ -61,6 +62,8 @@ export async function revokeConsentAndPurge(options: {
   consentId: string;
   consentStore: ArchiveConsentStore;
   deletionAdapters: ArchiveDeletionAdapters;
+  /** document/asset follow-up 删除必填：服务端归属解析器。 */
+  ownership?: ArchiveOwnershipResolver;
   audit?: ArchiveAuditSink;
   now?: Date;
 }): Promise<ArchiveRevocationResult> {
@@ -134,7 +137,7 @@ export async function revokeConsentAndPurge(options: {
       ? { ...target, studentId: existing.studentId }
       : target;
     try {
-      const job = await createDeletionJob({ actor, target: effectiveTarget, now, audit: options.audit });
+      const job = await createDeletionJob({ actor, target: effectiveTarget, ownership: options.ownership, now, audit: options.audit });
       const executed = await executeDeletionJob(job, { adapters: options.deletionAdapters, audit: options.audit, now });
       deletionJobs.push(executed.job);
       if (executed.job.status !== 'completed') {

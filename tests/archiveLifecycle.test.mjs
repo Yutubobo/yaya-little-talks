@@ -10,6 +10,7 @@ import {
   executeExportJob,
 } from '../src/lib/archiveExport.ts';
 import { revokeConsentAndPurge } from '../src/lib/archiveRevocation.ts';
+import { createMemoryArchiveOwnershipResolver } from '../src/lib/archiveOwnership.ts';
 import { ArchiveAccessError } from '../src/lib/archiveContracts.ts';
 
 const NOW = new Date('2026-12-22T08:00:00.000Z');
@@ -18,6 +19,16 @@ const parentA = { userId: 'u-parent-a', memberships: [{ familyId: 'family-a', ro
 const limitedParent = { userId: 'u-parent-limited', memberships: [{ familyId: 'family-a', role: 'parent', studentIds: ['student-a1'] }] };
 const memberA = { userId: 'u-member-a', memberships: [{ familyId: 'family-a', role: 'member' }] };
 const adminB = { userId: 'u-admin-b', memberships: [{ familyId: 'family-b', role: 'family_admin' }] };
+
+function ownershipResolver() {
+  return createMemoryArchiveOwnershipResolver([
+    { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a', studentId: 'student-a1' },
+    { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a2', studentId: 'student-a2' },
+    { familyId: 'family-a', targetType: 'asset', targetId: 'asset-family', studentId: null },
+    { familyId: 'family-a', targetType: 'document', targetId: 'doc-a', studentId: 'student-a2' },
+    { familyId: 'family-b', targetType: 'asset', targetId: 'asset-b', studentId: 'student-b1' },
+  ]);
+}
 
 /** 数据模型：每个 target 拥有的 DB 行/对象/向量/缓存；family 级 = 成员并集。 */
 function dataset() {
@@ -197,29 +208,51 @@ test('删除范围/验证：跨家庭与越权拒绝；family 删除覆盖全家
     createDeletionJob({ actor: memberA, target: { familyId: 'family-a', targetType: 'student', targetId: 'student-a1' }, now: NOW }),
     (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_FORBIDDEN',
   );
-  // 阻断 B2 回归：document/asset 无学生归属仅 admin/service；带 studentId 需过白名单；consent target 仅 admin/service（不得旁路撤销入口）。
+  // 阻断 B2 + 归属解析回归：document/asset 必须有服务端 ownership resolver；声明 studentId 必须与真实归属一致；
+  // 受限 parent 只能删除解析归属在自己白名单内的资源；无学生归属的家庭级资源仅 admin/service；consent 仍仅 admin/service。
   await assert.rejects(
-    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a' }, now: NOW }),
-    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_FORBIDDEN',
+    createDeletionJob({ actor: adminA, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a' }, now: NOW }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+    '缺归属解析器不能删除 document/asset（即使 admin）',
   );
   await assert.rejects(
-    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a', studentId: 'student-a2' }, now: NOW }),
-    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_FORBIDDEN',
+    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a2' }, now: NOW, ownership: ownershipResolver() }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+    '受限 parent 不能删除归属 a2 的资产',
   );
-  assert.ok(await createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a', studentId: 'student-a1' }, now: NOW }));
   await assert.rejects(
-    createDeletionJob({ actor: parentA, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a' }, now: NOW }),
-    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_FORBIDDEN',
-    '无学生归属的家庭级 asset 仅 admin/service',
+    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a2', studentId: 'student-a1' }, now: NOW, ownership: ownershipResolver() }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+    '自报 studentId=a1 不能把 a2 的资产变成白名单内',
   );
+  await assert.rejects(
+    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a', studentId: 'student-a2' }, now: NOW, ownership: ownershipResolver() }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+    '声明 studentId 与真实归属不一致必须拒绝',
+  );
+  assert.ok(await createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a', studentId: 'student-a1' }, now: NOW, ownership: ownershipResolver() }));
+  const resolvedAsset = await createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a' }, now: NOW, ownership: ownershipResolver() });
+  assert.equal(resolvedAsset.manifest.target.studentId, 'student-a1', '无声明时由服务端 resolver 回填真实归属');
+  await assert.rejects(
+    createDeletionJob({ actor: parentA, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-family' }, now: NOW, ownership: ownershipResolver() }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+    '无学生归属的家庭级 asset 仅 admin/service（即使有 resolver）',
+  );
+  await assert.rejects(
+    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-family' }, now: NOW, ownership: ownershipResolver() }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+  );
+  assert.ok(await createDeletionJob({ actor: adminA, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-family' }, now: NOW, ownership: ownershipResolver() }));
+  assert.ok(await createDeletionJob({ actor: parentA, target: { familyId: 'family-a', targetType: 'asset', targetId: 'asset-a' }, now: NOW, ownership: ownershipResolver() }));
   await assert.rejects(
     createDeletionJob({ actor: parentA, target: { familyId: 'family-a', targetType: 'consent', targetId: 'consent-model-a2' }, now: NOW }),
     (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_FORBIDDEN',
     'parent 不能通过通用删除旁路 consent 撤销授权',
   );
   await assert.rejects(
-    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'document', targetId: 'doc-a' }, now: NOW }),
-    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_FORBIDDEN',
+    createDeletionJob({ actor: limitedParent, target: { familyId: 'family-a', targetType: 'document', targetId: 'doc-a' }, now: NOW, ownership: ownershipResolver() }),
+    (error) => error instanceof ArchiveAccessError && error.code === 'ARCHIVE_INVALID_EVENT',
+    'doc-a 归属 a2，受限家长 a1 不得删除',
   );
   assert.ok(await createDeletionJob({ actor: adminA, target: { familyId: 'family-a', targetType: 'consent', targetId: 'consent-model-a2' }, now: NOW }));
 
@@ -463,7 +496,7 @@ test('同意撤销：授权/白名单/家庭级仅 admin；触发 follow-up 资�
   const adapters = createMemoryDeletionAdapters();
   const audit = new MemoryArchiveAuditSink();
   const result = await revokeConsentAndPurge({
-    actor: parentA, familyId: 'family-a', consentId: 'consent-media-a1', consentStore: fixture.store, deletionAdapters: adapters, audit, now: NOW,
+    actor: parentA, familyId: 'family-a', consentId: 'consent-media-a1', consentStore: fixture.store, deletionAdapters: adapters, ownership: ownershipResolver(), audit, now: NOW,
   });
   assert.equal(result.alreadyRevoked, false);
   assert.equal(result.consent.revokedAt, NOW.toISOString());
@@ -525,7 +558,7 @@ test('同意撤销：授权/白名单/家庭级仅 admin；触发 follow-up 资�
   const failFixture = createConsentFixture();
   const failAudit = new MemoryArchiveAuditSink();
   const failAdapters = createMemoryDeletionAdapters({ failObjects: true });
-  const failed = await revokeConsentAndPurge({ actor: adminA, familyId: 'family-a', consentId: 'consent-media-a1', consentStore: failFixture.store, deletionAdapters: failAdapters, audit: failAudit, now: NOW });
+  const failed = await revokeConsentAndPurge({ actor: adminA, familyId: 'family-a', consentId: 'consent-media-a1', consentStore: failFixture.store, deletionAdapters: failAdapters, ownership: ownershipResolver(), audit: failAudit, now: NOW });
   assert.equal(failed.consent.revokedAt, NOW.toISOString());
   assert.equal(failed.deletionJobs[0].status, 'failed');
   assert.equal(failed.errors.length, 1);
@@ -536,7 +569,7 @@ test('同意撤销：授权/白名单/家庭级仅 admin；触发 follow-up 资�
   const limitedFixture = createConsentFixture();
   const limitedAdapters = createMemoryDeletionAdapters();
   const limitedAudit = new MemoryArchiveAuditSink();
-  const limitedResult = await revokeConsentAndPurge({ actor: limitedParent, familyId: 'family-a', consentId: 'consent-media-a1', consentStore: limitedFixture.store, deletionAdapters: limitedAdapters, audit: limitedAudit, now: NOW });
+  const limitedResult = await revokeConsentAndPurge({ actor: limitedParent, familyId: 'family-a', consentId: 'consent-media-a1', consentStore: limitedFixture.store, deletionAdapters: limitedAdapters, ownership: ownershipResolver(), audit: limitedAudit, now: NOW });
   assert.equal(limitedResult.consent.revokedAt, NOW.toISOString());
   assert.equal(limitedResult.deletionJobs[0].status, 'completed');
   assert.equal(limitedAdapters.active.objects.has('assets/a/asset-a'), false);
