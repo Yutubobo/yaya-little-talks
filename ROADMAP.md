@@ -278,7 +278,8 @@
 
 - 新增 ADR 0022、`tests/archiveWorkerReauth.test.mjs` 3 项（PGlite：0001+0002+seed+0005+0006+0007+0008+0009）。
 - tick 在 claim→execute 之间复核：deletion 先用 `assertDeletionTargetBelongsToFamily` 查 DB 当前 student/consent 同家庭归属 + 复用 `createDeletionJob`（无 audit）重验 target/ownership；export 复用 `createExportJob` 重验导出权限+allowed 单调收紧（job.allowed⊆当前 allowed）；失败不调用 execute/adapter/writer，`finish*Claim retryable:false`（attempts 置 max_attempts、next null 永久失败）并写 system failed 审计（authorization_changed/attempts/detail）。
-- 测试：导出/删除撤销 limited parent→tick2 重领复核失败→无写入/无 adapter 调用、DB attempts5/next null/storage null/verified false、安全 failureReason、3 条审计（requested+2 failed）、tick3 不再可领；student 目标移出 family 但白名单仍含旧 ID→复核拒/无 adapter/system 审计 detail 含删除目标不存在或无权访问。
+- 测试：导出/删除撤销 limited parent→tick2 重领复核失败→无写入/无 adapter 调用、DB attempts5/next null/storage null/verified false、安全 failureReason、3 条审计（requested+2 failed）、tick3 不再可领；student 目标移出 family 但白名单仍含旧 ID→复核拒/无 adapter/system 审计 detail='ARCHIVE_INVALID_EVENT'。
+- D-4j 安全收尾：审计 detail 只落安全错误码；`finish*Claim retryable` 非布尔抛 `ARCHIVE_INVALID_SCOPE`（D-4f 测试补断言）；原始 Error 仅留在 initialized.errors/意外 failureReason（返回调用方、不持久化/不入审计）。
 - 边界：只在 tick 内复核（直接 claim→execute 不经过）；复核→execute TOCTOU；无事务；审计失败被吞；仅 finish 成功时写 system 审计，leaseLost 时 attempts 未置 max 且不写审计、后续重领再复核；永久失败消耗剩余 attempts（DB attempts=max）；无 attempts 历史/独立 dead_letter 状态/告警/人工重放/UI；无 daemon；superuser Worker。Node 463、UI 98、build 708KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或 A-2b-4 live repeat/parentSkipped、B 剩余。
 
 ### AH. Phase A-2b-4：家长跳过当前活动（live / 导学小课堂 / 绘本引导共读）

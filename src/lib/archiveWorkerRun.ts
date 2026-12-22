@@ -86,6 +86,12 @@ function messageOf(error: unknown): string {
   return (error instanceof Error ? error.message : 'Worker tick 失败').slice(0, 300);
 }
 
+/** 审计 detail 只落安全错误码，不落可能含 DB/ownership 细节的原始 Error.message。 */
+function authErrorCode(error: unknown): string {
+  if (error instanceof ArchiveAccessError) return error.code;
+  return 'UNEXPECTED';
+}
+
 /** claim 后按 DB 当前成员关系重新授权；返回 null=通过，否则返回安全原因。 */
 async function reauthorizeDeletionClaim(
   options: ArchiveWorkerTickOptions,
@@ -94,7 +100,7 @@ async function reauthorizeDeletionClaim(
 ): Promise<{ reason: string; actorUserId: string } | null> {
   try {
     const actor = await loadArchiveActorForRequest(options.client, options.familyId, claim.job.requestedBy);
-    if (!actor) return { reason: '请求人已不是有效家庭角色', actorUserId: claim.job.requestedBy };
+    if (!actor) return { reason: 'ACTOR_INVALID', actorUserId: claim.job.requestedBy };
     // 与 D-4e 初始化相同：先查 DB 当前同家庭归属（student/consent），防目标被移出家庭后仍按旧白名单完成。
     await assertDeletionTargetBelongsToFamily(options.client, {
       familyId: options.familyId,
@@ -110,7 +116,7 @@ async function reauthorizeDeletionClaim(
     });
     return null;
   } catch (error) {
-    return { reason: messageOf(error), actorUserId: claim.job.requestedBy };
+    return { reason: authErrorCode(error), actorUserId: claim.job.requestedBy };
   }
 }
 
@@ -121,7 +127,7 @@ async function reauthorizeExportClaim(
 ): Promise<{ reason: string; actorUserId: string } | null> {
   try {
     const actor = await loadArchiveActorForRequest(options.client, options.familyId, claim.job.requestedBy);
-    if (!actor) return { reason: '请求人已不是有效家庭角色', actorUserId: claim.job.requestedBy };
+    if (!actor) return { reason: 'ACTOR_INVALID', actorUserId: claim.job.requestedBy };
     const current = await createExportJob({
       actor,
       familyId: options.familyId,
@@ -131,14 +137,14 @@ async function reauthorizeExportClaim(
     const jobAllowed = claim.job.allowedStudentIds;
     const currentAllowed = current.allowedStudentIds;
     if (currentAllowed !== null) {
-      if (jobAllowed === null) return { reason: '导出范围已变化（禁止全量导出）', actorUserId: claim.job.requestedBy };
+      if (jobAllowed === null) return { reason: 'EXPORT_SCOPE_CHANGED', actorUserId: claim.job.requestedBy };
       if (jobAllowed.some((id) => !currentAllowed.includes(id))) {
-        return { reason: '导出白名单已变更', actorUserId: claim.job.requestedBy };
+        return { reason: 'EXPORT_SCOPE_CHANGED', actorUserId: claim.job.requestedBy };
       }
     }
     return null;
   } catch (error) {
-    return { reason: messageOf(error), actorUserId: claim.job.requestedBy };
+    return { reason: authErrorCode(error), actorUserId: claim.job.requestedBy };
   }
 }
 
@@ -201,7 +207,7 @@ export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): P
             await options.audit.append(buildAuditEntry({
               familyId, actorUserId: auth.actorUserId, actorType: 'system', action: 'archive.deletion.failed',
               targetType: claim.job.targetType, targetId: claim.job.targetId,
-              metadata: { deletionJobId: claim.job.deletionJobId, reason: 'authorization_changed', retryable: false, attempts: claim.attempts, detail: auth.reason.slice(0, 120) },
+              metadata: { deletionJobId: claim.job.deletionJobId, reason: 'authorization_changed', retryable: false, attempts: claim.attempts, detail: auth.reason },
               now,
             }));
           } catch { /* 审计失败不改变已完成的永久失败写回；调用方需监控 */ }
@@ -279,7 +285,7 @@ export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): P
             await options.audit.append(buildAuditEntry({
               familyId, actorUserId: auth.actorUserId, actorType: 'system', action: 'archive.export.failed',
               targetType: 'family', targetId: familyId,
-              metadata: { exportJobId: claim.job.exportJobId, reason: 'authorization_changed', retryable: false, attempts: claim.attempts, detail: auth.reason.slice(0, 120) },
+              metadata: { exportJobId: claim.job.exportJobId, reason: 'authorization_changed', retryable: false, attempts: claim.attempts, detail: auth.reason },
               now,
             }));
           } catch { /* 审计失败不改变已完成的永久失败写回 */ }

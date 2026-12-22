@@ -100,7 +100,7 @@ test('D-4i 导出 claim 后复核：成员被撤销→不执行写入，永久 f
     assert.equal(authEntry.actorUserId, 'u-parent-limited');
     assert.equal(authEntry.metadata.retryable, false);
     assert.equal(authEntry.metadata.attempts, 2);
-    assert.match(String(authEntry.metadata.detail), /有效家庭角色/);
+    assert.equal(authEntry.metadata.detail, 'ACTOR_INVALID');
 
     const third = await runArchiveWorkerTick({ ...common, now: at(100_000) });
     assert.equal(third.processed, null, '永久失败的 job 不可再领');
@@ -164,7 +164,7 @@ test('D-4i 删除 claim 后复核：成员被撤销→不调用适配器，永�
     assert.equal(authEntry.actorType, 'system');
     assert.equal(authEntry.actorUserId, 'u-parent-limited');
     assert.equal(authEntry.metadata.retryable, false);
-    assert.match(String(authEntry.metadata.detail), /有效家庭角色/);
+    assert.equal(authEntry.metadata.detail, 'ACTOR_INVALID');
 
     assert.equal((await runArchiveWorkerTick({ ...common, now: at(100_000) })).processed, null);
     await db.exec('reset role;');
@@ -220,7 +220,7 @@ test('D-4i 删除 claim 后复核：student 目标被移出家庭→即使请求
     const authEntry = entries.find((entry) => entry.metadata && entry.metadata.reason === 'authorization_changed');
     assert.ok(authEntry);
     assert.equal(authEntry.actorType, 'system');
-    assert.match(String(authEntry.metadata.detail), /删除目标不存在或无权访问/);
+    assert.equal(authEntry.metadata.detail, 'ARCHIVE_INVALID_EVENT');
     assert.equal((await runArchiveWorkerTick({ ...common, now: at(100_000) })).processed, null);
     await db.exec('reset role;');
   } finally {

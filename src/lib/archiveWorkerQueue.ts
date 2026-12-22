@@ -221,6 +221,9 @@ export async function finishDeletionClaim(
     throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'finishDeletionClaim 只接受 completed/failed job。');
   }
   const now = validNow(options.now);
+  if (options.retryable !== undefined && typeof options.retryable !== 'boolean') {
+    throw new ArchiveAccessError('ARCHIVE_INVALID_SCOPE', 'retryable 必须为布尔值。');
+  }
   const retryable = options.retryable !== false;
   const result = await client.query<{ deletion_job_id: string }>(
     `update public.deletion_jobs
@@ -254,6 +257,9 @@ export async function finishExportClaim(
     throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'finishExportClaim 只接受 completed/failed job。');
   }
   const now = validNow(options.now);
+  if (options.retryable !== undefined && typeof options.retryable !== 'boolean') {
+    throw new ArchiveAccessError('ARCHIVE_INVALID_SCOPE', 'retryable 必须为布尔值。');
+  }
   const retryable = options.retryable !== false;
   const payload = JSON.stringify({
     schemaVersion: 1,

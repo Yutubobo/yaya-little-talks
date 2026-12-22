@@ -125,6 +125,10 @@ test('D-4f 删除 claim/lease：原子领取/续租/过期重领；旧 attempts 
 
     const executed = await executeDeletionJob(first.job, { adapters: deletionAdapters(), now: at(40_000) });
     assert.equal(executed.job.status, 'completed');
+    await assert.rejects(
+      finishDeletionClaim(db, { job: executed.job, workerId: 'worker-1', attempts: 1, now: at(40_000), retryable: 'false' }),
+      /retryable 必须为布尔值/,
+    );
     const staleWrongWorker = await finishDeletionClaim(db, { job: executed.job, workerId: 'worker-2', attempts: 1, now: at(40_000) });
     assert.equal(staleWrongWorker, false);
     const finished = await finishDeletionClaim(db, { job: executed.job, workerId: 'worker-1', attempts: 1, now: at(40_000) });
