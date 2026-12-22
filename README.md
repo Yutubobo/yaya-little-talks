@@ -400,7 +400,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 用户指定最新方案：《Yaya Little Talks V1.0 单设备收尾与轻量多 Agent 实施方案》（2026-12-22，本机文件）→ 本仓按单设备 V1.0 范围冻结，先审计再修阻塞，不把多设备同步/完整 Worker/复杂多 Agent 作为发布前置。
 - 审计交付：[`docs/release/v1.0-current-state.md`](docs/release/v1.0-current-state.md)、[`v1.0-blockers.md`](docs/release/v1.0-blockers.md)、[`v1.0-acceptance-matrix.md`](docs/release/v1.0-acceptance-matrix.md)。基线 HEAD `aa572ac`；Node 467 pass、Playwright 102（CI run 52）、build 711.91KB。
-- 结论：本地单设备**无已证实 P0**；但 10 步闭环尚未完整（缺家长目标、AssessmentResult/学习报告），并有 P1 数据正确性（600 条证据截断抹状态、播放未完成仍记 exposure、清空不完整、全播完后跳过 classroom 已推进、保存失败静默/旧备份部分合并）；条件性公网 P0（Cloudflare 路径限流绕过、未设口令开放、占位管理员密码）与 LAN 默认监听须在手机外网访问前修。**不能宣称 V1.0 已收尾或真实设备/百炼已验收。**
+- 结论：**仅本机回环访问前提下无已证实 P0**（同网 LAN 暴露时 0.0.0.0 + 占位管理员密码不满足该前提）；10 步闭环尚未完整（缺家长目标、AssessmentResult/学习报告），并有 P1 数据正确性（600 条证据截断抹状态、播放未完成仍记 exposure、清空不完整、全播完后跳过 classroom 已推进、保存失败静默/旧备份部分合并）；条件性公网 P0（Cloudflare 路径限流绕过、未设口令开放、占位管理员密码）与 LAN 默认监听须在手机外网访问前修。**不能宣称 V1.0 已收尾或真实设备/百炼已验收。**
 - 后续按 blockers 顺序：B1 数据正确性 → B2 播放/跳过一致性 → B4 启动交互 → B3 学习报告/评估/目标 → C Agent 规范化 → E 安全隐私 → D/F 验收记录与发布文档。真实设备/模型项未执行前全部标“未验收”。
 
 ## 功能使用说明

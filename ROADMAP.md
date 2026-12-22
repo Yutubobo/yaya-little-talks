@@ -316,7 +316,7 @@
 
 - 读取用户最新方案（V1.0 单设备收尾与轻量多 Agent），做 3 个只读独立审计（主流程/数据、Agent/模型、安全隐私），回到源码复核；交付 `docs/release/v1.0-current-state.md`、`v1.0-blockers.md`、`v1.0-acceptance-matrix.md`。
 - 基线：HEAD aa572ac；Node 467 pass、Playwright 102（CI run 52 success）、build 711.91KB；真实百炼/设备/公网未验收。
-- 结论：本地单设备无已证实 P0；P1：证据 600 条截断抹掉 KnowledgeState/FSRS、实时 exposure 未验播放完成（播放被拦仍记）、清空学习记忆不完整/无全量删除、全播完后跳过 classroom 已 completed、保存失败静默/旧备份部分合并、无 AssessmentResult/学习报告/家长目标；条件性公网 P0：CF 路径限流绕过、无口令开放、占位管理员密码；LAN 默认 0.0.0.0。
+- 结论：仅本机回环访问前提下无已证实 P0（同网 LAN 暴露不满足该前提）；P1：证据 600 条截断抹掉 KnowledgeState/FSRS、实时 exposure 未验播放完成（播放被拦仍记）、清空学习记忆不完整/无全量删除、全播完后跳过 classroom 已 completed、保存失败静默/旧备份部分合并、无 AssessmentResult/学习报告/家长目标；条件性公网 P0：CF 路径限流绕过、无口令开放、占位管理员密码；LAN 默认 0.0.0.0。
 - 阶段 A 后顺序：B1 数据正确性 → B2 播放/跳过 → B4 启动交互 → B3 报告/评估/目标 → C Agent 规范化 → E 安全隐私 → D/F 验收与发布文档；V2 多设备/Worker/复杂多 Agent 继续暂缓且 V1.0 不依赖。当前不能宣称 V1.0 已收尾。
 
 ## 3. 仍然必须诚实说明的边界
