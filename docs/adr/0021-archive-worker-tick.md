@@ -25,7 +25,7 @@ D-4e/D-4f/D-4g 分别提供请求初始化、claim/lease 与失败重试，但�
    - 无事务包裹初始化/claim/execute/finish/audit：可能部分写（如 create 的 requested 审计写入后 save 失败 → 下次 tick 再 create 可能再写 requested；execute 审计后 finish 失败 → 结果未提交/租约到期重试；异常路径无审计）。租约不停止外部副作用；适配器必须幂等（同 D-4f/g）。
    - 无 claim/lease 调度器；retry 时间由 next_attempt_at 控制但 tick 不会 sleep 等到期（未到期返回 processed null）；无死信表/告警/人工重放；`maxInitialize` 每类最多 10 条，超出下次 tick；初始化错误列表不持久化/无告警；**头部错误可饿死后续请求**（见上）；**app 可造的畸形 job/target ID 或极端 created_at 会使 list/tick 抛错** → D-4h 追加可选 `0009_request_row_shape_guard.sql`（CHECK：deletion/export job ID 与 deletion target_id 符合 `^[A-Za-z0-9][A-Za-z0-9._:@-]{0,127}$`，created_at 限定 `2000-01-01 ≤ t < 2100-01-01`——同时拒 ±infinity 与超出 JS Date 范围的极端年份；可重复；需在 0001 后；已有非法行会致迁移失败）；未执行 0009 时该 DoS 面仍在（文档/后续 API 前置）。
    - 意外异常后 finish failed 会消耗一次 attempt 并写 next_attempt_at（D-4g）；若 lease 已过期则 leaseLost；无人工介入入口。
-   - **已初始化 job 的到期重领不再复核成员关系/权限**：D-4e 只在初始化（create*FromRequest）时按当前 membership 重读/重授权；claim 重领按已保存 job/lease/attempts，不查 family_memberships。若 export tick1 失败后撤销 parent 成员关系，tick2 仍可被重领并完成（allowed 保持初始化时结果）。D-4e ADR 所说“claim 时复核”仍是待办；D-4h 未实现。初始化错误/意外路径 failureReason 为截断的原始 Error.message（仅返回调用方、不持久化，可能含 DB/适配器消息；v0 无脱敏保证）。
+   - **已初始化 job 的到期重领在 D-4h 时不再复核成员关系/权限**（后续 D-4i/ADR 0022 已为 `runArchiveWorkerTick` 的 claim→execute 增加复核；**直接 claim→execute 的原语调用方仍不经过复核**）：D-4e 只在初始化（create*FromRequest）时按当前 membership 重读/重授权；claim 重领按已保存 job/lease/attempts，不查 family_memberships。若 export tick1 失败后撤销 parent 成员关系，D-4h 的 tick2 仍可被重领并完成（allowed 保持初始化时结果）。初始化错误/意外路径 failureReason 为截断的原始 Error.message（仅返回调用方、不持久化，可能含 DB/适配器消息；v0 无脱敏保证）。
    - 同刻审计顺序不保证（created_at 相同按 auditId）；`leaseLost` 仅代表 DB finish 失败，不代表外部副作用未发生。
    - 时间/时钟、Worker 认证、superuser 测试、真实 Postgres 并发/多连接、云验收均未做（同 D-4f/g）。
 

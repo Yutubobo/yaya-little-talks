@@ -349,7 +349,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - 同一 tick 同一 now；跨 tick 重试由调度器传新 now；deletion 优先可能使导出饥饿；每 tick 仅一个 job。
 - 0009：CHECK 约束 job/target ID 格式与 created_at 2000–2100 区间（拒 ±infinity/极端年份），防 app 畸形行毒化整族 list/tick；可重复；未执行时风险仍在；已有非法行会致迁移失败。
 - 测试：0009 拒坏 ID/infinity；maxInitialize:0 空转；删除 tick 成功（student-a1）+ doc 请求无 ownership 初始化错误不阻塞、doc 保持 queued/无审计、第二 tick 空转；导出 tick 失败退避→tick 空转→到期重领成功（attempts2、输出仅 a1、审计 requested+failed+completed、storage_key/studentCount/allowed 保留）。
-- 边界：**单 tick + PGlite；无 daemon/定时器/while/sleep/信号/并发池/真实 Worker/API/部署/UI**；调用方自行调度；必须传 familyId；无 family 发现；无事务（初始化/claim/execute/finish/audit 可能部分写；requested 审计可能重复；异常路径无审计）；租约不停止外部副作用，适配器须幂等；**冻结 now：tick 内不会因真实执行耗时 leaseLost；leaseLost 只在 DB finish 0 行（外部重领等）时 true，不表示审计/外部副作用未发生**；无 sleep 等到期、无死信表/告警/人工重放；初始化错误不持久化/头部错误可饿死后续请求；**已初始化 job 到期重领不再复核成员关系/权限（D-4e 只在初始化时重读；撤销 parent 后已保存 job 仍可被重领完成；claim 时复核仍是待办）**；初始化错误/意外 failureReason 为截断原始 Error.message（仅返回调用方、不持久化）；0009 未执行时 app 畸形行可令 list/tick 抛错；同刻审计顺序不保证；superuser Worker；未做真实 Postgres/云验收。
+- 边界：**单 tick + PGlite；无 daemon/定时器/while/sleep/信号/并发池/真实 Worker/API/部署/UI**；调用方自行调度；必须传 familyId；无 family 发现；无事务（初始化/claim/execute/finish/audit 可能部分写；requested 审计可能重复；异常路径无审计）；租约不停止外部副作用，适配器须幂等；**冻结 now：tick 内不会因真实执行耗时 leaseLost；leaseLost 只在 DB finish 0 行（外部重领等）时 true，不表示审计/外部副作用未发生**；无 sleep 等到期、无死信表/告警/人工重放；初始化错误不持久化/头部错误可饿死后续请求；**D-4h 时已初始化 job 到期重领不复核成员关系/权限（D-4i/§35 已为 tick 内 claim→execute 增加复核；直接 claim→execute 的原语调用方仍不经过）**；初始化错误/意外 failureReason 为截断原始 Error.message（仅返回调用方、不持久化）；0009 未执行时 app 畸形行可令 list/tick 抛错；同刻审计顺序不保证；superuser Worker；未做真实 Postgres/云验收。
+
+### 35. Phase D-4i：claim 后按当前 DB 成员关系重新授权（tick 内）
+
+- 新增 ADR [`0022-archive-worker-claim-reauth.md`](docs/adr/0022-archive-worker-claim-reauth.md)、`tests/archiveWorkerReauth.test.mjs`（3 项 PGlite）。
+- `runArchiveWorkerTick` 在 claim 之后、execute 之前复核：deletion 先用 `assertDeletionTargetBelongsToFamily` 查 DB 当前 student/consent 同家庭归属（目标被移出家庭/删除也拒），再用 `createDeletionJob`（不传 audit）重走 target/ownership/角色校验；export 用 `createExportJob` 重验导出权限并检查 **allowed 单调收紧**（job.allowed 必须 ⊆ 当前 allowed；job 全量但当前受限→拒）。复核失败：不调用 execute/adapter/writer，构造安全 failureReason failed job，`finish*Claim(..., retryable:false)` → **attempts 置 max_attempts、next null = 永久失败/死信**，并写 system `archive.*.failed` 审计（reason authorization_changed/attempts/detail；审计失败被吞）。
+- `finish*Claim` 新增 `retryable?: boolean`（默认 true）；false 时把 failed 的 attempts 置 max_attempts。
+- 测试：导出/删除撤销 limited parent 后 tick1 失败→tick2 到期重领→复核失败不写入/不调用 adapter、DB attempts5/next null/storage null/verified false、安全 failureReason、3 条审计（requested+2 failed，system/authorization_changed/retryable false/attempts2）、tick3 不再可领；student 目标被移出 family 但请求人白名单仍含该 ID → 复核拒、不调用 adapter、system 审计 detail 含删除目标不存在或无权访问。
+- 边界：**只在 tick 内复核**（直接 claim→execute 的原语调用方不经过）；复核与 execute 之间仍有 TOCTOU；无事务；审计 append 失败被吞（仍永久失败但无审计）；**仅 finish 成功时写 system failed 审计**，leaseLost 时 attempts 未置 max 且不写审计（DB 仍 running，后续重领再复核）；永久失败消耗剩余 attempts（DB attempts=max，claim/审计保留本次 attempts）；无 attempts 历史/独立 dead_letter 状态/告警/人工重放/UI；无 daemon；superuser Worker；未做真实 Postgres/云验收。
 
 ## 功能使用说明
 

@@ -21,6 +21,7 @@
 - D-4f Worker claim/lease/续租/完成守卫：[ADR 0019](../adr/0019-archive-worker-claim-lease.md)、`src/lib/archiveWorkerQueue.ts`（仅 PGlite 顺序联调；无轮询/daemon/真实 Worker）。
 - D-4g 失败重试/退避/死信：[ADR 0020](../adr/0020-archive-worker-retry-backoff.md)、`tests/archiveWorkerRetry.test.mjs`、`0008_worker_retry_backoff.sql`（claim/finish 在 `archiveWorkerQueue.ts` 内；无 daemon/真实 Worker）。
 - D-4h 单次 Worker tick：[ADR 0021](../adr/0021-archive-worker-tick.md)、`src/lib/archiveWorkerRun.ts`、`tests/archiveWorkerRun.test.mjs`（调用方调度；无 daemon/真实 Worker）。
+- D-4i claim 后重新授权：[ADR 0022](../adr/0022-archive-worker-claim-reauth.md)、`tests/archiveWorkerReauth.test.mjs`（在 `archiveWorkerRun.ts` tick 内；直接 claim→execute 不经过；`finish*Claim` 新增 retryable 参数）。
 
 ## 本地验证
 
@@ -48,6 +49,8 @@
 
 `tests/archiveWorkerRun.test.mjs` 在 PGlite 上执行 `0001 + 0002 + seed + 0005 + 0006 + 0007 + 0008 + 0009×2`：0009 拒坏 job ID/target_id/±infinity/280000 年；maxInitialize:0 不初始化/不处理；一次 tick 初始化 queued 请求（D-4e 重读/重授权→D-3 job→save）→ claim→execute→finish→审计；无 ownership 的 doc 请求初始化错误不阻塞其他请求且保持 queued；删除 tick 成功、第二 tick 空转；导出 tick 失败→退避→空转→到期重领成功（attempts2、输出仅 a1、审计 requested+failed+completed、storage/payload 保留）。
 
+`tests/archiveWorkerReauth.test.mjs` 在 PGlite 上执行 `0001 + 0002 + seed + 0005 + 0006 + 0007 + 0008 + 0009`（3 项）：导出/删除 tick1 失败→撤销 limited parent membership→tick2 到期重领→复核失败不调用 writer/adapters、写永久 failed（attempts=max_attempts、next null、安全 failureReason、storage null/verified false）+ system failed 审计（authorization_changed/retryable false/attempts2/detail）；tick3 不再可领；审计 requested+2 failed；第 3 项：student 目标移出 family（白名单仍含旧 ID）→ `assertDeletionTargetBelongsToFamily` DB 归属复核拒、无 adapter、system 审计 detail 含删除目标不存在或无权访问；leaseLost 仅 finish 成功才写 system 审计。
+
 PGlite 只是 SQL 语法/RLS 逻辑的本地验证，**不能替代真实托管 Postgres 的权限/连接池/备份/合规验收**。
 
 ## 真实部署前（待用户/运维提供）
@@ -61,6 +64,6 @@ PGlite 只是 SQL 语法/RLS 逻辑的本地验证，**不能替代真实托管 
 
 ## 明确未做
 
-- 未在真实供应商执行迁移（含 0003/0004/0005/0006/0007/0008/0009），未配置备份/PITR、对象存储、认证、队列；未回填既有 document/asset 的 `student_id`，无写入 UI/导入校验；0004 RPC 已本地 PGlite 验证但未接 API/认证层；D-4d 只有显式 SQL 适配器，无 Worker/队列/自动持久化接线，无 `archive_worker` 角色自动创建；D-4e 只有请求→job 重授权/重读逻辑；D-4f 只有 claim/lease/续租/finish 守卫；D-4g 只有重试/退避/死信边界；D-4h 只有单次 tick 编排（无 daemon/定时器/调度器/并发池/真实 Worker/事务，租约不停止旧 Worker 外部副作用），测试以 superuser 为 Worker。
+- 未在真实供应商执行迁移（含 0003/0004/0005/0006/0007/0008/0009），未配置备份/PITR、对象存储、认证、队列；未回填既有 document/asset 的 `student_id`，无写入 UI/导入校验；0004 RPC 已本地 PGlite 验证但未接 API/认证层；D-4d 只有显式 SQL 适配器，无 Worker/队列/自动持久化接线，无 `archive_worker` 角色自动创建；D-4e 只有请求→job 重授权/重读逻辑；D-4f 只有 claim/lease/续租/finish 守卫；D-4g 只有重试/退避/死信边界；D-4h 只有单次 tick 编排；D-4i 只在 tick 内 claim 后复核（直接 claim→execute 不经过；复核→execute TOCTOU），无 daemon/定时器/调度器/并发池/真实 Worker/事务，租约不停止旧 Worker 外部副作用，测试以 superuser 为 Worker。
 - 已有内存/客户端骨架（D-2 outbox/同步客户端、D-3 编排、D-4a 归属解析、D-4b SQL 解析器），但**无真实远程同步/Worker/API/DB 适配器部署、无 pgvector、无真实云端验收**。
 - 未接入当前 App；未改变现有 localStorage/备份行为。

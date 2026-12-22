@@ -1,9 +1,11 @@
 import { ArchiveAccessError, isArchiveId } from './archiveContracts.ts';
 import type { ArchiveSqlClient } from './archiveOwnershipSql.ts';
 import type { ArchiveAuditSink } from './archiveAudit.ts';
+import { buildAuditEntry } from './archiveAudit.ts';
 import type { ArchiveOwnershipResolver } from './archiveOwnership.ts';
 import { createSqlArchiveJobStore } from './archiveJobStoreSql.ts';
 import {
+  assertDeletionTargetBelongsToFamily,
   createDeletionJobFromRequest,
   createExportJobFromRequest,
   listQueuedDeletionRequests,
@@ -17,11 +19,15 @@ import {
   finishExportClaim,
 } from './archiveWorkerQueue.ts';
 import {
+  createDeletionJob,
   executeDeletionJob,
   type ArchiveDeletionAdapters,
+  type ArchiveDeletionJob,
 } from './archiveDeletion.ts';
 import {
+  createExportJob,
   executeExportJob,
+  type ArchiveExportJob,
   type ArchiveExportSource,
   type ArchiveExportWriter,
 } from './archiveExport.ts';
@@ -80,6 +86,62 @@ function messageOf(error: unknown): string {
   return (error instanceof Error ? error.message : 'Worker tick 失败').slice(0, 300);
 }
 
+/** claim 后按 DB 当前成员关系重新授权；返回 null=通过，否则返回安全原因。 */
+async function reauthorizeDeletionClaim(
+  options: ArchiveWorkerTickOptions,
+  claim: { job: ArchiveDeletionJob },
+  now: Date,
+): Promise<{ reason: string; actorUserId: string } | null> {
+  try {
+    const actor = await loadArchiveActorForRequest(options.client, options.familyId, claim.job.requestedBy);
+    if (!actor) return { reason: '请求人已不是有效家庭角色', actorUserId: claim.job.requestedBy };
+    // 与 D-4e 初始化相同：先查 DB 当前同家庭归属（student/consent），防目标被移出家庭后仍按旧白名单完成。
+    await assertDeletionTargetBelongsToFamily(options.client, {
+      familyId: options.familyId,
+      targetType: claim.job.manifest.target.targetType,
+      targetId: claim.job.manifest.target.targetId,
+    });
+    await createDeletionJob({
+      actor,
+      target: claim.job.manifest.target,
+      ownership: options.ownership,
+      deletionJobId: claim.job.deletionJobId,
+      now,
+    });
+    return null;
+  } catch (error) {
+    return { reason: messageOf(error), actorUserId: claim.job.requestedBy };
+  }
+}
+
+async function reauthorizeExportClaim(
+  options: ArchiveWorkerTickOptions,
+  claim: { job: ArchiveExportJob },
+  now: Date,
+): Promise<{ reason: string; actorUserId: string } | null> {
+  try {
+    const actor = await loadArchiveActorForRequest(options.client, options.familyId, claim.job.requestedBy);
+    if (!actor) return { reason: '请求人已不是有效家庭角色', actorUserId: claim.job.requestedBy };
+    const current = await createExportJob({
+      actor,
+      familyId: options.familyId,
+      exportJobId: claim.job.exportJobId,
+      now,
+    });
+    const jobAllowed = claim.job.allowedStudentIds;
+    const currentAllowed = current.allowedStudentIds;
+    if (currentAllowed !== null) {
+      if (jobAllowed === null) return { reason: '导出范围已变化（禁止全量导出）', actorUserId: claim.job.requestedBy };
+      if (jobAllowed.some((id) => !currentAllowed.includes(id))) {
+        return { reason: '导出白名单已变更', actorUserId: claim.job.requestedBy };
+      }
+    }
+    return null;
+  } catch (error) {
+    return { reason: messageOf(error), actorUserId: claim.job.requestedBy };
+  }
+}
+
 export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): Promise<ArchiveWorkerTickResult> {
   const { client, workerId, familyId, now: rawNow } = options;
   if (!isArchiveId(workerId) || !isArchiveId(familyId)) throw new ArchiveAccessError('ARCHIVE_INVALID_SCOPE', 'workerId/familyId 无效。');
@@ -124,6 +186,38 @@ export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): P
   if (options.deletionAdapters) {
     const claim = await claimDeletionJob(client, { workerId, now, leaseMs: options.leaseMs, familyId });
     if (claim) {
+      const auth = await reauthorizeDeletionClaim(options, claim, now);
+      if (auth) {
+        const failedJob: ArchiveDeletionJob = {
+          ...claim.job,
+          status: 'failed',
+          failureReason: '重新授权失败：请求人权限已变更',
+          completedAt: now.toISOString(),
+          manifest: { ...claim.job.manifest, verified: false },
+        };
+        const finished = await finishDeletionClaim(client, { job: failedJob, workerId, attempts: claim.attempts, now, retryable: false });
+        if (options.audit && finished) {
+          try {
+            await options.audit.append(buildAuditEntry({
+              familyId, actorUserId: auth.actorUserId, actorType: 'system', action: 'archive.deletion.failed',
+              targetType: claim.job.targetType, targetId: claim.job.targetId,
+              metadata: { deletionJobId: claim.job.deletionJobId, reason: 'authorization_changed', retryable: false, attempts: claim.attempts, detail: auth.reason.slice(0, 120) },
+              now,
+            }));
+          } catch { /* 审计失败不改变已完成的永久失败写回；调用方需监控 */ }
+        }
+        return {
+          initialized,
+          processed: {
+            kind: 'deletion',
+            jobId: claim.job.deletionJobId,
+            status: 'failed',
+            attempts: claim.attempts,
+            leaseLost: !finished,
+            failureReason: '重新授权失败：请求人权限已变更',
+          },
+        };
+      }
       try {
         const executed = await executeDeletionJob(claim.job, { adapters: options.deletionAdapters, audit: options.audit, now });
         const finished = await finishDeletionClaim(client, { job: executed.job, workerId, attempts: claim.attempts, now });
@@ -171,6 +265,37 @@ export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): P
   if (options.exportSource && options.exportWriter) {
     const claim = await claimExportJob(client, { workerId, now, leaseMs: options.leaseMs, familyId });
     if (claim) {
+      const auth = await reauthorizeExportClaim(options, claim, now);
+      if (auth) {
+        const failedJob: ArchiveExportJob = {
+          ...claim.job,
+          status: 'failed',
+          failureReason: '重新授权失败：请求人权限已变更',
+          completedAt: now.toISOString(),
+        };
+        const finished = await finishExportClaim(client, { job: failedJob, workerId, attempts: claim.attempts, now, retryable: false });
+        if (options.audit && finished) {
+          try {
+            await options.audit.append(buildAuditEntry({
+              familyId, actorUserId: auth.actorUserId, actorType: 'system', action: 'archive.export.failed',
+              targetType: 'family', targetId: familyId,
+              metadata: { exportJobId: claim.job.exportJobId, reason: 'authorization_changed', retryable: false, attempts: claim.attempts, detail: auth.reason.slice(0, 120) },
+              now,
+            }));
+          } catch { /* 审计失败不改变已完成的永久失败写回 */ }
+        }
+        return {
+          initialized,
+          processed: {
+            kind: 'export',
+            jobId: claim.job.exportJobId,
+            status: 'failed',
+            attempts: claim.attempts,
+            leaseLost: !finished,
+            failureReason: '重新授权失败：请求人权限已变更',
+          },
+        };
+      }
       try {
         const executed = await executeExportJob(claim.job, { source: options.exportSource, writer: options.exportWriter, audit: options.audit, now });
         const finished = await finishExportClaim(client, { job: executed.job, workerId, attempts: claim.attempts, now });

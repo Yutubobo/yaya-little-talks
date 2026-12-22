@@ -257,7 +257,10 @@ async function readQueuedExportRequest(client: ArchiveSqlClient, exportJobId: st
  * 删除请求 target 必须属于请求家庭：family targetId=familyId；student/consent 查 DB 同家庭归属；
  * document/asset 由 createDeletionJob 的 ownership resolver 校验。跨家庭/不存在统一 INVALID_EVENT。
  */
-async function assertDeletionTargetBelongsToFamily(client: ArchiveSqlClient, request: ArchiveDeletionRequest): Promise<void> {
+export async function assertDeletionTargetBelongsToFamily(
+  client: ArchiveSqlClient,
+  request: Pick<ArchiveDeletionRequest, 'familyId' | 'targetType' | 'targetId'>,
+): Promise<void> {
   if (request.targetType === 'family') {
     if (request.targetId !== request.familyId) throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', '删除目标不存在或无权访问。');
     return;

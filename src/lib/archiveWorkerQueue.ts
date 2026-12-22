@@ -211,7 +211,7 @@ export async function renewExportClaim(
  */
 export async function finishDeletionClaim(
   client: ArchiveSqlClient,
-  options: { job: ArchiveDeletionJob; workerId: string; attempts: number; now?: Date },
+  options: { job: ArchiveDeletionJob; workerId: string; attempts: number; now?: Date; retryable?: boolean },
 ): Promise<boolean> {
   const { job } = options;
   if (!isArchiveId(job.deletionJobId) || !isArchiveId(options.workerId) || !Number.isInteger(options.attempts) || options.attempts < 1) {
@@ -221,11 +221,13 @@ export async function finishDeletionClaim(
     throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'finishDeletionClaim 只接受 completed/failed job。');
   }
   const now = validNow(options.now);
+  const retryable = options.retryable !== false;
   const result = await client.query<{ deletion_job_id: string }>(
     `update public.deletion_jobs
         set status = $1, manifest = $2::jsonb, failure_reason = $3, completed_at = $4, lease_expires_at = null,
+            attempts = case when $1 = 'failed' and not $9::boolean then max_attempts else attempts end,
             next_attempt_at = case
-              when $1 = 'failed' and attempts < max_attempts
+              when $1 = 'failed' and $9::boolean and attempts < max_attempts
               then $8::timestamptz + make_interval(secs => least(300, power(2, least(9, attempts - 1))))
               else null
             end
@@ -234,7 +236,7 @@ export async function finishDeletionClaim(
       returning deletion_job_id`,
     [
       job.status, JSON.stringify(job.manifest), job.failureReason ?? null, job.completedAt ?? now.toISOString(),
-      job.deletionJobId, options.workerId, options.attempts, now.toISOString(),
+      job.deletionJobId, options.workerId, options.attempts, now.toISOString(), retryable,
     ],
   );
   return result.rows.length > 0;
@@ -242,7 +244,7 @@ export async function finishDeletionClaim(
 
 export async function finishExportClaim(
   client: ArchiveSqlClient,
-  options: { job: ArchiveExportJob; workerId: string; attempts: number; now?: Date },
+  options: { job: ArchiveExportJob; workerId: string; attempts: number; now?: Date; retryable?: boolean },
 ): Promise<boolean> {
   const { job } = options;
   if (!isArchiveId(job.exportJobId) || !isArchiveId(options.workerId) || !Number.isInteger(options.attempts) || options.attempts < 1) {
@@ -252,6 +254,7 @@ export async function finishExportClaim(
     throw new ArchiveAccessError('ARCHIVE_INVALID_EVENT', 'finishExportClaim 只接受 completed/failed job。');
   }
   const now = validNow(options.now);
+  const retryable = options.retryable !== false;
   const payload = JSON.stringify({
     schemaVersion: 1,
     requestedStudentIds: job.requestedStudentIds,
@@ -262,8 +265,9 @@ export async function finishExportClaim(
   const result = await client.query<{ export_job_id: string }>(
     `update public.export_jobs
         set status = $1, storage_key = $2, payload = $3::jsonb, completed_at = $4, expires_at = $5, lease_expires_at = null,
+            attempts = case when $1 = 'failed' and not $10::boolean then max_attempts else attempts end,
             next_attempt_at = case
-              when $1 = 'failed' and attempts < max_attempts
+              when $1 = 'failed' and $10::boolean and attempts < max_attempts
               then $9::timestamptz + make_interval(secs => least(300, power(2, least(9, attempts - 1))))
               else null
             end
@@ -272,7 +276,7 @@ export async function finishExportClaim(
       returning export_job_id`,
     [
       job.status, job.storageKey ?? null, payload, job.completedAt ?? now.toISOString(), job.expiresAt,
-      job.exportJobId, options.workerId, options.attempts, now.toISOString(),
+      job.exportJobId, options.workerId, options.attempts, now.toISOString(), retryable,
     ],
   );
   return result.rows.length > 0;
