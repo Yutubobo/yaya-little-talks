@@ -128,10 +128,14 @@ test('curriculum exposure, session summary, progress, export and validated impor
   await expect(page.locator('.toast')).toContainText('备份已完整恢复');
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').voice)).toBe(backup.settings.voice);
 
-  const beforeInvalid = await page.evaluate(() => Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)]));
+  // 媒体/TTS 性能遥测是异步落盘的，不属于备份写入；无效备份不得改动其余任何键（含设置/学习/证据/课程）。
+  const storageSnapshot = () => page.evaluate(() => Object.keys(localStorage).sort()
+    .filter((key) => key !== 'yaya-performance-v1')
+    .map((key) => [key, localStorage.getItem(key)]));
+  const beforeInvalid = await storageSnapshot();
   await page.locator('.backup-section input[type="file"]').setInputFiles({ name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{"version":1,"settings":') });
   await expect(page.locator('.toast')).toContainText('备份 JSON 损坏或格式不正确');
-  const afterInvalid = await page.evaluate(() => Object.keys(localStorage).sort().map((key) => [key, localStorage.getItem(key)]));
+  const afterInvalid = await storageSnapshot();
   expect(afterInvalid).toEqual(beforeInvalid);
 });
 
