@@ -216,3 +216,92 @@ test('D-4h Worker tick 导出：失败→退避→tick 空转→到期重领成�
     await db.close();
   }
 });
+
+test('D-4k tick 初始化上限按成功数：前 10 条无 ownership 的 doc 失败不占槽，后续合法 student 请求仍被初始化并完成', async () => {
+  const db = await openDb();
+  try {
+    const audit = createSqlArchiveAuditSink(db);
+    await asUser(db, 'u-parent-limited');
+    for (let index = 1; index <= 10; index += 1) {
+      const id = `del-a-doc-${String(index).padStart(2, '0')}`;
+      await db.query(
+        `insert into public.deletion_jobs(deletion_job_id, family_id, requested_by, target_type, target_id, status, manifest, created_at)
+         values ($1, 'family-a', 'u-parent-limited', 'document', 'doc-a2', 'queued', '{}'::jsonb, $2)`,
+        [id, NOW.toISOString()],
+      );
+    }
+    await db.query(
+      `insert into public.deletion_jobs(deletion_job_id, family_id, requested_by, target_type, target_id, status, manifest, created_at)
+       values ('del-z-good', 'family-a', 'u-parent-limited', 'student', 'student-a1', 'queued', '{}'::jsonb, $1)`,
+      [NOW.toISOString()],
+    );
+    await db.exec('reset role;');
+    await db.exec("select set_config('app.user_id', 'u-admin-a', false)");
+
+    const tick = await runArchiveWorkerTick({
+      client: db, workerId: 'worker-1', familyId: 'family-a', deletionAdapters: deletionAdapters(), audit, now: NOW, leaseMs: 30_000,
+    });
+    assert.equal(tick.initialized.deletion, 1, '成功初始化数=1（不是前 10 条错误占满）');
+    assert.equal(tick.initialized.errors.length, 10, '前 10 条 doc 无 ownership 错误仍逐条收集');
+    assert.equal(tick.initialized.errors[0].jobId, 'del-a-doc-01');
+    assert.deepEqual(tick.processed, { kind: 'deletion', jobId: 'del-z-good', status: 'completed', attempts: 1, leaseLost: false });
+
+    const good = await db.query("select status from public.deletion_jobs where deletion_job_id = 'del-z-good'");
+    assert.equal(good.rows[0].status, 'completed');
+    const docs = await db.query("select count(*)::int as n from public.deletion_jobs where deletion_job_id like 'del-a-doc-%' and status = 'queued' and manifest = '{}'::jsonb");
+    assert.equal(docs.rows[0].n, 10, '失败的 doc 请求保持 queued/空 manifest，未产生审计/状态回写');
+    assert.equal((await audit.list('family-a')).filter((entry) => entry.action === 'archive.deletion.requested').length, 1, '只有 del-z-good 被初始化并写 requested 审计');
+    await db.exec('reset role;');
+  } finally {
+    await db.exec('reset role;');
+    await db.close();
+  }
+});
+
+test('D-4k tick 成功数达 maxInitialize 即停：maxInitialize=2 只初始化前 2 条，第 3 条留待下次 tick', async () => {
+  const db = await openDb();
+  try {
+    await asUser(db, 'u-parent-limited');
+    for (let index = 1; index <= 3; index += 1) {
+      await db.query(
+        `insert into public.deletion_jobs(deletion_job_id, family_id, requested_by, target_type, target_id, status, manifest, created_at)
+         values ($1, 'family-a', 'u-parent-limited', 'student', 'student-a1', 'queued', '{}'::jsonb, $2)`,
+        [`del-cap-0${index}`, NOW.toISOString()],
+      );
+    }
+    await db.exec('reset role;');
+    await db.exec("select set_config('app.user_id', 'u-admin-a', false)");
+
+    const first = await runArchiveWorkerTick({
+      client: db, workerId: 'worker-1', familyId: 'family-a', deletionAdapters: deletionAdapters(), now: NOW, leaseMs: 30_000, maxInitialize: 2,
+    });
+    assert.equal(first.initialized.deletion, 2, '成功数达到 maxInitialize=2 即停，不初始化第 3 条');
+    assert.equal(first.initialized.errors.length, 0);
+    assert.equal(first.processed.jobId, 'del-cap-01');
+    assert.equal(first.processed.status, 'completed');
+    const rows = (await db.query("select deletion_job_id, status, manifest->>'version' as version from public.deletion_jobs where deletion_job_id like 'del-cap-%' order by deletion_job_id")).rows;
+    assert.deepEqual(rows.map((row) => [row.deletion_job_id, row.status, row.version]), [
+      ['del-cap-01', 'completed', '1'],
+      ['del-cap-02', 'queued', '1'],
+      ['del-cap-03', 'queued', null],
+    ]);
+
+    // 第二次 tick 才初始化第 3 条，并 claim 已初始化但尚未处理的第 2 条。
+    const second = await runArchiveWorkerTick({
+      client: db, workerId: 'worker-1', familyId: 'family-a', deletionAdapters: deletionAdapters(), now: at(1_000), leaseMs: 30_000,
+    });
+    assert.equal(second.initialized.deletion, 1);
+    assert.equal(second.processed.jobId, 'del-cap-02');
+    assert.equal(second.processed.status, 'completed');
+    const after = (await db.query("select deletion_job_id, status, manifest->>'version' as version from public.deletion_jobs where deletion_job_id like 'del-cap-%' order by deletion_job_id")).rows;
+    assert.deepEqual(after.map((row) => [row.deletion_job_id, row.status, row.version]), [
+      ['del-cap-01', 'completed', '1'],
+      ['del-cap-02', 'completed', '1'],
+      ['del-cap-03', 'queued', '1'],
+    ]);
+    await db.exec('reset role;');
+  } finally {
+    await db.exec('reset role;');
+    await db.close();
+  }
+});

@@ -38,6 +38,8 @@ import {
  * （deletion 优先，其次 export）→ execute（D-3）→ finish（D-4f/g 守卫/退避）→ 审计由 D-3请求/执行写入。
  * - 无 daemon/轮询；调用方自行调度 tick；无限重试由 attempts/max_attempts/next_attempt_at 约束（D-4g）。
  * - 初始化错误逐条收集、不阻塞其他请求；被拒请求保持 queued 并在下次 tick 再次尝试（无拒绝状态回写）。
+ * - maxInitialize 计“成功初始化的条数”：每类扫描最多 100 条 queued，错误不占成功槽；成功数达到上限即停。
+ *   仍有 >100 条连续失败时后面的合法请求可能被挡住（无游标/轮转/拒绝状态）。
  * - tick 内所有时间使用同一 now；跨 tick 重试由调用方传入新的 now（lease 时间来自调用方，时钟偏差风险同前）。
  * - 无事务包裹初始化/claim/execute/finish/audit；租约不停止外部副作用；适配器必须幂等。
  */
@@ -162,8 +164,10 @@ export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): P
 
   // 1) 初始化 queued 请求（D-4e 重读/重授权；D-3 生成 job；store.save 写入完整 manifest/payload）。
   if (maxInitialize > 0 && options.deletionAdapters) {
-    const requests = await listQueuedDeletionRequests(client, familyId, maxInitialize);
+    // 扫描上限固定 100（list 允许 1..100）；maxInitialize 是成功条数，避免前 N 条错误饿死后续合法请求。
+    const requests = await listQueuedDeletionRequests(client, familyId, 100);
     for (const request of requests) {
+      if (initialized.deletion >= maxInitialize) break;
       try {
         const actor = await loadArchiveActorForRequest(client, familyId, request.requestedBy);
         const job = await createDeletionJobFromRequest({ client, request, actor, ownership: options.ownership, audit: options.audit, now });
@@ -175,8 +179,9 @@ export async function runArchiveWorkerTick(options: ArchiveWorkerTickOptions): P
     }
   }
   if (maxInitialize > 0 && options.exportSource && options.exportWriter) {
-    const requests = await listQueuedExportRequests(client, familyId, maxInitialize);
+    const requests = await listQueuedExportRequests(client, familyId, 100);
     for (const request of requests) {
+      if (initialized.export >= maxInitialize) break;
       try {
         const actor = await loadArchiveActorForRequest(client, familyId, request.requestedBy);
         const job = await createExportJobFromRequest({ client, request, actor, audit: options.audit, now });
