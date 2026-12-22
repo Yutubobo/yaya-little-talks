@@ -302,6 +302,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 闭合效果（PGlite 实测）：limited parent 直接 UPDATE/INSERT student_id（含 CTE/ON CONFLICT）→ permission denied；改 asset document_id/storage_key、改 doc document_id → permission denied；调 RPC → only family_admin；resolver 仍按 DB 返回 a2 → createDeletionJob 拒绝；admin 经 RPC 改归 a1 后 resolver 跟随（受控管理动作），asset-a2 仍 a2 被拒；`has_column_privilege`、PUBLIC 无 execute、RPC 权限已断言；admin 直写 student_id 也被拒（须走 RPC）。
 - 边界：**可选迁移 + PGlite 本地验证；无真实云 DB/连接池/API/Worker/UI**；未执行 0004 时 D-4b 的 parent 改归属绕过仍在；0004 需在 0002+0003 后执行（以表 owner/迁移 role；SECURITY DEFINER owner 需可 UPDATE 两表并绕 RLS）；**若在 0004 后重跑 0002，其表级 grant 会恢复并重新暴露 student_id 直接写，必须再执行 0004（0004 幂等）**；未来给两表加列要补列级 GRANT（UPDATE 默认未授权）；service/BYPASSRLS 维护角色仍可直接写归属（依赖可信 Worker/运维）；family_admin 可任意改同家庭归属（管理员权限，非越权）；parent 无“上传并设置归属”的 RPC/API/导入 UI；**parent 仍可改 title/status/created_at/deleted_at 等非保护列（含软删除），真实 Worker 不得据软删状态直接物理删除；D-4 仍需评估**；不保证 asset 与 document 归属一致；无审计/审批/变更历史；不替代认证层 `app.current_user_id()` 可信设置；未跑真实 Postgres 角色/连接池/认证验收。`verifier18` 无阻断；其关联列/空串/PUBLIC 测试/文档建议已补。
 
+### 30. Phase D-4d：SQL 审计 Sink 与 Job Store 映射（PGlite 本地验证）
+
+- 新增 ADR [`0017-archive-job-store-sql.md`](docs/adr/0017-archive-job-store-sql.md)、`archiveAuditSql.ts`、`archiveJobStoreSql.ts`、`tests/archiveJobStoreSql.test.mjs`（2 项 PGlite）。
+- SQL 审计 sink：`createSqlArchiveAuditSink` 写入/读取 `audit_logs`（append 前校验、重复 audit_id 主键拒、按家庭按时间读回、jsonb/timestamp 兼容、无正文/加密密钥；保留 D-3 既有安全摘要，导出 completed 含 `storageKey`）；需受控 Worker/维护角色（archive_app 无 INSERT 策略，伪造审计被 RLS 拒）。
+- SQL Job Store：`createSqlArchiveJobStore` 映射 D-3 DeletionJob/ExportJob ↔ `deletion_jobs`/`export_jobs`（save/get/list、manifest jsonb、export payload 的 requested/allowed/manifest/failureReason、storage_key、expiry、completedAt；immutable 身份 WHERE 保护；无效 manifest 抛错；未知 null；list 排序）。
+- **导出请求 payload 防护 `0005_export_request_payload_guard.sql`**：D-1 的 export_jobs INSERT 策略原未限制 payload；0005 要求 archive_app INSERT 请求 `payload='{}'`，防 parent 伪造 allowedStudentIds；store 的 export payload 必须带 `schemaVersion:1`，空 payload 请求行 `getExportJob` fail-closed，不会被当成“允许所有学生”的受控 job。Worker 仍须按 requested_by 重新授权并初始化 requested/allowed，不能只凭 payload。
+- PGlite 实测：删除 job queued→completed 往返/审计 requested+completed 落库/重复审计拒绝/unknown null；导出 job 往返/checksum/storage_key/studentCount/受限 parent 学生映射/审计顺序与无正文；archive_app 可读本家庭 job、INSERT queued 空 manifest 请求、但完整 manifest save 被 RLS 拒、UPDATE 状态不生效、不能写审计；0005 后伪造 export payload 被拒、空 payload 请求可插入但不能直接加载。
+- 边界：**只有 SQL 适配器 + PGlite 本地验证；无真实 Worker/队列/API/部署/UI，不自动接入 D-3 编排或 D-1 请求→Worker 流程**；app 请求行（deletion_jobs.manifest='{}' / export_jobs.payload='{}'）不能直接 store 加载（`get` 抛错；**`list` 遇任一请求行/坏行也整体抛错，Worker 无法列举，需请求专用读取/跳过，未实现**）；无 Worker 初始化/重新授权流程；**未执行 0005 时旧策略仍允许 parent 写任意 export payload，Worker 绝不能信任 payload**；无 claim/lease/乐观锁/并发互斥；job+audit 非原子事务；无轮询/重试/死信；未实现 blocked/expired 转换；无审计链/保留策略；store 需 worker/owner 连接（不含认证）；未做真实 Postgres/云验收。`SQL job 表未接内存 job` 旧边界仍基本成立（只新增显式 save/load 适配器，未自动接线）。
+
 ## 功能使用说明
 
 ### 教材与课程包
