@@ -23,7 +23,7 @@ Phase A-1 已让计划步骤、决策、outcome、证据 ID 与家长时间线�
 
 - 本切片只给建议，**不会自动执行策略**；下一次活动仍走现有规则/服务端校验；家长暂停/跳过/网络失败参数引擎已支持，但当前 App 事件尚未全部接线。
 - `repeatCounts` 参数与 `maxRepeats` 预算已实现并测试，但 App 尚未持久化本次会话的策略使用次数；接入自动执行时必须一并接上，避免无限重试。
-- App 已使用最近 outcome、活动类型、连续沉默、talk 失败、会话剩余时间；parentPaused/parentSkipped/networkError 还只是引擎参数。
+- App 已使用最近 outcome、活动类型、连续沉默、talk 失败、会话剩余时间；parentPaused/parentSkipped/networkError 当时还只是引擎参数（0005 接 parentPaused/networkError；0023/D-4j 接 live parentSkipped）。
 - 导学「再练一次」不产生新的 decision，期间仍沿用上一次未达标建议（`show_visual_example`），直到新的 outcome 覆盖；这不会错归因到别的活动，但属于下一片要改善的“旧结果驱动建议”边界。
 - 未做自动二选一、缩短句子、换指向、家长协助界面、换场景复习；这些仍为 planned 策略。
 

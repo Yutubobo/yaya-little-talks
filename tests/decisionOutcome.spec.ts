@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { installRealtimeHarness, startRealtime } from './realtimeHarness';
+import { emitRealtime, installRealtimeHarness, startRealtime } from './realtimeHarness';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse';
 import { flattenCourseActivities } from '../src/lib/coursePackage';
 import {
@@ -211,6 +211,55 @@ test('实时课堂结束会回写 interrupted，并关联到计划的实时步�
   await expect(comparison).toContainText(/上一计划提前结束/);
   await comparison.locator('summary').filter({ hasText: '查看计划变化' }).click();
   await expect(comparison).toContainText('提前结束：实时课堂结束');
+});
+
+test('家长跳过实时活动：立即结束、回写 interrupted 与家长跳过原因，不把跳过当作学习证据也不自动开新活动', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await startRealtime(page);
+  await expect.poll(async () => (await readLatestDecision(page))?.planRef?.order).toBe(1);
+  const started = await readLatestDecision(page);
+  const countBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0);
+  const evidenceBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}').events?.length || 0);
+
+  await page.getByRole('button', { name: '跳过当前活动' }).click();
+  await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '跳过当前活动' })).toHaveCount(0);
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const skipped = await readLatestDecision(page);
+  expect(skipped.id).toBe(started.id);
+  expect(skipped.planRef).toEqual(started.planRef);
+  expect(skipped.outcome).toMatchObject({ status: 'interrupted', activityKey: started.decision.activityKey });
+  expect(skipped.outcome.resultSummary).toBe('家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容');
+  const evidenceAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}').events?.length || 0);
+  expect(evidenceAfter).toBe(evidenceBefore);
+
+  const advice = page.getByRole('region', { name: '下一步策略建议' });
+  await expect(advice).toHaveAttribute('data-action', 'pause');
+  await expect(advice).toHaveAttribute('data-strategy', 'pause_and_resume');
+  await expect(advice).toContainText('家长已跳过当前活动');
+  await expect(advice).toContainText('不把跳过当作学习证据');
+  await expect(advice).toContainText('等待下一次规则重算');
+  const countAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries?.length || 0);
+  expect(countAfter).toBe(countBefore);
+
+  // 跳过之后家长可再次开始 live：新 decision 在 starting 阶段不得被上一活动的 parentSkipped 提前结算为 interrupted。
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
+  await emitRealtime(page, { type: 'session.created' });
+  await emitRealtime(page, { type: 'session.updated' });
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '跳过当前活动' })).toBeVisible();
+  const restarted = await readLatestDecision(page);
+  expect(restarted.id).not.toBe(started.id);
+  expect(restarted.outcome).toBeUndefined();
+  await expect(page.locator('body')).not.toContainText('家长已跳过当前活动');
+
+  // 新 live 正常结束仍按暂停/结束语义，不被上一活动的跳过信号污染。
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await expect.poll(async () => (await readLatestDecision(page))?.outcome?.status).toBe('interrupted');
+  const endedAfterRestart = await readLatestDecision(page);
+  expect(endedAfterRestart.outcome.resultSummary).toMatch(/实时课堂结束，本次仅完整播放 \d+\/\d+ 句/);
+  await expect(page.getByRole('region', { name: '下一步策略建议' })).toContainText('家长已暂停');
 });
 
 test('已完成的实时活动再次进入后立即结束，不会把历史完成冒充成本次 completed', async ({ page }) => {

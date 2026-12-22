@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, CalendarDays, Camera, Check, FlaskConical, Hand, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, Square, Volume2, Wrench, X } from 'lucide-react';
+import { BookOpen, CalendarDays, Camera, Check, FlaskConical, Hand, Info, LibraryBig, LoaderCircle, Mic, MicOff, ScanLine, Settings2, SkipForward, Square, Volume2, Wrench, X } from 'lucide-react';
 import { Brand } from './components/Brand';
 import { BookReader } from './components/BookReader';
 import { GuidedLesson } from './components/GuidedLesson';
@@ -156,11 +156,12 @@ interface SessionSignals {
   silences: number;
   talkFailures: number;
   parentPaused: boolean;
+  parentSkipped: boolean;
   networkError: boolean;
 }
 
 function noSessionSignals(): SessionSignals {
-  return { silences: 0, talkFailures: 0, parentPaused: false, networkError: false };
+  return { silences: 0, talkFailures: 0, parentPaused: false, parentSkipped: false, networkError: false };
 }
 
 function safetyAlertText(kind: SafetyEvent['kind']): string {
@@ -246,6 +247,8 @@ export default function App() {
     activityKey: string | null;
     evidenceIdsAtStart: string[];
   } | null>(null);
+  // 仅真实 live 结束 effect 读取（不走 state 依赖，避免新 live 在 starting 时因信号清零被误结算为 interrupted）。
+  const parentSkipRef = useRef(false);
   const nextLessonPlanRef = useRef<LessonPlan | null>(null);
   const replanAdviceRef = useRef<ReturnType<typeof evaluateSessionReplan> | null>(null);
   const pauseForSafetyRef = useRef<() => void>(() => undefined);
@@ -457,6 +460,8 @@ export default function App() {
       activityKey: decision.activityKey,
       evidenceIdsAtStart: evidenceLedgerRef.current.events.map((event) => event.id),
     };
+    // 新决策/新活动开始：上一活动的跳过原因不能泄漏到新实时课。
+    parentSkipRef.current = false;
     // 新决策/新活动从零开始计连续沉默与 talk 失败，不能把上一活动的信号错归因到新活动。
     setSessionSignals(noSessionSignals());
     return appended.entry.id;
@@ -784,13 +789,17 @@ export default function App() {
         .map((event) => event.targetId)
         .filter((targetId): targetId is string => typeof targetId === 'string'));
       const playedCount = sentenceIds.filter((sentenceId) => playedThisAttempt.has(sentenceId)).length;
-      const completed = sentenceIds.length > 0 && playedCount === sentenceIds.length;
+      const parentSkipped = parentSkipRef.current;
+      const completed = !parentSkipped && sentenceIds.length > 0 && playedCount === sentenceIds.length;
       settleActiveDecision(
         completed ? 'completed' : 'interrupted',
-        completed
+        parentSkipped
+          ? '家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容'
+          : completed
           ? `本次实时句卡 ${playedCount}/${sentenceIds.length} 已完整播放`
           : `实时课堂结束，本次仅完整播放 ${playedCount}/${sentenceIds.length} 句`,
       );
+      parentSkipRef.current = false;
     }
   }, [finishSessionRecord, realtime.active, settleActiveDecision]);
 
@@ -1210,13 +1219,27 @@ export default function App() {
   const pauseLiveLesson = useCallback(() => {
     // 家长主动点“结束”是暂停信号：保留证据与 run 的 interrupted 收束，但下一步建议明确读作家长暂停。
     // 网络失败后按提示点“结束”不覆盖网络归因；连接中点结束也要兜底回写 interrupted。
-    setSessionSignals((prev) => ({ ...prev, parentPaused: prev.networkError ? prev.parentPaused : true }));
+    parentSkipRef.current = false;
+    setSessionSignals((prev) => ({ ...prev, parentPaused: prev.networkError ? prev.parentPaused : true, parentSkipped: false }));
     const wasActive = realtime.active;
     flushAssistantMessages();
     cancelPendingIdentification();
     realtime.stop();
     stopSpeech();
     if (!wasActive) settleActiveDecision('interrupted', '实时课堂在连接完成前结束，未完成本次对话');
+  }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
+
+  const skipLiveLesson = useCallback(() => {
+    // 家长明确“跳过当前活动”：立即结束本次实时课堂，回写 interrupted，并让会话内重规划读作 parent_skip；
+    // 跳过不产生学习证据，也不自动推进/补位新活动；仅结束当前活动，等待家长决定。
+    parentSkipRef.current = true;
+    setSessionSignals((prev) => ({ ...prev, parentPaused: false, parentSkipped: true }));
+    const wasActive = realtime.active;
+    flushAssistantMessages();
+    cancelPendingIdentification();
+    realtime.stop();
+    stopSpeech();
+    if (!wasActive) settleActiveDecision('interrupted', '家长跳过当前活动：不把跳过当作学习证据，不自动推进新内容');
   }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
 
   async function identifyLiveObject(trigger: IdentificationTrigger, identity: VisionTaskIdentity): Promise<IdentificationToolResult> {
@@ -1643,10 +1666,11 @@ export default function App() {
       consecutiveSilences: sessionSignals.silences,
       talkFailures: sessionSignals.talkFailures,
       parentPaused: sessionSignals.parentPaused === true && effectiveStatus !== 'completed',
+      parentSkipped: sessionSignals.parentSkipped === true && effectiveStatus !== 'completed',
       networkError: sessionSignals.networkError === true && effectiveStatus !== 'completed',
       repeatCounts: recentReplanRepeatCounts(replanUsageStore, new Date()),
     });
-  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, replanUsageStore, sessionSignals.networkError, sessionSignals.parentPaused, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
+  }, [activeCourse, clockNow, decisionLog, latestOutcomeEntry, realtime.active, recentLessonPlanRuns, replanUsageStore, sessionSignals.networkError, sessionSignals.parentPaused, sessionSignals.parentSkipped, sessionSignals.silences, sessionSignals.talkFailures, settings.sessionMinutes]);
   replanAdviceRef.current = replanAdvice;
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
@@ -1828,7 +1852,10 @@ export default function App() {
                   <BookOpen size={20} /><span>跟芽芽上课</span>
                 </button>
                 {(starting || realtime.active) && (
-                  <button type="button" className="stop-button" onClick={pauseLiveLesson} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
+                  <>
+                    <button type="button" className="stop-button skip-button" onClick={skipLiveLesson} aria-label="跳过当前活动"><SkipForward size={18} /><span>跳过</span></button>
+                    <button type="button" className="stop-button" onClick={pauseLiveLesson} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
+                  </>
                 )}
               </div>
               <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
