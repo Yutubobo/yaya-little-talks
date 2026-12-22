@@ -228,3 +228,64 @@ test('D-4i 删除 claim 后复核：student 目标被移出家庭→即使请求
     await db.close();
   }
 });
+
+test('D-4i 导出 claim 后复核：可导出白名单收紧→EXPORT_SCOPE_CHANGED，不调用 writer，永久 failed', async () => {
+  const db = await openDb();
+  try {
+    const audit = createSqlArchiveAuditSink(db);
+    // 初始化时 parent 可导出 a1+a2；之后收紧为仅 a1。
+    await db.query("update public.family_memberships set student_ids = array['student-a1', 'student-a2'] where family_id = 'family-a' and user_id = 'u-parent-limited'");
+    await asUser(db, 'u-parent-limited');
+    await db.query("insert into public.export_jobs(export_job_id, family_id, requested_by, created_at) values ('exp-reauth-scope', 'family-a', 'u-parent-limited', $1)", [NOW.toISOString()]);
+    await db.exec('reset role;');
+    await db.exec("select set_config('app.user_id', 'u-admin-a', false)");
+
+    const writes = [];
+    const source = {
+      async listStudentIds() { return ['student-a1', 'student-a2']; },
+      async collectFamily() { return { settings: {} }; },
+      async collectStudent(_familyId, studentId) { return { evidence: [studentId] }; },
+    };
+    const writer = { async put(key, body) { writes.push([key, body]); return { bytes: body.length }; } };
+    const common = { client: db, workerId: 'worker-1', familyId: 'family-a', exportSource: source, exportWriter: writer, audit, leaseMs: 30_000 };
+    const first = await runArchiveWorkerTick({ ...common, now: NOW });
+    assert.equal(first.processed.status, 'completed', '首次允许导出 a1+a2 并通过 writer 写出');
+    assert.equal(writes.length, 1);
+
+    // 另建一个在收紧前初始化、但首次执行失败的 job，确保 tick2 是“重领后复核”而非首次初始化。
+    await db.query("update public.family_memberships set student_ids = array['student-a1', 'student-a2'] where family_id = 'family-a' and user_id = 'u-parent-limited'");
+    await asUser(db, 'u-parent-limited');
+    await db.query("insert into public.export_jobs(export_job_id, family_id, requested_by, created_at) values ('exp-reauth-scope2', 'family-a', 'u-parent-limited', $1)", [NOW.toISOString()]);
+    await db.exec('reset role;');
+    await db.exec("select set_config('app.user_id', 'u-admin-a', false)");
+    let fail = true;
+    const failWriter = { async put(key, body) { if (fail) throw new Error('bucket unavailable'); writes.push([key, body]); return { bytes: body.length }; } };
+    const firstFail = await runArchiveWorkerTick({ ...common, exportWriter: failWriter, now: at(10_000) });
+    assert.equal(firstFail.processed.jobId, 'exp-reauth-scope2');
+    assert.equal(firstFail.processed.status, 'failed');
+    fail = false;
+
+    await db.query("update public.family_memberships set student_ids = array['student-a1'] where family_id = 'family-a' and user_id = 'u-parent-limited'");
+    const writesBefore = writes.length;
+    const second = await runArchiveWorkerTick({ ...common, exportWriter: failWriter, now: at(11_000) });
+    assert.deepEqual(second.processed, { kind: 'export', jobId: 'exp-reauth-scope2', status: 'failed', attempts: 2, leaseLost: false, failureReason: '重新授权失败：请求人权限已变更' });
+    assert.equal(writes.length, writesBefore, '白名单收紧后复核失败，不调用 writer');
+    const raw = await db.query("select status, attempts, next_attempt_at, storage_key, payload->>'failureReason' as failure_reason from public.export_jobs where export_job_id = 'exp-reauth-scope2'");
+    assert.equal(raw.rows[0].status, 'failed');
+    assert.equal(raw.rows[0].attempts, 5);
+    assert.equal(raw.rows[0].next_attempt_at, null);
+    assert.equal(raw.rows[0].storage_key, null);
+    assert.equal(raw.rows[0].failure_reason, '重新授权失败：请求人权限已变更');
+    const entries = await audit.list('family-a');
+    const authEntry = entries.find((entry) => entry.metadata && entry.metadata.reason === 'authorization_changed' && entry.metadata.exportJobId === 'exp-reauth-scope2');
+    assert.ok(authEntry);
+    assert.equal(authEntry.actorType, 'system');
+    assert.equal(authEntry.metadata.detail, 'EXPORT_SCOPE_CHANGED');
+    assert.equal(authEntry.metadata.retryable, false);
+    assert.equal((await runArchiveWorkerTick({ ...common, now: at(100_000) })).processed, null);
+    await db.exec('reset role;');
+  } finally {
+    await db.exec('reset role;');
+    await db.close();
+  }
+});

@@ -276,7 +276,7 @@
 
 ### AG. Phase D-4i：claim 后按当前 DB 成员关系重新授权（tick 内）
 
-- 新增 ADR 0022、`tests/archiveWorkerReauth.test.mjs` 3 项（PGlite：0001+0002+seed+0005+0006+0007+0008+0009）。
+- 新增 ADR 0022、`tests/archiveWorkerReauth.test.mjs` 4 项（PGlite：0001+0002+seed+0005+0006+0007+0008+0009；含白名单收紧→EXPORT_SCOPE_CHANGED）。
 - tick 在 claim→execute 之间复核：deletion 先用 `assertDeletionTargetBelongsToFamily` 查 DB 当前 student/consent 同家庭归属 + 复用 `createDeletionJob`（无 audit）重验 target/ownership；export 复用 `createExportJob` 重验导出权限+allowed 单调收紧（job.allowed⊆当前 allowed）；失败不调用 execute/adapter/writer，`finish*Claim retryable:false`（attempts 置 max_attempts、next null 永久失败）并写 system failed 审计（authorization_changed/attempts/detail）。
 - 测试：导出/删除撤销 limited parent→tick2 重领复核失败→无写入/无 adapter 调用、DB attempts5/next null/storage null/verified false、安全 failureReason、3 条审计（requested+2 failed）、tick3 不再可领；student 目标移出 family 但白名单仍含旧 ID→复核拒/无 adapter/system 审计 detail='ARCHIVE_INVALID_EVENT'。
 - D-4j 安全收尾：审计 detail 只落安全错误码；`finish*Claim retryable` 非布尔抛 `ARCHIVE_INVALID_SCOPE`（D-4f 测试补断言）；原始 Error 仅留在 initialized.errors/意外 failureReason（返回调用方、不持久化/不入审计）。
@@ -294,7 +294,8 @@
 - 新增 ADR 0024、`tests/liveRepeat.spec.ts` 1 项 Playwright；`useRealtimeTutor.speakText` 兼容 string / `{learningCardId?,sentenceId?,translation?}`。
 - 条件：**当前 active decision 是 live**（`kind==='live_dialogue'` 且 activityKey===liveActivityRef.key===advice.activityKey；防导学/绘本打开时 live 连接仍 active 却误重说旧 live 句卡，verifier28 阻断回归）+ `realtime.active` + 建议 `repeat_same_prompt` + 上次句卡存在 + 本 decision 未重说 → “按建议重说上一次句卡”按钮；点击经同一实时朗读通道重说（`conversation.item.create`+`response.create`），成功后记 usage（repeat_same_prompt/decisionId/activityKey/rule-only c1）并隐藏（同一 decision 最多一次）；失败不消耗预算；完成 response 记 live exposure；不新增 outcome/decision、不掌握、不完成活动。
 - 测试：假时钟+mock plan/talk→连续沉默 2 次得 repeat_same_prompt→点按钮→真实重说最后一句→usage/按钮消失→exposure 增加→outcome 仍未完成。
-- 边界：仅 live `repeat_same_prompt`；shorten_sentence/pause 等仍只建议；非本地音频回放（TTS 逐字朗读，依赖模型/音色节奏）；无 sentenceId 无按钮；每 decision 一次；新 decision 清 liveRepeatDecisionId/guard，但 usage 为 30 分钟全局预算（窗口内已用过 repeat_same_prompt 时新 live 建议可能直接 pause/无按钮）；liveRepeatDecisionId 仅内存；usage 已写 localStorage；recordReplanUsage 异常时可能已发声无 usage；不改完成标准；无服务端审计/真实百炼。UI 102、Node 463、build 主 JS 约 711.36KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或统一 Agent replan、B 剩余。
+- A-2b-4d 加固：抽 `src/lib/liveRepeat.ts` `canRepeatLiveSentence` 纯守卫（当前 live decision+liveActivityKey+advice 一致+未重说；guided/绘本/无 active/其它策略/已用拒绝）+ `tests/liveRepeatPolicy.test.mjs`；`liveRepeat.spec` 用两句对话并等每个 response.create，断言重说最后一句与 exposure targetId；outcomeSettled 后跳过隐藏、export retryable 非布尔、EXPORT_SCOPE_CHANGED 均补断言。
+- 边界：仅 live `repeat_same_prompt`；shorten_sentence/pause 等仍只建议；非本地音频回放（TTS 逐字朗读，依赖模型/音色节奏）；无 sentenceId 无按钮；每 decision 一次；新 decision 清 liveRepeatDecisionId/guard，但 usage 为 30 分钟全局预算（窗口内已用过 repeat_same_prompt 时新 live 建议可能直接 pause/无按钮）；liveRepeatDecisionId 仅内存；usage 已写 localStorage；recordReplanUsage 异常时可能已发声无 usage；不改完成标准；无服务端审计/真实百炼。UI 102、Node 467、build 主 JS 约 711.91KB。下一片：真实 Worker/daemon/scheduler/对象存储/云部署（需账号/合规），或统一 Agent replan、B 剩余。
 
 ### AJ. Phase D-4k：Worker tick 初始化头部阻塞修复（maxInitialize 计成功数）
 
@@ -323,14 +324,14 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 708KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 711.91KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：465 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker tick 2 项、Worker claim 后复核 3 项、Worker tick 4 项（D-4h 2 + D-4k 2），以及既有结果/计划/FSRS/备份回归）。
-- `npm run test:ui`：101 个浏览器测试全部通过（新增**家长跳过实时活动/导学小课堂/绘本引导共读 parent_skip**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
+- `npm test`：467 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm run test:ui`：102 个浏览器测试全部通过（新增**家长跳过实时活动/导学小课堂/绘本引导共读 parent_skip、live repeat_same_prompt 真实重说**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。
 - 未验证：真实百炼账号下的模型行为、真实媒体权限与 iOS 行为、线上部署和实际幼儿学习效果。上述需要对应账号、设备、时间和合规评估。

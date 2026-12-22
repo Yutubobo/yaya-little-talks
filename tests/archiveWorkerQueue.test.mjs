@@ -266,6 +266,10 @@ test('D-4f 导出 claim/lease：租约/续租/过期重领；迟到写回被拒�
     const writer = { async put(key, body) { writes.set(key, body); return { bytes: new TextEncoder().encode(body).byteLength }; } };
     const executed = await executeExportJob(first.job, { source, writer, now: at(20_000) });
     assert.equal(executed.job.status, 'completed');
+    await assert.rejects(
+      finishExportClaim(db, { job: executed.job, workerId: 'worker-1', attempts: 1, now: at(20_000), retryable: 0 }),
+      /retryable 必须为布尔值/,
+    );
     assert.equal(await finishExportClaim(db, { job: executed.job, workerId: 'worker-2', attempts: 1, now: at(20_000) }), false);
     assert.equal(await finishExportClaim(db, { job: executed.job, workerId: 'worker-1', attempts: 1, now: at(20_000) }), true);
     const loaded = await store.getExportJob('exp-claim-limited');

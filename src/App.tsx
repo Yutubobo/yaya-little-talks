@@ -123,6 +123,7 @@ import {
   recordReplanUsage,
   saveReplanUsageStore,
 } from './lib/sessionReplanUsage';
+import { canRepeatLiveSentence } from './lib/liveRepeat';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { exportAll, importAll } from './lib/backup';
@@ -1277,14 +1278,22 @@ export default function App() {
   const repeatSuggestedSentence = useCallback(() => {
     const sentence = lastPlayedSentenceRef.current;
     const advice = replanAdviceRef.current;
-    if (!sentence || !realtime.active || advice?.strategyId !== 'repeat_same_prompt') return;
     const active = activeDecisionRef.current;
     const liveKey = liveActivityRefRef.current?.key;
     // 必须仍是当前 live 活动：进入导学/绘本时 realtime 只 paused 仍 active，但 active decision 已变成导学，
     // 不能拿旧 live 的 lastPlayedSentence 去执行 guided 的 repeat_same_prompt 建议（verifier28 阻断）。
-    if (!active || active.kind !== 'live_dialogue' || !liveKey || active.activityKey !== liveKey) return;
-    if (advice.activityKey !== liveKey) return;
-    if (liveRepeatDecisionId === active.id) return;
+    if (!active || !sentence || !canRepeatLiveSentence({
+      activeKind: active.kind,
+      activeDecisionId: active.id,
+      activeActivityKey: active.activityKey,
+      liveActivityKey: liveKey,
+      adviceStrategyId: advice?.strategyId,
+      adviceActivityKey: advice?.activityKey,
+      realtimeActive: realtime.active,
+      hasLastSentence: true,
+      usedDecisionId: liveRepeatDecisionId,
+    })) return;
+    if (!liveKey) return;
     if (liveRepeatGuardRef.current === active.id) return;
     const activityKey = liveKey;
     liveRepeatGuardRef.current = active.id;
@@ -1742,15 +1751,17 @@ export default function App() {
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
   const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
-  const liveRepeatReady = Boolean(
-    activeDecisionRef.current?.kind === 'live_dialogue'
-    && realtime.active
-    && replanAdvice.strategyId === 'repeat_same_prompt'
-    && replanAdvice.activityKey
-    && replanAdvice.activityKey === liveActivityRefRef.current?.key
-    && lastPlayedSentence
-    && liveRepeatDecisionId === null,
-  );
+  const liveRepeatReady = canRepeatLiveSentence({
+    activeKind: activeDecisionRef.current?.kind,
+    activeDecisionId: activeDecisionRef.current?.id,
+    activeActivityKey: activeDecisionRef.current?.activityKey,
+    liveActivityKey: liveActivityRefRef.current?.key,
+    adviceStrategyId: replanAdvice.strategyId,
+    adviceActivityKey: replanAdvice.activityKey,
+    realtimeActive: realtime.active,
+    hasLastSentence: lastPlayedSentence !== null,
+    usedDecisionId: liveRepeatDecisionId,
+  }) && lastPlayedSentence !== null;
   const primaryLabel = starting
     ? '正在连接…'
     : mode === 'demo'

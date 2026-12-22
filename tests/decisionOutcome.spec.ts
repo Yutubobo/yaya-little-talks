@@ -459,6 +459,7 @@ test('导学未全部达标后点“再练一次”，最终全部独立达标�
 
   await lesson.getByRole('button', { name: '再练一次' }).click();
   await expect(pick('milk')).toBeEnabled();
+  await expect(lesson.getByRole('button', { name: '跳过当前活动' })).toHaveCount(0);
   await pick('milk').click();
   await expect(pick('water')).toBeEnabled();
   await pick('water').click();

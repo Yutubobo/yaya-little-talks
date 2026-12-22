@@ -40,8 +40,9 @@ D-4e 只在初始化（create*FromRequest）时按当前成员关系重读/重�
 
 ## 验证
 
-- `tests/archiveWorkerReauth.test.mjs` 3 项（PGlite：0001+0002+seed+0005+0006+0007+0008+0009；superuser Worker）：
+- `tests/archiveWorkerReauth.test.mjs` 4 项（PGlite：0001+0002+seed+0005+0006+0007+0008+0009；superuser Worker）：
   1. 导出：limited parent 请求 → tick1 writer 失败（attempts1/next+1s/审计 requested+failed）→ 撤销 membership → tick2 到期 claim attempts2 → 复核失败：不调用 writer（writes 0）、不写 storage；processed failed attempts2/leaseLost false/failureReason 安全；DB failed/attempts5=max/next null/payload.failureReason 安全；审计 3 条（requested + 2 failed，含 system/actorUserId/reason authorization_changed/retryable false/attempts2/detail='ACTOR_INVALID'）；tick3 不再可领。
   2. 删除：student-a1 请求 → tick1 adapter 失败（adapterCalls=1）→ 撤销 → tick2 复核失败：不再调用任何 adapter（calls 不变）、DB failed/attempts5/next null/verified false；审计 3 条含 system authorization_changed；tick3 null。
   3. 删除目标移出家庭：student-a1 请求 → tick1 adapter 失败 → superuser 将 student-a1 的 family_id 改为 family-b（请求人白名单仍含 a1）→ tick2 复核先查 DB 归属失败：不再调用 adapter、DB failed/attempts5/next null；system 审计 detail='ARCHIVE_INVALID_EVENT'；tick3 null。
-- Node 463（460+3）；build 主 JS 约 709.92KB（新逻辑不进入 App bundle）；复核中 verifier24 发现 student/consent 目标归属未在复核时重查 → 已复用 `assertDeletionTargetBelongsToFamily` 并补第 3 项测试。**D-4j 安全收尾**：审计 detail 改安全错误码（不再存原始 Error.message）；finish `retryable` 非布尔抛错；D-4f 测试加错类型断言。
+  4. 导出白名单收紧（A-2b-4d）：初始 parent 可导出 a1+a2 的 job 首次成功写出；另建 job 在 [a1,a2] 时初始化并首次 writer 失败；superuser 收紧 student_ids 为 [a1] 后 tick2 重领 → 复核拒、不调用 writer、DB failed/attempts5/next null/storage null、system 审计 detail='EXPORT_SCOPE_CHANGED'；tick3 null。
+- Node 467（含本文件 4 项）；build 主 JS 约 711.91KB（新逻辑不进入 App bundle）；复核中 verifier24 发现 student/consent 目标归属未在复核时重查 → 已复用 `assertDeletionTargetBelongsToFamily` 并补第 3 项测试。**D-4j 安全收尾**：审计 detail 改安全错误码（不再存原始 Error.message）；finish `retryable` 非布尔抛错；D-4f 测试加错类型断言；`archiveWorkerQueue` 补 export `retryable:0` 拒绝。

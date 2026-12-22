@@ -15,6 +15,7 @@
 2. **App 状态/入口**：
    - 新状态 `lastPlayedSentence`（live 每次 Assistant playback 带 sentenceId 时更新；`startLive` 重置）与 `liveRepeatDecisionId`（新决策 `recordTeachingDecision` 清 null）。
    - 仅当 **当前 active decision 是 live**（`activeDecisionRef.current.kind==='live_dialogue'`）+ `realtime.active` + `replanAdvice.strategyId==='repeat_same_prompt'` + **`advice.activityKey === active.activityKey === liveActivityRef.current.key`** + `lastPlayedSentence` 存在 + `liveRepeatDecisionId===null` 时，在 `下一步策略建议` 区域显示按钮 **“按建议重说上一次句卡”**（含 `只重听「<en>」这一句…` 说明）。**进入导学/绘本时 realtime 仍 active（loop 仅 paused），但 active decision 已变；必须靠 active.kind/activityKey 作用域隐藏按钮，不能拿旧 live 句卡执行 guided 的 repeat_same_prompt 建议**。
+   - 该资格判定抽为 `src/lib/liveRepeat.ts` 的纯函数 `canRepeatLiveSentence`，渲染（`liveRepeatReady`）与 `repeatSuggestedSentence` 共用；Node 单测 `tests/liveRepeatPolicy.test.mjs` 覆盖 guided/绘本/无 active/activityKey 不一致/非 repeat 策略/已用等拒绝分支（A-2b-4d 回归加固）。
    - `repeatSuggestedSentence`：
      1. 再校验 active.kind==='live_dialogue'、active.activityKey===liveActivityRef.key===advice.activityKey、未用过；guard ref 防双击。
      2. 调 `realtime.speakText(last.en, { sentenceId: last.id, translation: last.zh })` 真实重说；返回 false → toast，**不消耗 usage、不隐藏按钮**。
@@ -38,5 +39,5 @@
 
 ## 验证
 
-- `tests/liveRepeat.spec.ts` 1 项 Playwright（102 项 UI）：假时钟 + mock `/api/plan`/`/api/talk` → 开场 talk → 等待 4s recast（silences1）→ 再等 4s（silences2）→ 建议 `repeat_same_prompt`/按钮可见 → 点击 → 实时事件新增同一最后句的 `conversation.item.create`（重说真实发出）→ 按钮消失 → usage 有 repeat_same_prompt+decisionId+activityKey → 完成重说 response 后 live exposure 证据增加 → outcome 仍未完成/同一 decision → 不再显示按钮。
-- Node 463（无新增 Node 测试）；build 主 JS 约 711.36KB；全 UI 102（101+1）。独立复核 verifier28 发现阻断：**引导/绘本激活后 realtime 仍 active，guided 的 repeat_same_prompt 建议会显示 live 按钮并重说旧 live 句卡（预算/证据串活动）** → 已要求按钮渲染与 handler 同时满足 `activeDecisionRef.kind==='live_dialogue'`、`active.activityKey===liveActivityRef.key===advice.activityKey`、live repeat 未用；构建后 liveRepeat 用例通过。
+- `tests/liveRepeat.spec.ts` 1 项 Playwright（102 项 UI）：假时钟 + mock `/api/plan`/`/api/talk`（两句；第 3 次 talk 换第二句）→ 开场 talk → 等待 4s recast（silences1）→ 等 response.create 后回包 → 再等 4s（silences2）→ 等 response.create 后回包 → 建议 `repeat_same_prompt`/按钮可见（只重听第二句）→ 点击 → 实时事件新增最后一句 `conversation.item.create`（重说真实发出）→ 按钮消失 → usage 有 repeat_same_prompt+decisionId+activityKey → 完成重说 response 后 live exposure 增加且 `targetId=第二句` → outcome 仍未完成/同一 decision → 不再显示按钮。
+- Node 467（D-4i +1 EXPORT_SCOPE_CHANGED + liveRepeatPolicy +1；D-4h 2 + D-4k 2）；build 主 JS 约 711.91KB；全 UI 102（101+1）。独立复核 verifier28 发现阻断：**引导/绘本激活后 realtime 仍 active，guided 的 repeat_same_prompt 建议会显示 live 按钮并重说旧 live 句卡（预算/证据串活动）** → 已要求按钮渲染与 handler 同时满足 `activeDecisionRef.kind==='live_dialogue'`、`active.activityKey===liveActivityRef.key===advice.activityKey`、live repeat 未用，并抽 `canRepeatLiveSentence` 纯守卫+单测；构建后 liveRepeat 用例通过。

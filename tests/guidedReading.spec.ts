@@ -110,6 +110,7 @@ test('绘本可从自由翻读切到引导共读，完成朗读、提问、提�
   const decisionsBeforeReread = (await readDecisionState(page)).entries.length;
   await reader.getByRole('button', { name: '再读一次' }).click();
   await expect(reader).toContainText('Find the peas!');
+  await expect(reader.getByRole('button', { name: '跳过当前活动' })).toHaveCount(0);
   await expect.poll(async () => (await readDecisionState(page)).entries.length).toBe(decisionsBeforeReread);
   await expect.poll(async () => (await readDecisionState(page)).latest?.outcome?.status).toBe('completed');
 

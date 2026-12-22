@@ -39,5 +39,5 @@
 
 ## 验证
 
-- `tests/decisionOutcome.spec.ts` 3 个家长跳过用例（live 含跳过→重启/evidence 不变；导学；绘本引导共读+自由翻读无跳过）；全 UI **101** 项（98+3）。
-- Node 463 不变；build 主 JS 约 **709.92KB**（live 版 709.07 → 导学/绘本按钮/CSS 后 709.88 → 去掉 skipBookReading mode 守卫后 709.85 → outcomeSettled 后 709.92）；CI 见提交后 run。
+- `tests/decisionOutcome.spec.ts` 3 个家长跳过用例（live 含跳过→重启/evidence 不变；导学；绘本引导共读+自由翻读无跳过）；全 UI 当时 **101** 项（98+3；当前树 102）。**A-2b-4d 加固**：`decisionOutcome` 在“再练一次”后、`guidedReading` 在“再读一次”后显式断言“跳过当前活动”按钮 count=0，锁住 outcomeSettled 隐藏。
+- 当时 Node 463、build 主 JS 约 **709.92KB**（live 版 709.07 → 导学/绘本按钮/CSS 后 709.88 → 去掉 skipBookReading mode 守卫后 709.85 → outcomeSettled 后 709.92）；当前树 Node 467、UI 102、build 约 711.91KB；CI 见提交后 run。
