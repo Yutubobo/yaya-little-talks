@@ -429,7 +429,7 @@
 - 新增 `src/lib/plannerAgent.ts` `runPlannerTeachingChoice`：把 `/api/teaching/choose` 包装为 `learning_planner`/`choose_teaching_decision` hybrid 任务（`allowModel:true`、预算 timeout+500、单次尝试、候选白名单/所选 decision 一致校验、runtime 规则 c1 回退），`execute` 仍调既有 `chooseTeachingDecision` 并把 runtime AbortSignal 传入；`teachingChoice.ts` 加可选 `signal`、导出 `fallbackTeachingChoice`。
 - App `chooseDecisionFor` 与 `replanChoice` 模型分支接入；候选≤1/未配置/缺上下文短路保持原样；服务端/prompt/候选/回退语义未改。
 - 语义：成功（含内部超时/网络/非法响应回退 c1）→ taskResult ok/hybrid/fallbackUsed false，回退原因留在 selection；只有 runtime 级失败才 fallback/rule/fallbackUsed true。
-- 测试：`tests/plannerAgent.test.mjs` 5（Node 502；含 runtime 1s 预算 fallback 用例）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 147；build **759.83KB**（`index-3seLqEhr.js` 759,829B）；**Teaching Tutor 实时模型仍未迁移**；待复核/提交/CI。
+- 测试：`tests/plannerAgent.test.mjs` 5（Node 502；含 runtime 1s 预算 fallback 用例）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 147；build **759.83KB**（`index-3seLqEhr.js` 759,829B）；**Teaching Tutor 实时模型仍未迁移**；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。
 
 ## 3. 仍然必须诚实说明的边界
 

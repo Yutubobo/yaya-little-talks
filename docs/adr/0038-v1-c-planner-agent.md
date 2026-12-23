@@ -42,7 +42,7 @@ ADR 0030/0037 之后，统一 `AgentTask`/`AgentResult` 已接 Knowledge Analyst
 4. **内部 30ms 超时**：fetch 收到 AbortSignal 中止、快速回退 timeout c1；taskResult ok/验证通过（不是 7s 用例）。
 5. **runtime 级硬超时**：fetch 忽略 abort 永不返回、timeoutMs 30 → 约 1s 预算后 `status:'fallback'`/`mode:'rule'`/`fallbackUsed:true`/errorCode timeout，selection 回退 `agent_task_failed` c1；日志 status fallback。这是上次复核指出缺失的分支。
 
-既有 `teachingChoice.test`、`replanChoice.test`、`teachingOrchestrator.test` 等 Node 用例通过；定向 UI `teachingOrchestrator.spec` + `decisionOutcome.spec` **16 pass**（含重规划 c2、非法/失败回退 c1）；全量 Playwright **147 pass（5.3m）**；Node **502**；build **759.83KB**（`index-3seLqEhr.js` 759,829B）。**偶发记录**：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改该用例，记为加载时序偶发待 CI 观察。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅指候选选择 wrapper 可独立调用；完整规划编排仍是 Orchestrator 服务），`agentRuntime.test` 期望同步。独立复核/提交/CI 待记。
+既有 `teachingChoice.test`、`replanChoice.test`、`teachingOrchestrator.test` 等 Node 用例通过；定向 UI `teachingOrchestrator.spec` + `decisionOutcome.spec` **16 pass**（含重规划 c2、非法/失败回退 c1）；全量 Playwright **147 pass（5.3m）**；Node **502**；build **759.83KB**（`index-3seLqEhr.js` 759,829B）。**偶发记录**：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改该用例，记为加载时序偶发待 CI 观察。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅指候选选择 wrapper 可独立调用；完整规划编排仍是 Orchestrator 服务），`agentRuntime.test` 期望同步。独立复核：verifier35 首轮指出架构正文/角色 `callableModule`/README 口径、runtime fallback 缺测试与 signal 覆盖问题，已修并补第 5 项测试；终核“可提交（无阻断）”；代码 `aeaf244` / CI [run 85](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51334322459) success（全量 147 pass）。
 
 ## 边界（不夸大）
 

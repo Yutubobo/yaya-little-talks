@@ -557,8 +557,8 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - `validateTeachingChoiceOutcome` 校验 candidateIds 白名单、chosenCandidateId、decision 必须等于所选候选；runtime fallback 用规则 c1 并通过同一校验。
   - App `chooseDecisionFor` 与 `replanChoice.chooseReplanStrategy` 的模型分支改走该 wrapper；候选≤1/未配置短路保持原样（不建任务）；`replanChoice` 另有缺课程上下文短路，App 无该短路（courseContext=null 仍建任务并回退 `missing_course_context`）。
 - 语义：成功（包括内部超时/网络/非法响应回退 c1）→ taskResult `ok/hybrid`、`fallbackUsed:false`，回退原因仍在 `selection.fallbackReason`；只有 runtime 级失败才是 `status:'fallback'`/`mode:'rule'`/`fallbackUsed:true`。服务端/prompt/候选/回退 c1 均未改；无持久化/无儿童原文。
-- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **502**（+5）、Playwright **147**（5.3m）、build **759.83KB**（`index-3seLqEhr.js` 759,829B）；定向 teachingOrchestrator+decisionOutcome 16 pass；待复核/提交/CI。
-- 偶发记录：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改用例，记为加载时序偶发待 CI 观察。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅候选选择 wrapper 可独立调用，完整编排仍是 Orchestrator 服务）。
+- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **502**（+5）、Playwright **147**（5.3m）、build **759.83KB**（`index-3seLqEhr.js` 759,829B）；定向 teachingOrchestrator+decisionOutcome 16 pass；verifier35 终核“可提交”；代码 `aeaf244`，CI [run 85](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51334322459) success（全量 147 pass）。
+- 偶发记录：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改用例，记为加载时序偶发；CI run 85 全量通过。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅候选选择 wrapper 可独立调用，完整编排仍是 Orchestrator 服务）。
 - 边界：**Teaching Tutor 实时模型仍未迁移**；`hybrid` 为整体模式，内部 c1 回退仍 status ok；fallback 复用同一确定性 c1，不是独立恢复源；任务日志在用户选择时追加，最近 8 条展示可能被后续任务挤出（仍留 80 条内存日志）；无跨会话日志/成本；真实模型响应为 stub，真实浏览器全流程/真机/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明

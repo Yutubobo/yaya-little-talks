@@ -139,7 +139,7 @@ npm run test:ui
 
 - Phase C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（2026-12-23，ADR 0037）：新增 `src/lib/analystAgents.ts`（`runAssessmentAnalyst`/`runLearningAnalyst`，`executeRuleAgentTaskSync` 预算/校验/规则回退/内存日志，无模型/只读）；App 报告 memo 改用 `.report`；Settings 诊断/`AGENT_ROLES` 同步；`tests/analystAgents.test.mjs` 4；Node **502**、Playwright 147、build **759.83KB**（`index-3seLqEhr.js` 759,829B）；未迁移 `/api/teaching/choose`/Teaching Tutor；useMemo 渲染期日志可能重复；verifier35 终核可提交；代码 `d9656ad` / CI run 83 success。
 
-- Phase C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（2026-12-23，ADR 0038）：新增 `src/lib/plannerAgent.ts`（`runPlannerTeachingChoice`：learning_planner hybrid、预算 timeout+500、候选白名单/decision 校验、AbortSignal/c1 回退；`teachingChoice.ts` 加 `signal`/导出 fallback）；App `chooseDecisionFor`/`replanChoice` 模型分支接入；`tests/plannerAgent.test.mjs` 5；Node **502**、Playwright 147、build **759.83KB**（`index-3seLqEhr.js` 759,829B）；Teaching Tutor 实时模型仍未迁移；待复核/提交/CI。
+- Phase C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（2026-12-23，ADR 0038）：新增 `src/lib/plannerAgent.ts`（`runPlannerTeachingChoice`：learning_planner hybrid、预算 timeout+500、候选白名单/decision 校验、AbortSignal/c1 回退；`teachingChoice.ts` 加 `signal`/导出 fallback）；App `chooseDecisionFor`/`replanChoice` 模型分支接入；`tests/plannerAgent.test.mjs` 5；Node **502**、Playwright 147、build **759.83KB**（`index-3seLqEhr.js` 759,829B）；Teaching Tutor 实时模型仍未迁移；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。
 
 ## 仍是后续阶段（不假装完成）
 
