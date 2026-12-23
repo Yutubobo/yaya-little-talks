@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0036 复核修复后主 JS 约 753KB / **753.00KB**，`index-DP-QxTDb.js` 752,997B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0036 引导→自由确认后主 JS 约 753KB / **753.08KB**，`index-Df4CLb_o.js` 753,075B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
 - Node 测试：493 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：**146** 个通过，0 失败（新增 `v1ExitConfirmation` 5 项直接切换确认，共 12，含绘本→演示；含 `v1BackupRoundTrip` 同流程导出→全新 browser context 导入恢复、自动降级 2、纯语音 5、config 超时/重试 3 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
+- Playwright：**147** 个通过，0 失败（新增 `v1ExitConfirmation` 6 项直接切换确认，共 13，含绘本→演示、引导→自由；含 `v1BackupRoundTrip` 同流程导出→全新 browser context 导入恢复、自动降级 2、纯语音 5、config 超时/重试 3 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
 - 真实模型 5 条标准端点探针已通过（2026-12-23；realtime 缺 workspace/真机未验收）；真实麦克风/摄像头、线上托管与 iOS 真机未验收；自动化模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -135,7 +135,7 @@ npm run test:ui
 
 - Phase Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）：新增 `tests/v1BackupRoundTrip.spec.ts`：导学 3/3→报告→voice Momo→Jennifer→导出下载→全新 browser context（空 storage，0 证据/正在积累 0/voice 非 Jennifer；导入确认计数 1）→voice Jennifer/证据≥3/课堂 completed/outcome completed/plan-run/报告恢复→刷新保留；关闭 gate 1 同流程导入恢复残余；全量 **141** UI（5.2m）、Node 493、build **752.50KB** 未变；未改生产代码；verifier35 复核后“可提交”；代码 `e6aeab0` / CI run 77 success。
 
-- Phase B4 直接切换确认（2026-12-23，ADR 0036）：`App.tsx` `confirmLeaveActiveActivity(nextLabel)` + 6 入口 guard（openPointGame/openGuidedLesson/openBook/selectDemoObject/startLive/changeMode）；`v1ExitConfirmation` 新增 5 项 native（共 12，含绘本→演示）；verifier35 复核修 `changeMode` 未关绘本/CTA setMode 早于确认；全量 **146** UI（5.3m）、Node 493、build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；仍不覆盖 GuidedBookReader 内部引导↔自由翻读切换；verifier35 终核“可提交”；代码 `1327894` / CI run 79 success。
+- Phase B4 直接切换确认（2026-12-23，ADR 0036）：`App.tsx` `confirmLeaveActiveActivity(nextLabel)` + 6 入口 guard（openPointGame/openGuidedLesson/openBook/selectDemoObject/startLive/changeMode）；`v1ExitConfirmation` 新增 6 项 native（共 13，含绘本→演示、引导→自由）；verifier35 复核修 `changeMode` 未关绘本/CTA setMode 早于确认；全量 **147** UI（5.3m）、Node 493、build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；自由→引导无 active decision 不弹；待复核/提交/CI。
 
 ## 仍是后续阶段（不假装完成）
 

@@ -372,7 +372,7 @@
 
 - 实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出均加原生 `window.confirm` 按钮级确认；取消无副作用、确认后原 outcome 语义；正常完成/自动收尾不弹；`onRequestClose` 区分 X 与“完成”/自动 wrapping。
 - 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。
-- **残余**：从当前活动直接切另一活动/模式主要入口确认后续由 ADR 0036 补上（内部引导↔自由翻读切换仍未加新确认）；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音由 ADR 0034 补手动、ADR 0035 补媒体失败自动仅麦克风一次（不覆盖 preview/plan/网络）；真实 realtime/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
+- **残余**：从当前活动直接切另一活动/模式主要入口确认后续由 ADR 0036 补上（引导→自由已补；自由→引导无 active decision 不弹）；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音由 ADR 0034 补手动、ADR 0035 补媒体失败自动仅麦克风一次（不覆盖 preview/plan/网络）；真实 realtime/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
 
 ### AU. V1.0 B4 残余关闭：`/api/config` 超时与一次自动重试（ADR 0033，2026-12-23）
 
@@ -387,7 +387,7 @@
 - 实时开始只请求 audio（无 video 约束、无视频轨/画面）；`cameraEnabled=false`、`voiceOnlyActive=true`；显示“纯语音模式（未启用摄像头）”“AI 正在听”；隐藏摄像头开关、禁用点选识物；自动识物因 cameraEnabled=false 不触发；其它活动/演示不受影响；音频仍走既有 WebRTC。
 - 实时中改动只保存、下一次生效；`stop()` 复位；关闭后下一次恢复 camera+audio；非纯语音媒体错误提示“可在家长设置开启纯语音模式后重试”；**自动 camera→audio 由 ADR 0035 补上（仅媒体获取失败一次）**。
 - 测试：`v1VoiceOnlyMode.spec.ts` **5**（audio-only 约束/无视频轨/UI/引导/识物禁用；刷新持久化+关闭恢复 audio+video；talk 3 次失败+120s 不自动抓拍；麦克风拒绝仅提示麦克风；实时中切换下次生效+stop 复位）；`realtimeHarness` 记录媒体约束；`backup.test` 增往返/类型拒绝；全量 **138**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 代码 `7c1af52` / CI run 71 success。
-- **残余**：自动摄像头失败降级由 ADR 0035 补（仅媒体获取一次，不覆盖 preview/plan/网络）；纯语音手动设置仅下次会话生效；真实设备/真实 realtime/HTTPS/平台限流/法务、C 模型服务迁移等仍在；直接切换主要入口确认由 ADR 0036 补（内部切换仍见边界）；**仍是未通过发布门禁的 RC**。
+- **残余**：自动摄像头失败降级由 ADR 0035 补（仅媒体获取一次，不覆盖 preview/plan/网络）；纯语音手动设置仅下次会话生效；真实设备/真实 realtime/HTTPS/平台限流/法务、C 模型服务迁移等仍在；直接切换主要入口确认由 ADR 0036 补（含引导→自由；自由→引导无 active decision 不弹）；**仍是未通过发布门禁的 RC**。
 
 ### AW. V1.0 B4 残余关闭：摄像头/全媒体失败自动仅用麦克风继续（ADR 0035，2026-12-23）
 
@@ -415,7 +415,8 @@
 
 - `confirmLeaveActiveActivity(nextLabel)`：有 active decision 时切另一活动/模式先原生 `window.confirm('确认结束当前活动并切换到…？当前活动将记为未完成；已产生的学习记录保留。')`；dismiss 无副作用；accept 走原 interrupted。覆盖实时→听词点图/跟芽芽上课/演示/从设置开绘本；`startLive`、`selectDemoObject` 加 guard；`changeMode` 同模式不弹。
 - verifier35 阻断修复：`changeMode` 确认后原先只清导学，**绘本引导共读→演示仍留绘本**；已同时 `setBookSession(null)`、`setPointGameOpen(false)`、`realtime.setLoopPaused(false)`；`startReadyPlanStep` live 分支先确认再 setMode（`switchConfirmed` 防双弹框）。
-- 测试：`v1ExitConfirmation` 新增 **5** 项 native（共 **12**，含绘本→演示）→ 全量 **146 pass**（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；**仍不覆盖 `GuidedBookReader` 内部引导↔自由翻读切换**；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层；真机未验收；`1327894` / CI run 79 success。
+- 再补：`BookReader.onGuidedExit` 可返回 boolean，App `requestEndGuidedReading` 确认后才从引导共读切自由翻读（dismiss 保持引导/无 outcome）；`v1ExitConfirmation` 第 6 项 native（共 **13**）。
+- 测试：`v1ExitConfirmation` 新增 **6** 项 native（共 **13**，含绘本→演示、引导→自由）→ 全量 **147 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；**自由翻读→引导共读无 active decision 不弹；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层**；真机未验收；待复核/提交/CI。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -437,7 +438,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 753.00KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 753.08KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线

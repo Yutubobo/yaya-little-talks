@@ -25,7 +25,7 @@ interface BookReaderProps {
   onGuidedEvidence?: (event: GuidedBookEvidence) => void;
   onGuidedComplete?: (summary: GuidedLessonSummary) => void;
   onGuidedStart?: () => boolean | void;
-  onGuidedExit?: () => void;
+  onGuidedExit?: () => void | boolean;
   onGuidedSkip?: () => void;
   onFreePageExposure?: (targetId: string) => void;
   onClose: () => void;
@@ -228,7 +228,7 @@ export function BookReader({ guidedScript = null, initialMode = 'free', onGuided
         voice={props.voice}
         speed={props.speed}
         configured={props.configured}
-        onSwitchFree={() => { onGuidedExit?.(); setMode('free'); }}
+        onSwitchFree={() => { if (onGuidedExit?.() === false) return; setMode('free'); }}
         onEvidence={onGuidedEvidence}
         onComplete={onGuidedComplete}
         onClose={props.onClose}

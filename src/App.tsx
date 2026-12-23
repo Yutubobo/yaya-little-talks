@@ -1230,6 +1230,12 @@ export default function App() {
     settleActiveDecision('interrupted', '切换到自由翻读，未完成本次共读任务');
   }, [settleActiveDecision]);
 
+  const requestEndGuidedReading = useCallback(() => {
+    if (!confirmLeaveActiveActivity('绘本自由翻读')) return false;
+    endGuidedReading();
+    return true;
+  }, [confirmLeaveActiveActivity, endGuidedReading]);
+
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
     if (!confirmLeaveActiveActivity(mode === 'guided' ? '绘本引导共读' : '绘本自由翻读')) return;
@@ -2303,7 +2309,7 @@ export default function App() {
                 if (!started) showToast('当前无法开始引导共读，请稍后再试。');
                 return started;
               }}
-              onGuidedExit={endGuidedReading}
+              onGuidedExit={requestEndGuidedReading}
               onGuidedSkip={requestSkipBookReading}
               onFreePageExposure={(targetId) => {
                 commitEvidence({ kind: 'exposure', context: 'free_reading', activityKey: null, targetId });

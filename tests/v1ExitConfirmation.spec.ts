@@ -361,3 +361,27 @@ test('V1.0 B4 直接切换确认：绘本引导共读中切“演示”取消保
   await expect.poll(async () => (await latestOutcome(page))?.status).toBe('interrupted');
   expect((await latestOutcome(page))?.resultSummary).toContain('切换学习模式');
 });
+
+test('V1.0 B4 直接切换确认：绘本引导共读内切“自由翻读”取消保持引导，确认后才切自由并写 interrupted', async ({ page }) => {
+  await installSpeechSynth(page);
+  await page.goto('/');
+  const reader = await openGuidedBook(page);
+
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain('确认结束当前活动并切换到绘本自由翻读');
+    await dialog.dismiss();
+  });
+  await reader.getByRole('button', { name: '自由翻读', exact: true }).click();
+  await expect(reader).toBeVisible();
+  expect(await latestOutcome(page)).toBeNull();
+
+  page.once('dialog', async (dialog) => {
+    expect(dialog.message()).toContain('确认结束当前活动并切换到绘本自由翻读');
+    await dialog.accept();
+  });
+  await reader.getByRole('button', { name: '自由翻读', exact: true }).click();
+  await expect(page.getByRole('region', { name: '绘本模式' })).toBeVisible();
+  await expect(reader).toHaveCount(0);
+  await expect.poll(async () => (await latestOutcome(page))?.status).toBe('interrupted');
+  expect((await latestOutcome(page))?.resultSummary).toContain('切换到自由翻读');
+});
