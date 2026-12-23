@@ -146,6 +146,8 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **E 输入边界：本机导入大小上限（2026-12-23，ADR 0039）**：课程包 2MB（`file.size` + `parseCoursePackage`）、备份 16MB（`isBackupImportTooLarge`，确认前拒绝）；超限只 toast 不改状态；`coursePackage.spec`/`.test` 断言、`backup.test` helper 新 1 项（Node 503）；全量 UI 147、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；仍非上传安全，PDF 压缩炸弹/深层 JSON 未防护；verifier35 终核可提交；代码 `e35e7fb` / CI run 87 success。
 
+**依赖与供应链只读审计（2026-12-23）**：`npm audit --omit=dev` 生产运行时 0 条；完整树含 dev 16 条（1 critical/4 high/11 moderate），集中于 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI；本轮未升级大版本；上云/边缘部署前必须升级并重审；不是 SBOM/渗透结论；待复核/提交/CI。记录 [`dependency-audit-2026-12-23.md`](dependency-audit-2026-12-23.md)。
+
 - 当前本地结果：`npm test` **503** 通过；`npm run test:ui` **147** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **760.12KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 
 **C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（2026-12-23，ADR 0038）**：新增 `plannerAgent.ts` `runPlannerTeachingChoice`（learning_planner/choose_teaching_decision hybrid；allowModel、预算 timeout+500、单次尝试、candidateIds 白名单/decision 一致校验、runtime c1 回退）；`teachingChoice.ts` 加可选 `signal`/导出 `fallbackTeachingChoice`；App `chooseDecisionFor` 与 `replanChoice` 模型分支接入；服务端/prompt/候选/7s/c1 回退语义未改；`plannerAgent.test` 5（Node 503）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 147；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；**Teaching Tutor 实时模型仍未迁移**；成功含内部回退仍 ok/hybrid/fallbackUsed false，仅 runtime 级失败才 fallback/rule；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。

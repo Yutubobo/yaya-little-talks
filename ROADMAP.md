@@ -437,6 +437,11 @@
 - 测试：coursePackage UI 既有流程+parse 断言、backup helper 新 1 项（Node **503**）；全量 Playwright 147（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；`coursePackage.spec` 定向 pass。
 - 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全；PDF 压缩炸弹/深层 JSON 未解决；备份上限未加 UI E2E；无服务端/存储变化；待独立复核/提交/CI。
 
+### BF. 依赖与供应链只读审计（2026-12-23）
+
+- 记录 [`docs/audit/dependency-audit-2026-12-23.md`](docs/audit/dependency-audit-2026-12-23.md)：`npm audit --omit=dev` 生产运行时 0 条；完整树含 dev 16 条（1 critical/4 high/11 moderate），集中于 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI。
+- 本轮不升级大版本工具链；**上云/边缘部署前必须升级 netlify-cli/wrangler 并重审/重跑部署测试**；不是 SBOM/供应链红队/渗透；不改变 Gate 10 未完全通过；待复核/提交/CI。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
