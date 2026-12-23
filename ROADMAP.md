@@ -358,7 +358,7 @@
 ### AR. V1.0 E：安全、隐私与发布准备（2026-12-23，主要项完成）
 
 - ADR 0031：默认 `HOST=127.0.0.1`；非回环无有效 APP_PASSPHRASE 拒绝启动（bindPolicy）；托管 worker/Netlify `requireAppPassphrase` 无口令 503；`canonicalAppRoute` 与 worker/handler 共用，尾斜杠/双斜杠/点段/未知段 404 不再绕过限流；Node AI 路由/admin login·voice limiter 前置到口令与 body 解析之前（错误口令也耗额度；admin/voice 15MB 先只读 cookie 鉴权，未登录 401 不解析；login/logout 4kb）；拒绝占位 ADMIN_PASSWORD（占位值 login 503、Admin UI 说明、hasValidAdminSession 只认 ok）；隐私文案修正（导入句卡/自动超时识物会发百炼；导入解析仅本机）。
-- 测试：`securityHardening.test.mjs` 8（路径规范化/worker/handler 404/托管 fail-closed/占位密码/绑定策略/Express 非回环拒绝/错误口令限流/admin voice 401 先于解析）；Node **493**、UI **123**、build **746.42KB（index-Csw5sMwx.js，746,422B）**。
+- 测试：`securityHardening.test.mjs` 8（路径规范化/worker/handler 404/托管 fail-closed/占位密码/绑定策略/Express 非回环拒绝/错误口令限流/admin voice 401 先于解析）；Node **493**、UI **123**、build **746.42KB（index-Csw5sMwx.js，746,422B）**；CI run 63 success（`8216462`）。
 - **E 主要项完成但非全部**：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify 部署/HTTPS/平台限流/真机/百炼未验收；无强认证/账号/OIDC；未做法务/渗透测试；F 发布文档与 D 真实验收记录仍待。
 
 ## 3. 仍然必须诚实说明的边界

@@ -74,7 +74,7 @@
   6. 绑定策略：默认 127.0.0.1、回环判定、非回环无口令/短口令拒绝、有效口令允许；
   7. Express：非回环无口令启动 exit 1 + 输出原因；
   8. Express 鉴权顺序（见 §4）+ admin/voice 实测。
-- 既有套件：Node **493 pass / 0 fail**（含原有 access/voice/sites-function/限流/API 回归）；Playwright **123 pass**（干净全量，见下方本轮结果）；build **746.42KB**（`index-Csw5sMwx.js` 746,422B）。新增 8 个 Node 测试（485→493）。
+- 既有套件：Node **493 pass / 0 fail**（含原有 access/voice/sites-function/限流/API 回归）；Playwright **123 pass**（干净全量，见下方本轮结果）；build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI [run 63](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51222532337) success（`8216462`）。新增 8 个 Node 测试（485→493）。
 - 真实部署/公网/HTTPS/Cloudflare 平台限流配额/Netlify post-processing/真机未验收；不能宣称“公网已验收”。
 
 ## 边界/残余（不夸大）
