@@ -54,7 +54,7 @@
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
 - Playwright **141 pass**（5.2m；新增 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
-- Build **752.50KB**（`index-BvzkIbXH.js` 752,495B；ADR 0035 后）；CI run 63–75 success；ADR 0035 代码 `953ca17` / CI run 73 success；引导共读 CTA 全流程 E2E `def0091` / CI run 75 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
+- Build **752.50KB**（`index-BvzkIbXH.js` 752,495B；ADR 0035 后）；CI run 63–77 success；ADR 0035 代码 `953ca17` / CI run 73 success；引导共读 CTA 全流程 E2E `def0091` / CI run 75 success；同流程导出→全新环境导入恢复 E2E `e6aeab0` / CI run 77 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 

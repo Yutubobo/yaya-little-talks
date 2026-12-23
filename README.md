@@ -528,7 +528,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 新增 `tests/v1BackupRoundTrip.spec.ts`：在环境 A 走完一节导学（milk/water/mouth，独立 3/3）→ 打开学习报告（正在积累 3 / 独立理解命中 3 / 薄弱点 3 条）→ **把 voice 从默认 Momo 改为 Jennifer** → 导出真实下载的备份 JSON；
 - 在同一浏览器的**全新 browser context**（独立 localStorage，非同一页面）打开应用：先断言证据为 0、报告“正在积累 0”、voice 非 Jennifer；真实触发导入确认框（计数=1）后 `导入恢复` 该备份；断言报告/学习进度恢复、证据≥3、最近 outcome completed、课堂活动 completed、plan/run 保留、voice 恢复为 Jennifer；刷新后报告/进度仍在。自定义课程包恢复不在本用例（由 `curriculumBackup` 等另测）。
 - 关闭 gate 1 残余“缺同一流程导出→测试环境导入恢复 E2E”；仍不是单一 11 步真实模型/真机全流程（真机、realtime、HTTPS 等仍未验收）。
-- 测试：Playwright **141 pass**（5.2m，新增 `v1BackupRoundTrip` 1）；Node 493；build 752.50KB 未变。
+- 测试：Playwright **141 pass**（5.2m，新增 `v1BackupRoundTrip` 1）；Node 493；build 752.50KB 未变；CI [run 77](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51304023184) success（`e6aeab0`）。
 
 ## 功能使用说明
 

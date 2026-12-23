@@ -133,7 +133,7 @@ npm run test:ui
 
 - Phase B4 引导共读 CTA 全流程 E2E（2026-12-23）：扩展 `tests/v1StartupInteraction.spec.ts` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble → 朗读/提问/提示/再试/翻页 → 整本结束 → `completed` outcome/evidenceIds/引导证据/课堂 completed/plan-run 完成；关闭 B4“CTA 只到阅读器”残余；测试数不变 **140**、Node 493、build **752.50KB** 未变；未改生产代码；verifier35 复核补 evidenceIds/plan-run 断言后“可提交”；代码 `def0091` / CI run 75 success。
 
-- Phase Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）：新增 `tests/v1BackupRoundTrip.spec.ts`：导学 3/3→报告→导出下载→全新 browser context（空 storage，0 证据/正在积累 0）导入→设置/证据≥3/课堂 completed/outcome completed/plan-run/报告恢复→刷新保留；关闭 gate 1 同流程导入恢复残余；全量 **141** UI（5.2m）、Node 493、build **752.50KB** 未变；未改生产代码；待复核/提交/CI。
+- Phase Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）：新增 `tests/v1BackupRoundTrip.spec.ts`：导学 3/3→报告→voice Momo→Jennifer→导出下载→全新 browser context（空 storage，0 证据/正在积累 0/voice 非 Jennifer；导入确认计数 1）→voice Jennifer/证据≥3/课堂 completed/outcome completed/plan-run/报告恢复→刷新保留；关闭 gate 1 同流程导入恢复残余；全量 **141** UI（5.2m）、Node 493、build **752.50KB** 未变；未改生产代码；verifier35 复核后“可提交”；代码 `e6aeab0` / CI run 77 success。
 
 ## 仍是后续阶段（不假装完成）
 

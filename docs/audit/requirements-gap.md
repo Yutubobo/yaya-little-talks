@@ -132,7 +132,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **B4 引导共读 CTA 全流程 E2E（2026-12-23）**：扩展 `v1StartupInteraction` 的 start_now→引导共读用例：CTA 直达 Baby Babble → 整本朗读/提问/提示/再试/翻页 → `completed` outcome/evidenceIds/引导证据/课堂 completed/plan-run completed；关闭 B4“CTA 只到阅读器、无整本/outcome”残余；测试数不变 **140**；未改生产代码；不自动连播下一步；`def0091` / CI run 75 success。
 
-**Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）**：新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学 3/3→学习报告→导出真实下载 JSON；环境 B 全新 browser context（空 localStorage，先断言 0 证据/正在积累 0）导入→设置/证据/课堂/outcome/plan-run/报告恢复→刷新仍在；关闭 gate 1“缺同流程导出→导入恢复 E2E”残余；Playwright **141**（5.2m）；Node 493；build 752.50KB 未变；**仍非单一 11 步真实模型/真机全流程**。
+**Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）**：新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学 3/3→学习报告→voice Momo→Jennifer→导出真实下载 JSON；环境 B 全新 browser context（空 localStorage，先断言 0 证据/正在积累 0/voice 非 Jennifer；导入确认 1 次）导入→设置 voice Jennifer/证据/课堂/outcome/plan-run/报告恢复→刷新仍在；关闭 gate 1“缺同流程导出→导入恢复 E2E”残余；Playwright **141**（5.2m）；Node 493；build 752.50KB 未变；**仍非单一 11 步真实模型/真机全流程；自定义课程包恢复另测**；`e6aeab0` / CI run 77 success。
 
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 

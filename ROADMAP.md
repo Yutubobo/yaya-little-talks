@@ -409,7 +409,7 @@
 ### BA. Gate 1 残余关闭：同一流程导出→全新浏览器环境导入恢复 E2E（2026-12-23）
 
 - 新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学（milk/water/mouth，独立 3/3）→ 查看学习报告（正在积累 3/独立理解命中 3/薄弱点 3 条）→ **voice 由默认 Momo 改 Jennifer** → 导出真实下载的备份 JSON；在同一浏览器**全新 browser context**（空 localStorage；先断言证据 0、报告“正在积累 0”、voice 非 Jennifer）真实触发导入确认框（计数=1）并导入该备份 → 断言 voice 恢复 Jennifer、证据≥3、最近 outcome completed、课堂活动 completed、plan/run 保留、报告/学习进度恢复；刷新后仍在。**未验证自定义课程包恢复**（curriculumBackup 等另测）。
-- 关闭 gate 1 的“缺同一流程导出→测试环境导入恢复 E2E”残余；**仍不是单一 11 步真实模型/真机全流程**（真机、realtime、HTTPS 未验收）。Playwright **141 pass**（5.2m）；Node 493；build **752.50KB** 未变；未改生产代码；待提交/CI。
+- 关闭 gate 1 的“缺同一流程导出→测试环境导入恢复 E2E”残余；**仍不是单一 11 步真实模型/真机全流程**（真机、realtime、HTTPS 未验收）。Playwright **141 pass**（5.2m）；Node 493；build **752.50KB** 未变；未改生产代码；verifier35 复核（voice 改 Jennifer/导入确认计数）后“可提交”；代码 `e6aeab0` / CI run 77 success。
 
 ## 3. 仍然必须诚实说明的边界
 
