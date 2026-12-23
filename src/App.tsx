@@ -890,10 +890,10 @@ export default function App() {
     onNetworkRecovered: () => setSessionSignals((prev) => (prev.networkError ? { ...prev, networkError: false } : prev)),
         onError: showToast,
         onMediaFallback: () => showToast('摄像头不可用，已自动改用纯语音继续本次实时对话（不启用摄像头）；可在家长设置固定开启纯语音模式。'),
-    onPlaybackBlocked: () => {
-      realtimePlaybackBlockedRef.current = true;
-      showToast('声音未播放，本次不会记为已听。请点一下“听一听”或检查设备静音开关。');
-    },
+  onPlaybackBlocked: () => {
+    realtimePlaybackBlockedRef.current = true;
+    showToast('声音未播放，本次不会记为已听。请点“没声音？点此重播”或检查设备静音开关。');
+  },
     onPlaybackStarted: () => {
       realtimePlaybackBlockedRef.current = false;
     },
@@ -2415,6 +2415,9 @@ export default function App() {
                   <>
                     <button type="button" className="stop-button skip-button" onClick={requestSkipLiveLesson} aria-label="跳过当前活动"><SkipForward size={18} /><span>跳过</span></button>
                     <button type="button" className="stop-button" onClick={requestPauseLiveLesson} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
+                    {realtime.active && (
+                      <button type="button" className="stop-button replay-audio-button" onClick={() => realtime.replayAudio()} aria-label="重播声音"><Volume2 size={18} /><span>没声音？点此重播</span></button>
+                    )}
                   </>
                 )}
               </div>

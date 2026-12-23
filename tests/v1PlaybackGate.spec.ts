@@ -3,6 +3,7 @@ import {
   completeResponse,
   getPlanSentences,
   installRealtimeHarness,
+  realtimeEvents,
   startRealtime,
   type PlanSentenceFixture,
 } from './realtimeHarness';
@@ -54,6 +55,15 @@ test('V1.0 播放门控：自动播放被浏览器拦截时，response.done 不�
     peers.at(-1)?.ontrack?.({ track });
   });
   await expect(page.locator('body')).toContainText('本次不会记为已听');
+  await expect(page.getByRole('button', { name: '重播声音' })).toBeVisible();
+  const createsBeforeReplay = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
+  await page.getByRole('button', { name: '重播声音' }).click();
+  await page.waitForTimeout(150);
+  // 重播仍被拒：保持 blocked，不额外 talk/response.create，不记 exposure。
+  expect(talkRequests).toHaveLength(1);
+  expect((await realtimeEvents(page)).filter((event) => event.type === 'response.create')).toHaveLength(createsBeforeReplay);
+  expect(await liveExposureCount(page)).toBe(0);
+  await expect(page.locator('body')).toContainText('本次不会记为已听');
 
   await page.clock.fastForward(4_000);
   await expect.poll(() => talkRequests.length).toBe(2);
@@ -82,10 +92,20 @@ test('V1.0 播放门控：自动播放被浏览器拦截时，response.done 不�
   await expect(page.getByRole('button', { name: '按建议重说上一次句卡' })).toHaveCount(0);
   expect(await liveExposureCount(page)).toBe(0);
 
-  // onplaying 到达后门控解除：下一次 response.done 正常记 1 条 exposure。
+  // 重播成功（onplaying）发生在 response.done 之后：只解除后续门控，不回溯记本次 exposure。
+  const createsBeforeSuccess = (await realtimeEvents(page)).filter((event) => event.type === 'response.create').length;
   await page.evaluate(() => {
-    document.querySelector('audio')?.dispatchEvent(new Event('playing'));
+    HTMLAudioElement.prototype.play = function patchedPlay() {
+      Promise.resolve().then(() => this.dispatchEvent(new Event('playing')));
+      return Promise.resolve();
+    };
   });
+  await page.getByRole('button', { name: '重播声音' }).click();
+  await page.waitForTimeout(150);
+  expect(talkRequests).toHaveLength(3);
+  expect((await realtimeEvents(page)).filter((event) => event.type === 'response.create')).toHaveLength(createsBeforeSuccess);
+  expect(await liveExposureCount(page)).toBe(0);
+  // 下一次 response.done 正常记 1 条 exposure（不重复记）。
   await page.clock.fastForward(4_000);
   await expect.poll(() => talkRequests.length).toBe(4);
   await completeResponse(page, 'talk-after-playing', [sentence.en]);

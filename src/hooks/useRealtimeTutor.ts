@@ -285,6 +285,16 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     runtimeRef.current?.setLoopPaused(paused);
   }, []);
 
+  // iOS/Safari 可能在异步 ontrack 时拒绝 audio.play()；给出显式按钮，让用户手势再次尝试播放（不新建连接/不重发 response）。
+  const replayAudio = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.play().catch(() => {
+      playbackBlockedRef.current = true;
+      callbacksRef.current.onPlaybackBlocked();
+    });
+  }, []);
+
   const start = useCallback(async (settings: TutorSettings, planRequest: DailyPlanRequest, options?: { conversationMode?: boolean }) => {
     stop();
     // 对话模式（ADR 0043）：不自动逐句播放今日句卡；孩子转写后由 /api/talk 自由生成回应，
@@ -1138,6 +1148,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     setMicrophoneMuted,
     toggleCamera,
     requestIdentification,
+    replayAudio,
     speakText,
     setLoopPaused,
   };
