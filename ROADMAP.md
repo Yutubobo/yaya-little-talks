@@ -386,7 +386,7 @@
 - `TutorSettings.voiceOnlyMode`（默认 false；设置/备份持久化，旧备份无字段按 false）；设置页「实时媒体模式」→「纯语音模式（不启用摄像头）」。
 - 实时开始只请求 audio（无 video 约束、无视频轨/画面）；`cameraEnabled=false`、`voiceOnlyActive=true`；显示“纯语音模式（未启用摄像头）”“AI 正在听”；隐藏摄像头开关、禁用点选识物；自动识物因 cameraEnabled=false 不触发；其它活动/演示不受影响；音频仍走既有 WebRTC。
 - 实时中改动只保存、下一次生效；`stop()` 复位；关闭后下一次恢复 camera+audio；非纯语音媒体错误提示“可在家长设置开启纯语音模式后重试”；**未做自动 camera→audio 降级**。
-- 测试：`v1VoiceOnlyMode.spec.ts` **5**（audio-only 约束/无视频轨/UI/引导/识物禁用；刷新持久化+关闭恢复 audio+video；talk 3 次失败+120s 不自动抓拍；麦克风拒绝仅提示麦克风；实时中切换下次生效+stop 复位）；`realtimeHarness` 记录媒体约束；`backup.test` 增往返/类型拒绝；全量 **138**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；CI 待回填。
+- 测试：`v1VoiceOnlyMode.spec.ts` **5**（audio-only 约束/无视频轨/UI/引导/识物禁用；刷新持久化+关闭恢复 audio+video；talk 3 次失败+120s 不自动抓拍；麦克风拒绝仅提示麦克风；实时中切换下次生效+stop 复位）；`realtimeHarness` 记录媒体约束；`backup.test` 增往返/类型拒绝；全量 **138**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 代码 `7c1af52` / CI run 71 success。
 - **残余**：无自动摄像头失败降级；纯语音仅手动/下次会话生效；真实设备/真实百炼/HTTPS/平台限流/法务、C 模型服务迁移、guided_reading 整本 E2E、直接切换确认等仍在；**仍是未通过发布门禁的 RC**。
 
 ## 3. 仍然必须诚实说明的边界

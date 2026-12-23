@@ -125,7 +125,7 @@ npm run test:ui
 
 - Phase V1.0-B4 config 超时/自动重试关闭（2026-12-23）：ADR 0033 / `App.tsx` 4s `AbortController` + 500ms 后一次自动重试 + `configFailureReason` timeout/unreachable 文案 / `tests/v1StartupInteraction.spec.ts` 3 新（共 11）；`configured:false` 不重试；手动重检同策略；新请求/卸载 abort + seq 防旧回写；全量 **133** UI、Node 493、build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍为未通过发布门禁的 RC。
 
-- Phase V1.0-B4 手动纯语音模式（2026-12-23）：ADR 0034 / `TutorSettings.voiceOnlyMode` / `SettingsSheet` 实时媒体模式 / `useRealtimeTutor` audio-only 约束 + `voiceOnlyActive` / `LearningStage` 纯语音状态+引导 / `media.cameraErrorMessage` 纯语音麦克风分支 / `tests/realtimeHarness.ts` 媒体约束记录 / `tests/v1VoiceOnlyMode.spec.ts` 5；默认仍 camera+audio，手动开启后只请求麦克风、无视频轨/画面、识物与自动抓拍不可用；实时中改动下次生效；关闭后恢复 camera+audio；无自动 camera→audio 降级。全量 **138** UI、Node 493、build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 提交/CI 待回填。边界：真实设备/真机未验收；仍为未通过发布门禁的 RC。
+- Phase V1.0-B4 手动纯语音模式（2026-12-23）：ADR 0034 / `TutorSettings.voiceOnlyMode` / `SettingsSheet` 实时媒体模式 / `useRealtimeTutor` audio-only 约束 + `voiceOnlyActive` / `LearningStage` 纯语音状态+引导 / `media.cameraErrorMessage` 纯语音麦克风分支 / `tests/realtimeHarness.ts` 媒体约束记录 / `tests/v1VoiceOnlyMode.spec.ts` 5；默认仍 camera+audio，手动开启后只请求麦克风、无视频轨/画面、识物与自动抓拍不可用；实时中改动下次生效；关闭后恢复 camera+audio；无自动 camera→audio 降级。全量 **138** UI、Node 493、build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 代码 `7c1af52` / CI run 71 success。边界：真实设备/真机未验收；仍为未通过发布门禁的 RC。
 
 ## 仍是后续阶段（不假装完成）
 

@@ -506,7 +506,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - ADR [`0034-v1-b4-voice-only-mode.md`](docs/adr/0034-v1-b4-voice-only-mode.md)：`TutorSettings.voiceOnlyMode`（默认 false，随设置/备份保存；旧备份无字段按 false）；设置页「实时媒体模式」新增「纯语音模式（不启用摄像头）」。
 - 实时开始：只请求 audio 约束、不请求 video；不播放/不显示摄像头画面，`cameraEnabled=false`、`voiceOnlyActive=true`；音频仍走既有 WebRTC/`replaceTrack`；`LearningStage` 显示“纯语音模式（未启用摄像头）”“AI 正在听”，隐藏摄像头开关，禁用“点选识物”；自动抓拍因 cameraEnabled=false 不会触发；`toggleCamera` 无视频轨时 no-op。
 - 切换：实时中改动只保存，toast 明示“下一次实时学习生效（当前会话不变）”；`stop()` 复位 `voiceOnlyActive`；关闭纯语音后下一次恢复 camera+audio。错误提示（非纯语音）追加“可在家长设置开启纯语音模式后重试”；**未做自动 camera→audio 切换**。
-- 测试：`tests/realtimeHarness.ts` 记录 `requestedMediaConstraints` 并仅在请求 video 时生成视频轨；新增 `v1VoiceOnlyMode.spec.ts` **5** 项（只请求 audio/无 video 轨/UI/画面引导与识物禁用；刷新持久化+关闭后恢复 audio+video；talk 3 次失败+120s 窗口不自动抓拍；纯语音麦克风被拒只提示麦克风不提摄像头；实时中切换只下次生效+stop 复位恢复 audio+video）；全量 **138 pass**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）。
+- 测试：`tests/realtimeHarness.ts` 记录 `requestedMediaConstraints` 并仅在请求 video 时生成视频轨；新增 `v1VoiceOnlyMode.spec.ts` **5** 项（只请求 audio/无 video 轨/UI/画面引导与识物禁用；刷新持久化+关闭后恢复 audio+video；talk 3 次失败+120s 窗口不自动抓拍；纯语音麦克风被拒只提示麦克风不提摄像头；实时中切换只下次生效+stop 复位恢复 audio+video）；全量 **138 pass**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；CI [run 71](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51279358793) success（`7c1af52`）。
 - 边界：**手动设置**，默认仍 camera+audio；**无自动摄像头失败降级/自动提示切换**；纯语音中实时识物/自动抓拍/摄像头开关不可用（其它活动/演示不受影响）；纯语音仍需麦克风+家长授权、音频仍发百炼；设置仅下次会话生效；真实设备/D 验收仍未做。
 
 ## 功能使用说明

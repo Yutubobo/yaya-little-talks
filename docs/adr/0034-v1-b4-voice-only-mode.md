@@ -54,7 +54,7 @@
   5. 纯语音开始后，实时中取消勾选 → toast “下一次实时学习生效”，当前仍显示纯语音/无摄像头按钮；结束后重新开始 → 请求含 video、stream `['audio','video']`、恢复“AI 正在看”/关闭摄像头（`stop()` 复位 + 下一次生效）。
 - `backup.test.mjs`：settings fixture 加 `voiceOnlyMode:true`；非法类型 `'yes'` 被拒绝（Node 测试数不变）。
 - 既有测试：全量 **138 pass**（133 + 5；4.9m）；Node **493 pass**（settings 增字段、backup 校验兼容）；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）。
-- 独立复核：verifier35 首轮发现（D 记录旧数据/纯语音错误仍提摄像头/引导文案/文档计数）；已修上述文案、引导、D 记录与 138/751.90 计数并补 2 项 native 断言；提交/CI 待回填。
+- 独立复核：verifier35 首轮发现（D 记录旧数据/纯语音错误仍提摄像头/引导文案/文档计数）；已修上述文案、引导、D 记录与 138/751.90 计数并补 2 项 native 断言；代码 `7c1af52`，CI [run 71](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51279358793) success。
 
 ## 边界（不夸大）
 
