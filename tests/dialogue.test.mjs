@@ -93,7 +93,7 @@ test('talk only returns canonical English and Chinese from the current plan', as
   const handler = createHandler(getEnv, async (url, options) => {
     const payload = JSON.parse(options.body);
     assert.equal(String(url).includes('llm-dialogue-test.cn-beijing.maas.aliyuncs.com'), true);
-    assert.equal(payload.model, 'qwen3.8-omni-flash');
+    assert.equal(payload.model, 'qwen4-max');
     assert.deepEqual(payload.modalities, ['text']);
     assert.deepEqual(payload.response_format, { type: 'json_object' });
     assert.equal(JSON.parse(payload.messages[1].content).childUtterance, '苹果');

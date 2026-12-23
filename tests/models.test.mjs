@@ -26,7 +26,7 @@ async function loadModels(env) {
 test('shared models preserve defaults and region entries', async () => {
   const models = await loadModels({ PLANNER_MODEL: undefined, TALKER_MODEL: undefined });
   assert.equal(models.REALTIME_MODEL, `${models.VISION_MODEL}-realtime`);
-  assert.equal(models.TALKER_MODEL, models.VISION_MODEL);
+  assert.equal(models.TALKER_MODEL, models.PLANNER_MODEL);
   assert.equal(models.PLANNER_MODEL, 'qwen4-max');
   assert.equal(models.TTS_MODEL, 'qwen3-tts-flash');
   assert.deepEqual(Object.keys(models.REGIONS).sort(), ['ap-southeast-1', 'cn-beijing']);

@@ -593,6 +593,13 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 回归：`securityHardening.test` 第 10 项——`TRUST_PROXY=1` 时 `Host: yaya.example`/`Origin: https://yaya.example`/`X-Forwarded-Proto: https` 放行 200，`Origin: https://evil.example` 仍 403；Node **505**；build 不变 **760.12KB**。
 - 边界：仅在可信反代/隧道设 `TRUST_PROXY=1`，不要盲设或关闭 Origin 校验；它是临时真机验收辅助，不是产品部署；**手机已出现 403 已定位修复，但平板“没声音”与真实手机/平板麦克风/扬声器/摄像头/HTTPS 仍未验收**。记录 [`ADR 0041`](docs/adr/0041-v1-trust-proxy-same-origin.md)。
 
+### 61. 真机“没声音/让我想一想”排障：`TALKER_MODEL` 默认切 `qwen4-max`（ADR 0042，2026-12-23 晚）
+
+- 用户手机截图：孩子话语已被真实 ASR 转写（“宝贝：…”），但助手停在“让我想一想…”，无回答/声音。查清：实时回合是 `ASR → /api/talk 规划回答 → realtime.speakText`；旧默认 `qwen3.8-omni-flash` 的 `/api/talk` 实测 **15–20s**（贴 20s 超时），并非“百炼没连上”。
+- 修复：`shared/models.mjs` 的 `TALKER_MODEL` 默认改为 `PLANNER_MODEL`（`qwen4-max`）；仍可用 `TALKER_MODEL` 覆盖；接口/提示词/Schema/超时不变；`tests/models.test.mjs`、`tests/dialogue.test.mjs` 同步。实测 `/api/talk`：**3.38s/3.71s**（临时 5181）、**3.32s**（手机服务 5174）、实时循环 **1.47/2.69/3.82/5.44s**（旧 20.0s）。
+- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **505**，build 不变 **760.12KB**。
+- 边界：**不把 fake media 当真实设备通过**；真实手机刷新后能否听到朗读、平板没声音（音量/静音/iOS 路由/自动播放）仍需一次用户确认；`/api/talk` 1.5–5.4s 仍非瞬时；一次运行；真实设备/HTTPS/平台限流/法务仍 Gate 未验收。记录 [`ADR 0042`](docs/adr/0042-v1-talker-model-latency.md)。
+
 ## 功能使用说明
 
 ### 教材与课程包
@@ -683,7 +690,7 @@ npm run dev:https
 | `DASHSCOPE_WORKSPACE_ID` | 真实 AI 必需 | 无 | 百炼业务空间 ID，也用于构造百炼服务地址。 |
 | `DASHSCOPE_REGION` | 可选 | `cn-beijing` | 百炼地域；只支持 `cn-beijing`、`ap-southeast-1`。 |
 | `PLANNER_MODEL` | 可选 | `qwen4-max` | 覆盖规划层模型，对应 `shared/models.mjs` 的 `PLANNER_MODEL`。 |
-| `TALKER_MODEL` | 可选 | `qwen3.8-omni-flash` | 覆盖对话决策模型，对应 `TALKER_MODEL`；默认取 `VISION_MODEL`。 |
+| `TALKER_MODEL` | 可选 | `qwen4-max` | 覆盖对话决策模型，对应 `TALKER_MODEL`；默认取 `PLANNER_MODEL`（ADR 0042，旧默认 omni-flash `/api/talk` 达 15–20s）。 |
 | `EMBEDDING_MODEL` | 可选 | `text-embedding-v4` | 覆盖引导句向量兜底模型，对应 `shared/models.mjs` 的 `EMBEDDING_MODEL`；向量表维度由 `shared/guideVectors.json` 决定。 |
 | `APP_PASSPHRASE` | 可选（非回环 HOST 时必需） | 无 | 家庭接口访问口令，去除首尾空白后须为 12–256 个字符；配置后除 `/config`、`/admin` 外的接口要求 `X-App-Passphrase`。`HOST` 为非回环地址时必须设置，否则拒绝启动。 |
 | `RAG_SERVICE_URL` | 可选 | 无 | 配置后引导句检索走远程服务（`remote` 模式），POST 到 `${RAG_SERVICE_URL}/search`。 |
@@ -710,7 +717,7 @@ npm run dev:https
 | 常量 | 当前模型名 | 用途 |
 | --- | --- | --- |
 | `PLANNER_MODEL` | `qwen4-max` | 生成今日场景、复习句卡、新句和核心词。 |
-| `TALKER_MODEL` | `qwen3.8-omni-flash` | 根据当前计划句卡提议下一句英文和中文；教学阶段/动作 state 由确定性控制器保留，模型不能改阶段。 |
+| `TALKER_MODEL` | `qwen4-max`（默认同 `PLANNER_MODEL`） | 根据当前计划句卡提议下一句英文和中文；教学阶段/动作 state 由确定性控制器保留，模型不能改阶段。 |
 | `VISION_MODEL` | `qwen3.8-omni-flash` | 图片识物，也用于家长后台的声音方案分析。 |
 | `REALTIME_MODEL` | `qwen3.8-omni-flash-realtime` | WebRTC 实时语音、语音检测、转写和英文朗读；由 `${VISION_MODEL}-realtime` 派生。 |
 | `TTS_MODEL` | `qwen3-tts-flash` | `/api/speak` 独立点读语音合成。 |

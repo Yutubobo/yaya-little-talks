@@ -1,0 +1,47 @@
+{
+  "at": "2026-12-23T14:46:07.269Z",
+  "atNote": "actual first /api/talk request epoch in the automated run; run observed until ~14:48Z",
+  "mode": "real-model realtime automated self-test and talker-model latency fix",
+  "talkerModel": { "before": "qwen3.8-omni-flash", "after": "qwen4-max", "change": "shared/models.mjs TALKER_MODEL default = PLANNER_MODEL" },
+  "apiTalkLatencyMs": {
+    "beforeExactDomain": 20015,
+    "afterTempServer5181": [3382, 3705],
+    "afterPhoneService5174": 3320,
+    "afterRealtimeLoopThrough5173": [1467, 2692, 3819, 5441]
+  },
+  "automatedRealtimeTurn": {
+    "browser": "Playwright Chromium headless, fake media, fake audio capture WAV",
+    "fakeMicWav": "SAPI 'Apple' with 8s silence lead + 20s tail (local only, not committed)",
+    "activeStatus": "实时对话中",
+    "msToActiveStatus": 5459,
+    "talkRequests": 4,
+    "talkStatuses": [200, 200, 200, 200],
+    "assistantMessagesObserved": [
+      "嗨，我是芽芽！Hello! 你可以说中文，也可以说 English。指一指身边的东西，或者告诉我你想聊什么！",
+      "Time to eat.",
+      "Sit down.",
+      "More milk."
+    ],
+    "webrtcStatsAfter18s": {
+      "inboundAudioBytes": 99675,
+      "inboundAudioPackets": 144,
+      "inboundAudioEnergy": 0.20665982068641922,
+      "inboundSamplesDurationSec": 18.56,
+      "outboundAudioBytes": 30822,
+      "jitter": 0.002
+    },
+    "audioElement": { "paused": false, "currentTimeSec": 35.87, "readyState": 4, "tracks": [{ "enabled": true, "muted": false, "state": "live" }] },
+    "consoleErrors": 0,
+    "notRealDevice": true
+  },
+  "userRealDeviceObservations": {
+    "phone": "Pinggy HTTPS 页面打开；点开始曾 403（TRUST_PROXY=1 修复）；用户截图显示孩子话语已被转写为‘宝贝’消息（真实麦克风/ASR/实时连接工作），但回答长时间停在‘让我想一想…’，无声音；后定位 /api/talk 旧默认模型 15–20s，切 qwen4-max 后待刷新重试确认。",
+    "tablet": "用户报告没声音；是否进入实时对话中、音量/静音/iOS 音频路由未知，尚未定位，不记通过。"
+  },
+  "limitations": [
+    "fake media/headless; not real phone/tablet speaker/microphone acceptance",
+    "inbound audio bytes/energy prove model audio is transmitted in Chromium; real device audio output still requires user confirmation",
+    "one run; talker latency varies; 1.47–5.44s observed in loop, still worth monitoring",
+    "no claim that child fake-mic WAV was transcribed; user phone screenshot separately shows real ASR worked"
+  ]
+}
