@@ -44,9 +44,20 @@ test('Knowledge Analyst 规则模板：从概念图与课程来源生成可校�
   assert.ok(analysis.confidence > 0 && analysis.confidence <= 0.85);
   assert.deepEqual(validateKnowledgeAnalysis(analysis, graph), { ok: true, errors: [] });
 
-  // 别名与确定性：milk 解析到 word:milk；同一 nowMs 结果完全一致。
+  // 别名与确定性：milk 解析到 word:milk；同一 nowMs 的分析/脚本/AgentRun 完全一致。
   const again = runKnowledgeAgents(graph, { conceptId: 'milk', course, nowMs: NOW_MS });
-  assert.deepEqual(again, wordResult);
+  assert.deepEqual({ ...again, taskResults: undefined }, { ...wordResult, taskResults: undefined });
+  // C：统一 AgentResult 带 wall-clock startedAt/finishedAt/durationMs，不属于确定性输出；
+  // 其余（role/taskId/status/mode/output/attempts/fallback/validation/evidenceIds/sourceRefKeys）必须一致。
+  const deterministicResult = (item) => {
+    const { startedAt, finishedAt, durationMs, ...rest } = item;
+    assert.ok(!Number.isNaN(Date.parse(startedAt)));
+    assert.ok(!Number.isNaN(Date.parse(finishedAt)));
+    assert.ok(durationMs >= 0);
+    return rest;
+  };
+  assert.equal(again.taskResults.length, wordResult.taskResults.length);
+  assert.deepEqual(again.taskResults.map(deterministicResult), wordResult.taskResults.map(deterministicResult));
   // 只读：函数不修改输入图/课程，也不产生任何持久化对象。
   assert.equal(JSON.stringify({ graph, course }), benchmark, '分析过程不得改写概念图/课程');
 

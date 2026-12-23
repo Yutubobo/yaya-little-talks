@@ -64,6 +64,20 @@ test('家长设置的知识点解析：规则模板分析、先备、来源、�
   await expect(analysis).toContainText('yaya-voice-script-prompt-v1');
   await expect(analysis).toContainText('0ms');
 
+  // C：统一 Agent 职责登记 + 本会话任务诊断（仅内存摘要；不记原文、不落 localStorage）。
+  const diagnostics = settings.getByRole('region', { name: 'Agent 职责与任务诊断' });
+  await expect(diagnostics).toBeVisible();
+  await diagnostics.locator('.agent-role-registry summary').click();
+  await expect(diagnostics).toContainText('学习规划 Agent（逻辑职责）');
+  await expect(diagnostics).toContainText('可独立调用：是');
+  await expect(diagnostics).toContainText('可独立调用：否');
+  await expect(diagnostics).toContainText('不虚构自由协作');
+  await diagnostics.locator('.agent-task-log summary').click();
+  await expect(diagnostics).toContainText('本会话 Agent 任务');
+  await expect(diagnostics).toContainText('knowledge_analyst');
+  await expect(diagnostics).toContainText('voice_script');
+  await expect(diagnostics).toContainText('只记录摘要与关联 ID');
+
   // 切换共读页概念：显示直接先备与对应页来源。
   await picker.selectOption('reading:bathtub-safari:2');
   await expect(analysis).toHaveAttribute('data-concept-id', 'reading:bathtub-safari:2');

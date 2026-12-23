@@ -20,6 +20,7 @@ import { conceptById, type ConceptGraph, type LearningGoal } from '../lib/concep
 import { runKnowledgeAgents } from '../lib/knowledgeAgents';
 import type { LearningReport } from '../lib/learningReport';
 import { TextbookImportPanel } from './TextbookImportPanel';
+import { AGENT_ROLES, getAgentTaskLog } from '../lib/agentRuntime';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
   js: '纯 JS 关键词检索',
@@ -213,6 +214,35 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <div className="fixed-age-profile"><strong>{AGE_LABEL}</strong><small>不填出生日期时按 23 个月；填写后在阶段边界自动切换</small></div>
           </div>
           <label className="birth-date-field">出生日期（可选）<input type="date" value={settings.birthDate} max="9999-12-31" onChange={(event) => onBirthDate(event.target.value)} /></label>
+        </section>
+
+        <section className="settings-section agent-diagnostics-section" aria-label="Agent 职责与任务诊断">
+          <div className="setting-title-row"><div><h3>Agent 职责与任务诊断</h3><p>六类职责如实登记；只有 Knowledge Analyst / Voice Script 接入了统一任务运行时；Assessment / Learning Analyst 是可独立调用的纯函数服务，其余为 Orchestrator/实时辅导，不虚构自由协作</p></div></div>
+          <details className="agent-role-registry">
+            <summary>查看六类职责（{AGENT_ROLES.length}）</summary>
+            <ul>
+              {AGENT_ROLES.map((role) => (
+                <li key={role.role}>
+                  <strong>{role.title}</strong>
+                  <small> · {role.implementationLabel} · {role.usesModel === 'none' ? '无模型' : role.usesModel === 'constrained_choice' ? '模型仅选合法候选' : '实时模型'} · 可独立调用：{role.callableModule ? '是' : '否'} · 输出 {role.outputSchema}</small>
+                  <p>{role.boundary}</p>
+                </li>
+              ))}
+            </ul>
+          </details>
+          <details className="agent-task-log">
+            <summary>本会话 Agent 任务（{getAgentTaskLog().length}；仅内存，最多 80 条）</summary>
+            {getAgentTaskLog().length ? (
+              <ul>
+                {getAgentTaskLog().slice(-8).reverse().map((entry, index) => (
+                  <li key={`${entry.taskId}-${index}`}>
+                    <code>{entry.role}</code> · {entry.action} · {entry.status} · {entry.mode} · 尝试 {entry.attempts} · {entry.durationMs}ms · 证据 {entry.evidenceIds.length} · 来源 {entry.sourceRefCount}{entry.fallbackUsed ? ' · 已回退规则' : ''}{entry.errorCode ? ` · ${entry.errorCode}` : ''}
+                  </li>
+                ))}
+              </ul>
+            ) : <p>还没有任务记录；打开知识点解析/语音脚本后会显示摘要。</p>}
+            <p>只记录摘要与关联 ID（最多 80 条，仅本会话内存）；不记录儿童原文/转写/模型输出文本，不写入 localStorage，刷新后清空。</p>
+          </details>
         </section>
 
         <section className="settings-section">

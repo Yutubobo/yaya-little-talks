@@ -603,6 +603,12 @@ svg { flex-shrink: 0; }
 .report-block small { color: #7a857d; }
 .report-evidence-refs { margin: 8px 0; color: #5e6c62; font-size: 10px; line-height: 1.6; }
 .report-evidence-refs code { display: block; margin-top: 5px; padding: 7px 9px; overflow-wrap: anywhere; border-radius: 8px; background: rgba(66, 94, 80, .06); font-size: 9px; }
+.agent-diagnostics-section details { margin: 6px 0; color: #53645a; font-size: 10px; line-height: 1.65; }
+.agent-diagnostics-section summary { cursor: pointer; color: #425e50; font-weight: 700; }
+.agent-diagnostics-section ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 16px; }
+.agent-diagnostics-section li small { color: #6e7e73; }
+.agent-diagnostics-section li p { margin: 2px 0 0; color: #5e6c62; }
+.agent-diagnostics-section code { font-size: 9px; }
 .spin { animation: spin 1s linear infinite; }
 
 @keyframes spin { to { transform: rotate(360deg); } }

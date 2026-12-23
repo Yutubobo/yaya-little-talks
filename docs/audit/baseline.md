@@ -21,8 +21,8 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 736KB / 736.37KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
-- Node 测试：480 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 746KB / 745.77KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- Node 测试：485 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
 - Playwright：123 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
@@ -114,6 +114,8 @@ npm run test:ui
 - Phase V1.0-B3：ADR 0028 / `learningReport.ts` / `learningGoal.ts` / `teachingOrchestrator.ts` / `lessonPlan.ts` / `backup.ts` / `App.tsx` / `SettingsSheet.tsx` / tests（learningReport 3、learningGoal 1、backup parentGoal 1、v1LearningReport 2、v1LearningLoop 1 十步 E2E）；**AssessmentResult/LearningReport**（只读规则评估、7 天阶段事实、薄弱点、FSRS 复习建议、下一步、evidenceIds/caveat）；**家长学习目标**（`yaya-parent-goal-v1`，仅调自然顺序、不越过复习/月龄/模式、计划指纹包含目标、备份可选 parentGoal、清空学习保留/全清删除）；报告 `now` 用真实时间修复窗口排除新证据。Node 480、UI 115、build 733.28KB（733,282B，index-DcbQpr1r.js）。边界：无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、objectiveId 未改；报告不导出 PDF；十步 E2E 为本机模拟自动化；真实百炼/真机/公网未验收；B4/C/E/D/F 仍待。
 
 - Phase V1.0-B4（部分完成）：ADR 0029 / `App.tsx` / `styles.css` / `tests/v1StartupInteraction.spec.ts` 8（含导学中清空全部无额外 beforeunload/旧状态不复活阻断回归 + live/guided_reading CTA）；**启动配置状态机** `loading|ready|unconfigured|unreachable`（失败不假 configured:false/不误显已就绪；启动与配置检查横幅 role=alert/status + 重新检查 + 演示仍可用）；**startLive 防双击**（pending/inFlight/seq，可取消并立即释放锁，旧续体静默退出；修两个既有重复启动 ui 用例）；**start_now 下一步 CTA**（live/guided_words/guided_reading）；**beforeunload** 活跃课堂/导学/绘本/点图/启动中离开确认。Node 480、UI 123、build 736.37KB（736,373B，index-DfrZaoTC.js）。边界：**B4 部分完成**——按钮级结束/跳过/退导学·绘本·点图二次确认未做；实时仍默认 camera+audio 无纯语音降级；配置不自动重试；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真机未验收；C/E/D/F 仍待。
+
+- Phase V1.0-C（部分完成）：ADR 0030 / `docs/architecture/agent-responsibilities.md` / `agent-contracts.md` / `agentRuntime.ts` / `knowledgeAgents.ts` / `SettingsSheet.tsx` / `agentRuntime.test.mjs` 5 / `knowledgeAnalysis.spec.ts` 增诊断断言；六类职责如实登记（仅 knowledge_analyst/voice_script 可独立调用并产 AgentRun）；AgentTask/AgentResult/同步+异步运行时/预算超时/重试/校验/规则回退/内存诊断日志（≤80，无原文、不落盘）；`runKnowledgeAgents` 成功路径接入 `taskResults` 并保留旧 AgentRun；设置页「Agent 职责与任务诊断」；删除 validateAgentRun 不可达检查。Node 485、UI 123、build 745.77KB（745,769B，index-Me7wNE27.js）。边界：**C 部分完成**——只统一两个规则模块；Learning Planner 模型选择、Teaching Tutor 实时模型、Assessment/LearningReport 纯函数未统一迁移；异步 runtime 仅测试假执行器；无真实 LLM 分析/语音/模型评估、无跨会话日志/回放；D/E/F 仍待。
 
 ## 仍是后续阶段（不假装完成）
 

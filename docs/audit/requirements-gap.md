@@ -114,13 +114,15 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **V1.0 B4（2026-12-23，ADR 0029，部分完成）**：启动配置状态机（loading/ready/unconfigured/unreachable，失败不伪造 configured:false；页头不再误显百炼已就绪；启动与配置检查横幅 role=alert/status + 重新检查）；startLive 防双击/可取消（pending+inFlight+seq；结束/跳过/切模式/打开导学点图绘本/清空/导入取消并立即释放锁；旧续体不误报不重复）；start_now 下一步 CTA（live/guided_words/guided_reading）；beforeunload 页面离开保护。测试 `v1StartupInteraction.spec.ts` 8（含复核阻断：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；Node 480、UI 123、build 736.37KB（736,373B，index-DfrZaoTC.js）。边界：按钮级退出二次确认未做（仅 beforeunload，清空/导入取消启动移到确认后）；实时仍默认 camera+audio，无纯语音降级；配置不自动重试；真机未验收；C/E/D/F 仍待。
 
+**V1.0 C（2026-12-23，ADR 0030，部分完成）**：新增 `docs/architecture/agent-responsibilities.md` / `agent-contracts.md` 与 `agentRuntime.ts`：六类职责如实登记（仅 Knowledge Analyst / Voice Script 是可独立调用的规则模块并产出 AgentRun；Learning Planner 为 Orchestrator 服务；Teaching Tutor 为实时模型服务+状态机；Assessment/Learning Analyst 为纯规则服务）；AgentTask/AgentResult、同步/异步 runtime、预算超时/重试/校验/规则回退、内存诊断日志（≤80，无原文、不落 localStorage）；`runKnowledgeAgents` 成功路径接入 taskResults 并保留旧 AgentRun；设置页 Agent 职责与任务诊断；`agentRuntime.test.mjs` 5；Node 485、UI 123、build 745.77KB（745,769B，index-Me7wNE27.js）。边界：C 部分完成——Learning Planner/Teaching Tutor 的真实模型调用与 Assessment/LearningReport 纯函数未统一迁移；无真实 LLM 知识分析/语音脚本/模型评估；异步 runtime 仅测试假执行器；无跨会话日志/回放；真实百炼/真机/公网未验收；D/E/F 仍待。
+
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
 仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 480 通过；`npm run test:ui` 123 通过；构建通过（主 JS 约 736KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 当前本地结果：`npm test` 485 通过；`npm run test:ui` 123 通过；构建通过（主 JS 约 746KB + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 

@@ -16,6 +16,11 @@ import {
   type AgentRun,
 } from './agentContracts.ts';
 import { flattenCourseActivities } from './coursePackage.ts';
+import {
+  createAgentTask,
+  executeRuleAgentTaskSync,
+  type AgentResult,
+} from './agentRuntime.ts';
 
 export const KNOWLEDGE_ANALYSIS_SCHEMA_VERSION = 1 as const;
 export const VOICE_SCRIPT_SCHEMA_VERSION = 1 as const;
@@ -62,6 +67,8 @@ export interface KnowledgeAgentResult {
   analysis: KnowledgeAnalysis | null;
   voiceScripts: VoiceScript[];
   agentRuns: AgentRun[];
+  /** 统一 AgentTask/AgentResult 运行时结果（规则模板，无模型；与旧 AgentRun 并存）。 */
+  taskResults?: AgentResult[];
   error?: string;
 }
 
@@ -378,7 +385,46 @@ export function runKnowledgeAgents(graph: ConceptGraph, input: KnowledgeAgentInp
     nowMs,
     durationMs: 0,
   });
-  return { analysis, voiceScripts, agentRuns: [knowledgeRun, voiceRun] };
+  // C：两个可独立调用的规则模块统一走 agentRuntime 的任务协议（校验/预算/回退/内存诊断日志）；
+  // AgentRun 保留给既有 UI/测试，不改其 durationMs=0 约定（规则模板无模型调用耗时）。
+  const knowledgeTask = createAgentTask({
+    role: 'knowledge_analyst',
+    action: 'analyze_concept',
+    inputHash: knowledgeRun.inputHash,
+    inputSummary: `concept:${conceptId} · graph:${graph.version}`,
+    sourceRefKeys,
+    budgetMs: 100,
+    maxAttempts: 1,
+    allowModel: false,
+    nowMs,
+  });
+  const knowledgeTaskResult = executeRuleAgentTaskSync({
+    task: knowledgeTask,
+    input: null,
+    // 把真实规则生成放进 runtime 的计时/预算窗口，而不是只测“返回预计算对象”的包装耗时。
+    execute: () => buildKnowledgeAnalysis(graph, { conceptId, ...(input.course ? { course: input.course } : {}) }),
+    validate: (output) => validateKnowledgeAnalysis(output, graph),
+    validatorName: 'validateKnowledgeAnalysis',
+  });
+  const voiceTask = createAgentTask({
+    role: 'voice_script',
+    action: 'generate_voice_script',
+    inputHash: voiceRun.inputHash,
+    inputSummary: `analysis:${analysis.analysisId} · ${voiceScripts.length} segments`,
+    sourceRefKeys,
+    budgetMs: 100,
+    maxAttempts: 1,
+    allowModel: false,
+    nowMs,
+  });
+  const voiceTaskResult = executeRuleAgentTaskSync({
+    task: voiceTask,
+    input: null,
+    execute: () => buildVoiceScripts(analysis),
+    validate: (output) => validateVoiceScripts(output, analysis),
+    validatorName: 'validateVoiceScripts',
+  });
+  return { analysis, voiceScripts, agentRuns: [knowledgeRun, voiceRun], taskResults: [knowledgeTaskResult, voiceTaskResult] };
 }
 
 function validateSourceRef(value: unknown, path: string, errors: string[]): void {

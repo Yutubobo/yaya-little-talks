@@ -447,6 +447,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 测试：`tests/v1StartupInteraction.spec.ts` 8（不可达→重新检查成功；未配置诚实区分；同步双点仅 1 次 offer；start_now CTA 直达听词点图；导学中 reload 触发 beforeunload；**导学中清空全部不额外弹 beforeunload 且旧状态不复活**；live CTA；引导共读 CTA）；全量回归 Node **480**、UI **123**、build **736.37KB**（`index-DfrZaoTC.js` 736,373B）；CI [run 59](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51207846790) success（`1b08e67`）。
 - **边界/残余（B4 未完全完成）**：**结束学习/跳过/退出导学/退出绘本/退出点图的按钮级二次确认未做**（仍一键收尾并写 outcome；仅页面离开有 beforeunload）；**实时仍默认请求 camera+audio，未做纯语音降级**；配置不自动重试；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；C/E/D/F 仍待。
 
+### 45. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
+
+- 审计与文档：新增 [`agent-responsibilities.md`](docs/architecture/agent-responsibilities.md)（六类职责如实登记 + 现状/缺口/协作边界）与 [`agent-contracts.md`](docs/architecture/agent-contracts.md)（AgentTask/AgentResult/日志/校验/运行时语义）；ADR [`0030-v1-c-agent-runtime.md`](docs/adr/0030-v1-c-agent-runtime.md)。
+- **诚实结论**：六类逻辑职责 ≠ 六个自主 LLM Agent。可独立调用、独立校验的 Agent 模块只有 **Knowledge Analyst** 与 **Voice Script**（规则模板，0 次模型调用，保留旧 AgentRun）；Learning Planner 是 Orchestrator 服务（规则 + 受限模型选候选）；Teaching Tutor 是实时模型服务 + 课堂状态机；Assessment/Learning Analyst 是 B3 纯规则服务。没有自由协作/递归/投票/黑板/独立微服务。
+- 新增 [`agentRuntime.ts`](src/lib/agentRuntime.ts)：`AGENT_ROLES` 注册表；`AgentTask`（taskId/role/action/inputHash/evidenceIds/sourceRefKeys/budgetMs/maxAttempts/allowModel）；`AgentResult`（ok/fallback/error、rule/model/hybrid/service、output、attempts、durationMs、fallbackUsed、validation、errorCode）；同步规则 `executeRuleAgentTaskSync`（预算实测/校验/可选回退）；异步 `executeAgentTask`（预算硬超时 + AbortSignal、最多 3 次尝试、非法输出/超时/异常重试、规则回退且校验）；旧 `AgentRun` 保持不变。
+- **实际接入**：`runKnowledgeAgents` 成功路径把 Knowledge Analyst → Voice Script 包装为两个 AgentTask/AgentResult（`taskResults`，预算 100ms、maxAttempts 1、校验、来源键），同时保留旧 `agentRuns`；未知概念等错误路径保持原行为。Learning Planner 的 `/api/teaching/choose`（7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4 候选）、Teaching Tutor 实时通道与 Assessment/LearningReport 仍走各自既有实现，**未统一迁移**（已如实列边界）。
+- **诊断日志**：仅内存任务摘要（最多 80 条；taskId/role/action/状态/mode/尝试/耗时/回退/错误码/≤20 证据 ID/来源数量）；**不记录**儿童原文、转写、输入摘要、模型输出文本；不写 localStorage、不参与备份、刷新清空。设置页新增「Agent 职责与任务诊断」：六类职责（实现性质/是否可独立调用/模型/边界）+ 本会话最近 8 条任务摘要。
+- 测试：新增 `agentRuntime.test.mjs` 5（职责登记、任务规范化、同步运行时的成功/校验/回退/错误/预算/日志、异步成功/重试/超时/非法输出回退、知识/语音脚本集成）；`knowledgeAnalysis.spec.ts` 增加 Agent 诊断 UI 断言且仍不写敏感 localStorage。**Node 485、UI 123、build 745.77KB（index-Me7wNE27.js 745,769B）**。
+- 边界：仅两个规则模块接入统一 runtime；四个逻辑职责未改成统一 AgentTask（其中两个是纯确定性服务，两个保留既有超时/回退）；无真实 LLM 分析/语音脚本/模型评估；异步 runtime 仅由测试假执行器覆盖，真实模型超时/重试仍以既有服务为准；无跨会话日志/回放；教学状态机未改；真机/真实百炼/安全隐私/发布文档仍待。
+
 ## 功能使用说明
 
 ### 教材与课程包

@@ -90,6 +90,5 @@ export function validateAgentRun(input: unknown): { ok: boolean; errors: string[
   if (run.confidence !== null && (typeof run.confidence !== 'number' || run.confidence < 0 || run.confidence > 1)) errors.push('confidence 越界');
   if (typeof run.startedAt !== 'string' || Number.isNaN(Date.parse(run.startedAt))) errors.push('startedAt 无效');
   if (typeof run.durationMs !== 'number' || run.durationMs < 0) errors.push('durationMs 无效');
-  if (run.agentRunId && run.inputHash && run.startedAt === '') errors.push('agentRunId 无效');
   return { ok: errors.length === 0, errors };
 }
