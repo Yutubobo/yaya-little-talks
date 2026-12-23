@@ -25,7 +25,7 @@
   - `response.done` 后回到 waiting 状态，不自动接下一句；保留静音/摄像头关闭/结束/超时/识物等原有端点；不把 chat 回答当句卡曝光（`sentenceId=null`），旧 cards 模式 FSRS 仍照旧。
   - 句卡仍由 `/api/plan` 生成并显示为“今日句卡”，作为今日目标/参考；不再自动循环。
 - 前端仅在 `config.liveMode === 'chat'` 时开启对话模式；`/api/talk` 的旧 `runTalkTurn`、校验、提示词、句卡对齐完全保留给 cards 模式。
-- 测试：新增 `tests/v1ConversationMode.spec.ts`（启动 1.2s 无 `/api/talk`、无 `response.create`；断言 `turn_detection.create_response === false`；两轮孩子 apple/banana 都带 `conversation:true`，回答自由、历史含上一轮助手，4.5s 后不再自动 talk）；`tests/dialogue.test.mjs` +3（自由回答非句卡、非法输出 fallback、超长/过复杂输出在截断前拒绝 fallback）；Node **509**、Playwright **148**、build **760.99KB**（`index-COeKPsO7.js` 760,986B）。
+- 测试：新增 `tests/v1ConversationMode.spec.ts`（启动 1.2s 无 `/api/talk`、无 `response.create`；断言 `turn_detection.create_response === false`；两轮孩子 apple/banana 都带 `conversation:true`，回答自由、历史含上一轮助手，4.5s 后不再自动 talk）；`tests/dialogue.test.mjs` +3（自由回答非句卡、非法输出 fallback、超长/过复杂输出在截断前拒绝 fallback）；Node **509**、Playwright **149**、build **761.40KB**（`index-1iWZawu6.js` 761,400B）。
 
 ## 真实模型自测（一次运行，非真机）
 

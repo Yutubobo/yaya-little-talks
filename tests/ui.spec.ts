@@ -332,6 +332,32 @@ test('a single brief focus flicker still auto-locks quickly; closing the camera 
   await expect(page.getByText('摄像头已关闭')).toBeVisible();
 });
 
+test('an unclear identification retries automatically once after re-locking', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-04T10:00:00.000Z') });
+  let identifyCalls = 0;
+  const { identifyRequests } = await installRealtimeHarness(page, async (route, request, index) => {
+    identifyCalls += 1;
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify(identifyResponse(request, index === 1
+        ? { status: 'unclear', message: '我还看不清，请靠近一点。' }
+        : { status: 'ok', chinese: '苹果', english: 'apple', example: 'I eat an apple.', exampleChinese: '我吃一个苹果。' })),
+    });
+  });
+  await startRealtime(page);
+  await page.locator('.learning-stage').click({ position: { x: 180, y: 160 } });
+  await page.clock.runFor(800);
+  await expect.poll(() => identifyRequests.length).toBe(1);
+  // 首次 unclear 返回后，等 900ms 再重新采样并约 0.7s 锁定 → 第二次识别。
+  await page.clock.runFor(1_700);
+  await expect.poll(() => identifyRequests.length).toBe(2);
+  expect(identifyCalls).toBe(2);
+  await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
+  await completeResponse(page, 'retry-apple-teaching', ['这是苹果，apple。']);
+  await page.clock.runFor(3_000);
+  expect(identifyRequests).toHaveLength(2);
+});
+
 test('child and admin pages provide two-way navigation', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('link', { name: '打开调试后台' }).click();

@@ -46,9 +46,19 @@ export function LearningStage({
   const [focusProgress, setFocusProgress] = useState(0);
   const [focusMoving, setFocusMoving] = useState(false);
   const consumedPointRef = useRef<Point | null>(null);
+  const retryCountRef = useRef(0);
+  const wasIdentifyingRef = useRef(false);
+  const retryTimerRef = useRef<number | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   useEffect(() => {
     consumedPointRef.current = null;
+    retryCountRef.current = 0;
+    wasIdentifyingRef.current = false;
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current);
+      retryTimerRef.current = null;
+    }
     setFocusProgress(0);
     setFocusMoving(false);
   }, [point]);
@@ -57,9 +67,30 @@ export function LearningStage({
     if (!point || !liveActive || !cameraEnabled) return;
     if (identifying) {
       consumedPointRef.current = point;
+      wasIdentifyingRef.current = true;
       return;
     }
-    if (consumedPointRef.current === point) return;
+    if (consumedPointRef.current === point) {
+      // 识别失败/unclear 后自动重试一次（不改变成功路径：成功后 App 会 setPoint(null)）。
+      if (wasIdentifyingRef.current && retryCountRef.current < 1) {
+        wasIdentifyingRef.current = false;
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null;
+          if (consumedPointRef.current === point) {
+            retryCountRef.current += 1;
+            consumedPointRef.current = null;
+            setRetryTick((value) => value + 1);
+          }
+        }, 900);
+        return () => {
+          if (retryTimerRef.current !== null) {
+            window.clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = null;
+          }
+        };
+      }
+      return;
+    }
     let previous: Uint8ClampedArray | null = null;
     let samples: FocusMotionSample[] = [];
     let stopped = false;
@@ -100,7 +131,7 @@ export function LearningStage({
       stopped = true;
       if (timer !== null) window.clearInterval(timer);
     };
-  }, [cameraEnabled, identifying, liveActive, onStablePoint, point, videoRef]);
+  }, [cameraEnabled, identifying, liveActive, onStablePoint, point, retryTick, videoRef]);
 
   const focusBox = point ? pointFocusBox(point) : null;
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {

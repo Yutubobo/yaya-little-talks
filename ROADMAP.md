@@ -416,25 +416,25 @@
 - `confirmLeaveActiveActivity(nextLabel)`：有 active decision 时切另一活动/模式先原生 `window.confirm('确认结束当前活动并切换到…？当前活动将记为未完成；已产生的学习记录保留。')`；dismiss 无副作用；accept 走原 interrupted。覆盖实时→听词点图/跟芽芽上课/演示/从设置开绘本；`startLive`、`selectDemoObject` 加 guard；`changeMode` 同模式不弹。
 - verifier35 阻断修复：`changeMode` 确认后原先只清导学，**绘本引导共读→演示仍留绘本**；已同时 `setBookSession(null)`、`setPointGameOpen(false)`、`realtime.setLoopPaused(false)`；`startReadyPlanStep` live 分支先确认再 setMode（`switchConfirmed` 防双弹框）。
 - 再补：`BookReader.onGuidedExit` 可返回 boolean，App `requestEndGuidedReading` 确认后才从引导共读切自由翻读（dismiss 保持引导/无 outcome）；`v1ExitConfirmation` 第 6 项 native（共 **13**）。
-- 测试：`v1ExitConfirmation` 新增 **6** 项 native（共 **13**，含绘本→演示、引导→自由）→ 全量 **148 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；**自由翻读→引导共读无 active decision 不弹；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层**；真机未验收；verifier35 终核“可提交”；代码 `674deff` / CI run 81 success。
+- 测试：`v1ExitConfirmation` 新增 **6** 项 native（共 **13**，含绘本→演示、引导→自由）→ 全量 **147 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；**自由翻读→引导共读无 active decision 不弹；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层**；真机未验收；verifier35 终核“可提交”；代码 `674deff` / CI run 81 success。
 
 ### BC. C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（ADR 0037，2026-12-23）
 
 - 新增 `src/lib/analystAgents.ts`：`runAssessmentAnalyst`（`assessment` / `build_assessment_result`）与 `runLearningAnalyst`（assessment → `learning_analyst` / `build_learning_report`），走 `executeRuleAgentTaskSync`（预算、校验、规则回退、内存日志；无模型/无网络/无持久化/只读）；输出分别与 `buildAssessmentResult` / `buildLearningReport` 完全一致。
 - App `learningReport` memo 改走 `runLearningAnalyst(...).report`；设置诊断/`AGENT_ROLES` 更新为 4 个规则模块/服务已接入；报告任务摘要进入 80 条环形日志（最近 8 条可见，可能被后续任务挤出）。
-- 测试：`tests/analystAgents.test.mjs` 4（Node 497）；Playwright 148；build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；useMemo 渲染期记日志可能重复；verifier35 终核可提交；代码 `d9656ad` / CI run 83 success。
+- 测试：`tests/analystAgents.test.mjs` 4（Node 497）；Playwright 147；build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；useMemo 渲染期记日志可能重复；verifier35 终核可提交；代码 `d9656ad` / CI run 83 success。
 
 ### BD. C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（ADR 0038，2026-12-23）
 
 - 新增 `src/lib/plannerAgent.ts` `runPlannerTeachingChoice`：把 `/api/teaching/choose` 包装为 `learning_planner`/`choose_teaching_decision` hybrid 任务（`allowModel:true`、预算 timeout+500、单次尝试、候选白名单/所选 decision 一致校验、runtime 规则 c1 回退），`execute` 仍调既有 `chooseTeachingDecision` 并把 runtime AbortSignal 传入；`teachingChoice.ts` 加可选 `signal`、导出 `fallbackTeachingChoice`。
 - App `chooseDecisionFor` 与 `replanChoice` 模型分支接入；候选≤1/未配置/缺上下文短路保持原样；服务端/prompt/候选/回退语义未改。
 - 语义：成功（含内部超时/网络/非法响应回退 c1）→ taskResult ok/hybrid/fallbackUsed false，回退原因留在 selection；只有 runtime 级失败才 fallback/rule/fallbackUsed true。
-- 测试：`tests/plannerAgent.test.mjs` 5（Node 502；含 runtime 1s 预算 fallback 用例）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 148；build **759.83KB**（`index-3seLqEhr.js` 759,829B）；**Teaching Tutor 实时模型仍未迁移**；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。
+- 测试：`tests/plannerAgent.test.mjs` 5（Node 502；含 runtime 1s 预算 fallback 用例）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 147；build **759.83KB**（`index-3seLqEhr.js` 759,829B）；**Teaching Tutor 实时模型仍未迁移**；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。
 
 ### BE. 本机导入大小上限：课程包 2MB / 备份 16MB（ADR 0039，2026-12-23）
 
 - `coursePackage.ts` 新增 `COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`；App 课程包导入前检查 `file.size`，`parseCoursePackage` 也拒绝超限字符串；`backup.ts` 新增 `BACKUP_IMPORT_MAX_BYTES=16MB`/`isBackupImportTooLarge`，备份导入在确认/读文件/停止课堂前拒绝超限文件；超限只 toast、不改状态。
-- 测试：coursePackage UI 既有流程+parse 断言、backup helper 新 1 项（Node **503**）；全量 Playwright 148（5.3m）；build **760.99KB**（`index-COeKPsO7.js` 760,986B）；`coursePackage.spec` 定向 pass。
+- 测试：coursePackage UI 既有流程+parse 断言、backup helper 新 1 项（Node **503**）；全量 Playwright 147（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；`coursePackage.spec` 定向 pass。
 - 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全；PDF 压缩炸弹/深层 JSON 未解决；备份上限未加 UI E2E；无服务端/存储变化；待独立复核/提交/CI。
 
 ### BF. 依赖与供应链只读审计（2026-12-23）
@@ -445,7 +445,7 @@
 ### BG. 修复 `npm run dev:https` 自签证书未 await（ADR 0040，2026-12-23）
 
 - `selfsigned@5.5.0` 的 `generate()` 是异步 Promise；server 旧代码同步取 `pems.private` → undefined，导致 `--https` 进程启动但 TLS 握手失败。已改为 `await`。
-- 测试：`securityHardening.test` 新增 1 项（spawn `--https`；`https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.99KB**；全量 UI 147 + Node 504 CI run 92 success；自签仍仅 localhost/127 开发，不替代受信任 HTTPS/手机；verifier35 终核可提交；代码 `0e4caa3` / CI run 92 success。
+- 测试：`securityHardening.test` 新增 1 项（spawn `--https`；`https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B）；全量 UI 147 + Node 504 CI run 92 success；自签仍仅 localhost/127 开发，不替代受信任 HTTPS/手机；verifier35 终核可提交；代码 `0e4caa3` / CI run 92 success。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -467,7 +467,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 760.99KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 761.40KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
