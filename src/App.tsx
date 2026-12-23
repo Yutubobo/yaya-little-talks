@@ -1724,6 +1724,18 @@ export default function App() {
     if (soundSafetyEnabled && realtime.active) showToast('声音守护已开启，正在本机分析当前麦克风。');
     if (!soundSafetyEnabled) showToast('声音守护已关闭；已有的本机安全记录仍保留。');
   };
+  const updateVoiceOnlyMode = (voiceOnlyMode: boolean) => {
+    setSettings((current) => ({ ...current, voiceOnlyMode }));
+    if (realtime.active || starting) {
+      showToast(voiceOnlyMode
+        ? '纯语音模式已保存；将在下一次实时学习生效（当前会话不变）。'
+        : '摄像头+麦克风模式已保存；将在下一次实时学习生效（当前会话不变）。');
+      return;
+    }
+    showToast(voiceOnlyMode
+      ? '已开启纯语音模式：下次开始实时对话只请求麦克风，不启用摄像头。'
+      : '已关闭纯语音模式：下次开始实时对话会请求摄像头和麦克风。');
+  };
   const updateParentConsent = (accepted: boolean) => {
     setParentConsent(accepted);
     saveParentConsent(accepted);
@@ -2331,6 +2343,7 @@ export default function App() {
                 videoRef={realtime.videoRef}
                 liveActive={liveVisible}
                 cameraEnabled={realtime.cameraEnabled}
+                voiceOnly={realtime.voiceOnlyActive}
                 identifying={identifying}
                 point={point}
                 bbox={bbox}
@@ -2346,7 +2359,7 @@ export default function App() {
                   <span>{primaryLabel}</span>
                   {realtime.active && !realtime.muted && <span className="listening-waves"><i /><i /><i /></span>}
                 </button>
-                <button type="button" className="identify-button" onClick={identify} disabled={mode === 'live' && !realtime.active}>
+                <button type="button" className="identify-button" onClick={identify} disabled={mode === 'live' && (!realtime.active || realtime.voiceOnlyActive)} title={mode === 'live' && realtime.voiceOnlyActive ? '纯语音模式未启用摄像头，不能识物' : undefined}>
                   {identifying ? <LoaderCircle className="spin" size={22} /> : <ScanLine size={22} />}
                   <span>{identifying ? '重新识物' : mode === 'live' ? '点选识物' : '这是什么？'}</span>
                 </button>
@@ -2363,7 +2376,7 @@ export default function App() {
                   </>
                 )}
               </div>
-              <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
+              <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : realtime.voiceOnlyActive ? '纯语音模式：本次实时对话只用麦克风，不请求/不显示摄像头；自动抓拍与点选识物不可用。可在家长设置关闭纯语音模式后重新开始。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
             </>
           )}
         </section>
@@ -2524,6 +2537,7 @@ export default function App() {
         soundSafetyMonitoring={audioSafetyAgent.monitoring}
         safetyEvents={safetyLog.events}
         onSoundSafety={updateSoundSafety}
+        onVoiceOnlyMode={updateVoiceOnlyMode}
         onActivateCourse={activateCoursePackage}
         onImportCourse={(file) => void importCourseFile(file)}
         onImportTextbook={importTextbookPackage}

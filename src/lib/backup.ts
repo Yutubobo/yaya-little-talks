@@ -201,6 +201,9 @@ function validateSettings(value: unknown): void {
   if (Object.prototype.hasOwnProperty.call(settings, 'soundSafetyEnabled') && typeof settings.soundSafetyEnabled !== 'boolean') {
     throw new Error('备份字段 settings.soundSafetyEnabled 类型错误，应为布尔值。');
   }
+  if (Object.prototype.hasOwnProperty.call(settings, 'voiceOnlyMode') && typeof settings.voiceOnlyMode !== 'boolean') {
+    throw new Error('备份字段 settings.voiceOnlyMode 类型错误，应为布尔值。');
+  }
   if (!Object.prototype.hasOwnProperty.call(settings, 'persona')) return;
   const persona = objectValue(settings.persona);
   if (!persona) throw new Error('备份字段 settings.persona 类型错误，应为对象。');

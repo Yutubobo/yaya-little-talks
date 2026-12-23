@@ -9,6 +9,7 @@ interface LearningStageProps {
   videoRef: RefObject<HTMLVideoElement | null>;
   liveActive: boolean;
   cameraEnabled: boolean;
+  voiceOnly: boolean;
   identifying: boolean;
   point: Point | null;
   bbox: BoundingBox | null;
@@ -23,6 +24,7 @@ export function LearningStage({
   videoRef,
   liveActive,
   cameraEnabled,
+  voiceOnly,
   identifying,
   point,
   bbox,
@@ -100,20 +102,23 @@ export function LearningStage({
     <div
       className={`learning-stage ${liveActive ? 'has-live-video' : ''}`}
       onPointerDown={handlePointerDown}
-      aria-label={liveActive ? '实时摄像头画面，点选要识别的物品' : '英语学习示例场景'}
+      aria-label={liveActive ? (voiceOnly ? '实时语音模式，未启用摄像头' : '实时摄像头画面，点选要识别的物品') : '英语学习示例场景'}
     >
-      <video ref={videoRef} className="camera-preview" muted playsInline autoPlay aria-label="后置摄像头预览" />
+      <video ref={videoRef} className="camera-preview" muted playsInline autoPlay aria-label={voiceOnly ? '纯语音模式不显示摄像头画面' : '后置摄像头预览'} />
       {!liveActive && <DemoScene onSelect={onDemoSelect} />}
-      {liveActive && !cameraEnabled && (
+      {liveActive && voiceOnly && (
+        <div className="camera-off-state"><CameraOff size={34} /><span>纯语音模式（未启用摄像头）</span></div>
+      )}
+      {liveActive && !voiceOnly && !cameraEnabled && (
         <div className="camera-off-state"><CameraOff size={34} /><span>摄像头已关闭</span></div>
       )}
 
       <div className="stage-topbar">
         <span className={`stage-badge ${liveActive ? 'is-live' : ''}`}>
           <Sparkles size={14} />
-          {liveActive ? 'AI 正在看' : '互动学习示例'}
+          {liveActive ? (voiceOnly ? 'AI 正在听' : 'AI 正在看') : '互动学习示例'}
         </span>
-        {liveActive && (
+        {liveActive && !voiceOnly && (
           <button type="button" className="stage-icon-button" onClick={onToggleCamera} aria-label={cameraEnabled ? '关闭摄像头' : '打开摄像头'}>
             {cameraEnabled ? <Camera size={20} /> : <CameraOff size={20} />}
           </button>
@@ -146,8 +151,8 @@ export function LearningStage({
         </div>
       )}
       <div className="stage-guide">
-        <Hand size={18} />
-        <span>{liveActive ? '点一下物品，稳住约 1 秒自动识别' : '小手指一指，新单词就出现啦'}</span>
+        {liveActive && voiceOnly ? <CameraOff size={18} /> : <Hand size={18} />}
+        <span>{liveActive ? (voiceOnly ? '纯语音模式：只用麦克风，不启用摄像头' : '点一下物品，稳住约 1 秒自动识别') : '小手指一指，新单词就出现啦'}</span>
       </div>
     </div>
   );

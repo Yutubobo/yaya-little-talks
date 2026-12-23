@@ -30,6 +30,7 @@ export interface TutorSettings {
   weeklyThemes: string[];
   participationSignal: boolean;
   soundSafetyEnabled: boolean;
+  voiceOnlyMode: boolean;
   persona: TutorPersona;
 }
 

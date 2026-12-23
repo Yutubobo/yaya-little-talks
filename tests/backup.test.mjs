@@ -50,6 +50,7 @@ const settings = {
   ageBand: '3-4',
   birthDate: '2024-10-01',
   weeklyThemes: ['绘本'],
+  voiceOnlyMode: true,
   persona: {
     schemaVersion: 1,
     id: 'yaya-bilingual-teacher',
@@ -240,6 +241,7 @@ test('every invalid field type is rejected before any storage write', () => {
     (backup) => { backup.exportedAt = 'not-a-date'; },
     (backup) => { backup.settings = 'settings'; },
     (backup) => { backup.settings.sessionMinutes = '8'; },
+    (backup) => { backup.settings.voiceOnlyMode = 'yes'; },
     (backup) => { backup.learningProfile.cards = {}; },
     (backup) => { backup.dailyPlan.plans = 'plans'; },
     (backup) => { backup.curriculum = []; },

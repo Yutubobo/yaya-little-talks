@@ -104,6 +104,7 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
       fakeChannel: TestChannel;
       fakeChannels: TestChannel[];
       mediaStreams: MediaStream[];
+      requestedMediaConstraints: Array<Record<string, unknown>>;
       pendingMedia: Array<() => void>;
       pendingRemoteDescriptions: Array<() => void>;
       realtimeIceListeners: number;
@@ -118,6 +119,7 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
     testWindow.realtimeTransceivers = [];
     testWindow.fakeChannels = [];
     testWindow.mediaStreams = [];
+    testWindow.requestedMediaConstraints = [];
     testWindow.pendingMedia = [];
     testWindow.pendingRemoteDescriptions = [];
     testWindow.realtimeIceListeners = 0;
@@ -125,14 +127,18 @@ export async function installRealtimeHarness(page: Page, onIdentify?: IdentifyHa
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
-        getUserMedia: () => new Promise<MediaStream>((resolve) => {
+        getUserMedia: (constraints?: MediaStreamConstraints) => new Promise<MediaStream>((resolve) => {
+          testWindow.requestedMediaConstraints.push((constraints ?? {}) as Record<string, unknown>);
           const grant = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = 640;
-            canvas.height = 480;
-            const stream = canvas.captureStream(1);
+            const stream = new MediaStream();
             const audioContext = new AudioContext();
             stream.addTrack(audioContext.createMediaStreamDestination().stream.getAudioTracks()[0]);
+            if (constraints?.video) {
+              const canvas = document.createElement('canvas');
+              canvas.width = 640;
+              canvas.height = 480;
+              canvas.captureStream(1).getVideoTracks().forEach((track) => stream.addTrack(track));
+            }
             testWindow.mediaStreams.push(stream);
             resolve(stream);
           };

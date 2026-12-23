@@ -61,6 +61,7 @@ function sanitizeSettings(value: unknown, version?: number): TutorSettings {
     weeklyThemes: Array.isArray(raw.weeklyThemes) ? raw.weeklyThemes.map((theme) => cleanText(theme, 40)).filter(Boolean).slice(0, 3) : [],
     participationSignal: raw.participationSignal === true,
     soundSafetyEnabled: raw.soundSafetyEnabled === true,
+    voiceOnlyMode: raw.voiceOnlyMode === true,
     persona: sanitizePersona(raw.persona, version),
   };
 }

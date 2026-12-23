@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0033 后主 JS 约 748KB / **748.46KB**，`index-CvJreNCU.js` 748,460B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0034 后主 JS 约 752KB / **751.90KB**，`index-BKkn1yTx.js` 751,904B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
 - Node 测试：493 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：**133** 个通过，0 失败（ADR 0033 后新增 config 超时/自动重试 3；含此前 `v1ExitConfirmation` 7 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
+- Playwright：**138** 个通过，0 失败（ADR 0034 后新增纯语音 5；含此前 config 超时/重试 3、`v1ExitConfirmation` 7 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -124,6 +124,8 @@ npm run test:ui
 - Phase V1.0-B4/E 退出确认关闭（2026-12-23）：ADR 0032 / `App.tsx` 7 个 `request*` 包装 / `GuidedLesson`·`GuidedBookReader`·`BookReader`·`ListenAndPoint` 可选 `onRequestClose` / `tests/fixtures.ts` / `tests/v1ExitConfirmation.spec.ts` 7；实时结束跳过、导学退出跳过、绘本退出跳过、听词点图退出均有原生二次确认（取消无副作用，确认后原 outcome 语义）；正常完成/自动 wrapping 不弹；既有 25 定向 + 全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。边界：从当前活动直接切另一活动入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实设备/百炼/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍为未通过发布门禁的 RC。
 
 - Phase V1.0-B4 config 超时/自动重试关闭（2026-12-23）：ADR 0033 / `App.tsx` 4s `AbortController` + 500ms 后一次自动重试 + `configFailureReason` timeout/unreachable 文案 / `tests/v1StartupInteraction.spec.ts` 3 新（共 11）；`configured:false` 不重试；手动重检同策略；新请求/卸载 abort + seq 防旧回写；全量 **133** UI、Node 493、build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍为未通过发布门禁的 RC。
+
+- Phase V1.0-B4 手动纯语音模式（2026-12-23）：ADR 0034 / `TutorSettings.voiceOnlyMode` / `SettingsSheet` 实时媒体模式 / `useRealtimeTutor` audio-only 约束 + `voiceOnlyActive` / `LearningStage` 纯语音状态+引导 / `media.cameraErrorMessage` 纯语音麦克风分支 / `tests/realtimeHarness.ts` 媒体约束记录 / `tests/v1VoiceOnlyMode.spec.ts` 5；默认仍 camera+audio，手动开启后只请求麦克风、无视频轨/画面、识物与自动抓拍不可用；实时中改动下次生效；关闭后恢复 camera+audio；无自动 camera→audio 降级。全量 **138** UI、Node 493、build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 提交/CI 待回填。边界：真实设备/真机未验收；仍为未通过发布门禁的 RC。
 
 ## 仍是后续阶段（不假装完成）
 

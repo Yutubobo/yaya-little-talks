@@ -102,6 +102,7 @@ interface SettingsSheetProps {
   soundSafetyMonitoring: boolean;
   safetyEvents: readonly SafetyEvent[];
   onSoundSafety: (enabled: boolean) => void;
+  onVoiceOnlyMode: (enabled: boolean) => void;
   onActivateCourse: (id: string) => void;
   onImportCourse: (file: File) => void;
   onImportTextbook: (packageValue: CoursePackage) => boolean;
@@ -115,7 +116,7 @@ interface SettingsSheetProps {
   onPreview: () => void;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, learningReport, goals, selectedGoalId, applicableGoalIds, actionableGoalIds, onSelectGoal, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, learningReport, goals, selectedGoalId, applicableGoalIds, actionableGoalIds, onSelectGoal, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onVoiceOnlyMode, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -634,6 +635,17 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           <label className="consent-row">
             <input type="checkbox" checked={settings.participationSignal} onChange={(event) => onParticipationSignal(event.target.checked)} />
             <span><strong>播放后 4 秒内孩子有发声时，把这次播放的复习间隔排得更长</strong><p>这是参与信号，只表示孩子有出声，不代表说得对或掌握；关闭时所有完整播放的节奏完全一致。</p></span>
+          </label>
+        </section>
+
+        <section className="settings-section" aria-label="实时媒体模式">
+          <div className="setting-title-row"><div><h3>实时媒体模式</h3><p>实时学习默认请求摄像头和麦克风；也可以只用麦克风</p></div></div>
+          <label className="consent-row">
+            <input type="checkbox" checked={settings.voiceOnlyMode} onChange={(event) => onVoiceOnlyMode(event.target.checked)} />
+            <span>
+              <strong>纯语音模式（不启用摄像头）</strong>
+              <p>开启后，下次开始实时对话只请求麦克风，不请求摄像头、不显示或发送视频画面；自动抓拍与“点选识物”在实时中不可用，仍可正常实时对话、跟芽芽上课、听词点图与绘本共读。关闭后下次实时恢复摄像头+麦克风。该选项不替代家长授权；设置只保存在本机，随备份保存。</p>
+            </span>
           </label>
         </section>
 

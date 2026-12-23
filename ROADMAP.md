@@ -346,7 +346,7 @@
 
 - ADR 0029：`configStatus=loading|ready|unconfigured|unreachable` + `refreshConfig` 序号防过期；`/api/config` 失败不再假 configured:false；页头状态诚实；新增“启动与配置检查”横幅（不可达/未配置区分 + 重新检查 + 演示仍可用）；`startLive` wrapper/`liveStartSeqRef` 防双击，可被结束/跳过/切模式/打开其它活动/清空/导入取消并立即释放锁（修曾致两个重复启动 ui 用例失败）；`nextLessonPlan` 首个 `start_now` 增加“开始下一步”CTA（live/guided_words/guided_reading）；活跃课堂/导学/绘本/点图/启动中注册 `beforeunload`。
 - 测试：`v1StartupInteraction.spec.ts` 8（含复核阻断回归：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；全量 Node 480、UI **123**、build **736.37KB（index-DfrZaoTC.js，736,373B）**；CI run 59 success（`1b08e67`）。
-- **B4 部分完成**：按钮级退出确认当时未做（后续由 ADR 0032 关闭）；实时 camera+audio 无纯语音降级；配置不自动重试（后续由 ADR 0033 关闭）；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
+- **B4 部分完成**：按钮级退出确认当时未做（后续由 ADR 0032 关闭）；实时 camera+audio 无纯语音降级（后续由 ADR 0034 补手动模式；无自动降级）；配置不自动重试（后续由 ADR 0033 关闭）；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
 
 ### AQ. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
@@ -372,14 +372,22 @@
 
 - 实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出均加原生 `window.confirm` 按钮级确认；取消无副作用、确认后原 outcome 语义；正常完成/自动收尾不弹；`onRequestClose` 区分 X 与“完成”/自动 wrapping。
 - 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。
-- **残余**：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音降级、真实百炼/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
+- **残余**：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音由 ADR 0034 补手动模式（无自动降级）、真实百炼/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
 
 ### AU. V1.0 B4 残余关闭：`/api/config` 超时与一次自动重试（ADR 0033，2026-12-23）
 
 - `GET /api/config` 每次 4 秒 `AbortController` 硬超时；首次失败 500ms 后自动重试一次（总 2 次）；`configured:false` 不重试；手动“重新检查”同策略；新请求/卸载 abort 旧请求 + seq 防过期回写。
 - 失败区分 `timeout`/`unreachable`：横幅显示“配置检查超时 / 4 秒内没有响应（已自动重试一次）”或“无法连接本机服务（已自动重试一次）”；演示/内置课程仍可用、不显“百炼已就绪”/实时入口。
 - 测试：`v1StartupInteraction.spec.ts` 新增 3（自动重试成功、超时后重试成功、两次超时提示+演示可用）+ 未配置不重试断言，启动 11 项全通过；全量 **133**（4.7m）；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。
-- **残余**：固定 4s/1 次重试/500ms，不可配置；无退避/轮询；只覆盖 `/api/config`；真实弱网/半开连接未验收；纯语音降级、guided_reading 整本 E2E、直接切换活动确认等仍在；**仍是未通过发布门禁的 RC**。
+- **残余**：固定 4s/1 次重试/500ms，不可配置；无退避/轮询；只覆盖 `/api/config`；真实弱网/半开连接未验收；纯语音由 ADR 0034 补手动模式（无自动降级）、guided_reading 整本 E2E、直接切换活动确认等仍在；**仍是未通过发布门禁的 RC**。
+
+### AV. V1.0 B4 残余关闭：手动纯语音模式（不启用摄像头，ADR 0034，2026-12-23）
+
+- `TutorSettings.voiceOnlyMode`（默认 false；设置/备份持久化，旧备份无字段按 false）；设置页「实时媒体模式」→「纯语音模式（不启用摄像头）」。
+- 实时开始只请求 audio（无 video 约束、无视频轨/画面）；`cameraEnabled=false`、`voiceOnlyActive=true`；显示“纯语音模式（未启用摄像头）”“AI 正在听”；隐藏摄像头开关、禁用点选识物；自动识物因 cameraEnabled=false 不触发；其它活动/演示不受影响；音频仍走既有 WebRTC。
+- 实时中改动只保存、下一次生效；`stop()` 复位；关闭后下一次恢复 camera+audio；非纯语音媒体错误提示“可在家长设置开启纯语音模式后重试”；**未做自动 camera→audio 降级**。
+- 测试：`v1VoiceOnlyMode.spec.ts` **5**（audio-only 约束/无视频轨/UI/引导/识物禁用；刷新持久化+关闭恢复 audio+video；talk 3 次失败+120s 不自动抓拍；麦克风拒绝仅提示麦克风；实时中切换下次生效+stop 复位）；`realtimeHarness` 记录媒体约束；`backup.test` 增往返/类型拒绝；全量 **138**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；CI 待回填。
+- **残余**：无自动摄像头失败降级；纯语音仅手动/下次会话生效；真实设备/真实百炼/HTTPS/平台限流/法务、C 模型服务迁移、guided_reading 整本 E2E、直接切换确认等仍在；**仍是未通过发布门禁的 RC**。
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -401,7 +409,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 748.46KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 751.90KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线

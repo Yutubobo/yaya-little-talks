@@ -168,6 +168,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   const [active, setActive] = useState(false);
   const [muted, setMuted] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [voiceOnlyActive, setVoiceOnlyActive] = useState(false);
   const [localAudioStream, setLocalAudioStream] = useState<MediaStream | null>(null);
 
   useEffect(() => {
@@ -236,6 +237,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     cameraEnabledRef.current = true;
     setMuted(false);
     setCameraEnabled(true);
+    setVoiceOnlyActive(false);
     setActive(false);
     updatePhase('idle');
   }, [updatePhase]);
@@ -252,6 +254,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
   }, []);
 
   const toggleCamera = useCallback(() => {
+    if (!localStreamRef.current?.getVideoTracks().length) return;
     const next = !cameraEnabledRef.current;
     cameraEnabledRef.current = next;
     setCameraEnabled(next);
@@ -302,13 +305,14 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     updatePhase('requesting');
     try {
       try {
-        assertSecureMediaContext();
+        assertSecureMediaContext({ voiceOnly: settings.voiceOnlyMode === true });
       } catch (error) {
         recordPerformance({ metric: 'media.permission', durationMs: performance.now() - permissionStartedAt, status: 'error', errorCode: 'insecure_context', requestId, sessionId });
         throw error;
       }
       const mediaStartedAt = performance.now();
       let localStream: MediaStream;
+      const voiceOnly = settings.voiceOnlyMode === true;
       try {
         localStream = await navigator.mediaDevices.getUserMedia({
           audio: {
@@ -317,11 +321,13 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
             autoGainControl: true,
             channelCount: 1,
           },
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          },
+          ...(voiceOnly ? {} : {
+            video: {
+              facingMode: { ideal: 'environment' },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+          }),
         });
         recordPerformance({ metric: 'media.get_user_media', durationMs: performance.now() - mediaStartedAt, status: 'ok', requestId, sessionId });
         recordPerformance({ metric: 'media.permission', durationMs: performance.now() - permissionStartedAt, status: 'ok', requestId, sessionId });
@@ -336,11 +342,19 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       }
       localStreamRef.current = localStream;
       setLocalAudioStream(localStream);
-      const video = videoRef.current;
-      if (!video) throw new Error('视频区域还没有准备好，请刷新后重试。');
-      video.srcObject = localStream;
-      await video.play();
-      assertCurrentSession();
+      cameraEnabledRef.current = !voiceOnly;
+      setCameraEnabled(!voiceOnly);
+      setVoiceOnlyActive(voiceOnly);
+      if (voiceOnly) {
+        // 纯语音模式不请求/不显示摄像头画面；video 元素保持空 srcObject。
+        if (videoRef.current) videoRef.current.srcObject = null;
+      } else {
+        const video = videoRef.current;
+        if (!video) throw new Error('视频区域还没有准备好，请刷新后重试。');
+        video.srcObject = localStream;
+        await video.play();
+        assertCurrentSession();
+      }
       let plan = await getOrCreatePlan(planRequest.date, {
         recentSentences: planRequest.recentSentences,
         ageMonths: planRequest.ageMonths,
@@ -1036,7 +1050,9 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       // 摄像头/麦克风的 DOMException 不是网络失败；其余启动失败（offer/SDP/连接）才算网络信号。
       if (!(error instanceof DOMException)) callbacksRef.current.onNetworkError?.();
       stop();
-      throw new Error(error instanceof DOMException ? cameraErrorMessage(error) : error instanceof Error ? error.message : '启动失败，请重试。');
+      throw new Error(error instanceof DOMException
+        ? cameraErrorMessage(error, { voiceOnly: settings.voiceOnlyMode === true })
+        : error instanceof Error ? error.message : '启动失败，请重试。');
     }
   }, [stop, updatePhase]);
 
@@ -1047,6 +1063,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     active,
     muted,
     cameraEnabled,
+    voiceOnlyActive,
     localAudioStream,
     start,
     stop,

@@ -124,13 +124,15 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **V1.0 B4 config 超时/自动重试关闭（2026-12-23，ADR 0033）**：每次 `/api/config` 4s `AbortController` 超时、首次失败 500ms 后自动重试一次；`configured:false` 不重试；手动重新检查同策略；区分“配置检查超时/无法连接本机服务（已自动重试一次）”，演示仍可用；`v1StartupInteraction.spec` 新增 3（共 11）；全量 **133** UI 通过；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍是未通过发布门禁的 RC。
 
+**V1.0 B4 手动纯语音模式（2026-12-23，ADR 0034）**：`TutorSettings.voiceOnlyMode` 默认 false；设置页「实时媒体模式」；开始实时只请求 audio、不请求/显示 video，`cameraEnabled=false`、`voiceOnlyActive=true`；显示纯语音状态/AI 正在听、隐藏摄像头开关、禁用点选识物；自动抓拍不触发；实时中改动下次生效；关闭后恢复 audio+video；非纯语音媒体错误提示去设置开启后重试（**不自动切换**）；纯语音错误只提示麦克风、画面引导不误导。`v1VoiceOnlyMode.spec` **5**；全量 **138** UI 通过；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 提交/CI 待回填。边界：手动模式无自动降级；真实设备未验收；仍是未通过发布门禁的 RC。
+
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
 仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **133** 通过（含 `v1ExitConfirmation` 7、config 超时/重试 3；ADR 0032/0033）；构建通过（主 JS **748.46KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **138** 通过（含 `v1VoiceOnlyMode` 5、`v1ExitConfirmation` 7、config 超时/重试 3；ADR 0032/0033/0034）；构建通过（主 JS **751.90KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 

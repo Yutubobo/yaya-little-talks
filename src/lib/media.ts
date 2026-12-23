@@ -3,24 +3,39 @@ import type { BoundingBox, Point } from './types';
 export const FOCUS_STABLE_MS = 1_000;
 export const FOCUS_SAMPLE_MS = 140;
 
-export function cameraErrorMessage(error: unknown): string {
+export function cameraErrorMessage(error: unknown, options: { voiceOnly?: boolean } = {}): string {
   if (!(error instanceof DOMException)) return '摄像头或麦克风暂时没有准备好，请再试一次。';
+  if (options.voiceOnly) {
+    if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
+      return '请允许使用麦克风。iPhone 或 iPad 可在 Safari 网站设置中重新开启权限。';
+    }
+    if (error.name === 'NotFoundError' || error.name === 'OverconstrainedError') {
+      return '没有找到可用的麦克风，请检查设备后重试。';
+    }
+    if (error.name === 'NotReadableError') return '麦克风正被其他应用占用，请关闭其他应用后重试。';
+    return '麦克风启动失败，请检查权限与网络后重试。';
+  }
+  const voiceOnlyHint = ' 若只需语音，可在家长设置开启“纯语音模式（不启用摄像头）”后重试。';
   if (error.name === 'NotAllowedError' || error.name === 'SecurityError') {
-    return '请允许使用摄像头和麦克风。iPhone 或 iPad 可在 Safari 网站设置中重新开启权限。';
+    return `请允许使用摄像头和麦克风。iPhone 或 iPad 可在 Safari 网站设置中重新开启权限。${voiceOnlyHint}`;
   }
   if (error.name === 'NotFoundError' || error.name === 'OverconstrainedError') {
-    return '没有找到可用的摄像头或麦克风，请检查设备后重试。';
+    return `没有找到可用的摄像头或麦克风，请检查设备后重试。${voiceOnlyHint}`;
   }
-  if (error.name === 'NotReadableError') return '摄像头或麦克风正被其他应用占用，请关闭其他应用后重试。';
-  return '摄像头或麦克风启动失败，请检查权限与网络后重试。';
+  if (error.name === 'NotReadableError') return `摄像头或麦克风正被其他应用占用，请关闭其他应用后重试。${voiceOnlyHint}`;
+  return `摄像头或麦克风启动失败，请检查权限与网络后重试。${voiceOnlyHint}`;
 }
 
-export function assertSecureMediaContext(): void {
+export function assertSecureMediaContext(options: { voiceOnly?: boolean } = {}): void {
   if (!window.isSecureContext) {
-    throw new Error('iPhone 和 iPad 需要通过 HTTPS 打开才能使用摄像头和麦克风。');
+    throw new Error(options.voiceOnly
+      ? 'iPhone 和 iPad 需要通过 HTTPS 打开才能使用麦克风。'
+      : 'iPhone 和 iPad 需要通过 HTTPS 打开才能使用摄像头和麦克风。');
   }
   if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
-    throw new Error('当前浏览器不支持实时音视频，请使用新版 Safari。');
+    throw new Error(options.voiceOnly
+      ? '当前浏览器不支持实时语音，请使用新版 Safari。'
+      : '当前浏览器不支持实时音视频，请使用新版 Safari。');
   }
 }
 
