@@ -121,7 +121,7 @@ npm run test:ui
 
 - Phase V1.0-D/F：`docs/release/v1.0-real-acceptance-record.md`（D：11 项 = D 9 + E 公网 + `/admin` 声音实验，全部未验收 + 执行步骤/记录字段/所需用户条件）；`v1.0-release-checklist.md`（F：12 项门禁逐项；自动化/类型/构建/已知限制/不依赖云 Worker 满足；正式发布未通过）；`v1.0-known-limitations.md`；`CHANGELOG.md`（V1.0.0-rc.1）；README「V1.0 使用说明（先读）」。**D/F 文档与自动化证据已交付，V1.0 仍为未通过门禁的 RC（B4/C/E 代码残余照旧）**；真实百炼、真机、HTTPS/公网/平台限流未验收，需用户提供后补测；之后进入 V2.0 暂缓项。
 
-- Phase V1.0-B4/E 退出确认关闭（2026-12-23）：ADR 0032 / `App.tsx` 7 个 `request*` 包装 / `GuidedLesson`·`GuidedBookReader`·`BookReader`·`ListenAndPoint` 可选 `onRequestClose` / `tests/fixtures.ts` / `tests/v1ExitConfirmation.spec.ts` 7；实时结束跳过、导学退出跳过、绘本退出跳过、听词点图退出均有原生二次确认（取消无副作用，确认后原 outcome 语义）；正常完成/自动 wrapping 不弹；既有 25 定向 + 全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。边界：从当前活动直接切另一活动入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实设备/百炼/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍为未通过发布门禁的 RC。
+- Phase V1.0-B4/E 退出确认关闭（2026-12-23）：ADR 0032 / `App.tsx` 7 个 `request*` 包装 / `GuidedLesson`·`GuidedBookReader`·`BookReader`·`ListenAndPoint` 可选 `onRequestClose` / `tests/fixtures.ts` / `tests/v1ExitConfirmation.spec.ts` 7；实时结束跳过、导学退出跳过、绘本退出跳过、听词点图退出均有原生二次确认（取消无副作用，确认后原 outcome 语义）；正常完成/自动 wrapping 不弹；既有 25 定向 + 全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。边界：从当前活动直接切另一活动入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实设备/百炼/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍为未通过发布门禁的 RC。
 
 ## 仍是后续阶段（不假装完成）
 

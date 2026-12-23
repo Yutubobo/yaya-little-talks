@@ -371,7 +371,7 @@
 ### AT. V1.0 B4/E 残余关闭：按钮级退出二次确认（ADR 0032，2026-12-23）
 
 - 实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出均加原生 `window.confirm` 按钮级确认；取消无副作用、确认后原 outcome 语义；正常完成/自动收尾不弹；`onRequestClose` 区分 X 与“完成”/自动 wrapping。
-- 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。
+- 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。
 - **残余**：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音降级、真实百炼/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
 
 ## 3. 仍然必须诚实说明的边界

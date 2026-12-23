@@ -55,7 +55,7 @@
 
 - 新增/改代码：`src/App.tsx`（7 个 request 包装 + props 接线）、`GuidedLesson.tsx`/`GuidedBookReader.tsx`/`BookReader.tsx`/`ListenAndPoint.tsx`（可选 `onRequestClose`；正常完成路径不变）、`tests/fixtures.ts`、`tests/v1ExitConfirmation.spec.ts`、25 个 spec import。
 - Node 套件不变（无服务端改动）：**493 pass**；Playwright **130 pass**；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。
-- 独立复核：一审发现 2 处旧文档口径/测试覆盖与文案问题；已补引导共读 confirm 与正常完成不弹 native 用例（5→7）、修正文案、补 outcome 断言与文档；提交后记 CI。
+- 独立复核：一审发现 2 处旧文档口径/测试覆盖与文案问题；已补引导共读 confirm 与正常完成不弹 native 用例（5→7）、修正文案、补 outcome 断言与文档；复验“可提交、无阻断”。代码提交 `87ba298`，CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success。
 
 ## 边界（不夸大）
 

@@ -120,7 +120,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **V1.0 D/F（2026-12-23）**：`docs/release/v1.0-real-acceptance-record.md`（11 项 = D 9 + E 公网 + `/admin` 声音实验，全部未验收，含执行步骤/所需用户条件）、`v1.0-release-checklist.md`（12 项门禁；正式发布未通过）、`v1.0-known-limitations.md`、`CHANGELOG.md`、README V1.0 使用说明。D/F 文档与自动化证据已交付，V1.0 仍是未通过门禁的 RC（B4/C/E 代码残余照旧）；真实百炼/真机/HTTPS/公网平台限流/法务未验收，需用户提供后按 D 表补测并重评 F；正式发布门禁不通过，不宣称 V1.0 已正式发布；之后进入 V2.0 暂缓项。
 
-**V1.0 B4/E 退出确认关闭（2026-12-23，ADR 0032）**：实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出加原生 `window.confirm` 按钮级二次确认（取消无副作用；确认后原 outcome/evidence/classroom 语义；正常完成/自动 wrapping 不弹）；`v1ExitConfirmation.spec` **7**；既有 25 定向与全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。边界：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实百炼/真机/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍是未通过发布门禁的 RC。
+**V1.0 B4/E 退出确认关闭（2026-12-23，ADR 0032）**：实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出加原生 `window.confirm` 按钮级二次确认（取消无副作用；确认后原 outcome/evidence/classroom 语义；正常完成/自动 wrapping 不弹）；`v1ExitConfirmation.spec` **7**；既有 25 定向与全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。边界：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实百炼/真机/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍是未通过发布门禁的 RC。
 
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
