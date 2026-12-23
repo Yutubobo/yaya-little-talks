@@ -8,6 +8,8 @@ export const COURSE_LIBRARY_STORAGE_KEY = 'yaya-course-library-v1';
 export const COURSE_LIBRARY_VERSION = 1 as const;
 export const BUILTIN_COURSE_ID = 'yaya-starter-23-36';
 export const MAX_IMPORTED_COURSES = 6;
+/** 课程包 JSON 导入大小上限：防止单文件/超大 JSON 卡死页面（仅本机导入，不是安全边界）。 */
+export const COURSE_PACKAGE_IMPORT_MAX_BYTES = 2 * 1024 * 1024;
 
 export type CourseLicenseKind = 'project-owned' | 'cc-by-4.0' | 'cc-by-sa-4.0' | 'cc0-1.0';
 
@@ -581,6 +583,9 @@ export function validateCoursePackage(raw: unknown, books: readonly BookEntry[] 
 }
 
 export function parseCoursePackage(json: string, books: readonly BookEntry[] = loadBookManifest().books): CoursePackageValidation {
+  if (json.length > COURSE_PACKAGE_IMPORT_MAX_BYTES) {
+    return { package: null, errors: ['课程包文件过大：最多 2 MB。'], warnings: [] };
+  }
   try {
     return validateCoursePackage(JSON.parse(json) as unknown, books);
   } catch {

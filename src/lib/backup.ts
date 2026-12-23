@@ -46,6 +46,13 @@ import {
 } from './learningGoal.ts';
 
 export const BACKUP_VERSION = 1 as const;
+/** 备份 JSON 导入大小上限：防止误选超大文件卡死页面；真实证据/会话备份通常远小于此。 */
+export const BACKUP_IMPORT_MAX_BYTES = 16 * 1024 * 1024;
+
+export function isBackupImportTooLarge(fileSize: number): boolean {
+  // 非有限值不是有效 File.size：按超限 fail-closed，避免 Infinity 被当成“未超限”放行。
+  return !Number.isFinite(fileSize) || fileSize > BACKUP_IMPORT_MAX_BYTES;
+}
 
 export type StorageLike = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
 

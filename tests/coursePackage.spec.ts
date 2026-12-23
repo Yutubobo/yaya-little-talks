@@ -92,6 +92,15 @@ test('家长能下载模板、导入版本化课程包；错误许可被拒绝�
   await courseRegion.getByRole('button', { name: '下载示例课程包' }).click();
   expect((await downloadPromise).suggestedFilename()).toBe('yaya-course-package-template.json');
 
+  await courseRegion.getByLabel('导入课程包文件').setInputFiles({
+    name: 'too-big.json',
+    mimeType: 'application/json',
+    buffer: Buffer.alloc(2 * 1024 * 1024 + 1, 0x20),
+  });
+  await expect(page.locator('.toast')).toContainText('导入失败');
+  await expect(page.locator('.toast')).toContainText('课程包文件过大');
+  await expect(courseRegion.getByLabel('当前教材')).toHaveValue('yaya-starter-23-36');
+
   const badLicense = courseFixture();
   badLicense.license.kind = 'cc-by-4.0';
   badLicense.license.url = 'https://example.com/not-a-license';

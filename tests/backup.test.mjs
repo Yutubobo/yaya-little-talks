@@ -2,9 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BACKUP_VERSION,
+  BACKUP_IMPORT_MAX_BYTES,
   createBackup,
   exportAll,
   importAll,
+  isBackupImportTooLarge,
 } from '../src/lib/backup.ts';
 import { saveSessions } from '../src/lib/sessions.ts';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse.ts';
@@ -547,4 +549,12 @@ test('V1.0 B3 家长学习目标随备份往返；不含 parentGoal 的旧备份
   const before = untouched.snapshot();
   assert.throws(() => importAll(bad, untouched), /parentGoal/);
   assert.deepEqual(untouched.snapshot(), before);
+});
+
+test('V1.0 备份导入大小上限：16MB 以上拒绝，非有限值 fail-closed 按超限', () => {
+  assert.equal(BACKUP_IMPORT_MAX_BYTES, 16 * 1024 * 1024);
+  assert.equal(isBackupImportTooLarge(BACKUP_IMPORT_MAX_BYTES), false);
+  assert.equal(isBackupImportTooLarge(BACKUP_IMPORT_MAX_BYTES + 1), true);
+  assert.equal(isBackupImportTooLarge(Number.POSITIVE_INFINITY), true);
+  assert.equal(isBackupImportTooLarge(Number.NaN), true);
 });

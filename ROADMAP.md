@@ -431,6 +431,12 @@
 - 语义：成功（含内部超时/网络/非法响应回退 c1）→ taskResult ok/hybrid/fallbackUsed false，回退原因留在 selection；只有 runtime 级失败才 fallback/rule/fallbackUsed true。
 - 测试：`tests/plannerAgent.test.mjs` 5（Node 502；含 runtime 1s 预算 fallback 用例）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 147；build **759.83KB**（`index-3seLqEhr.js` 759,829B）；**Teaching Tutor 实时模型仍未迁移**；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。
 
+### BE. 本机导入大小上限：课程包 2MB / 备份 16MB（ADR 0039，2026-12-23）
+
+- `coursePackage.ts` 新增 `COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`；App 课程包导入前检查 `file.size`，`parseCoursePackage` 也拒绝超限字符串；`backup.ts` 新增 `BACKUP_IMPORT_MAX_BYTES=16MB`/`isBackupImportTooLarge`，备份导入在确认/读文件/停止课堂前拒绝超限文件；超限只 toast、不改状态。
+- 测试：coursePackage UI 既有流程+parse 断言、backup helper 新 1 项（Node **503**）；全量 Playwright 147（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；`coursePackage.spec` 定向 pass。
+- 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全；PDF 压缩炸弹/深层 JSON 未解决；备份上限未加 UI E2E；无服务端/存储变化；待独立复核/提交/CI。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -451,7 +457,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 759.83KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 760.12KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线

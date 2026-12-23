@@ -41,6 +41,7 @@ import {
   getActiveCoursePackage,
   flattenCourseActivities,
   installCoursePackage,
+  COURSE_PACKAGE_IMPORT_MAX_BYTES,
   loadCourseLibrary,
   saveCourseLibrary,
   setActiveCourse,
@@ -139,7 +140,7 @@ import {
 import { canRepeatLiveSentence } from './lib/liveRepeat';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
-import { exportAll, importAll } from './lib/backup';
+import { BACKUP_IMPORT_MAX_BYTES, exportAll, importAll, isBackupImportTooLarge } from './lib/backup';
 import { clearAllAppStorage, clearLearningRecordStorage, deleteArchiveOutboxDatabase } from './lib/localData';
 import { VisionTaskManager } from './lib/visionTasks';
 import type { AppConfig, BoundingBox, ChatMessage, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
@@ -1782,6 +1783,10 @@ export default function App() {
   };
 
   const importBackup = async (file: File) => {
+    if (isBackupImportTooLarge(file.size)) {
+      showToast(`导入失败：备份文件过大，最多 ${Math.round(BACKUP_IMPORT_MAX_BYTES / 1024 / 1024)} MB。`);
+      return;
+    }
     if (!window.confirm('导入会替换这台设备上的学习记录与设置（备份中未包含的本机学习记录/可选数据会被清除），并结束当前活动；访问口令与家长授权保留。确认继续吗？')) return;
     cancelPendingLiveStart();
     try {
@@ -1972,6 +1977,10 @@ export default function App() {
 
   const importCourseFile = async (file: File) => {
     try {
+      if (file.size > COURSE_PACKAGE_IMPORT_MAX_BYTES) {
+        showToast(`导入失败：课程包文件过大，最多 ${Math.round(COURSE_PACKAGE_IMPORT_MAX_BYTES / 1024 / 1024)} MB。`);
+        return;
+      }
       const json = await file.text();
       let raw: unknown;
       try {
