@@ -2,8 +2,10 @@
 
 - 日期：2026-12-23；基线：`10fe0ff`（V1.0 B4 记录）+ 本轮 C 工作树
 - 依据：V1.0《单设备收尾与轻量多 Agent 实施方案》§2.2/§2.3、阶段 C
-- 对应实现：`src/lib/agentRuntime.ts`、`src/lib/agentContracts.ts`、`src/lib/knowledgeAgents.ts`、`src/lib/teachingOrchestrator.ts`、`src/lib/learningReport.ts`
-- 相关 ADR：[0030](../adr/0030-v1-c-agent-runtime.md)
+- 对应实现：`src/lib/agentRuntime.ts`、`src/lib/agentContracts.ts`、`src/lib/knowledgeAgents.ts`、`src/lib/analystAgents.ts`、`src/lib/teachingOrchestrator.ts`、`src/lib/learningReport.ts`
+- 相关 ADR：[0030](../adr/0030-v1-c-agent-runtime.md)、[0037](../adr/0037-v1-c-analyst-agents.md)
+
+> 更新（2026-12-23，ADR 0037）：**Assessment / Learning Analyst** 两个确定性规则服务也已接入统一 `AgentTask`/`AgentResult`（`analystAgents.ts`；规则任务、无模型、输出不变）；现共 4 个规则模块/服务接入。**Learning Planner 的 `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移**。下文“只有 Knowledge Analyst / Voice Script 接入”为 ADR 0030 当时状态。
 
 > 结论先行：**仓库里没有“六个自主 LLM Agent 自由协作”。** 有六个**逻辑职责**，其中当前真正可独立调用、独立校验的 Agent 模块只有 **Knowledge Analyst** 与 **Voice Script**（均为 `rule-template-v1`，0 次模型调用）；Learning Planner 是 Orchestrator 服务（规则主控 + 受限模型选候选）；Teaching Tutor 是实时模型服务 + 课堂状态机；Assessment 与 Learning Analyst 是 B3 的确定性规则服务。没有为了名称一致把它们包装成独立进程或虚构 Agent 数量。
 

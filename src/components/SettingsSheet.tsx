@@ -218,7 +218,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section agent-diagnostics-section" aria-label="Agent 职责与任务诊断">
-          <div className="setting-title-row"><div><h3>Agent 职责与任务诊断</h3><p>六类职责如实登记；只有 Knowledge Analyst / Voice Script 接入了统一任务运行时；Assessment / Learning Analyst 是可独立调用的纯函数服务，其余为 Orchestrator/实时辅导，不虚构自由协作</p></div></div>
+          <div className="setting-title-row"><div><h3>Agent 职责与任务诊断</h3><p>六类职责如实登记；Knowledge Analyst / Voice Script / Assessment / Learning Analyst 已接入统一任务运行时（规则、无模型）；Learning Planner / Teaching Tutor 仍是既有 Orchestrator/实时辅导服务，不虚构自由协作</p></div></div>
           <details className="agent-role-registry">
             <summary>查看六类职责（{AGENT_ROLES.length}）</summary>
             <ul>

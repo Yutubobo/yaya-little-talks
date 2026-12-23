@@ -18,8 +18,8 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 493）、`npm run build`（tsc + Vite；主 JS 753.08KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
-- **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51），但真实 realtime/真机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 只把 Knowledge Analyst/Voice Script 接入统一 Agent runtime，Planner/教学实时模型/评估·报告纯函数未统一迁移；`v1LearningLoop` 是十步片段（导入恢复另测）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
+- **验证命令**：`npm test`（Node 497）、`npm run build`（tsc + Vite；主 JS 756.22KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51），但真实 realtime/真机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（规则、无模型；ADR 0037），Planner `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未统一迁移；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
 
@@ -467,12 +467,12 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 45. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
 - 审计与文档：新增 [`agent-responsibilities.md`](docs/architecture/agent-responsibilities.md)（六类职责如实登记 + 现状/缺口/协作边界）与 [`agent-contracts.md`](docs/architecture/agent-contracts.md)（AgentTask/AgentResult/日志/校验/运行时语义）；ADR [`0030-v1-c-agent-runtime.md`](docs/adr/0030-v1-c-agent-runtime.md)。
-- **诚实结论**：六类逻辑职责 ≠ 六个自主 LLM Agent。可独立调用、独立校验的 Agent 模块只有 **Knowledge Analyst** 与 **Voice Script**（规则模板，0 次模型调用，保留旧 AgentRun）；Learning Planner 是 Orchestrator 服务（规则 + 受限模型选候选）；Teaching Tutor 是实时模型服务 + 课堂状态机；Assessment/Learning Analyst 是 B3 纯规则服务。没有自由协作/递归/投票/黑板/独立微服务。
+- **诚实结论**：六类逻辑职责 ≠ 六个自主 LLM Agent。可独立调用、独立校验并产出 `AgentResult` 的有 **Knowledge Analyst / Voice Script**（规则模板，0 次模型调用，保留旧 AgentRun）以及 **Assessment / Learning Analyst**（规则评估/报告，ADR 0037；无模型、无旧 AgentRun）；Learning Planner 是 Orchestrator 服务（规则 + 受限模型选候选）；Teaching Tutor 是实时模型服务 + 课堂状态机。没有自由协作/递归/投票/黑板/独立微服务。
 - 新增 [`agentRuntime.ts`](src/lib/agentRuntime.ts)：`AGENT_ROLES` 注册表；`AgentTask`（taskId/role/action/inputHash/evidenceIds/sourceRefKeys/budgetMs/maxAttempts/allowModel）；`AgentResult`（ok/fallback/error、rule/model/hybrid/service、output、attempts、durationMs、fallbackUsed、validation、errorCode）；同步规则 `executeRuleAgentTaskSync`（预算实测/校验/可选回退）；异步 `executeAgentTask`（预算硬超时 + AbortSignal、最多 3 次尝试、非法输出/超时/异常重试、规则回退且校验）；旧 `AgentRun` 保持不变。
-- **实际接入**：`runKnowledgeAgents` 成功路径把 Knowledge Analyst → Voice Script 包装为两个 AgentTask/AgentResult（`taskResults`，预算 100ms、maxAttempts 1、校验、来源键），同时保留旧 `agentRuns`；未知概念等错误路径保持原行为。Learning Planner 的 `/api/teaching/choose`（7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4 候选）、Teaching Tutor 实时通道与 Assessment/LearningReport 仍走各自既有实现，**未统一迁移**（已如实列边界）。
+- **实际接入**：`runKnowledgeAgents` 成功路径把 Knowledge Analyst → Voice Script 包装为两个 AgentTask/AgentResult（`taskResults`，预算 100ms、maxAttempts 1、校验、来源键），同时保留旧 `agentRuns`；未知概念等错误路径保持原行为。Learning Planner 的 `/api/teaching/choose`（7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4 候选）、Teaching Tutor 实时通道当时仍走既有实现，**未统一迁移**；Assessment/LearningReport 纯函数后续由 ADR 0037 接入统一任务（规则、无模型；见 §54，仍非 LLM 评估）。（已如实列边界）
 - **诊断日志**：仅内存任务摘要（最多 80 条；taskId/role/action/状态/mode/尝试/耗时/回退/错误码/≤20 证据 ID/来源数量）；**不记录**儿童原文、转写、输入摘要、模型输出文本；不写 localStorage、不参与备份、刷新清空。设置页新增「Agent 职责与任务诊断」：六类职责（实现性质/是否可独立调用/模型/边界）+ 本会话最近 8 条任务摘要。
 - 测试：新增 `agentRuntime.test.mjs` 5（职责登记、任务规范化、同步运行时的成功/校验/回退/错误/预算/日志、异步成功/重试/超时/非法输出回退、知识/语音脚本集成）；`knowledgeAnalysis.spec.ts` 增加 Agent 诊断 UI 断言且仍不写敏感 localStorage。**Node 485、UI 123、build 745.77KB（index-Me7wNE27.js 745,769B）**；CI [run 61](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51218065941) success（`0c6feec`）。
-- 边界：仅两个规则模块接入统一 runtime；四个逻辑职责未改成统一 AgentTask（其中两个是纯确定性服务，两个保留既有超时/回退）；无真实 LLM 分析/语音脚本/模型评估；异步 runtime 仅由测试假执行器覆盖，真实模型超时/重试仍以既有服务为准；无跨会话日志/回放；教学状态机未改；真机/真实百炼/安全隐私/发布文档仍待。
+- 边界：当时仅两个规则模块接入统一 runtime；四个逻辑职责未改成统一 AgentTask（其中两个是纯确定性服务，两个保留既有超时/回退）。**后续 ADR 0037 把 Assessment/Learning Analyst 两个规则服务也接入统一任务（见 §54）；Learning Planner 模型选择与 Teaching Tutor 实时模型仍未迁移。** 无真实 LLM 分析/语音脚本/模型评估；异步 runtime 仅由测试假执行器覆盖，真实模型超时/重试仍以既有服务为准；无跨会话日志/回放；教学状态机未改；真机/真实百炼/安全隐私/发布文档仍待。
 
 ### 46. V1.0 E：安全、隐私与发布准备（2026-12-23，主要项完成）
 
@@ -538,6 +538,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 修复复核发现：`changeMode` 确认后原先只 `setGuidedLesson(null)`，绘本引导共读→演示会写 interrupted 却仍留绘本（可继续读完冲突）；已补关绘本/点图/恢复 loopPaused；`startReadyPlanStep` live 分支先确认再 setMode（传 `switchConfirmed` 避免双弹框）。自由翻读/听词点图无 active decision，header 模式切换不弹但会关闭覆盖层（显式退出仍走 ADR 0032 确认）；随后补 `BookReader.onGuidedExit` 返回 boolean 与第 6 项 native 确认：引导共读→自由翻读 dismiss 保持引导，accept 写 interrupted 后切自由（自由→引导无 active decision 不弹）。
 - 验证：全量 Playwright **147 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；CI [run 81](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51314867116) success（`674deff`）。
 - 边界：`GuidedBookReader` 内“引导共读→自由翻读”已补第 6 项 native 确认（`BookReader.onGuidedExit` 可返回 false 阻止切 mode）；自由翻读→引导共读无 active decision 不弹确认；自由翻读/听词点图 header 模式切换无 active decision 不弹但会关闭覆盖层（显式退出仍走 ADR 0032 确认）；skip/close 已有专用确认；`startLive`/`selectDemoObject` guard 暂无直接 native 用例；原生确认样式/触控/真机未验收；V1.0 仍为未通过发布门禁的 RC。
+
+### 54. V1.0 C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（ADR 0037，2026-12-23）
+
+- ADR [`0037-v1-c-analyst-agents.md`](docs/adr/0037-v1-c-analyst-agents.md)：新增 `src/lib/analystAgents.ts`。
+  - `runAssessmentAnalyst`：`assessment` / `build_assessment_result` 规则任务 + 结构校验，输出与 `buildAssessmentResult` 完全一致；
+  - `runLearningAnalyst`：先 assessment，再 `learning_analyst` / `build_learning_report`，输出与既有 `buildLearningReport` 完全一致；返回 `{report, assessment, taskResults}`；
+  - 都走 `executeRuleAgentTaskSync`（预算/校验/规则回退/内存日志），无模型、无网络、无持久化、不写证据/掌握。
+- App 的 `learningReport` memo 改走 `runLearningAnalyst(...).report`；报告任务摘要进入 Settings 诊断环形日志（最近 8 条展示；知识解析等后续任务多时会把它们挤出最近 8 条，但仍在 80 条日志内）；诊断文案/`AGENT_ROLES` 模块与实现说明同步。
+- 测试：`tests/analystAgents.test.mjs` **4**（结果与纯函数一致且账本只读；角色/校验/日志无原文/无 output；空账本与重复调用；不传 now 时 assessment 与 report.assessment 共享同一次生成时间）；Node **497**（+4）、Playwright 147、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）。
+- 边界：规则评估/报告，不是 LLM 评估；**Learning Planner `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移为 AgentTask**；useMemo 在渲染期追加日志（StrictMode/重渲染可能重复；仅内存、≤80）；旧 AgentRun 仍只给 Knowledge/Voice；`sourceRefKeys` 为通用来源标签；无跨会话日志/回放；真机/真实百炼/HTTPS 等仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明
 

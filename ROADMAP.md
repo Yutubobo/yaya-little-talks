@@ -350,9 +350,9 @@
 
 ### AQ. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
-- ADR 0030 + `docs/architecture/agent-responsibilities.md` / `agent-contracts.md`：六类职责如实登记（仅 Knowledge Analyst / Voice Script 是可独立调用的规则 Agent 模块并产出 AgentRun；Learning Planner 为 Orchestrator 服务；Teaching Tutor 为实时模型服务+状态机；Assessment/Learning Analyst 为纯规则服务）；不做自由协作/递归/投票/黑板/独立微服务。
+- ADR 0030 + `docs/architecture/agent-responsibilities.md` / `agent-contracts.md`：六类职责如实登记（当时仅 Knowledge Analyst / Voice Script 是可独立调用的规则 Agent 模块并产出 AgentRun；Learning Planner 为 Orchestrator 服务；Teaching Tutor 为实时模型服务+状态机；Assessment/Learning Analyst 为纯规则服务；**后续 ADR 0037 把 Assessment/Learning Analyst 也接入统一 AgentTask/AgentResult**）；不做自由协作/递归/投票/黑板/独立微服务。
 - 新增 `agentRuntime.ts`：`AGENT_ROLES`、`AgentTask`、`AgentResult`、`executeRuleAgentTaskSync`（预算实测/校验/可选回退）、`executeAgentTask`（预算硬超时+AbortSignal/最多3次尝试/非法输出重试/规则回退/校验）、内存诊断日志（≤80，仅摘要+关联 ID，无原文/不落盘）；`runKnowledgeAgents` 成功路径产生 `taskResults`（2 项）并保留旧 AgentRun/`durationMs=0`；删除 `validateAgentRun` 不可达检查；设置页「Agent 职责与任务诊断」。
-- **未统一迁移**：Learning Planner 的 `/api/teaching/choose`（既有 7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4候选）、Teaching Tutor 实时模型、Assessment/LearningReport 纯函数；无真实 LLM 知识分析/语音脚本/模型评估；异步 runtime 仅测试假执行器；无跨会话日志/回放。**C 部分完成**。
+- **未统一迁移**：Learning Planner 的 `/api/teaching/choose`（既有 7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4候选）、Teaching Tutor 实时模型；Assessment/LearningReport 纯函数已由 **ADR 0037** 接入（规则评估+报告两次任务、输出不变）；无真实 LLM 知识分析/语音脚本/模型评估；异步 runtime 仅测试假执行器；无跨会话日志/回放。**C 部分完成**。
 - 测试：`agentRuntime.test.mjs` 5；`knowledgeAnalysis.spec.ts` 增诊断断言且无敏感存储；Node **485**、UI **123**、build **745.77KB（index-Me7wNE27.js，745,769B）**；CI run 61 success（`0c6feec`）。
 
 ### AR. V1.0 E：安全、隐私与发布准备（2026-12-23，主要项完成）
@@ -372,7 +372,7 @@
 
 - 实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出均加原生 `window.confirm` 按钮级确认；取消无副作用、确认后原 outcome 语义；正常完成/自动收尾不弹；`onRequestClose` 区分 X 与“完成”/自动 wrapping。
 - 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。
-- **残余**：从当前活动直接切另一活动/模式主要入口确认后续由 ADR 0036 补上（引导→自由已补；自由→引导无 active decision 不弹）；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音由 ADR 0034 补手动、ADR 0035 补媒体失败自动仅麦克风一次（不覆盖 preview/plan/网络）；真实 realtime/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
+- **残余**：从当前活动直接切另一活动/模式主要入口确认后续由 ADR 0036 补上（引导→自由已补；自由→引导无 active decision 不弹）；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音由 ADR 0034 补手动、ADR 0035 补媒体失败自动仅麦克风一次（不覆盖 preview/plan/网络）；真实 realtime/真机/HTTPS/平台限流/法务、C 的 Planner/Teaching 模型服务迁移未完成（Assessment/Learning Analyst 规则服务已由 ADR 0037 接入）。**仍是未通过发布门禁的 RC，不是正式发布。**
 
 ### AU. V1.0 B4 残余关闭：`/api/config` 超时与一次自动重试（ADR 0033，2026-12-23）
 
@@ -418,6 +418,12 @@
 - 再补：`BookReader.onGuidedExit` 可返回 boolean，App `requestEndGuidedReading` 确认后才从引导共读切自由翻读（dismiss 保持引导/无 outcome）；`v1ExitConfirmation` 第 6 项 native（共 **13**）。
 - 测试：`v1ExitConfirmation` 新增 **6** 项 native（共 **13**，含绘本→演示、引导→自由）→ 全量 **147 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；**自由翻读→引导共读无 active decision 不弹；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层**；真机未验收；verifier35 终核“可提交”；代码 `674deff` / CI run 81 success。
 
+### BC. C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（ADR 0037，2026-12-23）
+
+- 新增 `src/lib/analystAgents.ts`：`runAssessmentAnalyst`（`assessment` / `build_assessment_result`）与 `runLearningAnalyst`（assessment → `learning_analyst` / `build_learning_report`），走 `executeRuleAgentTaskSync`（预算、校验、规则回退、内存日志；无模型/无网络/无持久化/只读）；输出分别与 `buildAssessmentResult` / `buildLearningReport` 完全一致。
+- App `learningReport` memo 改走 `runLearningAnalyst(...).report`；设置诊断/`AGENT_ROLES` 更新为 4 个规则模块/服务已接入；报告任务摘要进入 80 条环形日志（最近 8 条可见，可能被后续任务挤出）。
+- 测试：`tests/analystAgents.test.mjs` 4（Node 497）；Playwright 147；build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；useMemo 渲染期记日志可能重复；待复核/提交/CI。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -438,7 +444,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 753.08KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 756.22KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线

@@ -80,7 +80,7 @@ import { buildGuidedReadingScript, type GuidedReadingScript } from './lib/guided
 import { guidedReadingOutcomeSummary } from './lib/guidedReadingOutcome';
 import { buildConceptGraph } from './lib/conceptGraph';
 import { deriveKnowledgeStates } from './lib/learningEvidence';
-import { buildLearningReport } from './lib/learningReport';
+import { runLearningAnalyst } from './lib/analystAgents';
 import { loadParentGoalSelection, saveParentGoalSelection } from './lib/learningGoal';
 import {
   acknowledgeSafetyEvent,
@@ -2060,7 +2060,7 @@ export default function App() {
     () => Object.fromEntries(conceptGraph.concepts.map((concept) => [concept.conceptId, concept.labels.zh || concept.title || concept.conceptId])),
     [conceptGraph],
   );
-  const learningReport = useMemo(() => buildLearningReport({
+  const learningReport = useMemo(() => runLearningAnalyst({
     ledger: evidenceLedger,
     sessions,
     nextLessonPlan,
@@ -2069,7 +2069,7 @@ export default function App() {
     // 不能用挂载时的 clockNow 当“现在”：否则刚产生的证据时间晚于它，会被 7 天窗口排除。
     now: new Date(),
     windowDays: 7,
-  }), [evidenceLedger, sessions, nextLessonPlan, parentGoal, conceptLabels, clockNow]);
+  }).report, [evidenceLedger, sessions, nextLessonPlan, parentGoal, conceptLabels, clockNow]);
   const startReadyPlanStep = (step: LessonPlan['steps'][number]) => {
     const ref = findActivityRef(activeCourse, step.activityKey);
     if (!ref) {

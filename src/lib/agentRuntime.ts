@@ -2,8 +2,8 @@
  * V1.0 阶段 C：轻量 Agent 统一任务/结果协议与调度。
  *
  * 诚实边界：
- * - 六类“Agent”是逻辑职责；当前只有 knowledge_analyst / voice_script 是被独立调用、独立校验的规则模块。
- * - 其余四类落在 Orchestrator、现有确定性服务或实时模型辅导服务中，不为了名称一致而拆成独立进程/Agent。
+ * - 六类“Agent”是逻辑职责；knowledge_analyst / voice_script / assessment / learning_analyst 是被独立调用、独立校验的规则模块/服务。
+ * - 其余两类落在 Orchestrator 或实时模型辅导服务中，不为了名称一致而拆成独立进程/Agent。
  * - 本运行时不做自由协作/递归委派/投票/黑板；模型只能返回受校验的输出，不能直接写掌握或证据。
  * - 任务日志只在内存保留有限摘要，不写儿童原文、转写、模型输出文本，也不写 localStorage。
  */
@@ -87,12 +87,12 @@ export const AGENT_ROLES: readonly AgentRoleDescriptor[] = [
     role: 'assessment',
     title: '考核评估 Agent（逻辑职责）',
     implementation: 'rule-service',
-    implementationLabel: '规则评估服务（纯派生，可独立调用）',
+    implementationLabel: '规则评估服务（纯派生，可独立调用，已接入 AgentTask/AgentResult）',
     callableModule: true,
     producesAgentRun: false,
     usesModel: 'none',
     outputSchema: 'AssessmentResult',
-    modules: ['learningReport.ts (buildAssessmentResult)'],
+    modules: ['learningReport.ts (buildAssessmentResult)', 'analystAgents.ts (runAssessmentAnalyst)'],
     boundary: '只从 KnowledgeState/证据派生；不写原始事件/知识状态；无模型评分/发音评分；证据不足不判定掌握。',
     writesCoreState: false,
   },
@@ -100,12 +100,12 @@ export const AGENT_ROLES: readonly AgentRoleDescriptor[] = [
     role: 'learning_analyst',
     title: '学习分析 Agent（逻辑职责）',
     implementation: 'rule-service',
-    implementationLabel: '规则学习报告服务（纯派生，可独立调用）',
+    implementationLabel: '规则学习报告服务（纯派生，可独立调用，已接入 AgentTask/AgentResult）',
     callableModule: true,
     producesAgentRun: false,
     usesModel: 'none',
     outputSchema: 'LearningReport',
-    modules: ['learningReport.ts (buildLearningReport)'],
+    modules: ['learningReport.ts (buildLearningReport)', 'analystAgents.ts (runLearningAnalyst)'],
     boundary: '只读证据/sessions/计划/目标；汇总阶段表现、薄弱点、复习建议与下一步；不修改原始事件。',
     writesCoreState: false,
   },

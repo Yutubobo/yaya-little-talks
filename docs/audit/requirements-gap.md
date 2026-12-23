@@ -142,7 +142,9 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **147** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036）；构建通过（主 JS **753.08KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+**C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（2026-12-23，ADR 0037）**：新增 `analystAgents.ts`：`runAssessmentAnalyst`（assessment/build_assessment_result）与 `runLearningAnalyst`（assessment→learning_analyst/build_learning_report），`executeRuleAgentTaskSync`（预算/校验/规则回退/内存日志；无模型/无持久化/只读）；输出与 `buildAssessmentResult`/`buildLearningReport` 完全一致；App 报告 memo 改用 `.report`；设置诊断/`AGENT_ROLES` 更新为 4 个规则模块已接入；`analystAgents.test` 4（Node 497）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；报告任务日志在 useMemo 渲染期记录（可能重复；最近 8 条可能被后续任务挤出）；build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；待复核/提交/CI。
+
+- 当前本地结果：`npm test` **497** 通过；`npm run test:ui` **147** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037）；构建通过（主 JS **756.22KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 真实模型 5 条标准端点探针已通过（2026-12-23；plan 4.87s/talk 15.13s/choose 1.92s/identify 1.72s/speak 0.76s；realtime 缺 workspace 未验收）；仍未验收：真实 realtime、模型儿童适龄质量、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 

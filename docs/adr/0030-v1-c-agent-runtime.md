@@ -73,13 +73,13 @@ C 开始前：`agentContracts.ts` 只有旧 `AgentRun` 元数据（仅 knowledge
 
 ## 边界/残余（未做，不夸大）
 
-- 只把 knowledge_analyst/voice_script 接入统一 AgentTask/AgentResult；learning_planner 的模型选择、teaching_tutor 的实时模型仍是既有服务，未改成统一任务日志；这是刻意避免大规模改教学状态机的安全边界。
+- 只把 knowledge_analyst/voice_script 接入统一 AgentTask/AgentResult（**后续 ADR 0037 把 assessment / learning_analyst 两个规则服务也接入**）；learning_planner 的模型选择、teaching_tutor 的实时模型仍是既有服务，未改成统一任务日志；这是刻意避免大规模改教学状态机的安全边界。
 - 没有真实 LLM 生成知识分析/语音脚本；没有真实模型评估/发音评分/儿童校准；无跨会话 Agent 日志/回放/可视化调用链。
 - 统一 runtime 异步路径只由测试假执行器覆盖；真实超时/重试仍以现有服务为准；`durationMs` 为运行时测量（规则任务与旧 AgentRun 的 0ms 不同）。
 - `AgentRun` 未增加 taskId/attempts/fallback/usage 字段（新字段在 AgentTask/AgentResult）；两套记录并存是兼容策略，消费方需按上下文区分。
 - 未做 prompt 注入红队/模型输出内容安全评估（除既有 Schema 校验）；未做真实百炼/真机验收（D）；安全隐私（E）与发布文档（F）仍待。
 - 任务日志不持久化；刷新后丢失是设计（避免日志里长期保存诊断信息）；若未来需要持久化需重新评估脱敏/备份/清空。
-- 诊断日志在 SettingsSheet `useMemo` 渲染中由 `runKnowledgeAgents` 写入；React StrictMode/重渲染可能产生重复记录（诊断计数偏大，不是数据/安全错误）；未做去重/节流。UI 副标题明确“只有 Knowledge Analyst / Voice Script 接入统一 runtime；Assessment/Learning Analyst 为可独立调用的纯函数服务”。
+- 诊断日志在 SettingsSheet `useMemo` 渲染中由 `runKnowledgeAgents` 写入；React StrictMode/重渲染可能产生重复记录（诊断计数偏大，不是数据/安全错误）；未做去重/节流。UI 副标题当时明确“只有 Knowledge Analyst / Voice Script 接入统一 runtime；Assessment/Learning Analyst 为可独立调用的纯函数服务”（**后续 ADR 0037 改为四个规则模块/服务已接入**）。
 - 任务 `durationMs` 为 wall-clock 实测，不是确定性字段；`taskResults` 的 `taskId` 含 inputHash+nowMs（调用方 nowMs），同 nowMs 稳定；旧 `AgentRun` 仍 0ms。
 - `attempts` 按“进入循环的尝试轮次”计数：若剩余预算在下一轮执行前耗尽，可能比实际 `execute` 调用次数多 1（sync/async 相同；不影响 status/errorCode/隐私）；`runKnowledgeAgents` 仍先预计算一份 analysis/scripts 供旧 AgentRun/校验，runtime execute 内再生成一份做预算/校验；极端超大自定义课程若 runtime 预算/校验失败，`taskResults` 可 error 而函数仍返回预计算数据（正常规则 0–1ms 不触发）。
 

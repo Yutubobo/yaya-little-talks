@@ -4,6 +4,8 @@
 - 相关：[agent-responsibilities.md](agent-responsibilities.md)、[ADR 0030](../adr/0030-v1-c-agent-runtime.md)
 - 适用范围：本应用进程内的轻量模块/服务；不是分布式、不是自由多 Agent 协议。
 
+> 更新（2026-12-23，ADR 0037）：`assessment` / `learning_analyst` 两个规则服务也已接入 `executeRuleAgentTaskSync`（`src/lib/analystAgents.ts`；无模型、输出与 `buildAssessmentResult`/`buildLearningReport` 完全一致）。现统一 runtime 有 4 个规则模块/服务接入；Learning Planner 的 `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移。下文“两个模块”为 ADR 0030 当时状态。
+
 ## 1. 协议层次
 
 现有 V2/阶段 B 的 `AgentRun`（`agentContracts.ts`）保留：`agentRunId`、`agent`、`conceptId`、`status`、`mode`、`modelVersion`、`promptVersion`、`schemaVersion`、`inputHash`、`sourceRefKeys`、`confidence`、`startedAt`、`durationMs`、可选 `error`。它用于家长可见的“知识分析/语音脚本”两个旧 Agent 记录，`durationMs=0` 约定不变。
