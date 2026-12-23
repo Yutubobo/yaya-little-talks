@@ -69,7 +69,7 @@ C 开始前：`agentContracts.ts` 只有旧 `AgentRun` 元数据（仅 knowledge
   4. 异步运行时（模型任务 ok；首次失败重试；超时；超时→规则回退；非法输出重试→规则回退；日志无原文）；
   5. 知识分析/语音脚本集成（taskResults 2 项、保留旧 AgentRun durationMs=0、日志角色/来源、不含分析/脚本原文）。
 - `tests/knowledgeAgents.test.mjs` 既有回归通过；**确定性断言调整**：同一 nowMs 的分析/脚本/AgentRun 仍 deepEqual；`taskResults` 的 wall-clock `startedAt/finishedAt/durationMs` 不属确定性输出，测试剥离后比较 role/taskId/status/mode/output/attempts/fallback/validation/evidenceIds/sourceRefKeys（复核指出的时序 flake 修复）。`tests/knowledgeAnalysis.spec.ts` 增加「Agent 职责与任务诊断」可见性与六类职责/任务摘要断言，仍断言无 agent/analysis localStorage 写入。
-- 本轮当前结果：Node **485**、UI **123**（干净全量 4.1m）、build **745.77KB**（`index-Me7wNE27.js` 745,769B）。
+- 本轮当前结果：Node **485**、UI **123**（干净全量 4.1m）、build **745.77KB**（`index-Me7wNE27.js` 745,769B）；CI [run 61](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51218065941) success（`0c6feec`）。
 
 ## 边界/残余（未做，不夸大）
 

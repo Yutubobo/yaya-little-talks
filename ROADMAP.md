@@ -353,7 +353,7 @@
 - ADR 0030 + `docs/architecture/agent-responsibilities.md` / `agent-contracts.md`：六类职责如实登记（仅 Knowledge Analyst / Voice Script 是可独立调用的规则 Agent 模块并产出 AgentRun；Learning Planner 为 Orchestrator 服务；Teaching Tutor 为实时模型服务+状态机；Assessment/Learning Analyst 为纯规则服务）；不做自由协作/递归/投票/黑板/独立微服务。
 - 新增 `agentRuntime.ts`：`AGENT_ROLES`、`AgentTask`、`AgentResult`、`executeRuleAgentTaskSync`（预算实测/校验/可选回退）、`executeAgentTask`（预算硬超时+AbortSignal/最多3次尝试/非法输出重试/规则回退/校验）、内存诊断日志（≤80，仅摘要+关联 ID，无原文/不落盘）；`runKnowledgeAgents` 成功路径产生 `taskResults`（2 项）并保留旧 AgentRun/`durationMs=0`；删除 `validateAgentRun` 不可达检查；设置页「Agent 职责与任务诊断」。
 - **未统一迁移**：Learning Planner 的 `/api/teaching/choose`（既有 7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4候选）、Teaching Tutor 实时模型、Assessment/LearningReport 纯函数；无真实 LLM 知识分析/语音脚本/模型评估；异步 runtime 仅测试假执行器；无跨会话日志/回放。**C 部分完成**。
-- 测试：`agentRuntime.test.mjs` 5；`knowledgeAnalysis.spec.ts` 增诊断断言且无敏感存储；Node **485**、UI **123**、build **745.77KB（index-Me7wNE27.js，745,769B）**。
+- 测试：`agentRuntime.test.mjs` 5；`knowledgeAnalysis.spec.ts` 增诊断断言且无敏感存储；Node **485**、UI **123**、build **745.77KB（index-Me7wNE27.js，745,769B）**；CI run 61 success（`0c6feec`）。
 
 ## 3. 仍然必须诚实说明的边界
 
