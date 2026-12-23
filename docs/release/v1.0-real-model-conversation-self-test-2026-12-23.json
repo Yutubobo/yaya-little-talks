@@ -89,5 +89,26 @@
       "assistantReply": false,
       "consoleErrors": []
     }
+  },
+  "pinggyTunnelSelfTest": {
+    "at": "2026-12-23T15:56:03.455Z",
+    "url": "https://xdglr-112-44-122-15.run.pinggy-free.link",
+    "flow": "Enter site → passphrase → consent → start",
+    "activeMs": 6001,
+    "talkRequestsBeforeChildSpeech": 0,
+    "asrInjected": "apple",
+    "talk": {
+      "conversation": true,
+      "status": 200,
+      "ms": 3541,
+      "en": "Apple! Yummy apple.",
+      "zh": "苹果！甜甜的苹果。啊呜，咬一口～"
+    },
+    "inboundAudio": {
+      "bytes": 30374,
+      "packets": 46,
+      "energy": 0.10981834663576145
+    },
+    "consoleErrors": []
   }
 }
