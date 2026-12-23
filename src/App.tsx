@@ -155,6 +155,9 @@ function localDate(now = new Date()) {
 
 const PARTICIPATION_WINDOW_MS = 4000;
 const BUILTIN_COURSE = createBuiltinCoursePackage();
+const CONFIG_REQUEST_TIMEOUT_MS = 4000;
+const CONFIG_RETRY_DELAY_MS = 500;
+const CONFIG_MAX_ATTEMPTS = 2;
 
 function courseContextFor(pkg: CoursePackage, activityKey: string): CourseContext {
   const isBuiltinCourse = pkg.id === BUILTIN_COURSE.id && pkg.revision === BUILTIN_COURSE.revision;
@@ -194,7 +197,9 @@ function safetyAlertText(kind: SafetyEvent['kind']): string {
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [configStatus, setConfigStatus] = useState<'loading' | 'ready' | 'unconfigured' | 'unreachable'>('loading');
+  const [configFailureReason, setConfigFailureReason] = useState<'timeout' | 'unreachable' | null>(null);
   const configRequestSeqRef = useRef(0);
+  const configAbortRef = useRef<AbortController | null>(null);
   const [liveStartPending, setLiveStartPending] = useState(false);
   const liveStartInFlightRef = useRef(false);
   const liveStartSeqRef = useRef(0);
@@ -347,24 +352,50 @@ export default function App() {
   const refreshConfig = useCallback(async () => {
     const requestSeq = configRequestSeqRef.current + 1;
     configRequestSeqRef.current = requestSeq;
+    configAbortRef.current?.abort();
     setConfigStatus('loading');
-    try {
-      const response = await fetch(apiUrl('/config'));
-      if (!response.ok) throw new Error('config unavailable');
-      const value = await response.json() as AppConfig;
-      if (configRequestSeqRef.current !== requestSeq) return;
-      setConfig(value);
-      setConfigStatus(value.configured ? 'ready' : 'unconfigured');
-      setMode(value.configured ? 'live' : 'demo');
-    } catch {
-      if (configRequestSeqRef.current !== requestSeq) return;
-      setConfig(null);
-      setConfigStatus('unreachable');
+    setConfigFailureReason(null);
+    let lastFailure: 'timeout' | 'unreachable' = 'unreachable';
+    for (let attempt = 1; attempt <= CONFIG_MAX_ATTEMPTS; attempt += 1) {
+      const controller = new AbortController();
+      configAbortRef.current = controller;
+      let timedOut = false;
+      const timeoutTimer = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, CONFIG_REQUEST_TIMEOUT_MS);
+      try {
+        const response = await fetch(apiUrl('/config'), { signal: controller.signal });
+        if (!response.ok) throw new Error('config unavailable');
+        const value = await response.json() as AppConfig;
+        if (configRequestSeqRef.current !== requestSeq) return;
+        setConfig(value);
+        setConfigStatus(value.configured ? 'ready' : 'unconfigured');
+        setConfigFailureReason(null);
+        setMode(value.configured ? 'live' : 'demo');
+        return;
+      } catch {
+        if (configRequestSeqRef.current !== requestSeq) return;
+        lastFailure = timedOut ? 'timeout' : 'unreachable';
+      } finally {
+        window.clearTimeout(timeoutTimer);
+      }
+      if (attempt < CONFIG_MAX_ATTEMPTS) {
+        await new Promise((resolve) => window.setTimeout(resolve, CONFIG_RETRY_DELAY_MS));
+        if (configRequestSeqRef.current !== requestSeq) return;
+      }
     }
+    if (configRequestSeqRef.current !== requestSeq) return;
+    setConfig(null);
+    setConfigFailureReason(lastFailure);
+    setConfigStatus('unreachable');
   }, []);
   useEffect(() => {
     void refreshConfig();
-    return () => { configRequestSeqRef.current += 1; };
+    return () => {
+      configRequestSeqRef.current += 1;
+      configAbortRef.current?.abort();
+    };
   }, [refreshConfig]);
 
   useEffect(() => {
@@ -2174,9 +2205,11 @@ export default function App() {
         >
           <Info size={20} />
           <div>
-            <strong>{configStatus === 'unreachable' ? '无法连接本机服务' : '实时能力尚未配置'}</strong>
+            <strong>{configStatus === 'unreachable' ? (configFailureReason === 'timeout' ? '配置检查超时' : '无法连接本机服务') : '实时能力尚未配置'}</strong>
             <p>{configStatus === 'unreachable'
-              ? '配置检查未通过：没有收到 /api/config 响应。请确认本机服务已启动（默认 http://127.0.0.1:8787）后点“重新检查”。当前仍可用演示与内置课程；实时对话、识物与语音不可用。'
+              ? (configFailureReason === 'timeout'
+                ? `配置检查超时：/api/config 在 4 秒内没有响应（已自动重试一次）。请确认本机服务已启动（当前页面地址 ${window.location.origin}；默认端口 5173，可用 PORT 配置）后点“重新检查”。当前仍可用演示与内置课程；实时对话、识物与语音不可用。`
+                : `配置检查未通过：没有收到 /api/config 响应（已自动重试一次）。请确认本机服务已启动（当前页面地址 ${window.location.origin}；默认端口 5173，可用 PORT 配置）后点“重新检查”。当前仍可用演示与内置课程；实时对话、识物与语音不可用。`)
               : '配置检查：演示与内置课程可用；百炼实时对话、识图与语音尚未配置。请在本机 .env 填写百炼 Key 并重启服务（步骤见 README“安装与启动”），再点“重新检查”。'}</p>
           </div>
           <button type="button" onClick={() => void refreshConfig()}>重新检查</button>

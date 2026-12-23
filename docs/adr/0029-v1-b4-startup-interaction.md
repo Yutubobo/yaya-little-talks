@@ -28,9 +28,9 @@
   - 其余：`configStatus==='loading'` → `检查配置中`；`config?.configured` → `百炼已就绪`；`unreachable` → `服务未连接`；否则 `实时未配置`。
   - 关键点：**unconfigured/unreachable 时绝不显示“百炼已就绪”**；只有 `configured:true` 才进入 live 并显示已就绪。
 - 主导航下新增 `aria-label="启动与配置检查"` 横幅（`role=alert` for unreachable，`role=status` for unconfigured）：
-  - unreachable：明确“无法连接本机服务 / 没有收到 /api/config 响应”，提示确认服务已启动（默认 `http://127.0.0.1:8787`），当前仍可用演示与内置课程；
+  - unreachable：明确“无法连接本机服务 / 没有收到 /api/config 响应”，提示确认服务已启动（默认 `与当前页面同源的地址（默认端口 5173）`），当前仍可用演示与内置课程；
   - unconfigured：明确“演示与内置课程可用；百炼实时对话、识图与语音尚未配置”，提示在本机 `.env` 配置百炼 Key 并重启（详见 README「安装与启动」）；
-  - 两种都有“重新检查”按钮；加载中不显示横幅（页头显示检查中）。
+  - 两种都有“重新检查”按钮；加载中不显示横幅（页头实际仍显示“体验演示”，因 mode 初始 demo 且判断优先；见 known-limitations 与 ADR 0033）。
 - 只有 `configured:true` 才显示模式切换；未配置/不可达时不显示“百炼已就绪”，不假装实时可用。演示与内置课程保持可用。
 
 ### 2. 实时启动防双击与取消（`App.tsx`）
@@ -85,7 +85,7 @@
 - **退出确认不完整**：页面关闭/刷新有 beforeunload；结束学习/跳过当前活动/退出导学/退出绘本/退出点图仍一键执行，无应用内二次确认。**B4 因此只能标“部分完成”**。
 - **纯语音降级未做**：实时仍默认请求 camera+audio，无音频-only 路径；摄像头权限拒绝仍阻断实时（已有提示与恢复说明）；真机权限/音频未验收。
 - 配置未配置/不可达时不做自动轮询/自动重试（手动“重新检查”）；`/api/config` 错误只按 HTTP 失败/异常处理，无更细错误码区分。
-- `/api/config` 请求**没有超时**：若请求悬挂，`configStatus` 会长期停在 loading、横幅不出现（demo 仍可用，可手动刷新页面）；未做超时/取消的自动降级。配置重试竞态由请求序号保证：旧慢响应不会覆盖新结果。
+- `/api/config` 请求**当时没有超时**：若请求悬挂，`configStatus` 会长期停在 loading、横幅不出现（demo 仍可用，可手动刷新页面）；未做超时/取消的自动降级。配置重试竞态由请求序号保证：旧慢响应不会覆盖新结果。**后续 ADR 0033 已补 4 秒超时 + 一次自动重试（含 timeout/unreachable 文案与取消）**。
 - CTA 只覆盖 `nextLessonPlan.steps` 的第一个 `start_now`；guided_reading CTA 已用 UI 用例到达“绘本引导共读”，但未做整本读完/outcome 的 CTA 专项 E2E（其他 guidedReading 用例覆盖）；live CTA 需要已配置，否则 toast。
 - `startLive` 取消路径（结束/跳过在 pending 中）只由 seq 逻辑保证，尚未单独 UI 断言；防双击由 offer 计数断言。
 - 本轮未改运行时隐私文案/默认监听/鉴权/口令（E）；未改 Agent（C）；未做真实设备/真实百炼验收（D）；未做 F 发布文档。

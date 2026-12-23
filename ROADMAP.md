@@ -346,7 +346,7 @@
 
 - ADR 0029：`configStatus=loading|ready|unconfigured|unreachable` + `refreshConfig` 序号防过期；`/api/config` 失败不再假 configured:false；页头状态诚实；新增“启动与配置检查”横幅（不可达/未配置区分 + 重新检查 + 演示仍可用）；`startLive` wrapper/`liveStartSeqRef` 防双击，可被结束/跳过/切模式/打开其它活动/清空/导入取消并立即释放锁（修曾致两个重复启动 ui 用例失败）；`nextLessonPlan` 首个 `start_now` 增加“开始下一步”CTA（live/guided_words/guided_reading）；活跃课堂/导学/绘本/点图/启动中注册 `beforeunload`。
 - 测试：`v1StartupInteraction.spec.ts` 8（含复核阻断回归：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；全量 Node 480、UI **123**、build **736.37KB（index-DfrZaoTC.js，736,373B）**；CI run 59 success（`1b08e67`）。
-- **B4 部分完成**：按钮级退出确认当时未做（仅 beforeunload；后续由 ADR 0032 关闭），实时 camera+audio 无纯语音降级；配置不自动重试；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
+- **B4 部分完成**：按钮级退出确认当时未做（后续由 ADR 0032 关闭）；实时 camera+audio 无纯语音降级；配置不自动重试（后续由 ADR 0033 关闭）；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
 
 ### AQ. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
@@ -374,6 +374,13 @@
 - 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。
 - **残余**：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音降级、真实百炼/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
 
+### AU. V1.0 B4 残余关闭：`/api/config` 超时与一次自动重试（ADR 0033，2026-12-23）
+
+- `GET /api/config` 每次 4 秒 `AbortController` 硬超时；首次失败 500ms 后自动重试一次（总 2 次）；`configured:false` 不重试；手动“重新检查”同策略；新请求/卸载 abort 旧请求 + seq 防过期回写。
+- 失败区分 `timeout`/`unreachable`：横幅显示“配置检查超时 / 4 秒内没有响应（已自动重试一次）”或“无法连接本机服务（已自动重试一次）”；演示/内置课程仍可用、不显“百炼已就绪”/实时入口。
+- 测试：`v1StartupInteraction.spec.ts` 新增 3（自动重试成功、超时后重试成功、两次超时提示+演示可用）+ 未配置不重试断言，启动 11 项全通过；全量 **133**（4.7m）；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）；CI 待回填。
+- **残余**：固定 4s/1 次重试/500ms，不可配置；无退避/轮询；只覆盖 `/api/config`；真实弱网/半开连接未验收；纯语音降级、guided_reading 整本 E2E、直接切换活动确认等仍在；**仍是未通过发布门禁的 RC**。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -394,7 +401,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 747.54KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 748.46KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线

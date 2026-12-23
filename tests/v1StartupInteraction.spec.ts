@@ -42,7 +42,11 @@ test('V1.0 B4 启动配置检查：服务不可达有明确提示，重新检查
 });
 
 test('V1.0 B4 启动配置检查：未配置百炼时明确区分演示可用与实时未配置，不显示“已就绪”', async ({ page }) => {
-  await page.route('**/api/config', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(UNCONFIGURED) }));
+  let calls = 0;
+  await page.route('**/api/config', (route) => {
+    calls += 1;
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(UNCONFIGURED) });
+  });
   await page.goto('/');
   const notice = page.getByRole('status', { name: '启动与配置检查' });
   await expect(notice).toBeVisible();
@@ -54,6 +58,66 @@ test('V1.0 B4 启动配置检查：未配置百炼时明确区分演示可用与
   // 未配置时核心演示仍可用
   await expect(page.getByRole('button', { name: '点一个物品开始吧' })).toBeEnabled();
   await expect(page.getByText('体验演示', { exact: true })).toBeVisible();
+  // configured:false 是合法配置，不得触发自动重试（StrictMode 最多两次挂载请求）。
+  await page.waitForTimeout(800);
+  expect(calls).toBeLessThanOrEqual(2);
+});
+
+test('V1.0 B4 启动配置检查：首次 /api/config 失败会自动重试一次，成功即恢复实时入口', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/config', (route) => {
+    calls += 1;
+    // StrictMode 首次挂载的请求可能被 cleanup 取消；前两次 mock 都失败，确保第二次挂载后的第一次真实尝试失败、自动重试才成功。
+    if (calls <= 2) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"config unavailable"}' });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(CONFIGURED) });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toBeVisible();
+  await expect(page.getByText('百炼已就绪')).toBeVisible();
+  await expect(page.getByRole('alert', { name: '启动与配置检查' })).toHaveCount(0);
+  expect(calls).toBeGreaterThanOrEqual(3);
+  expect(calls).toBeLessThanOrEqual(4);
+});
+
+test('V1.0 B4 启动配置检查：/api/config 超时会被中止并自动重试，重试成功恢复入口', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/config', async (route) => {
+    calls += 1;
+    if (calls <= 2) {
+      // StrictMode 首次挂载的请求可能被 cleanup 取消；前两次都不响应，确保第二次挂载后的第一次真实尝试确实等到 4 秒超时并自动重试。
+      await new Promise((resolve) => setTimeout(resolve, 4_600));
+      try { await route.abort(); } catch { /* 页面已关闭或请求已中止 */ }
+      return;
+    }
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify(CONFIGURED) });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByText('百炼已就绪')).toBeVisible();
+  expect(calls).toBeGreaterThanOrEqual(3);
+  expect(calls).toBeLessThanOrEqual(4);
+});
+
+test('V1.0 B4 启动配置检查：两次 /api/config 都超时，显示超时提示且演示仍可用', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/config', async (route) => {
+    calls += 1;
+    await new Promise((resolve) => setTimeout(resolve, 4_400));
+    try { await route.abort(); } catch { /* 页面已关闭或请求已中止 */ }
+  });
+  await page.goto('/');
+  const notice = page.getByRole('alert', { name: '启动与配置检查' });
+  await expect(notice).toBeVisible({ timeout: 14_000 });
+  await expect(notice).toContainText('配置检查超时');
+  await expect(notice).toContainText('4 秒内没有响应');
+  await expect(notice).toContainText('已自动重试一次');
+  await expect(notice).toContainText('演示与内置课程');
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toHaveCount(0);
+  await expect(page.getByText('体验演示', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '点一个物品开始吧' })).toBeEnabled();
+  // React StrictMode 首次挂载可能额外发起/取消一次；至少应看到首轮+自动重试，不能无限重试。
+  expect(calls).toBeGreaterThanOrEqual(2);
+  expect(calls).toBeLessThanOrEqual(3);
 });
 
 test('V1.0 B4 实时启动防双击：同步双点只发出一次实时 offer', async ({ page }) => {

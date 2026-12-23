@@ -16,12 +16,14 @@
 - **E 安全/隐私/发布准备**（ADR 0031，主要项）：默认 `HOST=127.0.0.1`、非回环无有效 `APP_PASSPHRASE` 拒绝启动；托管 Cloudflare/Netlify 强制 APP_PASSPHRASE（缺 503）；`canonicalAppRoute` 统一限流/路由并拒绝原始非规范路径；Node 限流前置、错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权；admin login/logout 4kb；占位 `ADMIN_PASSWORD`/`APP_PASSPHRASE` 拒绝（replace-with/change-me/change_me/…）；无配置/未就绪不再误显“百炼已就绪”；隐私文案修正（导入句卡/自动抓拍发百炼、导入解析仅本机）。
 - **D/F 发布记录**：`v1.0-real-acceptance-record.md`（本轮全部未验收 + 执行步骤/所需条件）；`v1.0-release-checklist.md`；`v1.0-known-limitations.md`；本 CHANGELOG；README「V1.0 使用说明（先读）」与真实边界。
 - **B4/E 按钮级退出确认（ADR 0032）**：实时“结束/跳过”、导学“退出/跳过”、绘本“退出/跳过”、听词点图“退出”加原生 `window.confirm` 二次确认；取消完全无副作用，确认后走原 outcome/evidence/classroom 语义；正常完成/自动收尾/切换共读模式不弹；`tests/fixtures.ts` 测试夹具只自动接受本轮确认、`v1ExitConfirmation.spec.ts` **7** 项（实时/导学/引导绘本断言 dismiss 无 outcome、accept 写结果；自由翻读/点图断言 UI；引导绘本退出+跳过；正常完成 0 dialog）；既有 25 定向与全量 **130** 通过。关闭 B4/E“按钮级退出确认”残余。
+- **B4 config 超时/自动重试（ADR 0033）**：每次 `GET /api/config` 4 秒 `AbortController` 硬超时；初次失败 500ms 后自动重试一次（共 2 次尝试）；`configured:false` 不重试；手动“重新检查”同策略；新请求/卸载中止旧请求 + seq 防过期回写；失败区分“配置检查超时 / 4 秒内没有响应（已自动重试一次）”与“无法连接本机服务（已自动重试一次）”，演示/内置课程仍可用。`v1StartupInteraction.spec.ts` 新增 3 项（自动重试成功、超时后重试成功、两次超时提示+演示可用）。关闭 B4“config 无超时/不自动重试”残余。
 
 ### Changed
 
 - 设置页：学习报告/目标、Agent 职责与任务诊断、启动与配置横幅、保存失败内联提示、备份/隐私说明、清空/全清说明；`SettingsSheet` 内联 notice/storageWarning 自动滚回顶部，避免被 `showModal` 遮挡。
 - 学习报告标题明确“阶段计数=近 7 天；评估/薄弱点/复习=本机全部保留证据”；`activeDays` 用本地日界；窗口 clamp 1–90；评估 evidenceIds 还原为原始证据 ID；目标适用性按真实规则（适龄/未完成活动与目标概念交集）标注“暂不生效”。
 - 启动配置失败不再伪造 `configured:false`；`/api/config` 不可达/未配置区分提示；演示仍可用。
+- `/api/config` 4s 超时 + 一次自动重试，区分 timeout/unreachable；不再无限 loading。
 - 备份替换语义扩展到 11 个可选受管键（含 `parentGoal`）；旧备份缺 parentGoal 会清除旧目标。
 - 隐私文案：导入/解析在本机、不上传公共教材库；导入后的句卡会在实时课堂/规划请求中按最小必要发百炼；自动抓拍明确为开启摄像头+连续 3 次对话失败+约 2 分钟无新语音（可关摄像头、无单独确认弹窗）。
 - 旧 `AgentRun` 保持 `durationMs=0`；`validateAgentRun` 删除不可达检查；`knowledgeAgents.test` 的确定性比较剥离 taskResults wall-clock 字段。
@@ -46,13 +48,13 @@
 ### Tests & CI
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
-- Playwright **130 pass**（4.4m；新增 `v1ExitConfirmation` 7、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 8；含 B1a playback gate 等）。
-- Build **747.54KB**（`index-CjQLcmdF.js` 747,541B；ADR 0032 后）；CI run 63（`8216462`）/64（E 文档 `3639875`）/65（D/F 文档 `3a033f5`）/66（`3bd396b`）/67（`87ba298`）success；多轮独立复核阻断修复后提交；D/F 文档复核发现项（门禁 8/9 状态、声音实验范围、验收矩阵口径、边界/文案）已修；ADR 0032 复核发现项已修并复验。
+- Playwright **133 pass**（4.7m；新增 `v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
+- Build **748.46KB**（`index-CvJreNCU.js` 748,460B；ADR 0033 后）；CI run 63/64/65/66/67/68 success；ADR 0033 提交/CI 待回填；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 
 - **全部真实设备/真实百炼验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
-- B4/E 残余：实时纯语音降级；config 无超时/自动重试；guided_reading CTA 未做整本读完/outcome 专项 E2E；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认已由 ADR 0032 关闭。
+- B4/E 残余：实时纯语音降级；guided_reading CTA 未做整本读完/outcome 专项 E2E；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认已由 ADR 0032 关闭；config 超时/自动重试已由 ADR 0033 关闭。
 - C 部分：统一 AgentTask/AgentResult 只接 Knowledge Analyst/Voice Script；Planner/Teaching 模型服务/Assessment·LearningReport 纯函数未统一迁移；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放。
 - E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包 JSON 读取前无大小上限、PDF 无压缩炸弹专项防护；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。
