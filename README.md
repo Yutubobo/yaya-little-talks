@@ -571,7 +571,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 记录：[`docs/audit/dependency-audit-2026-12-23.md`](docs/audit/dependency-audit-2026-12-23.md)。
 - `npm audit --omit=dev`：生产运行时依赖 **0** 条已知公告；`npm audit` 完整树（含 dev）：**16** 条（1 critical / 4 high / 11 moderate），集中在 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI。
-- 本轮不升级大版本工具链（云/边缘部署暂缓，避免在真机收尾前引入无关闭路径的变更）；**上云/启用 Netlify/Cloudflare 部署前必须升级并重审**。不是 SBOM/供应链红队/渗透结论，不改变 Gate 10 未完全通过。
+- 本轮不升级大版本工具链（云/边缘部署暂缓，避免在真机收尾前引入无关闭路径的变更）；**上云/启用 Netlify/Cloudflare 部署前必须升级并重审**。不是 SBOM/供应链红队/渗透结论，不改变 Gate 10 未完全通过。verifier35 终核可提交；代码 `7dd2624` / CI run 89 success。
 
 ## 功能使用说明
 

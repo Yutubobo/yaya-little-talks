@@ -4,6 +4,7 @@
 - 方法（只读，不改 lockfile）：`npm audit --omit=dev --json`、`npm audit --json`、`npm ls --depth=0`。
 - 结论：**运行时生产依赖（`--omit=dev`）0 条已知公告；完整依赖树（含本地部署/构建 CLI）16 条（1 critical / 4 high / 11 moderate），集中在 Netlify/Cloudflare 部署与构建工具链，不影响 V1.0 本机回环使用，但云/边缘部署前必须升级工具链并重审。**
 - 该记录是**时间点快照**，不是持续 SCA、SBOM、签名/来源校验、渗透测试或法务结论；也不能代替真实设备/模型/HTTPS 验收。
+- 独立复核：verifier35 发现 `netlify-cli` 的 `fixAvailable` 记录错误（实际为 13.0.0 的 major 降级建议），已改；终核“可提交（无阻断）”；代码 `7dd2624`，CI [run 89](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51344239394) success。
 
 ## 1. 生产运行时依赖
 
