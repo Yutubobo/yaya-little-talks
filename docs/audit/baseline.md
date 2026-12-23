@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 732KB / 733.28KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 736KB / 736.37KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
 - Node 测试：480 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：115 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
+- Playwright：123 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -112,6 +112,8 @@ npm run test:ui
 - Phase V1.0-B1b：ADR 0027 / `localData.ts` / `App.tsx` / `SettingsSheet.tsx` / `classroom.ts` / `backup.ts` / tests（localData 2、classroom reopen、backup 替换、`v1DataSafety.spec.ts` 6（含实时中清空不回写 session/导入后无旧建议）、`v1SkipConsistency.spec.ts` 3（含参与信号跳过/结束 flush））；**清空学习记录 vs 清除全部本机数据**（保留设置/课程/来源/授权/口令；全清含 outbox、reload 前再清、默认空状态）；**全播完后跳过撤回本次自动完成**（reopen in_progress/activeKey 回 live，保留 exposures/liveSentenceIds）；**保存失败可见横幅**；**备份替换语义**（缺失可选键删除、失败回滚）、导入前结束活动/关闭导学绘本点图。Node 475、UI 112、build 719.04KB（719,044B）；清空前丢弃参与窗口/清零 session refs，直播中清空不回写 session；参与信号下跳过丢待定曝光/结束 flush；全清清性能缓存且 pagehide 空缓存不写 []；清空/导入重置 sessionSignals；设置页内联 notice/alert（不被 dialog 遮挡）、legacy guided 计入 hasLearningData、导入重置 messages、backup 删除失败回滚测试。边界：清除非安全擦除；reload 后重建默认空数据；清空学习记录仍保留设置/课程/来源/授权/口令/persona/性能；保存失败横幅非所有次要写入；P1-6 与 B4/C/E/D/F 仍待。
 
 - Phase V1.0-B3：ADR 0028 / `learningReport.ts` / `learningGoal.ts` / `teachingOrchestrator.ts` / `lessonPlan.ts` / `backup.ts` / `App.tsx` / `SettingsSheet.tsx` / tests（learningReport 3、learningGoal 1、backup parentGoal 1、v1LearningReport 2、v1LearningLoop 1 十步 E2E）；**AssessmentResult/LearningReport**（只读规则评估、7 天阶段事实、薄弱点、FSRS 复习建议、下一步、evidenceIds/caveat）；**家长学习目标**（`yaya-parent-goal-v1`，仅调自然顺序、不越过复习/月龄/模式、计划指纹包含目标、备份可选 parentGoal、清空学习保留/全清删除）；报告 `now` 用真实时间修复窗口排除新证据。Node 480、UI 115、build 733.28KB（733,282B，index-DcbQpr1r.js）。边界：无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、objectiveId 未改；报告不导出 PDF；十步 E2E 为本机模拟自动化；真实百炼/真机/公网未验收；B4/C/E/D/F 仍待。
+
+- Phase V1.0-B4（部分完成）：ADR 0029 / `App.tsx` / `styles.css` / `tests/v1StartupInteraction.spec.ts` 8（含导学中清空全部无额外 beforeunload/旧状态不复活阻断回归 + live/guided_reading CTA）；**启动配置状态机** `loading|ready|unconfigured|unreachable`（失败不假 configured:false/不误显已就绪；启动与配置检查横幅 role=alert/status + 重新检查 + 演示仍可用）；**startLive 防双击**（pending/inFlight/seq，可取消并立即释放锁，旧续体静默退出；修两个既有重复启动 ui 用例）；**start_now 下一步 CTA**（live/guided_words/guided_reading）；**beforeunload** 活跃课堂/导学/绘本/点图/启动中离开确认。Node 480、UI 123、build 736.37KB（736,373B，index-DfrZaoTC.js）。边界：**B4 部分完成**——按钮级结束/跳过/退导学·绘本·点图二次确认未做；实时仍默认 camera+audio 无纯语音降级；配置不自动重试；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真机未验收；C/E/D/F 仍待。
 
 ## 仍是后续阶段（不假装完成）
 

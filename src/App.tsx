@@ -193,6 +193,12 @@ function safetyAlertText(kind: SafetyEvent['kind']): string {
 
 export default function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
+  const [configStatus, setConfigStatus] = useState<'loading' | 'ready' | 'unconfigured' | 'unreachable'>('loading');
+  const configRequestSeqRef = useRef(0);
+  const [liveStartPending, setLiveStartPending] = useState(false);
+  const liveStartInFlightRef = useRef(false);
+  const liveStartSeqRef = useRef(0);
+  const suppressBeforeUnloadRef = useRef(false);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [sessionSignals, setSessionSignals] = useState<SessionSignals>(noSessionSignals);
   const [appPassphrase, setAppPassphrase] = useState(loadAppPassphrase);
@@ -324,29 +330,42 @@ export default function App() {
   const participationRef = useRef<{ sentence: { id: string; en: string; zh: string }; playedAt: number; timer: number } | null>(null);
 
   const showToast = useCallback((message: string) => setToast(message), []);
+  // 取消尚未完成的实时启动：立即释放防双击锁/加载态（允许用户马上重新开始），并递增 seq 让旧启动的续体静默退出。
+  const cancelPendingLiveStart = useCallback(() => {
+    liveStartSeqRef.current += 1;
+    if (liveStartInFlightRef.current) {
+      liveStartInFlightRef.current = false;
+      setLiveStartPending(false);
+    }
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 4800);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    let cancelled = false;
-    fetch(apiUrl('/config'))
-      .then(async (response) => {
-        if (!response.ok) throw new Error('config unavailable');
-        return await response.json() as AppConfig;
-      })
-      .then((value) => {
-        if (cancelled) return;
-        setConfig(value);
-        if (value.configured) setMode('live');
-      })
-      .catch(() => {
-        if (!cancelled) setConfig({ configured: false, region: 'cn-beijing', realtimeModel: '', visionModel: '', ttsModel: '' });
-      });
-    return () => { cancelled = true; };
+  const refreshConfig = useCallback(async () => {
+    const requestSeq = configRequestSeqRef.current + 1;
+    configRequestSeqRef.current = requestSeq;
+    setConfigStatus('loading');
+    try {
+      const response = await fetch(apiUrl('/config'));
+      if (!response.ok) throw new Error('config unavailable');
+      const value = await response.json() as AppConfig;
+      if (configRequestSeqRef.current !== requestSeq) return;
+      setConfig(value);
+      setConfigStatus(value.configured ? 'ready' : 'unconfigured');
+      setMode(value.configured ? 'live' : 'demo');
+    } catch {
+      if (configRequestSeqRef.current !== requestSeq) return;
+      setConfig(null);
+      setConfigStatus('unreachable');
+    }
   }, []);
+  useEffect(() => {
+    void refreshConfig();
+    return () => { configRequestSeqRef.current += 1; };
+  }, [refreshConfig]);
 
   useEffect(() => {
     if (!saveTutorSettings(settings)) reportStorageFailure('设置');
@@ -991,6 +1010,7 @@ export default function App() {
   ), []);
 
   const openPointGame = () => {
+    cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     setGuidedReplanStrategy(null);
     settleActiveDecision('interrupted', '切换到听词点图，未完成当前活动');
@@ -1009,8 +1029,9 @@ export default function App() {
   };
 
   const guidedLessonOpen = guidedLesson !== null;
-  const openGuidedLesson = useCallback(() => {
+  const openGuidedLesson = useCallback((preferredActivityKey?: string) => {
     if (guidedOpeningRef.current) return;
+    cancelPendingLiveStart();
     guidedOpeningRef.current = true;
     setGuidedOpening(true);
     const planAtStart = nextLessonPlanRef.current;
@@ -1023,6 +1044,7 @@ export default function App() {
       nowMs: Date.now(),
       requestedMode: 'guided_words',
       remainingMs: settings.sessionMinutes * 60_000,
+      ...(preferredActivityKey ? { preferredActivityKey } : {}),
       ...goalPreference,
     } as const;
     void (async () => {
@@ -1087,7 +1109,7 @@ export default function App() {
         setGuidedOpening(false);
       }
     })();
-  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, chooseDecisionFor, classroom, clearPendingAssistantMessages, config?.configured, goalPreference, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, beginLessonPlanRunStep, cancelPendingIdentification, cancelPendingLiveStart, chooseDecisionFor, classroom, clearPendingAssistantMessages, config?.configured, goalPreference, knowledgeStates, realtime.setLoopPaused, recordTeachingDecision, rememberLessonPlan, settings.sessionMinutes, showToast, stopSpeech]);
 
   const closeGuidedLesson = useCallback(() => {
     settleActiveDecision('interrupted', '在完成全部目标前退出导学小课堂');
@@ -1155,6 +1177,7 @@ export default function App() {
 
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
+    cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     setGuidedReplanStrategy(null);
     settleActiveDecision('interrupted', '切换到绘本共读，未完成当前活动');
@@ -1178,7 +1201,7 @@ export default function App() {
         : '当前无法开始引导共读（年龄/时间/课程限制），已改为自由翻读。');
     }
     setBookSession({ book, pageIndex, mode: startedGuided ? 'guided' : 'free', guidedScript });
-  }, [activeCourse, ageMonths, beginGuidedReading, bookManifest.books, cancelPendingIdentification, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, settleActiveDecision, showToast, stopSpeech]);
+  }, [activeCourse, ageMonths, beginGuidedReading, bookManifest.books, cancelPendingIdentification, cancelPendingLiveStart, classroom, clearPendingAssistantMessages, realtime.setLoopPaused, settleActiveDecision, showToast, stopSpeech]);
 
   const closeBook = useCallback(() => {
     settleActiveDecision('interrupted', '退出绘本共读，未完成本次共读任务');
@@ -1212,6 +1235,7 @@ export default function App() {
   }, [ageMonths, commitClassroom, settleActiveDecision]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
+    cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     settleActiveDecision('interrupted', '切换到演示物品，未完成当前活动');
     clearPendingAssistantMessages();
@@ -1227,9 +1251,9 @@ export default function App() {
     const assistantMessage: ChatMessage = { id: `demo-assistant-${Date.now()}`, role: 'assistant', text: answer };
     setMessages((current) => [...current.slice(-5), childMessage, assistantMessage]);
     void speakText(answer);
-  }, [cancelPendingIdentification, clearPendingAssistantMessages, realtime.stop, settleActiveDecision, speakText]);
+  }, [cancelPendingIdentification, cancelPendingLiveStart, clearPendingAssistantMessages, realtime.stop, settleActiveDecision, speakText]);
 
-  const startLive = async () => {
+  const startLiveImpl = async (startSeq: number) => {
     if (!parentConsent) {
       setSettingsOpen(true);
       showToast('请家长先阅读隐私说明并勾选授权，再开始实时学习。');
@@ -1256,6 +1280,7 @@ export default function App() {
       remainingMs: settings.sessionMinutes * 60_000,
       ...goalPreference,
     });
+    if (liveStartSeqRef.current !== startSeq) return;
     const decision = outcome.decision;
     const liveRef = findActivityRef(pkg, decision.activityKey);
     const liveActivity = liveRef?.activity.type === 'live_dialogue' ? liveRef.activity : null;
@@ -1314,8 +1339,28 @@ export default function App() {
         })),
       });
     } catch (error) {
+      if (liveStartSeqRef.current !== startSeq) return;
       settleActiveDecision('interrupted', '实时课堂未能成功启动');
       showToast(error instanceof Error ? error.message : '启动失败，请再试一次。');
+    }
+  };
+
+  // 防双击/防重复启动：从 chooseDecisionFor 到 realtime.start 完成期间只允许一个启动流程。
+  // 打开导学/点图/绘本、切换模式、结束/跳过/清空/导入或卸载会把 seq 递增，取消尚未完成的启动。
+  const startLive = async () => {
+    if (liveStartInFlightRef.current) return;
+    liveStartInFlightRef.current = true;
+    setLiveStartPending(true);
+    const startSeq = liveStartSeqRef.current + 1;
+    liveStartSeqRef.current = startSeq;
+    try {
+      await startLiveImpl(startSeq);
+    } finally {
+      // 只有仍是当前启动才清锁/加载态；若已被取消并重新开始，旧启动的 finally 不能清掉新启动。
+      if (liveStartSeqRef.current === startSeq) {
+        liveStartInFlightRef.current = false;
+        setLiveStartPending(false);
+      }
     }
   };
 
@@ -1330,6 +1375,7 @@ export default function App() {
     // 家长主动点“结束”是暂停信号：保留证据与 run 的 interrupted 收束，但下一步建议明确读作家长暂停。
     // 网络失败后按提示点“结束”不覆盖网络归因；连接中点结束也要兜底回写 interrupted。
     parentSkipRef.current = false;
+    cancelPendingLiveStart();
     setSessionSignals((prev) => ({ ...prev, parentPaused: prev.networkError ? prev.parentPaused : true, parentSkipped: false }));
     const wasActive = realtime.active;
     // 结束课堂保留已听事实：把仍在 4 秒参与窗口里的最后一句结算掉，再结算 outcome/课堂状态。
@@ -1339,12 +1385,14 @@ export default function App() {
     realtime.stop();
     stopSpeech();
     if (!wasActive) settleActiveDecision('interrupted', '实时课堂在连接完成前结束，未完成本次对话');
-  }, [cancelPendingIdentification, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
+    if (liveStartPending) showToast('已取消启动。');
+  }, [cancelPendingIdentification, cancelPendingLiveStart, flushAssistantMessages, liveStartPending, realtime.active, realtime.stop, settleActiveDecision, showToast, stopSpeech]);
 
   const skipLiveLesson = useCallback(() => {
     // 家长明确“跳过当前活动”：立即结束本次实时课堂，回写 interrupted，并让会话内重规划读作 parent_skip；
     // 跳过不产生学习证据，也不自动推进/补位新活动；仅结束当前活动，等待家长决定。
     parentSkipRef.current = true;
+    cancelPendingLiveStart();
     setSessionSignals((prev) => ({ ...prev, parentPaused: false, parentSkipped: true }));
     const wasActive = realtime.active;
     // 跳过不把待结算曝光当证据：取消 4 秒参与定时器，避免跳过 4 秒后 exposure 回写把活动自动完成/推进。
@@ -1365,7 +1413,8 @@ export default function App() {
     realtime.stop();
     stopSpeech();
     if (!wasActive) settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
-  }, [cancelPendingIdentification, commitClassroom, discardParticipationWindow, flushAssistantMessages, realtime.active, realtime.stop, settleActiveDecision, stopSpeech]);
+    if (liveStartPending) showToast('已取消启动。');
+  }, [cancelPendingIdentification, cancelPendingLiveStart, commitClassroom, discardParticipationWindow, flushAssistantMessages, liveStartPending, realtime.active, realtime.stop, settleActiveDecision, showToast, stopSpeech]);
 
   const repeatSuggestedSentence = useCallback(() => {
     const sentence = lastPlayedSentenceRef.current;
@@ -1557,6 +1606,7 @@ export default function App() {
 
   const changeMode = (next: 'live' | 'demo') => {
     if (next === mode) return;
+    cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     settleActiveDecision('interrupted', '切换学习模式，未完成当前活动');
     clearPendingAssistantMessages();
@@ -1633,6 +1683,7 @@ export default function App() {
 
   const importBackup = async (file: File) => {
     if (!window.confirm('导入会替换这台设备上的学习记录与设置（备份中未包含的本机学习记录/可选数据会被清除），并结束当前活动；访问口令与家长授权保留。确认继续吗？')) return;
+    cancelPendingLiveStart();
     try {
       const json = await file.text();
       discardParticipationWindow();
@@ -1697,6 +1748,7 @@ export default function App() {
 
   const clearLearning = () => {
     if (!window.confirm('确定清空这台设备上的全部学习记录吗？将清除物品卡、证据、课堂进度、决策/计划、会话、安全提醒与今日句卡；设置、课程包、授权与口令保留。此操作无法撤销。')) return;
+    cancelPendingLiveStart();
     // 先丢弃待结算的参与窗口并抑制 stop() 后的 finishSessionRecord 回写；否则清空后会被本次会话写回。
     discardParticipationWindow();
     sessionStartedAtRef.current = null;
@@ -1779,6 +1831,15 @@ export default function App() {
 
   const clearAllData = async () => {
     if (!window.confirm('确定清除这台设备上的全部本机数据吗？将删除设置、课程包与导入来源、物品卡、全部学习记录、家长授权与访问口令，并删除云档案 outbox（若存在）；此操作无法撤销，建议先导出备份。')) return;
+    cancelPendingLiveStart();
+    // 这是应用自己的全清 reload：绝不能再弹 beforeunload（否则用户选“留下”时旧内存会把已清数据写回）。
+    suppressBeforeUnloadRef.current = true;
+    setGuidedLesson(null);
+    setBookSession(null);
+    setPointGameOpen(false);
+    setGuidedReplanStrategy(null);
+    setLastPlayedSentence(null);
+    lastPlayedSentenceRef.current = null;
     discardParticipationWindow();
     sessionStartedAtRef.current = null;
     sessionTurnsRef.current = 0;
@@ -1909,6 +1970,37 @@ export default function App() {
     now: new Date(),
     windowDays: 7,
   }), [evidenceLedger, sessions, nextLessonPlan, parentGoal, conceptLabels, clockNow]);
+  const startReadyPlanStep = (step: LessonPlan['steps'][number]) => {
+    const ref = findActivityRef(activeCourse, step.activityKey);
+    if (!ref) {
+      showToast('这一步的活动已不在当前课程中，请重新生成下一课计划。');
+      return;
+    }
+    if (ref.activity.type === 'live_dialogue') {
+      if (configStatus !== 'ready' || !config?.configured) {
+        showToast(configStatus === 'loading'
+          ? '正在检查本机配置，请稍后再开始实时对话。'
+          : configStatus === 'unreachable'
+            ? '无法连接本机服务；请先确认服务已启动，或改用听词点图/绘本共读。'
+            : '实时对话尚未配置；请先完成本机百炼配置，或改用听词点图/绘本共读。');
+        return;
+      }
+      if (mode !== 'live') setMode('live');
+      void startLive();
+      return;
+    }
+    if (ref.activity.type === 'guided_words') {
+      openGuidedLesson(ref.key);
+      return;
+    }
+    const prompt = ref.activity.type === 'guided_reading' ? ref.activity.prompts[0] : null;
+    const option = prompt ? bookOptions.find((item) => item.book.slug === prompt.bookSlug) : null;
+    if (!prompt || !option) {
+      showToast('这一步的绘本不在当前课程中，请重新生成下一课计划。');
+      return;
+    }
+    openBook(option.book, Math.min(prompt.pageIndex, option.pages.length - 1), 'guided');
+  };
   const planOutcomeNotes = useMemo<PlanOutcomeNote[]>(() => decisionLog.entries.flatMap((entry) => (
     entry.planRef && entry.outcome
       ? [{
@@ -1962,7 +2054,19 @@ export default function App() {
   const pendingSafety = pendingSafetyEvents(safetyLog);
   const latestSafety = pendingSafety.at(-1) || null;
   const allCoursePackages = useMemo<CoursePackage[]>(() => [BUILTIN_COURSE, ...courseLibrary.imported], [courseLibrary.imported]);
-  const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting';
+  const starting = realtime.phase === 'requesting' || realtime.phase === 'connecting' || liveStartPending;
+  // 进行中的课堂/导学/绘本/点图/启动：关闭或刷新页面前让浏览器弹确认，避免误触丢失本次会话。
+  const hasActiveLearningView = starting || realtime.active || guidedLesson !== null || bookSession !== null || pointGameOpen;
+  useEffect(() => {
+    if (!hasActiveLearningView) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (suppressBeforeUnloadRef.current) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasActiveLearningView]);
   const liveVisible = mode === 'live' && realtime.phase !== 'idle';
   const liveRepeatReady = canRepeatLiveSentence({
     activeKind: activeDecisionRef.current?.kind,
@@ -1999,7 +2103,7 @@ export default function App() {
           )}
           <span className={`connection-pill ${realtime.active ? 'is-connected' : ''}`}>
             {mode === 'demo' ? <FlaskConical size={14} /> : <i />}
-            {mode === 'demo' ? '体验演示' : realtime.active ? '实时对话中' : config ? '百炼已就绪' : '检查配置中'}
+            {mode === 'demo' ? '体验演示' : realtime.active ? '实时对话中' : configStatus === 'loading' ? '检查配置中' : config?.configured ? '百炼已就绪' : configStatus === 'unreachable' ? '服务未连接' : '实时未配置'}
           </span>
           <a href="/admin" className="parent-settings-button" aria-label="打开调试后台" title="打开调试后台"><Wrench size={19} /><span>调试后台</span></a>
           <button type="button" className="parent-settings-button" onClick={() => setSettingsOpen(true)} aria-label="家长设置"><Settings2 size={19} /><span>家长设置</span></button>
@@ -2025,6 +2129,23 @@ export default function App() {
           >
             {latestSafety.severity === 'pause' ? '家长确认，继续课堂' : '知道了'}
           </button>
+        </section>
+      )}
+
+      {(configStatus === 'unconfigured' || configStatus === 'unreachable') && (
+        <section
+          className="startup-check-banner"
+          role={configStatus === 'unreachable' ? 'alert' : 'status'}
+          aria-label="启动与配置检查"
+        >
+          <Info size={20} />
+          <div>
+            <strong>{configStatus === 'unreachable' ? '无法连接本机服务' : '实时能力尚未配置'}</strong>
+            <p>{configStatus === 'unreachable'
+              ? '配置检查未通过：没有收到 /api/config 响应。请确认本机服务已启动（默认 http://127.0.0.1:8787）后点“重新检查”。当前仍可用演示与内置课程；实时对话、识物与语音不可用。'
+              : '配置检查：演示与内置课程可用；百炼实时对话、识图与语音尚未配置。请在本机 .env 填写百炼 Key 并重启服务（步骤见 README“安装与启动”），再点“重新检查”。'}</p>
+          </div>
+          <button type="button" onClick={() => void refreshConfig()}>重新检查</button>
         </section>
       )}
 
@@ -2159,10 +2280,10 @@ export default function App() {
                   {identifying ? <LoaderCircle className="spin" size={22} /> : <ScanLine size={22} />}
                   <span>{identifying ? '重新识物' : mode === 'live' ? '点选识物' : '这是什么？'}</span>
                 </button>
-                <button type="button" className="point-game-button" onClick={openPointGame}>
+                <button type="button" className="point-game-button" onClick={openPointGame} disabled={starting}>
                   <Hand size={20} /><span>听词点图</span>
                 </button>
-                <button type="button" className="guided-lesson-button" onClick={openGuidedLesson} disabled={guidedOpening}>
+                <button type="button" className="guided-lesson-button" onClick={() => openGuidedLesson()} disabled={guidedOpening || starting}>
                   <BookOpen size={20} /><span>跟芽芽上课</span>
                 </button>
                 {(starting || realtime.active) && (
@@ -2197,6 +2318,14 @@ export default function App() {
                     <li key={step.stepId} data-readiness={step.readiness}>
                       <strong>{step.order}. {step.activityTitle}</strong>
                       <small>{LESSON_ACTION_LABELS[step.action]} · 期望证据：{step.expectedEvidence.map((evidence) => LESSON_EVIDENCE_LABELS[evidence]).join('、')}</small>
+                      {step.readiness === 'start_now' && (
+                        <button
+                          type="button"
+                          className="plan-next-step-button"
+                          onClick={() => startReadyPlanStep(step)}
+                          disabled={starting || guidedOpening || liveStartPending || realtime.active || guidedLesson !== null || bookSession !== null || pointGameOpen}
+                        >开始下一步：{step.activityTitle}</button>
+                      )}
                     </li>
                   ))}
                 </ol>

@@ -390,6 +390,12 @@ svg { flex-shrink: 0; }
 .safety-alert-banner strong { font-size: 12px; }
 .safety-alert-banner p { margin: 0; font-size: 10px; line-height: 1.6; }
 .safety-alert-banner button { flex: 0 0 auto; min-height: 36px; padding: 0 13px; border: 1px solid #c99662; border-radius: 11px; background: #fffdf7; color: #765636; font-size: 10px; font-weight: 700; }
+.startup-check-banner { display: flex; align-items: flex-start; gap: 11px; margin: 0 0 12px; padding: 12px 15px; border: 1px solid #c9d5e2; border-radius: 17px; background: #f2f7fc; color: #42566b; box-shadow: 0 6px 18px rgba(54, 82, 106, .07); }
+.startup-check-banner > svg { flex: 0 0 auto; margin-top: 1px; color: #527390; }
+.startup-check-banner > div { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.startup-check-banner strong { font-size: 12px; }
+.startup-check-banner p { margin: 0; font-size: 10px; line-height: 1.65; }
+.startup-check-banner button { flex: 0 0 auto; min-height: 36px; padding: 0 13px; border: 1px solid #9eb6ca; border-radius: 11px; background: #fcfdff; color: #3b5b75; font-size: 10px; font-weight: 700; }
 .book-credits { display: grid; gap: 10px; padding: 12px; border: 1px solid #e3e7da; border-radius: 15px; background: rgba(255, 253, 248, .72); }
 .book-credit { display: grid; gap: 3px; }
 .book-credit strong { color: #425e50; font-size: 11px; }
@@ -419,6 +425,8 @@ svg { flex-shrink: 0; }
 .lesson-plan-preview li[data-readiness="after_previous_step"] { opacity: .82; }
 .lesson-plan-preview li strong { color: #496652; font-size: 9px; font-weight: 700; overflow-wrap: anywhere; }
 .lesson-plan-preview li small { color: #788b7a; font-size: 8px; }
+.plan-next-step-button { justify-self: start; margin-top: 3px; padding: 5px 10px; border: 1px solid #7ea082; border-radius: 8px; background: #eef6e9; color: #3c5d44; font-size: 9px; font-weight: 700; cursor: pointer; }
+.plan-next-step-button:disabled { opacity: .55; cursor: not-allowed; }
 .lesson-plan-preview > p { margin: 0; }
 .lesson-plan-pending { padding: 5px 6px; border-radius: 7px; background: #fff2df; color: #916b3e; }
 .lesson-plan-preview details { color: #7d8e7f; font-size: 8px; }

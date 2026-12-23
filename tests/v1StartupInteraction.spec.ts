@@ -1,0 +1,192 @@
+import { expect, test } from '@playwright/test';
+import { installRealtimeHarness } from './realtimeHarness';
+import { createBuiltinCoursePackage } from '../src/lib/builtinCourse';
+import {
+  CLASSROOM_STORAGE_KEY,
+  completeClassroomActivity,
+  createClassroomProgress,
+  emptyClassroomStore,
+  setClassroomProgress,
+} from '../src/lib/classroom';
+import { flattenCourseActivities } from '../src/lib/coursePackage';
+
+const CONFIGURED = {
+  configured: true, region: 'cn-beijing',
+  realtimeModel: 'qwen3.8-omni-flash-realtime', visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash',
+};
+const UNCONFIGURED = { configured: false, region: 'cn-beijing', realtimeModel: '', visionModel: '', ttsModel: '' };
+
+test('V1.0 B4 启动配置检查：服务不可达有明确提示，重新检查成功后恢复实时入口', async ({ page }) => {
+  let calls = 0;
+  let available = false;
+  await page.route('**/api/config', (route) => {
+    calls += 1;
+    if (!available) return route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"config unavailable"}' });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(CONFIGURED) });
+  });
+  await page.goto('/');
+  const notice = page.getByRole('alert', { name: '启动与配置检查' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('无法连接本机服务');
+  await expect(notice).toContainText('/api/config');
+  await expect(notice).toContainText('演示与内置课程');
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toHaveCount(0);
+  await expect(page.getByText('百炼已就绪')).toHaveCount(0);
+
+  available = true;
+  await notice.getByRole('button', { name: '重新检查' }).click();
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toBeVisible();
+  await expect(page.getByText('百炼已就绪')).toBeVisible();
+  await expect(page.getByRole('alert', { name: '启动与配置检查' })).toHaveCount(0);
+  expect(calls).toBeGreaterThanOrEqual(2);
+});
+
+test('V1.0 B4 启动配置检查：未配置百炼时明确区分演示可用与实时未配置，不显示“已就绪”', async ({ page }) => {
+  await page.route('**/api/config', (route) => route.fulfill({ contentType: 'application/json', body: JSON.stringify(UNCONFIGURED) }));
+  await page.goto('/');
+  const notice = page.getByRole('status', { name: '启动与配置检查' });
+  await expect(notice).toBeVisible();
+  await expect(notice).toContainText('实时能力尚未配置');
+  await expect(notice).toContainText('演示与内置课程可用');
+  await expect(notice).toContainText('.env');
+  await expect(page.getByText('百炼已就绪')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toHaveCount(0);
+  // 未配置时核心演示仍可用
+  await expect(page.getByRole('button', { name: '点一个物品开始吧' })).toBeEnabled();
+  await expect(page.getByText('体验演示', { exact: true })).toBeVisible();
+});
+
+test('V1.0 B4 实时启动防双击：同步双点只发出一次实时 offer', async ({ page }) => {
+  const harness = await installRealtimeHarness(page);
+  await page.goto('/');
+  const start = page.getByRole('button', { name: '开始和芽芽对话' });
+  await expect(start).toBeEnabled();
+  await start.evaluate((element) => {
+    const button = element as HTMLButtonElement;
+    button.click();
+    button.click();
+  });
+  await expect.poll(() => harness.getOfferCount()).toBe(1);
+  await page.waitForTimeout(250);
+  expect(harness.getOfferCount()).toBe(1);
+});
+
+test('V1.0 B4 下一课计划 start_now 步骤有“开始下一步”CTA：从计划直达听词点图导学', async ({ page }) => {
+  const pkg = createBuiltinCoursePackage();
+  const liveKey = 'unit-23-meals::unit-23-meals-lesson-1::unit-23-meals-live';
+  let progress = createClassroomProgress(pkg);
+  progress = completeClassroomActivity(progress, pkg, liveKey, new Date('2026-12-20T12:00:00.000Z'), 23);
+  const classroomStore = setClassroomProgress(emptyClassroomStore(), progress);
+  await page.addInitScript(({ store }) => {
+    localStorage.setItem('yaya-classroom-v1', JSON.stringify(store));
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  }, { store: classroomStore });
+  await page.goto('/');
+  const plan = page.getByRole('region', { name: '下一课计划' });
+  const first = plan.locator('ol > li').first();
+  await expect(first).toHaveAttribute('data-readiness', 'start_now');
+  await expect(first).toContainText('听词点图');
+  const cta = first.getByRole('button', { name: '开始下一步：听词点图' });
+  await expect(cta).toBeVisible();
+  await cta.click();
+  const lesson = page.getByRole('region', { name: '导学小课堂' });
+  await expect(lesson).toBeVisible();
+  await expect(lesson).toContainText('吃饭与喝水 · 听词点图');
+  await expect.poll(async () => page.evaluate(() => {
+    const entries = JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}').entries || [];
+    return entries.at(-1)?.decision?.activityKey;
+  })).toContain('unit-23-meals-words');
+});
+
+test('V1.0 B4 下一步 CTA：实时对话步骤需要配置并启动实时会话', async ({ page }) => {
+  const harness = await installRealtimeHarness(page);
+  await page.goto('/');
+  const plan = page.getByRole('region', { name: '下一课计划' });
+  const first = plan.locator('ol > li').first();
+  await expect(first).toContainText('实时对话');
+  const cta = first.getByRole('button', { name: '开始下一步：实时对话' });
+  await expect(cta).toBeEnabled();
+  await cta.click();
+  await expect.poll(() => harness.getOfferCount()).toBe(1);
+  await expect(page.getByRole('button', { name: '结束学习' })).toBeVisible();
+});
+
+test('V1.0 B4 下一步 CTA：全部实时/听词点图完成后 start_now 是引导共读，可直达绘本阅读器', async ({ page }) => {
+  const pkg = createBuiltinCoursePackage();
+  let progress = createClassroomProgress(pkg);
+  for (const ref of flattenCourseActivities(pkg)) {
+    if (ref.activity.type === 'live_dialogue' || ref.activity.type === 'guided_words') {
+      progress = completeClassroomActivity(progress, pkg, ref.key, new Date('2026-12-20T12:00:00.000Z'), 23);
+    }
+  }
+  const classroomStore = setClassroomProgress(emptyClassroomStore(), progress);
+  await page.addInitScript(({ store }) => {
+    localStorage.setItem('yaya-classroom-v1', JSON.stringify(store));
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  }, { store: classroomStore });
+  await page.goto('/');
+  const plan = page.getByRole('region', { name: '下一课计划' });
+  const first = plan.locator('ol > li').first();
+  await expect(first).toContainText('引导共读：Baby Babble');
+  await first.getByRole('button', { name: '开始下一步：引导共读：Baby Babble' }).click();
+  await expect(page.getByRole('region', { name: '绘本引导共读' })).toBeVisible();
+});
+
+test('V1.0 B4 退出保护：进行中的导学在刷新/离开前触发 beforeunload 确认', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toBeVisible();
+  const dialogs: string[] = [];
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.accept();
+  });
+  await page.reload();
+  expect(dialogs).toContain('beforeunload');
+  await expect(page.getByRole('button', { name: '家长设置' })).toBeVisible();
+});
+
+test('V1.0 B4 导学中清除全部本机数据：只弹清空确认，不额外弹 beforeunload，旧导学不复活', async ({ page }) => {
+  await page.addInitScript(() => {
+    const synthesis = window.speechSynthesis;
+    synthesis.speak = (utterance) => {
+      utterance.onstart?.(new SpeechSynthesisEvent('start', { utterance }));
+      window.setTimeout(() => utterance.onend?.(new SpeechSynthesisEvent('end', { utterance })), 15);
+    };
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '跟芽芽上课' }).click();
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toBeVisible();
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const dialogs: string[] = [];
+  page.on('dialog', async (dialog) => {
+    dialogs.push(dialog.type());
+    await dialog.accept();
+  });
+  await Promise.all([
+    page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
+    page.getByRole('button', { name: '清除全部本机数据' }).click(),
+  ]);
+  expect(dialogs).toEqual(['confirm']);
+  await expect(page.getByRole('region', { name: '导学小课堂' })).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const classroom = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
+    const evidence = JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}');
+    return { progresses: classroom.progresses?.length || 0, events: evidence.events?.length || 0 };
+  })).toEqual({ progresses: 0, events: 0 });
+});

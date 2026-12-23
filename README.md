@@ -437,6 +437,16 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 测试：`learningReport.test` 3（只读/计数/薄弱点/复习/下一步、无证据、目标优先且不越过复习）、`learningGoal.test` 1、`backup.test` parentGoal 往返/替换/坏数据、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新保留→备份导出）；`v1DataSafety` 清空保留 parentGoal。**Node 480、UI 115（3.7m）、build 主 JS 733.28KB（index-DcbQpr1r.js 733,282B）**；CI [run 57](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51199660828) success（`f80bb60`）。
 - 边界：仍无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、`objectiveId` 未改为目标 ID；报告不导出 PDF；10 步 E2E 是模拟/本机自动化，**真实百炼/真机/公网未验收**；B4/C/E/D/F 仍待。
 
+### 44. V1.0 B4：启动就绪检查、启动防双击、下一步 CTA 与退出保护（2026-12-23，部分完成）
+
+- **启动/配置检查**（ADR [`0029-v1-b4-startup-interaction.md`](docs/adr/0029-v1-b4-startup-interaction.md)）：`configStatus=loading|ready|unconfigured|unreachable`；`/api/config` 失败不再伪造 `configured:false`，`config=null`；页头不再误显“百炼已就绪”。新增 `aria-label="启动与配置检查"` 横幅：服务不可达（`role=alert`）提示确认本机服务已启动（默认 `http://127.0.0.1:8787`）；未配置百炼（`role=status`）明确“演示与内置课程可用，实时/识图/语音未配置”，提示 `.env` 配置并重启；两者都有“重新检查”（请求序号防过期响应）。演示与内置课程始终可用。
+- **实时启动防双击**：`liveStartPending` + `liveStartInFlightRef` + `liveStartSeqRef`；启动从 `chooseDecisionFor` 到 `realtime.start` 完成期间只允许一个流程；启动 pending 期结束/跳过/切模式/打开导学·点图·绘本/清空/导入会取消旧启动并立即释放锁（可马上重新开始；旧启动续体静默退出，不误报失败）。`starting`（pending + connecting）期间主按钮/导学/点图按钮禁用，避免连接窗口背后切活动；启动中仍可点“结束/跳过”取消并提示“已取消启动”。
+- **下一步 CTA**：`下一课计划` 首个 `start_now` 步骤显示“开始下一步：{活动名}”：实时对话（需已配置，切 live 并启动）、听词点图（按该 activityKey 打开导学）、引导共读（打开对应绘本 guided）；活动缺失/未配置给出 toast；有活动进行中/打开中时禁用。不做自动连续开始。
+- **退出保护**：`starting || realtime.active || 导学/绘本/点图打开` 时注册 `beforeunload`，刷新/关闭页面触发浏览器原生确认；无活动时移除。
+- **全清与 beforeunload 的竞态（复核阻断已修）**：导学中经设置点“清除全部本机数据”时，应用自身 reload 通过 `suppressBeforeUnloadRef` 抑制额外离开确认，并在确认后退出导学/绘本/点图/旧计划状态；用户不会在清空确认后再被问“确定离开”，也不会因选“留下”让旧内存把已清数据写回。清空/导入的取消启动移到确认之后（取消确认不误伤启动中的 live）。
+- 测试：`tests/v1StartupInteraction.spec.ts` 8（不可达→重新检查成功；未配置诚实区分；同步双点仅 1 次 offer；start_now CTA 直达听词点图；导学中 reload 触发 beforeunload；**导学中清空全部不额外弹 beforeunload 且旧状态不复活**；live CTA；引导共读 CTA）；全量回归 Node **480**、UI **123**、build **736.37KB**（`index-DfrZaoTC.js` 736,373B）。
+- **边界/残余（B4 未完全完成）**：**结束学习/跳过/退出导学/退出绘本/退出点图的按钮级二次确认未做**（仍一键收尾并写 outcome；仅页面离开有 beforeunload）；**实时仍默认请求 camera+audio，未做纯语音降级**；配置不自动重试；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；C/E/D/F 仍待。
+
 ## 功能使用说明
 
 ### 教材与课程包
