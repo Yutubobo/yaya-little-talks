@@ -143,8 +143,8 @@ npm run test:ui
 
 - Phase V1.0 E 可信 HTTPS 反代同源（2026-12-23 晚，ADR 0041）：Pinggy 手机 403 排障；测试服务 `TRUST_PROXY=1`；`securityHardening.test` 第 10 项（同源 200/跨源 403）；Node **509**；build 不变 760.99KB；真实手机需刷新；平板没声音待查；verifier35 终核可提交；代码 `bda6616` / CI run 94 success（全量 147）。
 
-- Phase V1.0 真机“没声音/让我想一想”（2026-12-23 晚，ADR 0042）：真实手机 ASR 已转写但回答走 `/api/talk` 旧 talker 15–20s；默认切 qwen4-max，实测 3.32s（5174）/1.47–5.44s（循环）；Chromium fake media 回合 inbound 99,675B/144 包/energy 0.207、audio 播放；Node 509；build 不变 760.99KB；真实手机刷新/平板声音待确认；待复核/提交/CI。
-- Phase V1.0 默认真对话模式 + 识物快速自动锁定（2026-12-23 晚，ADR 0043/0044）：`LIVE_MODE=chat` 不自动念句卡、孩子原话→qwen4-max 自由回应→realtime 朗读；`LIVE_MODE=cards` 保留。自动 Node 509/UI 148；真实模型（静音 fake mic+注入 ASR）两轮 2,231/3,113ms、inbound 187,515B/energy 0.449。识物 900ms 滚动窗口/0.7s 锁定/容忍单次闪动。build 760.99KB（`index-COeKPsO7.js`）；真实手机对话听感/摄像头未验收；待复核/提交/CI。
+- Phase V1.0 真机“没声音/让我想一想”（2026-12-23 晚，ADR 0042）：真实手机 ASR 已转写但回答走 `/api/talk` 旧 talker 15–20s；默认切 qwen4-max，实测 3.32s（5174）/1.47–5.44s（循环）；Chromium fake media 回合 inbound 99,675B/144 包/energy 0.207、audio 播放；Node 509；build 不变 760.99KB；真实手机刷新/平板声音待确认；verifier35 终核可提交；代码 `a05fe9d` / CI run 95 success（当时 Node 505 / UI 147）。
+- Phase V1.0 默认真对话模式 + 识物快速自动锁定（2026-12-23 晚，ADR 0043/0044）：`LIVE_MODE=chat` 不自动念句卡、孩子原话→qwen4-max 自由回应→realtime 朗读；`LIVE_MODE=cards` 保留。自动 Node 509/UI 148；真实模型（静音 fake mic+注入 ASR）两轮 2,231/3,113ms、inbound 187,515B/energy 0.449。识物 900ms 滚动窗口/0.7s 锁定/容忍单次闪动。build 760.99KB（`index-COeKPsO7.js`）；真实手机对话听感/摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）。
 
 - Phase V1.0 E `dev:https` 自签修复（2026-12-23，ADR 0040）：`server/index.mjs` 对异步 `selfsigned.generate()` 补 `await`；此前 `--https` TLS 握手失败。`securityHardening.test` 新增 1 项（Node **509**）；build 不变 760.99KB；verifier35 终核可提交；代码 `0e4caa3` / CI run 92 success（全量 147）。
 

@@ -152,10 +152,10 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **E 可信 HTTPS 反代同源（2026-12-23 晚，ADR 0041）**：Pinggy 手机 403“请从芽芽应用页面发起请求”因 5174 未设 `TRUST_PROXY=1`；仅测试服务加该配置后同链 fake-media Chromium 约 6.5s 进入实时对话；`securityHardening.test` 第 10 项（同源 200/跨源 403）；Node **509**；真实手机需刷新；平板没声音待查；verifier35 终核可提交；代码 `bda6616` / CI run 94 success（全量 147）。
 
-**真机“没声音/让我想一想”（2026-12-23 晚，ADR 0042）**：真实手机 ASR 已转写，回答需 `/api/talk`；旧 talker qwen3.8-omni-flash 15–20s，默认切 qwen4-max 后 `/api/talk` 3.32s（5174）/1.47–5.44s（循环）；Chromium fake media 回合 inbound 99,675B/144 包/energy 0.207、audio 播放；Node 509；build 不变 760.99KB；真实手机刷新/平板声音待确认；待复核/提交/CI。
+**真机“没声音/让我想一想”（2026-12-23 晚，ADR 0042）**：真实手机 ASR 已转写，回答需 `/api/talk`；旧 talker qwen3.8-omni-flash 15–20s，默认切 qwen4-max 后 `/api/talk` 3.32s（5174）/1.47–5.44s（循环）；Chromium fake media 回合 inbound 99,675B/144 包/energy 0.207、audio 播放；Node 509；build 不变 760.99KB；真实手机刷新/平板声音待确认；verifier35 终核可提交；代码 `a05fe9d` / CI run 95 success（当时 Node 505 / UI 147）。
 **默认真对话模式（2026-12-23 晚，ADR 0043）**：`LIVE_MODE=chat` 默认；启动不自动念句卡；孩子 ASR 原话→`/api/talk conversation:true`→qwen4-max 自由回应→realtime 朗读；旧 `LIVE_MODE=cards` 保留。自动 `v1ConversationMode` 2 轮；真实模型注入 ASR 自测两轮 2,231/3,113ms、inbound 187,515B/energy 0.449；真实手机刷新/听感未确认。
 
-**识物快速自动锁定（2026-12-23 晚，ADR 0044）**：100ms 采样+900ms 滚动窗口，约 0.7s 锁定，容忍单次轻微闪动；`evaluateFocusWindow` 单测 + `ui.spec` 更新；Node 509/UI 148；无清晰度选帧/失败自动重试；真实摄像头未验收；待复核/提交/CI。
+**识物快速自动锁定（2026-12-23 晚，ADR 0044）**：100ms 采样+900ms 滚动窗口，约 0.7s 锁定，容忍单次轻微闪动；`evaluateFocusWindow` 单测 + `ui.spec` 更新；Node 509/UI 148；无清晰度选帧/失败自动重试；真实摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）。
 
 - 当前本地结果：`npm test` **509** 通过；`npm run test:ui` **148** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **760.99KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 
