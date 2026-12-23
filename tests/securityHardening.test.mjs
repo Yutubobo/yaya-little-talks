@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
+import { request as httpsRequest } from 'node:https';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -323,4 +324,46 @@ test('E Express 鉴权顺序：错误口令消耗限流额度；admin/voice 未�
   assert.equal(voiceAuthed.status, 400, output);
   await voiceAuthed.text();
   assert.match(output, /仅本机回环访问/);
+});
+
+test('E Express：npm run dev:https 自签证书可完成 TLS 握手（selfsigned 异步生成已被 await）', async (context) => {
+  const port = await freePort();
+  const cwd = fileURLToPath(new URL('..', import.meta.url));
+  const child = spawn(process.execPath, ['server/index.mjs', '--https'], {
+    cwd,
+    env: serverEnv(port, { HTTPS_KEY_FILE: '', HTTPS_CERT_FILE: '' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  context.after(() => { if (child.exitCode === null) child.kill(); });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  child.stderr.on('data', (chunk) => { output += chunk; });
+
+  const getConfig = () => new Promise((resolve, reject) => {
+    const req = httpsRequest({ host: '127.0.0.1', port, path: '/api/config', rejectUnauthorized: false, timeout: 1200 }, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, data }));
+    });
+    req.on('timeout', () => req.destroy(new Error('https request timeout')));
+    req.on('error', reject);
+    req.end();
+  });
+
+  let response = null;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (child.exitCode !== null) break;
+    try {
+      response = await getConfig();
+      break;
+    } catch {
+      await delay(100);
+    }
+  }
+  assert.ok(response, `TLS 握手/服务启动失败；输出：${output.slice(0, 500)}`);
+  assert.equal(response.status, 200);
+  const config = JSON.parse(response.data);
+  assert.equal(config.configured, false);
+  assert.match(output, /芽芽已启动：https:\/\/localhost:/);
+  assert.doesNotMatch(output, /selfsigned|invalid cert|ERR_INVALID_ARG_TYPE/i);
 });

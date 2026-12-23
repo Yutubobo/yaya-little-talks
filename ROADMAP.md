@@ -442,6 +442,11 @@
 - 记录 [`docs/audit/dependency-audit-2026-12-23.md`](docs/audit/dependency-audit-2026-12-23.md)：`npm audit --omit=dev` 生产运行时 0 条；完整树含 dev 16 条（1 critical/4 high/11 moderate），集中于 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI。
 - 本轮不升级大版本工具链；**上云/边缘部署前必须升级 netlify-cli/wrangler 并重审/重跑部署测试**；不是 SBOM/供应链红队/渗透；不改变 Gate 10 未完全通过；verifier35 终核可提交；代码 `7dd2624` / CI run 89 success。
 
+### BG. 修复 `npm run dev:https` 自签证书未 await（ADR 0040，2026-12-23）
+
+- `selfsigned@5.5.0` 的 `generate()` 是异步 Promise；server 旧代码同步取 `pems.private` → undefined，导致 `--https` 进程启动但 TLS 握手失败。已改为 `await`。
+- 测试：`securityHardening.test` 新增 1 项（spawn `--https`；`https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**；全量 UI 待 CI 跑 147；自签仍仅 localhost/127 开发，不替代受信任 HTTPS/手机。待复核/提交/CI。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。

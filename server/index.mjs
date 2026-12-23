@@ -400,7 +400,7 @@ if (useHttps) {
     key = readFileSync(resolve(process.env.HTTPS_KEY_FILE));
     cert = readFileSync(resolve(process.env.HTTPS_CERT_FILE));
   } else {
-    const pems = selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
+    const pems = await selfsigned.generate([{ name: 'commonName', value: 'localhost' }], {
       days: 30,
       keySize: 2048,
       extensions: [{ name: 'subjectAltName', altNames: [{ type: 2, value: 'localhost' }, { type: 7, ip: '127.0.0.1' }] }],
