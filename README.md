@@ -618,7 +618,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 64. 深层 JSON 嵌套前置防护（ADR 0045，2026-12-23 晚）
 
 - 新增 `src/lib/jsonDepth.ts`：`JSON_MAX_NESTING_DEPTH=64`，`jsonDepthWithinLimit` 线性扫描结构括号（字符串/转义中的括号不计）；**App.importCourseFile 的 UI 课程包路径**在 `JSON.parse` 前检查（toast 嵌套过深、当前教材不变）；库级 `parseCoursePackage` 与备份 `importAll` 也在 `JSON.parse`/递归校验前拒绝（课程包返回错误、备份抛错且不写 storage）。
-- 测试：`coursePackage.test` +1（50000 层/70 层拒绝、字符串括号不误拒）；`backup.test` +1（50000 层拒绝且 storage 快照不变）；`coursePackage.spec` 现有导入流程加 50000 层 UI 上传断言（toast 嵌套过深、当前教材不变）；Node **511**；build **761.83KB**（`index-BYMVwC_U.js`）；Playwright 149 为上一轮、CI 将跑全量。**仍无 PDF 压缩炸弹/CPU 防护**（仅 8MB/80 页/128k 等）；非恶意文件红队、非上传安全边界。记录 [`ADR 0045`](docs/adr/0045-v1-deep-json-guard.md)。
+- 测试：`coursePackage.test` +1（50000 层/70 层拒绝、字符串括号不误拒）；`backup.test` +1（50000 层拒绝且 storage 快照不变）；`coursePackage.spec` 现有导入流程加 50000 层 UI 上传断言（toast 嵌套过深、当前教材不变）；Node **511**；build **761.83KB**（`index-BYMVwC_U.js`）；Playwright 149 全量 + CI run 99 success（`cef663c`）。**仍无 PDF 压缩炸弹/CPU 防护**（仅 8MB/80 页/128k 等）；非恶意文件红队、非上传安全边界。记录 [`ADR 0045`](docs/adr/0045-v1-deep-json-guard.md)。
 
 ## 功能使用说明
 

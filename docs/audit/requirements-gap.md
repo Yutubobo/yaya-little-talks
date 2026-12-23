@@ -157,7 +157,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **识物快速自动锁定（2026-12-23 晚，ADR 0044）**：100ms 采样+900ms 滚动窗口，约 0.7s 锁定，容忍单次轻微闪动；`evaluateFocusWindow` 单测 + `ui.spec` 更新；Node 509/UI 148；build 760.99KB；无清晰度选帧；真实摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）；后续失败/unclear 自动重试一次已实现待提交/CI。
 
-**E 深层 JSON 嵌套防护（2026-12-23 晚，ADR 0045）**：`jsonDepth.ts` 64 层扫描，`parseCoursePackage`/`importAll` 在 parse/递归前拒绝（不写 storage）；课程包/备份测试 +2，Node 511；build 761.83KB（`index-BYMVwC_U.js`）；PDF 压缩炸弹仍无防护；待复核/提交/CI。
+**E 深层 JSON 嵌套防护（2026-12-23 晚，ADR 0045）**：`jsonDepth.ts` 64 层扫描，`parseCoursePackage`/`importAll` 在 parse/递归前拒绝（不写 storage）；课程包/备份测试 +2 + coursePackage UI 上传断言，Node 511；build 761.83KB（`index-BYMVwC_U.js`）；PDF 压缩炸弹仍无防护；verifier35 终核可提交；代码 `cef663c` / CI run 99 success（全量 149）。
 
 - 当前本地结果：`npm test` **511** 通过；`npm run test:ui` **149** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **761.83KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 

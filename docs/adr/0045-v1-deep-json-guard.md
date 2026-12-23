@@ -25,6 +25,8 @@ ADR 0039 已加课程包 2MB / 备份 16MB 大小上限，但 `JSON.parse` 与�
 - 本机导入路径（家长主动选择文件），不是公网上传安全边界；不改变 CSP/口令/限流。
 - 不改变 V1.0 发布门禁：真实设备、真实音频、可信 HTTPS/公网、平台限流、法务仍待验收；V1.0 仍未通过正式发布门禁。
 
+- 独立复核：verifier35 指出 `App.importCourseFile` 实际路径未接入（P1）及若干历史计数/构建标签错配；已补 App 路径 guard + `coursePackage.spec` UI 50000 层上传断言、恢复历史 era、重构建为 `index-BYMVwC_U.js` 761,827B；终核“可提交（无阻断）”。代码 `cef663c` / CI run 99 success（全量 149）。
+
 ## 回滚
 
 删除 `jsonDepth.ts`、两处调用与两条测试/ADR/文档即可；无存储/接口迁移。
