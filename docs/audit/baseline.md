@@ -131,7 +131,7 @@ npm run test:ui
 
 - Phase 真实百炼模型探针（2026-12-23，用户本机 Key）：`docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；应用 handler 真实 prompt/校验/解析 + 标准兼容端点：`plan` 4.87s、`talk` 15.13s、`choose` 1.92s、`identify` 1.72s（apple 正确）、`speak` 0.76s 全部 200；`realtime` 真实 SDP→标准端点 404（缺 `DASHSCOPE_WORKSPACE_ID`）未验收。D/checklist/matrix 更新为“部分验收（5 链路）+ realtime 未验收”；真机/HTTPS 等仍未验收。
 
-- Phase B4 引导共读 CTA 全流程 E2E（2026-12-23）：扩展 `tests/v1StartupInteraction.spec.ts` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble → 朗读/提问/提示/再试/翻页 → 整本结束 → `completed` outcome/引导证据/课堂 completed/plan-run 完成；关闭 B4“CTA 只到阅读器”残余；测试数不变 **140**、Node 493、build **752.50KB** 未变；未改生产代码；待提交/CI。
+- Phase B4 引导共读 CTA 全流程 E2E（2026-12-23）：扩展 `tests/v1StartupInteraction.spec.ts` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble → 朗读/提问/提示/再试/翻页 → 整本结束 → `completed` outcome/evidenceIds/引导证据/课堂 completed/plan-run 完成；关闭 B4“CTA 只到阅读器”残余；测试数不变 **140**、Node 493、build **752.50KB** 未变；未改生产代码；verifier35 复核补 evidenceIds/plan-run 断言后“可提交”；代码 `def0091` / CI run 75 success。
 
 ## 仍是后续阶段（不假装完成）
 

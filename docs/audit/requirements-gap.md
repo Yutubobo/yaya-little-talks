@@ -130,7 +130,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **真实百炼模型探针（2026-12-23，用户本机 Key）**：`DASHSCOPE_API_KEY` 可用（未入库）、`DASHSCOPE_WORKSPACE_ID` 缺失。应用 handler + 标准兼容端点：`plan` 200/4.87s、`talk` 200/15.13s、`choose` 200/1.92s、`identify` 200/1.72s（自绘苹果正确）、`speak` 200/0.76s（真实音频 URL）→ **5 链路真实探针通过（部分验收）**；`realtime` 真实 SDP→标准端点 404 未验收。证据 `docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；仍需 `DASHSCOPE_WORKSPACE_ID` 补 realtime/exact 域名；真机/HTTPS/平台限流/法务仍未验收。
 
-**B4 引导共读 CTA 全流程 E2E（2026-12-23）**：扩展 `v1StartupInteraction` 的 start_now→引导共读用例：CTA 直达 Baby Babble → 整本朗读/提问/提示/再试/翻页 → `completed` outcome/引导证据/课堂 completed；关闭 B4“CTA 只到阅读器、无整本/outcome”残余；测试数不变 **140**；未改生产代码；不自动连播下一步。
+**B4 引导共读 CTA 全流程 E2E（2026-12-23）**：扩展 `v1StartupInteraction` 的 start_now→引导共读用例：CTA 直达 Baby Babble → 整本朗读/提问/提示/再试/翻页 → `completed` outcome/evidenceIds/引导证据/课堂 completed/plan-run completed；关闭 B4“CTA 只到阅读器、无整本/outcome”残余；测试数不变 **140**；未改生产代码；不自动连播下一步；`def0091` / CI run 75 success。
 
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
