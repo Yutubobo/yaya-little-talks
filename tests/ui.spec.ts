@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from './fixtures';
 import { completeIceGathering, completeResponse, emitRealtime, getPlanSentences, identifyResponse, installRealtimeHarness, releaseMedia, releaseRemoteDescription, realtimeDiagnostics, realtimeEvents, startRealtime } from './realtimeHarness';
 
 function spokenTexts(events: Array<Record<string, unknown>>) {

@@ -37,6 +37,7 @@ interface GuidedBookReaderProps {
   onEvidence?: (event: GuidedBookEvidence) => void;
   onComplete?: (summary: GuidedLessonSummary) => void;
   onClose: () => void;
+  onRequestClose?: () => void;
   onSkip?: () => void;
 }
 
@@ -49,7 +50,7 @@ function taskTarget(task: GuidedReadingTask): string {
   return `${task.book.slug}:${task.prompt.pageIndex}`;
 }
 
-export function GuidedBookReader({ script, voice, speed, configured, onSwitchFree, onEvidence, onComplete, onClose, onSkip }: GuidedBookReaderProps) {
+export function GuidedBookReader({ script, voice, speed, configured, onSwitchFree, onEvidence, onComplete, onClose, onRequestClose, onSkip }: GuidedBookReaderProps) {
   const { speak, stop } = useSpeech();
   const [state, setState] = useState<GuidedReadingState>(() => createGuidedReadingState(script));
   const [phase, setPhase] = useState<GuidedBookPhase>('reading');
@@ -250,7 +251,7 @@ export function GuidedBookReader({ script, voice, speed, configured, onSwitchFre
         {onSwitchFree && <button type="button" className="book-mode-switch" onClick={onSwitchFree}>自由翻读</button>}
         <span className="book-reader-clock" aria-label="剩余时间">{formatLeft(sessionLeftMs)}</span>
         {onSkip && phase !== 'finished' && phase !== 'wrapping' && !outcomeSettled && <button type="button" className="book-reader-skip" onClick={onSkip} aria-label="跳过当前活动"><SkipForward size={15} /><span>跳过</span></button>}
-        <button type="button" className="book-reader-close" onClick={onClose} aria-label="退出绘本"><X size={17} /></button>
+        <button type="button" className="book-reader-close" onClick={onRequestClose ?? onClose} aria-label="退出绘本"><X size={17} /></button>
       </div>
 
       {phase === 'finished' ? (

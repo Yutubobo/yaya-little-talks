@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { completeResponse, emitRealtime, getPlanSentences, installRealtimeHarness, realtimeEvents, type PlanSentenceFixture } from './realtimeHarness';
 
 async function beginRealtime(page: Page) {

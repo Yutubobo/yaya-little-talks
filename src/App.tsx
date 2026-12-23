@@ -1027,6 +1027,10 @@ export default function App() {
     setPointGameOpen(false);
     realtime.setLoopPaused(false);
   };
+  const requestClosePointGame = () => {
+    if (!window.confirm('确认退出听词点图？本局点按记录会保留，不会因此记为完成或新掌握。')) return;
+    closePointGame();
+  };
 
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback((preferredActivityKey?: string) => {
@@ -1130,6 +1134,16 @@ export default function App() {
     realtime.setLoopPaused(false);
   }, [cancelPendingIdentification, realtime.setLoopPaused, settleActiveDecision, stopSpeech]);
 
+  const requestCloseGuidedLesson = () => {
+    if (!window.confirm('确认退出导学小课堂？已完成的记录保留；未完成的目标会按提前结束如实记录。')) return;
+    closeGuidedLesson();
+  };
+
+  const requestSkipGuidedLesson = () => {
+    if (!window.confirm('确认跳过当前导学活动？跳过本身不记为学习证据，也不会自动推进。')) return;
+    skipGuidedLesson();
+  };
+
   const completeGuidedLesson = useCallback((summary: GuidedLessonSummary) => {
     if (!summary.finished) return;
     const pkg = activeCourseRef.current;
@@ -1219,6 +1233,16 @@ export default function App() {
     setBookSession(null);
     realtime.setLoopPaused(false);
   }, [realtime.setLoopPaused, settleActiveDecision, stopSpeech]);
+
+  const requestCloseBook = () => {
+    if (!window.confirm('确认退出绘本共读？本次阅读会关闭；已读记录保留，不会因此记为完成或新掌握。')) return;
+    closeBook();
+  };
+
+  const requestSkipBookReading = () => {
+    if (!window.confirm('确认跳过当前绘本共读？跳过本身不记为学习证据，也不会自动推进。')) return;
+    skipBookReading();
+  };
 
   const completeBookReading = useCallback((summary: GuidedLessonSummary) => {
     const pkg = activeCourseRef.current;
@@ -1415,6 +1439,16 @@ export default function App() {
     if (!wasActive) settleActiveDecision('interrupted', PARENT_SKIP_SUMMARY);
     if (liveStartPending) showToast('已取消启动。');
   }, [cancelPendingIdentification, cancelPendingLiveStart, commitClassroom, discardParticipationWindow, flushAssistantMessages, liveStartPending, realtime.active, realtime.stop, settleActiveDecision, showToast, stopSpeech]);
+
+  const requestPauseLiveLesson = () => {
+    if (!window.confirm('确认结束当前实时学习？已听过的句子会保留；本次课堂会记为提前结束。')) return;
+    pauseLiveLesson();
+  };
+
+  const requestSkipLiveLesson = () => {
+    if (!window.confirm('确认跳过当前实时活动？跳过本身不记为学习证据，也不会自动推进新内容。')) return;
+    skipLiveLesson();
+  };
 
   const repeatSuggestedSentence = useCallback(() => {
     const sentence = lastPlayedSentenceRef.current;
@@ -2203,11 +2237,12 @@ export default function App() {
                 return started;
               }}
               onGuidedExit={endGuidedReading}
-              onGuidedSkip={skipBookReading}
+              onGuidedSkip={requestSkipBookReading}
               onFreePageExposure={(targetId) => {
                 commitEvidence({ kind: 'exposure', context: 'free_reading', activityKey: null, targetId });
               }}
               onClose={closeBook}
+              onRequestClose={requestCloseBook}
             />
           ) : guidedLessonOpen && guidedLesson ? (
             <GuidedLesson
@@ -2234,7 +2269,8 @@ export default function App() {
               }}
               onComplete={completeGuidedLesson}
               onClose={closeGuidedLesson}
-              onSkip={skipGuidedLesson}
+              onRequestClose={requestCloseGuidedLesson}
+              onSkip={requestSkipGuidedLesson}
             />
           ) : pointGameOpen ? (
             <ListenAndPoint
@@ -2254,6 +2290,7 @@ export default function App() {
                 if (cardId) commitLearningProfile(recordPointAttempt(learningProfileRef.current, cardId));
               }}
               onClose={closePointGame}
+              onRequestClose={requestClosePointGame}
             />
           ) : (
             <>
@@ -2288,8 +2325,8 @@ export default function App() {
                 </button>
                 {(starting || realtime.active) && (
                   <>
-                    <button type="button" className="stop-button skip-button" onClick={skipLiveLesson} aria-label="跳过当前活动"><SkipForward size={18} /><span>跳过</span></button>
-                    <button type="button" className="stop-button" onClick={pauseLiveLesson} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
+                    <button type="button" className="stop-button skip-button" onClick={requestSkipLiveLesson} aria-label="跳过当前活动"><SkipForward size={18} /><span>跳过</span></button>
+                    <button type="button" className="stop-button" onClick={requestPauseLiveLesson} aria-label="结束学习"><Square size={18} fill="currentColor" /><span>结束</span></button>
                   </>
                 )}
               </div>

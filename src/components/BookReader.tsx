@@ -29,6 +29,7 @@ interface BookReaderProps {
   onGuidedSkip?: () => void;
   onFreePageExposure?: (targetId: string) => void;
   onClose: () => void;
+  onRequestClose?: () => void;
 }
 
 function formatLeft(ms: number) {
@@ -36,7 +37,7 @@ function formatLeft(ms: number) {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
 
-function FreeBookReader({ book, pages, startIndex = 0, voice, speed, configured, onClose, onSwitchToGuided, onFreePageExposure }: BookReaderProps & { onSwitchToGuided?: () => void }) {
+function FreeBookReader({ book, pages, startIndex = 0, voice, speed, configured, onClose, onRequestClose, onSwitchToGuided, onFreePageExposure }: BookReaderProps & { onSwitchToGuided?: () => void }) {
   const { speak, stop } = useSpeech();
   const [pageIndex, setPageIndex] = useState(() => Math.min(Math.max(startIndex, 0), Math.max(pages.length - 1, 0)));
   const [phase, setPhase] = useState<BookPhase>('reading');
@@ -151,7 +152,7 @@ function FreeBookReader({ book, pages, startIndex = 0, voice, speed, configured,
     return (
       <section className="book-reader" aria-label="绘本模式">
         <p className="book-reader-empty">这本书现在没有适合这个月龄的页，稍后再试一次。</p>
-        <button type="button" className="book-reader-close" onClick={onClose} aria-label="退出绘本"><X size={17} /></button>
+        <button type="button" className="book-reader-close" onClick={onRequestClose ?? onClose} aria-label="退出绘本"><X size={17} /></button>
       </section>
     );
   }
@@ -165,7 +166,7 @@ function FreeBookReader({ book, pages, startIndex = 0, voice, speed, configured,
         <span className="book-reader-title"><BookOpen size={15} />{book.title}</span>
         {onSwitchToGuided && <button type="button" className="book-mode-switch" onClick={onSwitchToGuided}>引导共读</button>}
         <span className="book-reader-clock" aria-label="剩余时间">{formatLeft(sessionLeftMs)}</span>
-        <button type="button" className="book-reader-close" onClick={onClose} aria-label="退出绘本"><X size={17} /></button>
+        <button type="button" className="book-reader-close" onClick={onRequestClose ?? onClose} aria-label="退出绘本"><X size={17} /></button>
       </div>
 
       <figure className="book-reader-page">
@@ -231,6 +232,7 @@ export function BookReader({ guidedScript = null, initialMode = 'free', onGuided
         onEvidence={onGuidedEvidence}
         onComplete={onGuidedComplete}
         onClose={props.onClose}
+        onRequestClose={props.onRequestClose}
         onSkip={onGuidedSkip}
       />
     );

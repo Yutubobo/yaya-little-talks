@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse';
 import { flattenCourseActivities } from '../src/lib/coursePackage';
 import { CURRICULUM_STORAGE_KEY, createCurriculumState, recordSentenceExposure } from '../src/lib/curriculum';

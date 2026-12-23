@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { appendEvidence, emptyEvidenceLedger } from '../src/lib/evidence';
 import { PARENT_GOAL_STORAGE_KEY } from '../src/lib/learningGoal';
 

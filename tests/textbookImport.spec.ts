@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { DEFAULT_TEXTBOOK_IMPORT_METADATA, TEXTBOOK_IMPORT_SAMPLE, parseTextbookImport } from '../src/lib/textbookImport';
 import { installRealtimeHarness, startRealtime } from './realtimeHarness';
 

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('IndexedDB 离线 outbox 适配器：写入/重开持久/校验/删除，真实浏览器存储可用', async ({ page }) => {
   await page.goto('/');

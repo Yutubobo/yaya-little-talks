@@ -28,10 +28,11 @@ interface GuidedLessonProps {
   onEvidence?: (event: GuidedLessonEvidence) => void;
   onComplete: (summary: GuidedLessonSummary) => void;
   onClose: () => void;
+  onRequestClose?: () => void;
   onSkip?: () => void;
 }
 
-export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyId, onEvidence, onComplete, onClose, onSkip }: GuidedLessonProps) {
+export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyId, onEvidence, onComplete, onClose, onRequestClose, onSkip }: GuidedLessonProps) {
   const { speak, stop } = useSpeech();
   const [state, setState] = useState<GuidedLessonState>(() => createGuidedLessonState(lesson));
   const [phase, setPhase] = useState<GuidedUiPhase>('prompting');
@@ -191,7 +192,7 @@ export function GuidedLesson({ lesson, voice, speed, configured, replanStrategyI
         <span className="guided-lesson-title"><BookOpen size={15} />{lesson.title}</span>
         <span className="guided-lesson-count">已走完 {Math.min(finishedSummary.independentCount + finishedSummary.supportedCount, lesson.targets.length)} / {lesson.targets.length} 个目标词</span>
         {onSkip && phase !== 'finished' && !outcomeSettled && <button type="button" className="guided-lesson-skip" onClick={onSkip} aria-label="跳过当前活动"><SkipForward size={15} /><span>跳过</span></button>}
-        <button type="button" className="guided-lesson-close" onClick={onClose} aria-label="退出导学小课堂"><X size={17} /></button>
+        <button type="button" className="guided-lesson-close" onClick={onRequestClose ?? onClose} aria-label="退出导学小课堂"><X size={17} /></button>
       </div>
 
       {phase === 'example' ? (

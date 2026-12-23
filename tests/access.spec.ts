@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { emitRealtime, identifyResponse, installRealtimeHarness, startRealtime } from './realtimeHarness';
 
 const passphrase = 'family-browser-passphrase-2026';

@@ -18,8 +18,8 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 493）、`npm run build`（tsc + Vite；主 JS 746.42KB）、`npm run test:ui`（Playwright 123，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
-- **已知未完成（发布前需读）**：结束/跳过/退出导学·绘本·点图**按钮级二次确认**未做（仅 beforeunload）；实时无纯语音降级；真实百炼/真机/HTTPS/公网平台限流/法务未验收；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 只把 Knowledge Analyst/Voice Script 接入统一 Agent runtime，Planner/教学实时模型/评估·报告纯函数未统一迁移；`v1LearningLoop` 是十步片段（导入恢复另测）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**只有真实设备/真实模型验收补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
+- **验证命令**：`npm test`（Node 493）、`npm run build`（tsc + Vite；主 JS 747.54KB）、`npm run test:ui`（Playwright 130，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **已知未完成（发布前需读）**：实时无纯语音降级；真实百炼/真机/HTTPS/公网平台限流/法务未验收；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 只把 Knowledge Analyst/Voice Script 接入统一 Agent runtime，Planner/教学实时模型/评估·报告纯函数未统一迁移；`v1LearningLoop` 是十步片段（导入恢复另测）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认已补（ADR 0032），但真实设备/真实模型验收仍未完成；只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
 
@@ -462,7 +462,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **退出保护**：`starting || realtime.active || 导学/绘本/点图打开` 时注册 `beforeunload`，刷新/关闭页面触发浏览器原生确认；无活动时移除。
 - **全清与 beforeunload 的竞态（复核阻断已修）**：导学中经设置点“清除全部本机数据”时，应用自身 reload 通过 `suppressBeforeUnloadRef` 抑制额外离开确认，并在确认后退出导学/绘本/点图/旧计划状态；用户不会在清空确认后再被问“确定离开”，也不会因选“留下”让旧内存把已清数据写回。清空/导入的取消启动移到确认之后（取消确认不误伤启动中的 live）。
 - 测试：`tests/v1StartupInteraction.spec.ts` 8（不可达→重新检查成功；未配置诚实区分；同步双点仅 1 次 offer；start_now CTA 直达听词点图；导学中 reload 触发 beforeunload；**导学中清空全部不额外弹 beforeunload 且旧状态不复活**；live CTA；引导共读 CTA）；全量回归 Node **480**、UI **123**、build **736.37KB**（`index-DfrZaoTC.js` 736,373B）；CI [run 59](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51207846790) success（`1b08e67`）。
-- **边界/残余（B4 未完全完成）**：**结束学习/跳过/退出导学/退出绘本/退出点图的按钮级二次确认未做**（仍一键收尾并写 outcome；仅页面离开有 beforeunload）；**实时仍默认请求 camera+audio，未做纯语音降级**；配置不自动重试；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；C/E/D/F 仍待。
+- **边界/残余（B4 部分完成；按钮级确认后由 ADR 0032 关闭）**：结束/跳过/退出导学·绘本·点图的按钮级二次确认已由 ADR 0032 补上（见 §47）；**实时仍默认请求 camera+audio，未做纯语音降级**；配置不自动重试；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；真实模型/真机未验收。
 
 ### 45. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
@@ -484,7 +484,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **占位管理员密码拒绝**：`adminPasswordStatus` 拒绝 `replace-with-*`/`change-me`/`changeme`/`your-password`/`example-password`/`placeholder` 等示例占位值（长度够也拒绝）；session 返回 `passwordIssue:'placeholder'`，login 503 提示，Admin UI 显示说明并禁用登录；`hasValidAdminSession` 只认 status=ok（C-P0-3）。
 - **隐私文案修订**：导入/解析只在本机、不上传公共教材库；**导入后的句卡会在实时课堂/规划请求中按最小必要发送百炼**；明确开启摄像头且**连续 3 次对话失败、约 2 分钟无新语音后会自动抓拍一帧识物**（可关闭摄像头，抓拍前无单独确认弹窗）；识物/实时音频/TTS/教材句会发百炼，不主动存原始媒体、第三方留存以其政策为准。README、TextbookImportPanel、SettingsSheet 同步修正；备份明文/含出生日期/来源/不含口令/授权/原始媒体继续披露。
 - 测试：新增 `tests/securityHardening.test.mjs` 8（路径规范化；worker/handler 404 不触达上游；托管无口令 503；占位密码；绑定策略；Express 非回环拒绝启动；错误口令耗限流额度；admin/voice 未登录先 401 不解析 body）。Node **493**、UI **123**、build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI [run 63](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51222532337) success（`8216462`）。
-- **边界/残余**：退出课堂按钮级二次确认仍未做（B4 部分；仅 beforeunload）；真实 Cloudflare/Netlify 部署、平台限流配额/post-processing、HTTPS、真实 IP/代理头未验收；无强认证/账号/OIDC；APP_PASSPHRASE 非强认证；未做法务/渗透测试；公网/真机/真实百炼仍未验收。E 不能称全部完成。
+- **边界/残余**：按钮级退出确认已由 ADR 0032 补上；真实 Cloudflare/Netlify 部署、平台限流配额/post-processing、HTTPS、真实 IP/代理头未验收；无强认证/账号/OIDC；APP_PASSPHRASE 非强认证；未做法务/渗透测试；公网/真机/真实百炼仍未验收。E 不能称全部完成（纯语音降级等仍在）。
+
+### 47. V1.0 B4/E 残余：结束/跳过/退出按钮级二次确认（2026-12-23，关闭该残余）
+
+- ADR [`0032-v1-b4e-exit-confirmations.md`](docs/adr/0032-v1-b4e-exit-confirmations.md)：沿用既有原生 `window.confirm`；只对用户显式结束/跳过/退出确认，正常完成/自动收尾不打断。
+- 覆盖：实时“结束学习”“跳过当前活动”；导学“退出导学小课堂”“跳过当前活动”；绘本“退出绘本”（自由翻读/引导共读）与引导共读“跳过当前活动”；听词点图“退出听词点图”。确认取消 = 完全无副作用（不写 outcome/sessionSignals、不 stop、不关闭）；确认后仍走原 handler 与原 outcome/evidence/classroom 语义。
+- 实现：`App.tsx` 7 个 `request*` 包装；`GuidedLesson`/`GuidedBookReader`/`BookReader`/`ListenAndPoint` 增加可选 `onRequestClose`，正常“完成”按钮/自动 wrapping 计时器仍直接走 `onClose`；`GuidedLesson`/绘本跳过经 App 的 request 包装。
+- 测试：`tests/fixtures.ts` 默认只自动接受本轮 `确认(结束|跳过|退出)…` 原生确认（其它导入/清空/全清 dialog 仍由原测试控制）；`tests/v1ExitConfirmation.spec.ts` **7** 项用 `exitConfirmMode:'native'`：所有路径断言 dialog 文案与 dismiss 保留/accept 才关闭；有 outcome 的实时/导学/引导共读另断言 dismiss 时无 outcome、accept 后写 interrupted/家长跳过；另有引导共读正常完成点“完成”0 dialog 的用例。既有 25 项定向（decisionOutcome/guidedReading/v1SkipConsistency/v1StartupInteraction）通过；全量 Playwright **130 pass**（4.4m）；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。
+- 边界：从当前活动直接切到另一活动/模式（如导学中直接开绘本、实时中切点图）仍直接 `settleActiveDecision('interrupted')`（未逐一确认）；自由翻读/听词点图无 decision/outcome，关闭只断言 UI；原生确认样式/交互随浏览器；beforeunload 仍依赖浏览器；纯语音降级、真实设备/百炼/HTTPS/平台限流/法务与 D/F 真实验收仍未完成。
 
 ## 功能使用说明
 

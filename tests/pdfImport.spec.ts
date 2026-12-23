@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { buildTextPdf, PDF_TEXTBOOK_SAMPLE_PAGES } from './pdfFixture';
 
 test('可搜索文本 PDF：本机提取页码/chunk/内容指纹，审核预览后导入版本化课程', async ({ page }) => {

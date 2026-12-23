@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { emitRealtime, installRealtimeHarness, startRealtime } from './realtimeHarness';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse';
 import { flattenCourseActivities } from '../src/lib/coursePackage';

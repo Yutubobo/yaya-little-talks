@@ -21,9 +21,9 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（主 JS 约 746KB / 746.42KB；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0032 后主 JS 约 747KB / **747.54KB**，`index-CjQLcmdF.js` 747,541B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
 - Node 测试：493 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：123 个通过，0 失败（新增导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化 17 个场景）。
+- Playwright：**130** 个通过，0 失败（ADR 0032 后新增 `v1ExitConfirmation` 7；含既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
 - 真实百炼、真实麦克风/摄像头、线上托管与 iOS 真机未验收；所有模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -120,6 +120,8 @@ npm run test:ui
 - Phase V1.0-E（主要项完成，非全部）：ADR 0031 / `functions/bindPolicy.mjs` / `functions/security.mjs` / `functions/handler.mjs` / `functions/worker.mjs` / `functions/admin.mjs` / `netlify/functions/app.mjs` / `server/index.mjs` / `AdminApp.tsx` / `TextbookImportPanel.tsx` / `SettingsSheet.tsx` / `.env.example` / `tests/securityHardening.test.mjs` 8；默认 `HOST=127.0.0.1`（非回环无有效 APP_PASSPHRASE 拒绝启动）；托管 worker/Netlify 强制 APP_PASSPHRASE（缺失 503）；canonicalAppRoute 统一限流/路由并 404 非规范路径（C-P0-1）；Node 限流前置、错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权（未登录 401 不解析），admin login/logout 4kb + 独立限流；占位 ADMIN_PASSWORD 拒绝（C-P0-3）；隐私文案修订（导入句卡/自动超时识物发百炼）。Node 493、UI 123、build 746.42KB（746,422B，index-Csw5sMwx.js）。**边界**：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify/HTTPS/平台限流/真机/百炼未验收；无强认证/OIDC；未做法务/渗透测试；D/F 仍待。
 
 - Phase V1.0-D/F：`docs/release/v1.0-real-acceptance-record.md`（D：11 项 = D 9 + E 公网 + `/admin` 声音实验，全部未验收 + 执行步骤/记录字段/所需用户条件）；`v1.0-release-checklist.md`（F：12 项门禁逐项；自动化/类型/构建/已知限制/不依赖云 Worker 满足；正式发布未通过）；`v1.0-known-limitations.md`；`CHANGELOG.md`（V1.0.0-rc.1）；README「V1.0 使用说明（先读）」。**D/F 文档与自动化证据已交付，V1.0 仍为未通过门禁的 RC（B4/C/E 代码残余照旧）**；真实百炼、真机、HTTPS/公网/平台限流未验收，需用户提供后补测；之后进入 V2.0 暂缓项。
+
+- Phase V1.0-B4/E 退出确认关闭（2026-12-23）：ADR 0032 / `App.tsx` 7 个 `request*` 包装 / `GuidedLesson`·`GuidedBookReader`·`BookReader`·`ListenAndPoint` 可选 `onRequestClose` / `tests/fixtures.ts` / `tests/v1ExitConfirmation.spec.ts` 7；实时结束跳过、导学退出跳过、绘本退出跳过、听词点图退出均有原生二次确认（取消无副作用，确认后原 outcome 语义）；正常完成/自动 wrapping 不弹；既有 25 定向 + 全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。边界：从当前活动直接切另一活动入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实设备/百炼/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍为未通过发布门禁的 RC。
 
 ## 仍是后续阶段（不假装完成）
 

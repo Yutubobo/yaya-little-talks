@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 
 test('导学小课堂会听音点图、提示重试、再次练习，并在全部自己点对后进入下一课', async ({ page }) => {
   await page.addInitScript(() => {

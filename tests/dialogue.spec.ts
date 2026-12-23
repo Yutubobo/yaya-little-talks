@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { createHandler } from '../functions/handler.mjs';
 import { completeResponse, emitRealtime, getPlanSentences, installRealtimeHarness, realtimeEvents, startRealtime, type PlanSentenceFixture } from './realtimeHarness';
 

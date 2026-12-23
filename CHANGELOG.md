@@ -15,6 +15,7 @@
 - **C 轻量 Agent 规范化**（ADR 0030，部分）：`agentRuntime.ts` 六类职责登记、`AgentTask`/`AgentResult`、同步/异步运行时（预算/超时/重试/校验/规则回退）、内存诊断日志（≤80，无原文、不落盘）；知识分析/语音脚本接入 `taskResults` 并保留旧 `AgentRun`；家长设置“Agent 职责与任务诊断”；新增 `docs/architecture/agent-responsibilities.md`、`docs/architecture/agent-contracts.md`。
 - **E 安全/隐私/发布准备**（ADR 0031，主要项）：默认 `HOST=127.0.0.1`、非回环无有效 `APP_PASSPHRASE` 拒绝启动；托管 Cloudflare/Netlify 强制 APP_PASSPHRASE（缺 503）；`canonicalAppRoute` 统一限流/路由并拒绝原始非规范路径；Node 限流前置、错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权；admin login/logout 4kb；占位 `ADMIN_PASSWORD`/`APP_PASSPHRASE` 拒绝（replace-with/change-me/change_me/…）；无配置/未就绪不再误显“百炼已就绪”；隐私文案修正（导入句卡/自动抓拍发百炼、导入解析仅本机）。
 - **D/F 发布记录**：`v1.0-real-acceptance-record.md`（本轮全部未验收 + 执行步骤/所需条件）；`v1.0-release-checklist.md`；`v1.0-known-limitations.md`；本 CHANGELOG；README「V1.0 使用说明（先读）」与真实边界。
+- **B4/E 按钮级退出确认（ADR 0032）**：实时“结束/跳过”、导学“退出/跳过”、绘本“退出/跳过”、听词点图“退出”加原生 `window.confirm` 二次确认；取消完全无副作用，确认后走原 outcome/evidence/classroom 语义；正常完成/自动收尾/切换共读模式不弹；`tests/fixtures.ts` 测试夹具只自动接受本轮确认、`v1ExitConfirmation.spec.ts` **7** 项（实时/导学/引导绘本断言 dismiss 无 outcome、accept 写结果；自由翻读/点图断言 UI；引导绘本退出+跳过；正常完成 0 dialog）；既有 25 定向与全量 **130** 通过。关闭 B4/E“按钮级退出确认”残余。
 
 ### Changed
 
@@ -39,19 +40,19 @@
 
 - API Key 仍只在服务端；前端构建不含密钥；错误/日志脱敏既有回归。
 - Node 默认回环；非回环/托管强制有效 APP 口令；占位/短口令拒绝；限流前置；admin/voice 先鉴权后解析。
-- 删除/覆盖恢复/清空有确认与结果提示；**结束/跳过/退出导学·绘本·点图的按钮级二次确认仍未做**（仅 beforeunload），已列发布残余。
+- 删除/覆盖恢复/清空有确认与结果提示；**结束/跳过/退出导学·绘本·听词点图的按钮级二次确认已补（ADR 0032）**：取消无副作用、确认后写原 outcome；正常完成不弹。从当前活动直接切另一活动/模式的入口未逐一确认；beforeunload 仍依赖浏览器提示。
 - 真实部署/HTTPS/平台限流/独立渗透/儿童隐私法务评审未做（外部条件）。
 
 ### Tests & CI
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
-- Playwright **123 pass**（4.1m；新增 `v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 8；含 B1a playback gate 等）。
-- Build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI run 63（代码 `8216462`）/run 64（E 文档 `3639875`）/run 65（D/F 文档 `3a033f5`）success；多轮独立复核阻断修复后提交；D/F 文档复核发现项（门禁 8/9 状态、声音实验范围、验收矩阵口径、边界/文案）已修。
+- Playwright **130 pass**（4.4m；新增 `v1ExitConfirmation` 7、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 8；含 B1a playback gate 等）。
+- Build **747.54KB**（`index-CjQLcmdF.js` 747,541B；ADR 0032 后）；CI run 63（`8216462`）/64（E 文档 `3639875`）/65（D/F 文档 `3a033f5`）/66（`3bd396b`）success；多轮独立复核阻断修复后提交；D/F 文档复核发现项（门禁 8/9 状态、声音实验范围、验收矩阵口径、边界/文案）已修；ADR 0032 提交/CI 待回填。
 
 ### Known limitations / not done
 
 - **全部真实设备/真实百炼验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
-- B4/E 残余：按钮级退出确认、实时纯语音降级；config 无超时/自动重试；guided_reading CTA 未做整本读完/outcome 专项 E2E。
+- B4/E 残余：实时纯语音降级；config 无超时/自动重试；guided_reading CTA 未做整本读完/outcome 专项 E2E；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认已由 ADR 0032 关闭。
 - C 部分：统一 AgentTask/AgentResult 只接 Knowledge Analyst/Voice Script；Planner/Teaching 模型服务/Assessment·LearningReport 纯函数未统一迁移；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放。
 - E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包 JSON 读取前无大小上限、PDF 无压缩炸弹专项防护；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
 
 test('声音守护开启时，成人不当转写不会进入聊天或模型，课堂暂停并把不含原文的提醒交给家长确认', async ({ page }) => {

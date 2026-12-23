@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { emitRealtime, installRealtimeHarness, realtimeEvents } from './realtimeHarness';
 
 const TRACKED_KEYS = [

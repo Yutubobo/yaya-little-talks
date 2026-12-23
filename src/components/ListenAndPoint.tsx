@@ -26,6 +26,7 @@ interface ListenAndPointProps {
   onExposure: (item: PointGameItem) => void;
   onAttempt: (item: PointGameItem) => void;
   onClose: () => void;
+  onRequestClose?: () => void;
 }
 
 export function ListenAndPoint({
@@ -39,6 +40,7 @@ export function ListenAndPoint({
   onExposure,
   onAttempt,
   onClose,
+  onRequestClose,
 }: ListenAndPointProps) {
   const { speak, stop } = useSpeech();
   const [round, setRound] = useState<PointRound | null>(null);
@@ -113,7 +115,7 @@ export function ListenAndPoint({
     return (
       <section className="point-game" aria-label="听词点图">
         <p className="point-game-empty">现在没有可以点选的图片，稍后再试一次。</p>
-        <button type="button" className="point-game-close" onClick={onClose} aria-label="退出听词点图"><X size={17} /></button>
+        <button type="button" className="point-game-close" onClick={onRequestClose ?? onClose} aria-label="退出听词点图"><X size={17} /></button>
       </section>
     );
   }
@@ -122,7 +124,7 @@ export function ListenAndPoint({
     <section className="point-game" aria-label="听词点图">
       <div className="point-game-topbar">
         <span className="point-game-title"><Volume2 size={15} />听一听，点一点</span>
-        <button type="button" className="point-game-close" onClick={onClose} aria-label="退出听词点图"><X size={17} /></button>
+        <button type="button" className="point-game-close" onClick={onRequestClose ?? onClose} aria-label="退出听词点图"><X size={17} /></button>
       </div>
       <div className="point-game-options">
         {round.options.map((option) => (

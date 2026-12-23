@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 
 const READING_KEY = 'book-baby-babble::read-baby-babble::read-baby-babble-pages';
 

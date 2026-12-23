@@ -1,6 +1,6 @@
 # 芽芽 · 一起说：落地状态与下一阶段路线
 
-更新日期：2026-12-20。起点为上游 `main` 的 `2814e5f`；本地首个提交为 `266ff4e`，第二轮四项升级为 `811b331`。本轮继续按《芽芽AI自主教学系统升级工程实施方案》v1.0 的 Phase 0/1 顺序改造，并新增独立本机声音守护。
+更新日期：2026-12-23。起点为上游 `main` 的 `2814e5f`；本地首个提交为 `266ff4e`，第二轮四项升级为 `811b331`。本轮继续按《芽芽AI自主教学系统升级工程实施方案》v1.0 的 Phase 0/1 顺序改造，并新增独立本机声音守护。
 
 ## 1. 产品目标
 
@@ -346,7 +346,7 @@
 
 - ADR 0029：`configStatus=loading|ready|unconfigured|unreachable` + `refreshConfig` 序号防过期；`/api/config` 失败不再假 configured:false；页头状态诚实；新增“启动与配置检查”横幅（不可达/未配置区分 + 重新检查 + 演示仍可用）；`startLive` wrapper/`liveStartSeqRef` 防双击，可被结束/跳过/切模式/打开其它活动/清空/导入取消并立即释放锁（修曾致两个重复启动 ui 用例失败）；`nextLessonPlan` 首个 `start_now` 增加“开始下一步”CTA（live/guided_words/guided_reading）；活跃课堂/导学/绘本/点图/启动中注册 `beforeunload`。
 - 测试：`v1StartupInteraction.spec.ts` 8（含复核阻断回归：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；全量 Node 480、UI **123**、build **736.37KB（index-DfrZaoTC.js，736,373B）**；CI run 59 success（`1b08e67`）。
-- **B4 部分完成**：按钮级退出二次确认未做（仅 beforeunload），实时 camera+audio 无纯语音降级；配置不自动重试；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
+- **B4 部分完成**：按钮级退出确认当时未做（仅 beforeunload；后续由 ADR 0032 关闭），实时 camera+audio 无纯语音降级；配置不自动重试；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
 
 ### AQ. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
@@ -359,7 +359,7 @@
 
 - ADR 0031：默认 `HOST=127.0.0.1`；非回环无有效 APP_PASSPHRASE 拒绝启动（bindPolicy）；托管 worker/Netlify `requireAppPassphrase` 无口令 503；`canonicalAppRoute` 与 worker/handler 共用，尾斜杠/双斜杠/点段/未知段 404 不再绕过限流；Node AI 路由/admin login·voice limiter 前置到口令与 body 解析之前（错误口令也耗额度；admin/voice 15MB 先只读 cookie 鉴权，未登录 401 不解析；login/logout 4kb）；拒绝占位 ADMIN_PASSWORD（占位值 login 503、Admin UI 说明、hasValidAdminSession 只认 ok）；隐私文案修正（导入句卡/自动超时识物会发百炼；导入解析仅本机）。
 - 测试：`securityHardening.test.mjs` 8（路径规范化/worker/handler 404/托管 fail-closed/占位密码/绑定策略/Express 非回环拒绝/错误口令限流/admin voice 401 先于解析）；Node **493**、UI **123**、build **746.42KB（index-Csw5sMwx.js，746,422B）**；CI run 63 success（`8216462`）。
-- **E 主要项完成但非全部**：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify 部署/HTTPS/平台限流/真机/百炼未验收；无强认证/账号/OIDC；未做法务/渗透测试；F 发布文档与 D 真实验收记录仍待。
+- **E 主要项完成但非全部**：真实 Cloudflare/Netlify 部署/HTTPS/平台限流/真机/百炼未验收；无强认证/账号/OIDC；未做法务/渗透测试；按钮级退出确认后续由 ADR 0032 关闭；F/D 文档见 AS。
 
 ### AS. V1.0 D/F：真实验收记录、发布清单、已知限制、CHANGELOG 与 README 使用说明（2026-12-23）
 
@@ -367,6 +367,12 @@
 - 新增 `docs/release/v1.0-release-checklist.md`（F）：12 项发布门禁逐项 `[x]/[ ]` 与证据——自动化/类型/构建/已知限制/不依赖云 Worker 已满足；主闭环仅自动化未真机；真实百炼/麦克风扬声器/摄像头/儿童数据安全未验收/未完全；**正式发布门禁未通过，当前为本机回环/家长自管部署候选版**；含发布/回滚步骤。
 - 新增 `docs/release/v1.0-known-limitations.md`：范围/模型与证据/Agent C 部分/数据与隐私/B4-E 残余/自动化与真实验收/暂缓 V2.0 完整边界；新增 `CHANGELOG.md`（V1.0.0-rc.1）；README 顶部新增「V1.0 使用说明（先读）」：环境/配置（HOST/APP_PASSPHRASE/ADMIN_PASSWORD 占位拒绝）/启动/家长使用/备份恢复/隐私/验证/未完成边界。
 - 本轮无代码改动；基线 Node 493、UI 123、build 746.42KB、CI run 63/64/65 success（D/F 文档 `3a033f5`）。**D/F 文档与自动化证据已交付；V1.0 仍是未通过发布门禁的 RC（B4/C/E 代码残余照旧），正式发布与真实验收仍不通过**；下一步需用户提供真实百炼/真机/HTTPS 后执行 D，再按 F 门禁重评；之后才进入 V2.0/后续升级。
+
+### AT. V1.0 B4/E 残余关闭：按钮级退出二次确认（ADR 0032，2026-12-23）
+
+- 实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出均加原生 `window.confirm` 按钮级确认；取消无副作用、确认后原 outcome 语义；正常完成/自动收尾不弹；`onRequestClose` 区分 X 与“完成”/自动 wrapping。
+- 测试：`tests/fixtures.ts`（只自动接受本轮 `确认(结束|跳过|退出)…`；其它 dialog 仍原样）+ `v1ExitConfirmation.spec.ts` **7**（dismiss 保留/无 outcome；accept 才写结果；real/guided/book/point；引导共读退出+跳过；正常完成 0 dialog）；定向 25 与全量 **130** 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）。
+- **残余**：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音降级、真实百炼/真机/HTTPS/平台限流/法务、C 的模型服务/评估迁移未完成。**仍是未通过发布门禁的 RC，不是正式发布。**
 
 ## 3. 仍然必须诚实说明的边界
 
@@ -388,7 +394,7 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 746.42KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 747.54KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
 
 async function beginNextSpeech(page: Page, responseId: string) {

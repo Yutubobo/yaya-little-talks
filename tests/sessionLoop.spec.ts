@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { completeResponse, emitRealtime, installRealtimeHarness, realtimeDiagnostics, realtimeEvents } from './realtimeHarness';
 
 interface TalkRequest {

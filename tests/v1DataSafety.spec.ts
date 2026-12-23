@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { readFile } from 'node:fs/promises';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse';
 import { emptyCourseLibrary, flattenCourseActivities } from '../src/lib/coursePackage';
