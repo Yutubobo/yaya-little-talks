@@ -18,7 +18,7 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 504）、`npm run build`（tsc + Vite；主 JS 760.12KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **验证命令**：`npm test`（Node 505）、`npm run build`（tsc + Vite；主 JS 760.12KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
 - **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（§58）；但真实麦克风/扬声器/摄像头/手机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包导入上限 2MB、备份导入上限 16MB（ADR 0039）；PDF 仅 8MB/80 页上限，仍无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
@@ -557,14 +557,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - `validateTeachingChoiceOutcome` 校验 candidateIds 白名单、chosenCandidateId、decision 必须等于所选候选；runtime fallback 用规则 c1 并通过同一校验。
   - App `chooseDecisionFor` 与 `replanChoice.chooseReplanStrategy` 的模型分支改走该 wrapper；候选≤1/未配置短路保持原样（不建任务）；`replanChoice` 另有缺课程上下文短路，App 无该短路（courseContext=null 仍建任务并回退 `missing_course_context`）。
 - 语义：成功（包括内部超时/网络/非法响应回退 c1）→ taskResult `ok/hybrid`、`fallbackUsed:false`，回退原因仍在 `selection.fallbackReason`；只有 runtime 级失败才是 `status:'fallback'`/`mode:'rule'`/`fallbackUsed:true`。服务端/prompt/候选/回退 c1 均未改；无持久化/无儿童原文。
-- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **504**（planner +5、backup +1、security +1）、Playwright **147**（5.3m）、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；定向 teachingOrchestrator+decisionOutcome 16 pass；verifier35 终核“可提交”；代码 `aeaf244`，CI [run 85](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51334322459) success（全量 147 pass）。
+- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **505**（planner +5、backup +1、security +1）、Playwright **147**（5.3m）、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；定向 teachingOrchestrator+decisionOutcome 16 pass；verifier35 终核“可提交”；代码 `aeaf244`，CI [run 85](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51334322459) success（全量 147 pass）。
 - 偶发记录：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改用例，记为加载时序偶发；CI run 85 全量通过。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅候选选择 wrapper 可独立调用，完整编排仍是 Orchestrator 服务）。
 - 边界：**Teaching Tutor 实时模型仍未迁移**；`hybrid` 为整体模式，内部 c1 回退仍 status ok；fallback 复用同一确定性 c1，不是独立恢复源；任务日志在用户选择时追加，最近 8 条展示可能被后续任务挤出（仍留 80 条内存日志）；无跨会话日志/成本；真实模型响应为 stub，真实浏览器全流程/真机/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 56. 本机导入大小上限：课程包 2MB / 备份 16MB（ADR 0039，2026-12-23）
 
 - ADR [`0039-v1-import-size-limits.md`](docs/adr/0039-v1-import-size-limits.md)：`COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`、`BACKUP_IMPORT_MAX_BYTES=16MB`；课程包在 `file.text()`/`JSON.parse` 前检查 `file.size`，`parseCoursePackage` 也拒绝超限字符串；备份在确认框/读文件/停止课堂前检查大小（`isBackupImportTooLarge`），超限只 toast 并保持当前状态；备份确认/导入语义不变。
-- 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **504**）；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success。
+- 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **505**）；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success。
 - 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全/病毒扫描；**UI 主路径以 `file.size` 字节为准，`parseCoursePackage` 是库级 API 守卫且 App 未调用；它用 `json.length`（UTF-16 码元）近似上限，多字节字符下不等于字节数**；2MB 内深层 JSON、PDF 压缩炸弹/CPU 防护未做（PDF 仍仅 8MB/80 页/加密标记检查）；备份上限未加超大文件 UI E2E；`isBackupImportTooLarge` 非有限值 fail-closed 按超限；无服务端/存储/接口变化；真实设备/真实模型/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 57. 依赖与供应链只读审计（2026-12-23）
@@ -584,7 +584,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 现象：`server/index.mjs --https` 打印已启动，但 `curl -k` TLS 握手失败（exit 35）。原因：`selfsigned@5.5.0` 的 `generate()` 返回 Promise，server 仍同步取 `pems.private`/`pems.cert` → undefined。
 - 修复：默认自签证书生成改为 `await selfsigned.generate(...)`；`HTTPS_KEY_FILE`/`HTTPS_CERT_FILE` 路径不变。自签仅 localhost/127 开发调试，不替代受信任 HTTPS/手机验收。
-- 测试：`securityHardening.test` 新增 1 项（spawn `--https` → `https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；server 不在 Vite 产物）；CI [run 92](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51353310398) success（全量 147 + Node 504）；代码 `0e4caa3`。记录 [`ADR 0040`](docs/adr/0040-v1-dev-https-selfsigned-await.md)。
+- 测试：`securityHardening.test` 新增 2 项（`--https` TLS 握手 + `TRUST_PROXY=1` 同源/跨源）；Node **505**；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；server 不在 Vite 产物）；CI [run 92](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51353310398) success（全量 147 + Node 505）；代码 `0e4caa3`。记录 [`ADR 0040`](docs/adr/0040-v1-dev-https-selfsigned-await.md)。
+
+### 60. 手机 HTTPS 隧道 403 排障：可信反代需 `TRUST_PROXY=1`（ADR 0041，2026-12-23 晚）
+
+- 现象：Pinggy HTTPS 隧道打开手机页后点“开始和芽芽对话” toast“请从芽芽应用页面发起请求。”（403）；直连 5173/本地自动化正常。原因：隧道在边缘终止 TLS，5174 未设 `TRUST_PROXY=1`，Express 按 `http://` 比较 Origin → 同源被误判跨源。
+- 处置：仅给手机测试服务 5174 加 `TRUST_PROXY=1`（保留 `APP_PASSPHRASE`、回环监听、HTTPS 隧道；未放宽同源 guard、未改 5173/5176）；Pinggy 同链 fake-media Chromium 实测同源 POST 400 校验非 403，real-time 约 **6.5s** 进入“实时对话中”，无 toast/console 错误；真实手机需刷新页面重试。
+- 回归：`securityHardening.test` 第 10 项——`TRUST_PROXY=1` 时 `Host: yaya.example`/`Origin: https://yaya.example`/`X-Forwarded-Proto: https` 放行 200，`Origin: https://evil.example` 仍 403；Node **505**；build 不变 **760.12KB**。
+- 边界：仅在可信反代/隧道设 `TRUST_PROXY=1`，不要盲设或关闭 Origin 校验；它是临时真机验收辅助，不是产品部署；**手机已出现 403 已定位修复，但平板“没声音”与真实手机/平板麦克风/扬声器/摄像头/HTTPS 仍未验收**。记录 [`ADR 0041`](docs/adr/0041-v1-trust-proxy-same-origin.md)。
 
 ## 功能使用说明
 

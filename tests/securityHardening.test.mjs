@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { request as httpsRequest } from 'node:https';
+import { request as httpRequest } from 'node:http';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -366,4 +367,52 @@ test('E Express：npm run dev:https 自签证书可完成 TLS 握手（selfsigne
   assert.equal(config.configured, false);
   assert.match(output, /芽芽已启动：https:\/\/localhost:/);
   assert.doesNotMatch(output, /selfsigned|invalid cert|ERR_INVALID_ARG_TYPE/i);
+});
+
+test('E Express HTTPS 反代同源：TRUST_PROXY=1 时按 X-Forwarded-Proto/Host 放行同源，跨源仍 403', async (context) => {
+  const port = await freePort();
+  const cwd = fileURLToPath(new URL('..', import.meta.url));
+  const child = spawn(process.execPath, ['server/index.mjs'], {
+    cwd,
+    env: serverEnv(port, { TRUST_PROXY: '1' }),
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  context.after(() => { if (child.exitCode === null) child.kill(); });
+  let output = '';
+  child.stdout.on('data', (chunk) => { output += chunk; });
+  child.stderr.on('data', (chunk) => { output += chunk; });
+
+  let ready = false;
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (child.exitCode !== null) break;
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/config`);
+      if (response.status === 200) { await response.text(); ready = true; break; }
+    } catch { /* retry */ }
+    await delay(100);
+  }
+  assert.ok(ready, `服务未就绪；输出：${output.slice(0, 400)}`);
+
+  const withOrigin = (origin) => new Promise((resolve, reject) => {
+    const req = httpRequest({
+      host: '127.0.0.1',
+      port,
+      path: '/api/config',
+      method: 'GET',
+      headers: {
+        Host: 'yaya.example',
+        Origin: origin,
+        'X-Forwarded-Proto': 'https',
+        'X-Forwarded-For': '203.0.113.10',
+      },
+    }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+
+  assert.equal(await withOrigin('https://yaya.example'), 200, 'TRUST_PROXY=1 应识别 https 反代同源');
+  assert.equal(await withOrigin('https://evil.example'), 403, '跨源仍应拒绝');
 });
