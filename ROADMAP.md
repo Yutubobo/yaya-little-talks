@@ -445,7 +445,7 @@
 ### BG. 修复 `npm run dev:https` 自签证书未 await（ADR 0040，2026-12-23）
 
 - `selfsigned@5.5.0` 的 `generate()` 是异步 Promise；server 旧代码同步取 `pems.private` → undefined，导致 `--https` 进程启动但 TLS 握手失败。已改为 `await`。
-- 测试：`securityHardening.test` 新增 1 项（spawn `--https`；`https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**；全量 UI 待 CI 跑 147；自签仍仅 localhost/127 开发，不替代受信任 HTTPS/手机。待复核/提交/CI。
+- 测试：`securityHardening.test` 新增 1 项（spawn `--https`；`https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**；全量 UI 147 + Node 504 CI run 92 success；自签仍仅 localhost/127 开发，不替代受信任 HTTPS/手机；verifier35 终核可提交；代码 `0e4caa3` / CI run 92 success。
 
 ## 3. 仍然必须诚实说明的边界
 

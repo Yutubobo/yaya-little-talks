@@ -584,7 +584,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 现象：`server/index.mjs --https` 打印已启动，但 `curl -k` TLS 握手失败（exit 35）。原因：`selfsigned@5.5.0` 的 `generate()` 返回 Promise，server 仍同步取 `pems.private`/`pems.cert` → undefined。
 - 修复：默认自签证书生成改为 `await selfsigned.generate(...)`；`HTTPS_KEY_FILE`/`HTTPS_CERT_FILE` 路径不变。自签仅 localhost/127 开发调试，不替代受信任 HTTPS/手机验收。
-- 测试：`securityHardening.test` 新增 1 项（spawn `--https` → `https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；server 不在 Vite 产物）；全量 UI 147 为上一轮结果，CI 将跑全量。记录 [`ADR 0040`](docs/adr/0040-v1-dev-https-selfsigned-await.md)。
+- 测试：`securityHardening.test` 新增 1 项（spawn `--https` → `https.request rejectUnauthorized:false` `/api/config` 200）；Node **504**；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；server 不在 Vite 产物）；CI [run 92](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51353310398) success（全量 147 + Node 504）；代码 `0e4caa3`。记录 [`ADR 0040`](docs/adr/0040-v1-dev-https-selfsigned-await.md)。
 
 ## 功能使用说明
 

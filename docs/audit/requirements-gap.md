@@ -148,7 +148,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **依赖与供应链只读审计（2026-12-23）**：`npm audit --omit=dev` 生产运行时 0 条；完整树含 dev 16 条（1 critical/4 high/11 moderate），集中于 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI；本轮未升级大版本；上云/边缘部署前必须升级并重审；不是 SBOM/渗透结论；verifier35 终核可提交；代码 `7dd2624` / CI run 89 success。记录 [`dependency-audit-2026-12-23.md`](dependency-audit-2026-12-23.md)。
 
-**E `dev:https` 自签修复（2026-12-23，ADR 0040）**：`selfsigned@5.5.0.generate()` 异步未 await → `--https` TLS 握手失败；server 已补 `await`；`securityHardening.test` 新增 1 项（spawn `--https`→https config 200）Node 504；build 不变 760.12KB；自签仅本机调试，不替代可信 HTTPS/手机；待复核/提交/CI。
+**E `dev:https` 自签修复（2026-12-23，ADR 0040）**：`selfsigned@5.5.0.generate()` 异步未 await → `--https` TLS 握手失败；server 已补 `await`；`securityHardening.test` 新增 1 项（spawn `--https`→https config 200）Node 504；build 不变 760.12KB；自签仅本机调试，不替代可信 HTTPS/手机；verifier35 终核可提交；代码 `0e4caa3` / CI run 92 success（全量 147）。
 
 - 当前本地结果：`npm test` **504** 通过；`npm run test:ui` **147** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **760.12KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 

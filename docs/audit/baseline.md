@@ -141,7 +141,7 @@ npm run test:ui
 
 - 依赖只读审计（2026-12-23）：[`dependency-audit-2026-12-23.md`](dependency-audit-2026-12-23.md)；生产 `--omit=dev` 0 条；完整含 dev 16 条（1 critical/4 high/11 moderate）集中于 netlify-cli/wrangler 部署 CLI；本轮未升级，上云前须升级重审；不是 SBOM/渗透；verifier35 终核可提交；代码 `7dd2624` / CI run 89 success。
 
-- Phase V1.0 E `dev:https` 自签修复（2026-12-23，ADR 0040）：`server/index.mjs` 对异步 `selfsigned.generate()` 补 `await`；此前 `--https` TLS 握手失败。`securityHardening.test` 新增 1 项（Node **504**）；build 不变 760.12KB；待复核/提交/CI。
+- Phase V1.0 E `dev:https` 自签修复（2026-12-23，ADR 0040）：`server/index.mjs` 对异步 `selfsigned.generate()` 补 `await`；此前 `--https` TLS 握手失败。`securityHardening.test` 新增 1 项（Node **504**）；build 不变 760.12KB；verifier35 终核可提交；代码 `0e4caa3` / CI run 92 success（全量 147）。
 
 - Phase V1.0 E 输入边界：本机导入大小上限（2026-12-23，ADR 0039）：`COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`（App file.size + parseCoursePackage）、`BACKUP_IMPORT_MAX_BYTES=16MB`/`isBackupImportTooLarge`（App 确认前）；`coursePackage.spec`/`.test` 断言、`backup.test` 新 1 项（Node **504**）；全量 UI 147、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `e35e7fb` / CI run 87 success。
 

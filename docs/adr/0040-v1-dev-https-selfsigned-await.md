@@ -17,7 +17,8 @@
 
 ## 验证与边界
 
-- 定向 `securityHardening.test` **9 pass**；Node **504 pass**（+1）；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；`server/` 不在 Vite 产物）；全量 Playwright 147 为上一轮结果，CI 将跑全量。
+- 定向 `securityHardening.test` **9 pass**；Node **504 pass**（+1）；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；`server/` 不在 Vite 产物）；CI [run 92](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51353310398) success（全量 Playwright **147** + Node 504）。
+- 独立复核：verifier35 指出 D 记录 `securityHardening` 计数残留 8、README/known 增量括号漏 security +1、新测试 env 未显式清 HTTPS_KEY_FILE/CERT_FILE；已修（9、`security  +1`、`HTTPS_KEY_FILE:''/HTTPS_CERT_FILE:''` 强制默认自签分支）；终核“可提交（无阻断）”；代码 `0e4caa3` / CI run 92 success。
 - 不改变：HTTPS_KEY_FILE/HTTPS_CERT_FILE 读取、强制口令/绑定策略、CSP、真实 trusted HTTPS 要求；不把自签证书或手机隧道链接写成真机通过。
 - 该修复不使 Gate 6/7/10 通过：真实手机麦克风/扬声器/摄像头、受信任 HTTPS/公网、平台限流、法务仍未验收；V1.0 仍是未通过发布门禁的 RC。
 - 独立复核/提交/CI 待记。
