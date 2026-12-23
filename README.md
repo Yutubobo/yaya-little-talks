@@ -536,7 +536,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 覆盖入口：实时中→“听词点图”“跟芽芽上课”“演示”模式、从家长设置“自由翻读/引导共读”开绘本；`startLive`（实时对话）、`selectDemoObject`（演示物品）也加 guard；`changeMode` 同模式不弹。正常完成（activeDecision 清空）后切换不弹；既有“结束/跳过/退出”专用确认不变。
 - 测试：`v1ExitConfirmation.spec.ts` 新增 **5** 项 native 用例（共 **12**）：实时→听词点图、实时→导学、实时→演示、实时→（设置）绘本、**绘本引导共读→演示（verifier35 阻断回归）**；均断言 dismiss 无副作用/无 outcome，accept 后目标出现且原 live 决定 interrupted（导学按 id 查旧 outcome，避免新 decision 遮蔽）；绘本→演示还断言 accept 后绘本关闭（`changeMode` 同时清 `bookSession`/`pointGameOpen` 并恢复 loopPaused）。
 - 修复复核发现：`changeMode` 确认后原先只 `setGuidedLesson(null)`，绘本引导共读→演示会写 interrupted 却仍留绘本（可继续读完冲突）；已补关绘本/点图/恢复 loopPaused；`startReadyPlanStep` live 分支先确认再 setMode（传 `switchConfirmed` 避免双弹框）。自由翻读/听词点图无 active decision，header 模式切换不弹但会关闭覆盖层（显式退出仍走 ADR 0032 确认）；`GuidedBookReader` 内部引导↔自由翻读切换仍未加新确认。
-- 验证：全量 Playwright **146 pass**（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；独立复核后记 CI。
+- 验证：全量 Playwright **146 pass**（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；CI [run 79](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51311102850) success（`1327894`）。
 - 边界：**未覆盖** `GuidedBookReader` 内部引导共读↔自由翻读的切换、自由翻读→引导共读（内部无活动或已结束）及导学/绘本/点图内部功能；它们不是“直接点另一活动入口”，skip/close 已有专用确认或原有语义；原生确认样式/触控/真机未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明

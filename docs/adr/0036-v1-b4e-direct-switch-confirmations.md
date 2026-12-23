@@ -43,7 +43,7 @@ ADR 0032 给“结束/跳过/退出”按钮加了原生确认，但**从进行�
 4. 实时中从家长设置开绘本（自由翻读）：dismiss 留在设置/实时/无绘本；accept 后绘本出现、outcome `interrupted`、summary 含“切换到绘本共读”。
 5. 绘本引导共读中切“演示”模式（verifier35 阻断回归）：dismiss 保留绘本/无 outcome；accept 后绘本关闭、`体验演示`、outcome `interrupted`、summary 含“切换学习模式”；同时验证 CTA live 分支先确认再 setMode（不会取消却改 mode）。
 
-验证：定向 `v1ExitConfirmation` **12 pass (23s)**；全量 Playwright **146 pass**（约 5.3m）；Node **493 pass**（未改 Node 代码）；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）。独立复核：verifier35 首轮发现“绘本引导共读→演示”未关绘本、start_now live 分支 setMode 早于确认与文档残留；已修并补第 5 项 native 测试；待复核确认后提交/CI。
+验证：定向 `v1ExitConfirmation` **12 pass (23s)**；全量 Playwright **146 pass**（约 5.3m）；Node **493 pass**（未改 Node 代码）；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）。独立复核：verifier35 首轮发现“绘本引导共读→演示”未关绘本、start_now live 分支 setMode 早于确认与文档残留；已修并补第 5 项 native 测试；终核“可提交（无阻断）”；代码 `1327894`，CI [run 79](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51311102850) success。
 
 ## 边界（不夸大）
 

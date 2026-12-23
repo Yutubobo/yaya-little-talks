@@ -415,7 +415,7 @@
 
 - `confirmLeaveActiveActivity(nextLabel)`：有 active decision 时切另一活动/模式先原生 `window.confirm('确认结束当前活动并切换到…？当前活动将记为未完成；已产生的学习记录保留。')`；dismiss 无副作用；accept 走原 interrupted。覆盖实时→听词点图/跟芽芽上课/演示/从设置开绘本；`startLive`、`selectDemoObject` 加 guard；`changeMode` 同模式不弹。
 - verifier35 阻断修复：`changeMode` 确认后原先只清导学，**绘本引导共读→演示仍留绘本**；已同时 `setBookSession(null)`、`setPointGameOpen(false)`、`realtime.setLoopPaused(false)`；`startReadyPlanStep` live 分支先确认再 setMode（`switchConfirmed` 防双弹框）。
-- 测试：`v1ExitConfirmation` 新增 **5** 项 native（共 **12**，含绘本→演示）→ 全量 **146 pass**（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；**仍不覆盖 `GuidedBookReader` 内部引导↔自由翻读切换**；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层；真机未验收；待复核/提交/CI。
+- 测试：`v1ExitConfirmation` 新增 **5** 项 native（共 **12**，含绘本→演示）→ 全量 **146 pass**（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；**仍不覆盖 `GuidedBookReader` 内部引导↔自由翻读切换**；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层；真机未验收；`1327894` / CI run 79 success。
 
 ## 3. 仍然必须诚实说明的边界
 
