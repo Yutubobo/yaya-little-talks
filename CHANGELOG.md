@@ -22,6 +22,7 @@
 - **真实百炼模型探针（2026-12-23，用户本机 Key）**：用真实 `DASHSCOPE_API_KEY`（未入库）经应用 handler 真实 prompt/校验/解析 + 标准 DashScope 兼容端点：`plan` 200/4.87s、`talk` 200/15.13s、`choose` 200/1.92s、`identify` 200/1.72s（自绘苹果→apple/苹果）、`speak` 200/0.76s（真实音频 URL）→ 5 链路通过；`DASHSCOPE_WORKSPACE_ID` 缺失，`realtime` 真实 SDP→标准端点 404 未验收。证据 `docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；D 记录/checklist/matrix 更新为“部分验收（5 链路）+ realtime 未验收”。
 - **B4 引导共读 CTA 全流程 E2E（2026-12-23）**：扩展现有 `v1StartupInteraction` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble 引导共读，走完整本（朗读/提问/提示/再试/翻页，独立找对 1/3），断言 completed outcome 摘要、引导共读证据、课堂活动 completed、plan/run 完成；关闭“CTA 只到阅读器、无整本读完/outcome 专项 E2E”的 B4 残余。测试数不变（140）；未改生产代码。
 - **同一流程导出→全新环境导入恢复 E2E（2026-12-23）**：新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学（独立找对 3/3）并查看学习报告（正在积累 3/独立理解命中 3/薄弱点 3）→ 把 voice 从默认 Momo 改为 Jennifer → 导出真实下载 JSON；环境 B 为全新 browser context（空 localStorage，先断言证据 0/正在积累 0/voice 非 Jennifer）→ 真实导入确认框（计数=1）→ 导入该备份 → 断言 voice Jennifer、证据≥3、课堂活动 completed、最近 outcome completed、plan-run 恢复，刷新后报告与进度仍在。关闭 gate 1 的“导出→测试环境导入恢复同一流程 E2E”残余；**仍不是单一 11 步真实模型/真机全流程，也未验证自定义课程包恢复**（由 curriculumBackup 等另测）。
+- **直接从活动切换确认（ADR 0036）**：新增 `confirmLeaveActiveActivity(nextLabel)`：有 active decision 时切另一活动/模式先原生 `window.confirm('确认结束当前活动并切换到…？当前活动将记为未完成；已产生的学习记录保留。')`；dismiss 完全无副作用；accept 走原 interrupted 语义。覆盖实时→听词点图/跟芽芽上课/演示模式/从设置开绘本，并给 `startLive`、`selectDemoObject` 加 guard；`changeMode` 同模式不弹。verifier35 复核发现：**绘本引导共读→演示确认后原先只清导学，绘本仍留屏**；已修 `changeMode` accept 时同时 `setBookSession(null)`/`setPointGameOpen(false)`/`restore loopPaused`，CTA live 分支先确认再 `setMode`（`switchConfirmed` 防双弹框）。`v1ExitConfirmation` 新增 **5** 项 native 断言（共 **12**，含绘本→演示回归）；仍不覆盖 `GuidedBookReader` 内部引导↔自由翻读切换；自由翻读/点图 header 模式切换无 active decision 不弹但会关覆盖层。
 
 ### Changed
 
@@ -47,19 +48,19 @@
 
 - API Key 仍只在服务端；前端构建不含密钥；错误/日志脱敏既有回归。
 - Node 默认回环；非回环/托管强制有效 APP 口令；占位/短口令拒绝；限流前置；admin/voice 先鉴权后解析。
-- 删除/覆盖恢复/清空有确认与结果提示；**结束/跳过/退出导学·绘本·听词点图的按钮级二次确认已补（ADR 0032）**：取消无副作用、确认后写原 outcome；正常完成不弹。从当前活动直接切另一活动/模式的入口未逐一确认；beforeunload 仍依赖浏览器提示。
+- 删除/覆盖恢复/清空有确认与结果提示；**结束/跳过/退出导学·绘本·听词点图的按钮级二次确认已补（ADR 0032）**：取消无副作用、确认后写原 outcome；正常完成不弹；**从进行中活动直接切另一活动/模式的主要入口已补确认（ADR 0036）**；内部引导↔自由翻读等仍未加新切换确认；beforeunload 仍依赖浏览器提示。
 - 真实部署/HTTPS/平台限流/独立渗透/儿童隐私法务评审未做（外部条件）。
 
 ### Tests & CI
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
-- Playwright **141 pass**（5.2m；新增 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
-- Build **752.50KB**（`index-BvzkIbXH.js` 752,495B；ADR 0035 后）；CI run 63–77 success；ADR 0035 代码 `953ca17` / CI run 73 success；引导共读 CTA 全流程 E2E `def0091` / CI run 75 success；同流程导出→全新环境导入恢复 E2E `e6aeab0` / CI run 77 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
+- Playwright **146 pass**（5.3m；含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 12（5 直接切换）、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
+- Build **753.00KB**（`index-DP-QxTDb.js` 752,997B；ADR 0036 复核修复后）；CI run 63–77 success；ADR 0035 代码 `953ca17` / CI run 73 success；引导共读 CTA 全流程 E2E `def0091` / CI run 75 success；同流程导出→全新环境导入恢复 E2E `e6aeab0` / CI run 77 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 
 - **真实模型 5 条标准端点探针通过（2026-12-23）；realtime 与全部真实设备验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
-- B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 全流程已由 `v1StartupInteraction` 扩展覆盖（不自动连播下一步）；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
+- B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 全流程已由 `v1StartupInteraction` 扩展覆盖（不自动连播下一步）；直接切换主要入口确认已由 ADR 0036 补上（内部引导↔自由翻读切换仍未加新确认）；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
 - C 部分：统一 AgentTask/AgentResult 只接 Knowledge Analyst/Voice Script；Planner/Teaching 模型服务/Assessment·LearningReport 纯函数未统一迁移；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放。
 - E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包 JSON 读取前无大小上限、PDF 无压缩炸弹专项防护；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。

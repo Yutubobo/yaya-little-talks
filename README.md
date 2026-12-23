@@ -18,7 +18,7 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 493）、`npm run build`（tsc + Vite；主 JS 752.50KB）、`npm run test:ui`（Playwright 141，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **验证命令**：`npm test`（Node 493）、`npm run build`（tsc + Vite；主 JS 753.00KB）、`npm run test:ui`（Playwright 146，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
 - **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51），但真实 realtime/真机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 只把 Knowledge Analyst/Voice Script 接入统一 Agent runtime，Planner/教学实时模型/评估·报告纯函数未统一迁移；`v1LearningLoop` 是十步片段（导入恢复另测）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
@@ -462,7 +462,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **退出保护**：`starting || realtime.active || 导学/绘本/点图打开` 时注册 `beforeunload`，刷新/关闭页面触发浏览器原生确认；无活动时移除。
 - **全清与 beforeunload 的竞态（复核阻断已修）**：导学中经设置点“清除全部本机数据”时，应用自身 reload 通过 `suppressBeforeUnloadRef` 抑制额外离开确认，并在确认后退出导学/绘本/点图/旧计划状态；用户不会在清空确认后再被问“确定离开”，也不会因选“留下”让旧内存把已清数据写回。清空/导入的取消启动移到确认之后（取消确认不误伤启动中的 live）。
 - 测试：`tests/v1StartupInteraction.spec.ts` 8（不可达→重新检查成功；未配置诚实区分；同步双点仅 1 次 offer；start_now CTA 直达听词点图；导学中 reload 触发 beforeunload；**导学中清空全部不额外弹 beforeunload 且旧状态不复活**；live CTA；引导共读 CTA）；全量回归 Node **480**、UI **123**、build **736.37KB**（`index-DfrZaoTC.js` 736,373B）；CI [run 59](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51207846790) success（`1b08e67`）。
-- **边界/残余（B4 部分完成；按钮级确认 ADR 0032、config 超时/重试 ADR 0033、手动纯语音 ADR 0034、媒体失败自动降级 ADR 0035）**：结束/跳过/退出导学·绘本·点图的按钮级二次确认已由 ADR 0032 补上（见 §47）；`/api/config` 4 秒超时 + 一次自动重试已由 ADR 0033 补上（见 §48）；**默认仍 camera+audio；手动纯语音（§49）与全媒体获取失败自动仅麦克风一次（§50）已补**；自动降级仅覆盖媒体获取，不覆盖 preview/plan/网络错误；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；真实模型仅标准端点探针部分通过，真机未验收。
+- **边界/残余（B4 部分完成；按钮级确认 ADR 0032、config 超时/重试 ADR 0033、手动纯语音 ADR 0034、媒体失败自动降级 ADR 0035、主要直接切换确认 ADR 0036）**：结束/跳过/退出导学·绘本·点图的按钮级二次确认已由 ADR 0032 补上（见 §47）；`/api/config` 4 秒超时 + 一次自动重试已由 ADR 0033 补上（见 §48）；**默认仍 camera+audio；手动纯语音（§49）与全媒体获取失败自动仅麦克风一次（§50）已补**；自动降级仅覆盖媒体获取，不覆盖 preview/plan/网络错误；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；真实模型仅标准端点探针部分通过，真机未验收。
 
 ### 45. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
@@ -492,14 +492,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 覆盖：实时“结束学习”“跳过当前活动”；导学“退出导学小课堂”“跳过当前活动”；绘本“退出绘本”（自由翻读/引导共读）与引导共读“跳过当前活动”；听词点图“退出听词点图”。确认取消 = 完全无副作用（不写 outcome/sessionSignals、不 stop、不关闭）；确认后仍走原 handler 与原 outcome/evidence/classroom 语义。
 - 实现：`App.tsx` 7 个 `request*` 包装；`GuidedLesson`/`GuidedBookReader`/`BookReader`/`ListenAndPoint` 增加可选 `onRequestClose`，正常“完成”按钮/自动 wrapping 计时器仍直接走 `onClose`；`GuidedLesson`/绘本跳过经 App 的 request 包装。
 - 测试：`tests/fixtures.ts` 默认只自动接受本轮 `确认(结束|跳过|退出)…` 原生确认（其它导入/清空/全清 dialog 仍由原测试控制）；`tests/v1ExitConfirmation.spec.ts` **7** 项用 `exitConfirmMode:'native'`：所有路径断言 dialog 文案与 dismiss 保留/accept 才关闭；有 outcome 的实时/导学/引导共读另断言 dismiss 时无 outcome、accept 后写 interrupted/家长跳过；另有引导共读正常完成点“完成”0 dialog 的用例。既有 25 项定向（decisionOutcome/guidedReading/v1SkipConsistency/v1StartupInteraction）通过；全量 Playwright **130 pass**（4.4m）；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。
-- 边界：从当前活动直接切到另一活动/模式（如导学中直接开绘本、实时中切点图）仍直接 `settleActiveDecision('interrupted')`（未逐一确认）；自由翻读/听词点图无 decision/outcome，关闭只断言 UI；原生确认样式/交互随浏览器；beforeunload 仍依赖浏览器；**纯语音由 ADR 0034 补手动模式（见 §49）、ADR 0035 补媒体失败自动仅麦克风一次（见 §50；不覆盖 preview/plan/网络错误）**；真实设备/HTTPS/平台限流/法务等 D 验收仍未完成（真实模型 5 条标准端点探针见 §51）。
+- 边界：**从进行中活动直接切另一活动/模式的主要入口已由 ADR 0036 补确认（见 §53）**：实时→听词点图/导学/演示/从设置开绘本；`GuidedBookReader` 内部引导↔自由翻读、skip/close 等未加新的切换确认（skip/close 仍走 ADR 0032 的专用确认/原有语义）；自由翻读/听词点图无 decision/outcome，关闭只断言 UI；原生确认样式/交互随浏览器；beforeunload 仍依赖浏览器；**纯语音由 ADR 0034 补手动模式（见 §49）、ADR 0035 补媒体失败自动仅麦克风一次（见 §50；不覆盖 preview/plan/网络错误）**；真实设备/HTTPS/平台限流/法务等 D 验收仍未完成（真实模型 5 条标准端点探针见 §51）。
 
 ### 48. V1.0 B4 残余：`/api/config` 超时与一次自动重试（2026-12-23，关闭该残余）
 
 - ADR [`0033-v1-b4-config-timeout-retry.md`](docs/adr/0033-v1-b4-config-timeout-retry.md)：每次 `GET /api/config` 4 秒硬超时（`AbortController`），初次失败 500ms 后自动重试一次（总 2 次尝试）；手动“重新检查”同样最多 2 次；`configured:false` 合法结果不重试；新请求/卸载会 abort 旧请求 + 序号防过期回写。
 - 失败原因区分：`configFailureReason='timeout'` 时 `role=alert` 横幅“配置检查超时 / 4 秒内没有响应（已自动重试一次）”，其余失败为“无法连接本机服务（已自动重试一次）”；两种都保留演示/内置课程与“重新检查”，不显示“百炼已就绪”/实时入口。
 - 测试：`v1StartupInteraction.spec.ts` 新增 3 项（首次失败自动重试成功；第一次超时中止后重试成功；两次超时显示超时提示且演示可用；StrictMode 首次挂载取消的请求计入 mock 次数）+ 未配置不重试断言；启动测试 11 项全通过；全量 **133 pass**（4.7m）；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）。
-- 边界：固定 4s/1 次重试/500ms 间隔，不可配置；无指数退避/后台轮询/熔断；只覆盖 `/api/config`；若真实服务 >4s 才响应会先报超时（可手动重查）；无真实弱网/半开连接真机验收；guided_reading CTA 已由 `v1StartupInteraction` 扩展覆盖“直接读完→completed outcome/课堂进度”，但仍不自动连播下一步；直接切换活动确认等 B4 残余仍在；**纯语音由 ADR 0034 补手动模式（见 §49）、ADR 0035 补媒体失败自动仅麦克风一次（见 §50）**。
+- 边界：固定 4s/1 次重试/500ms 间隔，不可配置；无指数退避/后台轮询/熔断；只覆盖 `/api/config`；若真实服务 >4s 才响应会先报超时（可手动重查）；无真实弱网/半开连接真机验收；guided_reading CTA 已由 `v1StartupInteraction` 扩展覆盖“直接读完→completed outcome/课堂进度”，但仍不自动连播下一步；主要直接切换入口确认已由 ADR 0036 补上（见 §53；内部切换/真机仍见边界）；**纯语音由 ADR 0034 补手动模式（见 §49）、ADR 0035 补媒体失败自动仅麦克风一次（见 §50）**。
 
 ### 49. V1.0 B4 残余：手动纯语音模式（不启用摄像头，2026-12-23）
 
@@ -529,6 +529,15 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 在同一浏览器的**全新 browser context**（独立 localStorage，非同一页面）打开应用：先断言证据为 0、报告“正在积累 0”、voice 非 Jennifer；真实触发导入确认框（计数=1）后 `导入恢复` 该备份；断言报告/学习进度恢复、证据≥3、最近 outcome completed、课堂活动 completed、plan/run 保留、voice 恢复为 Jennifer；刷新后报告/进度仍在。自定义课程包恢复不在本用例（由 `curriculumBackup` 等另测）。
 - 关闭 gate 1 残余“缺同一流程导出→测试环境导入恢复 E2E”；仍不是单一 11 步真实模型/真机全流程（真机、realtime、HTTPS 等仍未验收）。
 - 测试：Playwright **141 pass**（5.2m，新增 `v1BackupRoundTrip` 1）；Node 493；build 752.50KB 未变；CI [run 77](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51304023184) success（`e6aeab0`）。
+
+### 53. V1.0 B4 残余：从进行中活动直接切另一活动/模式确认（ADR 0036，2026-12-23）
+
+- ADR [`0036-v1-b4e-direct-switch-confirmations.md`](docs/adr/0036-v1-b4e-direct-switch-confirmations.md)：新增 `confirmLeaveActiveActivity(nextLabel)`；仅当 `activeDecisionRef.current` 存在（有进行中活动）时弹原生 `window.confirm('确认结束当前活动并切换到…？当前活动将记为未完成；已产生的学习记录保留。')`；取消立即返回（不取消 pending/不 settle/不 stop/不清消息/不打开目标），确认后走原 `interrupted` 逻辑。
+- 覆盖入口：实时中→“听词点图”“跟芽芽上课”“演示”模式、从家长设置“自由翻读/引导共读”开绘本；`startLive`（实时对话）、`selectDemoObject`（演示物品）也加 guard；`changeMode` 同模式不弹。正常完成（activeDecision 清空）后切换不弹；既有“结束/跳过/退出”专用确认不变。
+- 测试：`v1ExitConfirmation.spec.ts` 新增 **5** 项 native 用例（共 **12**）：实时→听词点图、实时→导学、实时→演示、实时→（设置）绘本、**绘本引导共读→演示（verifier35 阻断回归）**；均断言 dismiss 无副作用/无 outcome，accept 后目标出现且原 live 决定 interrupted（导学按 id 查旧 outcome，避免新 decision 遮蔽）；绘本→演示还断言 accept 后绘本关闭（`changeMode` 同时清 `bookSession`/`pointGameOpen` 并恢复 loopPaused）。
+- 修复复核发现：`changeMode` 确认后原先只 `setGuidedLesson(null)`，绘本引导共读→演示会写 interrupted 却仍留绘本（可继续读完冲突）；已补关绘本/点图/恢复 loopPaused；`startReadyPlanStep` live 分支先确认再 setMode（传 `switchConfirmed` 避免双弹框）。自由翻读/听词点图无 active decision，header 模式切换不弹但会关闭覆盖层（显式退出仍走 ADR 0032 确认）；`GuidedBookReader` 内部引导↔自由翻读切换仍未加新确认。
+- 验证：全量 Playwright **146 pass**（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；独立复核后记 CI。
+- 边界：**未覆盖** `GuidedBookReader` 内部引导共读↔自由翻读的切换、自由翻读→引导共读（内部无活动或已结束）及导学/绘本/点图内部功能；它们不是“直接点另一活动入口”，skip/close 已有专用确认或原有语义；原生确认样式/触控/真机未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明
 

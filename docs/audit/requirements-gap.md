@@ -134,13 +134,15 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）**：新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学 3/3→学习报告→voice Momo→Jennifer→导出真实下载 JSON；环境 B 全新 browser context（空 localStorage，先断言 0 证据/正在积累 0/voice 非 Jennifer；导入确认 1 次）导入→设置 voice Jennifer/证据/课堂/outcome/plan-run/报告恢复→刷新仍在；关闭 gate 1“缺同流程导出→导入恢复 E2E”残余；Playwright **141**（5.2m）；Node 493；build 752.50KB 未变；**仍非单一 11 步真实模型/真机全流程；自定义课程包恢复另测**；`e6aeab0` / CI run 77 success。
 
+**B4 直接切换活动/模式确认（2026-12-23，ADR 0036）**：`confirmLeaveActiveActivity(nextLabel)` 在 active decision 时先确认再切；覆盖实时→听词点图/导学/演示/从设置开绘本，`startLive`/`selectDemoObject` guard，`changeMode` 同模式不弹；dismiss 无副作用，accept 走原 interrupted；`v1ExitConfirmation` 7→**12**（5 新 native，含绘本→演示）；verifier35 复核修 `changeMode` 未关绘本/CTA setMode 早于确认；全量 **146** UI（5.3m）；Node 493；build **753.00KB**（`index-DP-QxTDb.js` 752,997B）；**仍不覆盖 GuidedBookReader 内部引导↔自由翻读切换**、真机未验收。
+
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
 仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **141** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3；ADR 0032/0033/0034/0035）；构建通过（主 JS **752.50KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **146** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 12、config 超时/重试 3；ADR 0032/0033/0034/0035/0036）；构建通过（主 JS **753.00KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
 - 真实模型 5 条标准端点探针已通过（2026-12-23；plan 4.87s/talk 15.13s/choose 1.92s/identify 1.72s/speak 0.76s；realtime 缺 workspace 未验收）；仍未验收：真实 realtime、模型儿童适龄质量、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 

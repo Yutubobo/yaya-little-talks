@@ -1041,7 +1041,15 @@ export default function App() {
     learningProfileRef.current.cards.find((card) => card.english.toLowerCase() === item.english.toLowerCase())?.id
   ), []);
 
+  // 从进行中的活动直接切到另一个活动/模式时先确认；取消不产生任何副作用。
+  // 消息以“确认结束”开头，既有测试夹具会自动接受；新用例在 native 模式逐项验证。
+  const confirmLeaveActiveActivity = useCallback((nextLabel: string) => {
+    if (!activeDecisionRef.current) return true;
+    return window.confirm(`确认结束当前活动并切换到${nextLabel}？当前活动将记为未完成；已产生的学习记录保留。`);
+  }, []);
+
   const openPointGame = () => {
+    if (!confirmLeaveActiveActivity('听词点图')) return;
     cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     setGuidedReplanStrategy(null);
@@ -1067,6 +1075,7 @@ export default function App() {
   const guidedLessonOpen = guidedLesson !== null;
   const openGuidedLesson = useCallback((preferredActivityKey?: string) => {
     if (guidedOpeningRef.current) return;
+    if (!confirmLeaveActiveActivity('导学小课堂')) return;
     cancelPendingLiveStart();
     guidedOpeningRef.current = true;
     setGuidedOpening(true);
@@ -1223,6 +1232,7 @@ export default function App() {
 
   // 绘本模式只显示静态图片，不打开摄像头，也不进入识物流程。
   const openBook = useCallback((book: BookEntry, pageIndex: number, mode: 'free' | 'guided' = 'free') => {
+    if (!confirmLeaveActiveActivity(mode === 'guided' ? '绘本引导共读' : '绘本自由翻读')) return;
     cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     setGuidedReplanStrategy(null);
@@ -1291,6 +1301,7 @@ export default function App() {
   }, [ageMonths, commitClassroom, settleActiveDecision]);
 
   const selectDemoObject = useCallback((object: DemoObject) => {
+    if (!confirmLeaveActiveActivity('演示物品')) return;
     cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     settleActiveDecision('interrupted', '切换到演示物品，未完成当前活动');
@@ -1403,7 +1414,8 @@ export default function App() {
 
   // 防双击/防重复启动：从 chooseDecisionFor 到 realtime.start 完成期间只允许一个启动流程。
   // 打开导学/点图/绘本、切换模式、结束/跳过/清空/导入或卸载会把 seq 递增，取消尚未完成的启动。
-  const startLive = async () => {
+  const startLive = async (options?: { switchConfirmed?: boolean }) => {
+    if (!options?.switchConfirmed && !confirmLeaveActiveActivity('实时对话')) return;
     if (liveStartInFlightRef.current) return;
     liveStartInFlightRef.current = true;
     setLiveStartPending(true);
@@ -1672,6 +1684,7 @@ export default function App() {
 
   const changeMode = (next: 'live' | 'demo') => {
     if (next === mode) return;
+    if (!confirmLeaveActiveActivity(next === 'live' ? '实时对话' : '演示模式')) return;
     cancelPendingLiveStart();
     setSessionSignals(noSessionSignals());
     settleActiveDecision('interrupted', '切换学习模式，未完成当前活动');
@@ -1684,6 +1697,9 @@ export default function App() {
     setPoint(null);
     setBbox(null);
     setGuidedLesson(null);
+    setBookSession(null);
+    setPointGameOpen(false);
+    realtime.setLoopPaused(false);
     setMessages([{ id: `mode-${Date.now()}`, role: 'assistant', text: next === 'live' ? '准备好你发现的物品，开始后指给芽芽看吧！' : INITIAL_MESSAGE }]);
   };
 
@@ -2063,8 +2079,13 @@ export default function App() {
             : '实时对话尚未配置；请先完成本机百炼配置，或改用听词点图/绘本共读。');
         return;
       }
-      if (mode !== 'live') setMode('live');
-      void startLive();
+      if (mode !== 'live') {
+        if (!confirmLeaveActiveActivity('实时对话')) return;
+        setMode('live');
+        void startLive({ switchConfirmed: true });
+      } else {
+        void startLive();
+      }
       return;
     }
     if (ref.activity.type === 'guided_words') {

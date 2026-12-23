@@ -54,7 +54,7 @@
 - 只覆盖 `/api/config`；其它 API（plan/talk/identify 等）的既有超时/重试策略不变。
 - 自动重试期间状态为 `loading`；页头实际仍显示“体验演示”（见上），不展示尝试次数，只在失败横幅说明“已自动重试一次”。
 - AbortController 依赖现代浏览器（Chrome/Edge/Safari/Firefox 现行版本）；无真实弱网/半开连接真机验收（D 仍全部未验收）。
-- 未做纯语音（后续 ADR 0034 补手动模式；无自动降级）、guided_reading 整本读完 E2E（后续 `v1StartupInteraction` 扩展关闭）、直接切换活动入口确认等 B4 残余；未改变 C/E/D/F 其它边界。
+- 未做纯语音（后续 ADR 0034 补手动模式；无自动降级）、guided_reading 整本读完 E2E（后续 `v1StartupInteraction` 扩展关闭）、直接切换活动入口确认等 B4 残余（后续主要入口由 ADR 0036 补上）；未改变 C/E/D/F 其它边界。
 
 ## 回滚
 
