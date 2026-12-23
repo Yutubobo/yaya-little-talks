@@ -406,6 +406,11 @@
 - 扩展现有 `v1StartupInteraction` 的“全部实时/听词点图完成后 start_now 是引导共读”用例：从下一课计划 CTA 直达 Baby Babble 引导共读 → 朗读/提问/提示/再试/翻页 → “All done!” → 断言 `completed` outcome 摘要（共读任务全部走完 3 个/独立找对 1/3/活动完成不等于独立掌握）、引导共读证据、课堂活动 `completed`、plan/run 完成；测试数不变（140），未改生产代码。
 - 关闭“guided_reading CTA 只验证到阅读器、无整本读完/outcome 专项 E2E”残余；**仍不自动连播下一步、直接切换活动确认未逐一做、真机未验收；仍是未通过发布门禁的 RC**。
 
+### BA. Gate 1 残余关闭：同一流程导出→全新浏览器环境导入恢复 E2E（2026-12-23）
+
+- 新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学（milk/water/mouth，独立 3/3）→ 查看学习报告（正在积累 3/独立理解命中 3/薄弱点 3 条）→ **voice 由默认 Momo 改 Jennifer** → 导出真实下载的备份 JSON；在同一浏览器**全新 browser context**（空 localStorage；先断言证据 0、报告“正在积累 0”、voice 非 Jennifer）真实触发导入确认框（计数=1）并导入该备份 → 断言 voice 恢复 Jennifer、证据≥3、最近 outcome completed、课堂活动 completed、plan/run 保留、报告/学习进度恢复；刷新后仍在。**未验证自定义课程包恢复**（curriculumBackup 等另测）。
+- 关闭 gate 1 的“缺同一流程导出→测试环境导入恢复 E2E”残余；**仍不是单一 11 步真实模型/真机全流程**（真机、realtime、HTTPS 未验收）。Playwright **141 pass**（5.2m）；Node 493；build **752.50KB** 未变；未改生产代码；待提交/CI。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。

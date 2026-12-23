@@ -23,7 +23,7 @@ npm run test:ui
 
 - TypeScript 严格检查 + Vite 生产构建：通过（ADR 0035 后主 JS 约 752KB / **752.50KB**，`index-BvzkIbXH.js` 752,495B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
 - Node 测试：493 个通过，0 失败（新增 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
-- Playwright：**140** 个通过，0 失败（ADR 0035 后新增自动降级 2、纯语音 5；含此前 config 超时/重试 3、`v1ExitConfirmation` 7 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
+- Playwright：**141** 个通过，0 失败（新增 `v1BackupRoundTrip` 同流程导出→全新 browser context 导入恢复；含自动降级 2、纯语音 5、config 超时/重试 3、`v1ExitConfirmation` 7 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
 - 真实模型 5 条标准端点探针已通过（2026-12-23；realtime 缺 workspace/真机未验收）；真实麦克风/摄像头、线上托管与 iOS 真机未验收；自动化模型测试均用 mock 上游。
 
 ## 主要 API 路由
@@ -132,6 +132,8 @@ npm run test:ui
 - Phase 真实百炼模型探针（2026-12-23，用户本机 Key）：`docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；应用 handler 真实 prompt/校验/解析 + 标准兼容端点：`plan` 4.87s、`talk` 15.13s、`choose` 1.92s、`identify` 1.72s（apple 正确）、`speak` 0.76s 全部 200；`realtime` 真实 SDP→标准端点 404（缺 `DASHSCOPE_WORKSPACE_ID`）未验收。D/checklist/matrix 更新为“部分验收（5 链路）+ realtime 未验收”；真机/HTTPS 等仍未验收。
 
 - Phase B4 引导共读 CTA 全流程 E2E（2026-12-23）：扩展 `tests/v1StartupInteraction.spec.ts` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble → 朗读/提问/提示/再试/翻页 → 整本结束 → `completed` outcome/evidenceIds/引导证据/课堂 completed/plan-run 完成；关闭 B4“CTA 只到阅读器”残余；测试数不变 **140**、Node 493、build **752.50KB** 未变；未改生产代码；verifier35 复核补 evidenceIds/plan-run 断言后“可提交”；代码 `def0091` / CI run 75 success。
+
+- Phase Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）：新增 `tests/v1BackupRoundTrip.spec.ts`：导学 3/3→报告→导出下载→全新 browser context（空 storage，0 证据/正在积累 0）导入→设置/证据≥3/课堂 completed/outcome completed/plan-run/报告恢复→刷新保留；关闭 gate 1 同流程导入恢复残余；全量 **141** UI（5.2m）、Node 493、build **752.50KB** 未变；未改生产代码；待复核/提交/CI。
 
 ## 仍是后续阶段（不假装完成）
 
