@@ -46,7 +46,7 @@
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
 - Playwright **123 pass**（4.1m；新增 `v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 8；含 B1a playback gate 等）。
-- Build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI run 63（代码 `8216462`）/run 64（文档 `3639875`）success；多轮独立复核阻断修复后提交；D/F 文档复核发现项（门禁 8/9 状态、声音实验范围、验收矩阵口径、边界/文案）已修。
+- Build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI run 63（代码 `8216462`）/run 64（E 文档 `3639875`）/run 65（D/F 文档 `3a033f5`）success；多轮独立复核阻断修复后提交；D/F 文档复核发现项（门禁 8/9 状态、声音实验范围、验收矩阵口径、边界/文案）已修。
 
 ### Known limitations / not done
 
