@@ -149,7 +149,7 @@ test('permission failures appear in the protected local performance panel and ca
   await page.goto('/');
   await page.getByRole('button', { name: '实时', exact: true }).click();
   await page.getByRole('button', { name: '开始和芽芽对话' }).click();
-  await expect(page.locator('.toast')).toContainText('请允许使用摄像头和麦克风');
+  await expect(page.locator('.toast')).toContainText('请允许使用麦克风');
   const failed = await browserPerformanceRecords(page);
   expect(failed.filter((record) => record.metric === 'media.permission' && record.status === 'error')).toHaveLength(1);
   expect(failed.filter((record) => record.metric === 'media.get_user_media' && record.status === 'error')).toHaveLength(1);

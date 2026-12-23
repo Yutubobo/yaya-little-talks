@@ -4,7 +4,7 @@
 
 ## [Unreleased] V1.0.0-rc.1 — 2026-12-23
 
-> **状态：V1.0 单设备收尾候选版，不是正式对外发布。** 真实百炼/真实麦克风/扬声器/摄像头/真机/HTTPS/公网/平台限流/法务/渗透未验收；发布门禁未全部通过，详见 `docs/release/v1.0-release-checklist.md` 与 `docs/release/v1.0-real-acceptance-record.md`。真实百炼/真机等外部验收需用户提供账号/设备后补测。
+> **状态：V1.0 单设备收尾候选版，不是正式对外发布。** 2026-12-23 用户本机 Key 的真实模型探针通过 `plan`/`talk`/`choose`/`identify`/`speak` 5 条标准端点链路；**真实 realtime、真实麦克风/扬声器/摄像头、真机、HTTPS/公网/平台限流、法务/渗透未验收**；发布门禁未全部通过，详见 `docs/release/v1.0-release-checklist.md` 与 `docs/release/v1.0-real-acceptance-record.md`。realtime/真机等外部验收需用户补 workspace/设备后补测。
 
 ### Added
 
@@ -14,10 +14,12 @@
 - **B4 启动/交互**（ADR 0029，部分）：`configStatus` 状态机与“启动与配置检查”横幅/重新检查；`startLive` 防双击/可取消；下一课计划首个 `start_now` 的“开始下一步”CTA（实时/听词点图/引导共读）；活跃课堂/导学/绘本/点图/启动中 beforeunload 保护；清空全部自身 reload 抑制 beforeunload 并关闭旧活动（防旧内存回写）。
 - **C 轻量 Agent 规范化**（ADR 0030，部分）：`agentRuntime.ts` 六类职责登记、`AgentTask`/`AgentResult`、同步/异步运行时（预算/超时/重试/校验/规则回退）、内存诊断日志（≤80，无原文、不落盘）；知识分析/语音脚本接入 `taskResults` 并保留旧 `AgentRun`；家长设置“Agent 职责与任务诊断”；新增 `docs/architecture/agent-responsibilities.md`、`docs/architecture/agent-contracts.md`。
 - **E 安全/隐私/发布准备**（ADR 0031，主要项）：默认 `HOST=127.0.0.1`、非回环无有效 `APP_PASSPHRASE` 拒绝启动；托管 Cloudflare/Netlify 强制 APP_PASSPHRASE（缺 503）；`canonicalAppRoute` 统一限流/路由并拒绝原始非规范路径；Node 限流前置、错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权；admin login/logout 4kb；占位 `ADMIN_PASSWORD`/`APP_PASSPHRASE` 拒绝（replace-with/change-me/change_me/…）；无配置/未就绪不再误显“百炼已就绪”；隐私文案修正（导入句卡/自动抓拍发百炼、导入解析仅本机）。
-- **D/F 发布记录**：`v1.0-real-acceptance-record.md`（本轮全部未验收 + 执行步骤/所需条件）；`v1.0-release-checklist.md`；`v1.0-known-limitations.md`；本 CHANGELOG；README「V1.0 使用说明（先读）」与真实边界。
+- **D/F 发布记录**：`v1.0-real-acceptance-record.md`（起初全部未验收 + 执行步骤/所需条件；后续真实模型 5 链路探针通过）；`v1.0-release-checklist.md`；`v1.0-known-limitations.md`；本 CHANGELOG；README「V1.0 使用说明（先读）」与真实边界。
 - **B4/E 按钮级退出确认（ADR 0032）**：实时“结束/跳过”、导学“退出/跳过”、绘本“退出/跳过”、听词点图“退出”加原生 `window.confirm` 二次确认；取消完全无副作用，确认后走原 outcome/evidence/classroom 语义；正常完成/自动收尾/切换共读模式不弹；`tests/fixtures.ts` 测试夹具只自动接受本轮确认、`v1ExitConfirmation.spec.ts` **7** 项（实时/导学/引导绘本断言 dismiss 无 outcome、accept 写结果；自由翻读/点图断言 UI；引导绘本退出+跳过；正常完成 0 dialog）；既有 25 定向与全量 **130** 通过。关闭 B4/E“按钮级退出确认”残余。
 - **B4 config 超时/自动重试（ADR 0033）**：每次 `GET /api/config` 4 秒 `AbortController` 硬超时；初次失败 500ms 后自动重试一次（共 2 次尝试）；`configured:false` 不重试；手动“重新检查”同策略；新请求/卸载中止旧请求 + seq 防过期回写；失败区分“配置检查超时 / 4 秒内没有响应（已自动重试一次）”与“无法连接本机服务（已自动重试一次）”，演示/内置课程仍可用。`v1StartupInteraction.spec.ts` 新增 3 项（自动重试成功、超时后重试成功、两次超时提示+演示可用）。关闭 B4“config 无超时/不自动重试”残余。
 - **B4 手动纯语音模式（ADR 0034）**：`TutorSettings.voiceOnlyMode`（默认 false，设置/备份持久化）；设置页新增「实时媒体模式」→「纯语音模式（不启用摄像头）」；开始实时只请求麦克风（不请求/不显示/不发送 video）、`cameraEnabled=false`、`voiceOnlyActive=true`；实时识物/自动抓拍/摄像头开关禁用或 no-op；只能开始/结束会话切换，实时中改动只下次生效；非纯语音的媒体错误提示去设置开启后重试（**不自动切换**）；纯语音错误只提示麦克风权限/设备/占用、画面引导不再提示点物品/“后置摄像头预览”aria 降级。`v1VoiceOnlyMode.spec.ts` **5** 项（audio-only 约束与无视频轨/UI/引导；刷新持久化与关闭后恢复 audio+video；3 次 talk 失败+120s 不自动抓拍；麦克风拒绝不误提摄像头；实时中切换只下次生效+stop 复位）；`realtimeHarness` 记录媒体约束并只按约束生成视频轨；`backup.test` 增 voiceOnlyMode 往返/类型拒绝。
+- **B4 摄像头失败自动降级（ADR 0035）**：默认全媒体 `getUserMedia` 抛媒体 `DOMException`（NotAllowed/Security/NotFound/Overconstrained/NotReadable）时，自动仅麦克风重试一次；成功则本次 `voiceOnlyActive=true`/`cameraEnabled=false`（同手动纯语音 UI，识物/自动抓拍禁用），toast 告知“已自动改用纯语音…”，`voiceOnlyMode` 设置保持 false（不持久化）；若仅麦克风也失败→最终麦克风专用错误文案、性能只记 1 条 error；非 DOMException/安全上下文/预览/plan/网络错误不降级。`v1VoiceOnlyMode.spec.ts` 第 6 项；camera denial/performance 断言随最终麦克风错误更新；verifier35 发现取消竞态→`isCurrentSession()` 双检查/停止旧流，补第 7 项取消测试。
+- **真实百炼模型探针（2026-12-23，用户本机 Key）**：用真实 `DASHSCOPE_API_KEY`（未入库）经应用 handler 真实 prompt/校验/解析 + 标准 DashScope 兼容端点：`plan` 200/4.87s、`talk` 200/15.13s、`choose` 200/1.92s、`identify` 200/1.72s（自绘苹果→apple/苹果）、`speak` 200/0.76s（真实音频 URL）→ 5 链路通过；`DASHSCOPE_WORKSPACE_ID` 缺失，`realtime` 真实 SDP→标准端点 404 未验收。证据 `docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；D 记录/checklist/matrix 更新为“部分验收（5 链路）+ realtime 未验收”。
 
 ### Changed
 
@@ -49,17 +51,17 @@
 ### Tests & CI
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
-- Playwright **138 pass**（4.9m；新增 `v1VoiceOnlyMode` 5、`v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
-- Build **751.90KB**（`index-BKkn1yTx.js` 751,904B；ADR 0034 后）；CI run 63–70 success；ADR 0034 代码 `7c1af52` / CI run 71 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
+- Playwright **140 pass**（4.9m；新增 `v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
+- Build **752.50KB**（`index-BvzkIbXH.js` 752,495B；ADR 0035 后）；CI run 63–72 success；ADR 0035 提交/CI 待回填；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 
-- **全部真实设备/真实百炼验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
-- B4/E 残余：默认仍 camera+audio；手动纯语音模式已由 ADR 0034 补上，但**未做摄像头失败后的自动切换/自动降级**；guided_reading CTA 未做整本读完/outcome 专项 E2E；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认（0032）、config 超时/重试（0033）已关闭。
+- **真实模型 5 条标准端点探针通过（2026-12-23）；realtime 与全部真实设备验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
+- B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 未做整本读完/outcome 专项 E2E；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
 - C 部分：统一 AgentTask/AgentResult 只接 Knowledge Analyst/Voice Script；Planner/Teaching 模型服务/Assessment·LearningReport 纯函数未统一迁移；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放。
 - E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包 JSON 读取前无大小上限、PDF 无压缩炸弹专项防护；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。
-- 自动化 E2E 是 `v1LearningLoop` **十步片段**（导出已测，导入恢复由 backup/curriculumBackup/v1DataSafety 另测，非同一 11 步流程）；真机/真实百炼未验收。
+- 自动化 E2E 是 `v1LearningLoop` **十步片段**（导出已测，导入恢复由 backup/curriculumBackup/v1DataSafety 另测，非同一 11 步流程）；真机/realtime 未验收；真实模型 5 条标准端点探针通过。
 - 备份明文/无跨设备同步；清除不是安全擦除；无真实儿童校准/学习效果研究；导入仅 TXT/MD/文本 PDF + JSON 课程包；无 OCR/EPUB/DOCX；声音守护/防误判仅启发式。
 - 完整清单：`docs/release/v1.0-known-limitations.md`。发布前剩余项：`docs/release/v1.0-release-checklist.md`。真实验收执行：`docs/release/v1.0-real-acceptance-record.md`。
 

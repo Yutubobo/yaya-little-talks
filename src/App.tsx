@@ -886,7 +886,8 @@ export default function App() {
     },
     onNetworkError: () => setSessionSignals((prev) => ({ ...prev, networkError: true })),
     onNetworkRecovered: () => setSessionSignals((prev) => (prev.networkError ? { ...prev, networkError: false } : prev)),
-    onError: showToast,
+        onError: showToast,
+        onMediaFallback: () => showToast('摄像头不可用，已自动改用纯语音继续本次实时对话（不启用摄像头）；可在家长设置固定开启纯语音模式。'),
     onPlaybackBlocked: () => {
       realtimePlaybackBlockedRef.current = true;
       showToast('声音未播放，本次不会记为已听。请点一下“听一听”或检查设备静音开关。');

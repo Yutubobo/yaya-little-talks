@@ -145,3 +145,66 @@ test('V1.0 B4 纯语音模式：实时中切换只下次生效；结束再开始
   await expect(page.getByRole('button', { name: '关闭摄像头' })).toBeVisible();
   await expect(page.getByText('AI 正在看', { exact: true })).toBeVisible();
 });
+
+test('V1.0 B4 自动降级：摄像头获取失败时自动仅用麦克风继续（不持久化设置）', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.addInitScript(() => {
+    const state = window as unknown as { fallbackGumCalls: number; fallbackConstraints: unknown[] };
+    state.fallbackGumCalls = 0;
+    state.fallbackConstraints = [];
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      configurable: true,
+      value: async (constraints: MediaStreamConstraints) => {
+        state.fallbackConstraints.push(constraints);
+        state.fallbackGumCalls += 1;
+        if (state.fallbackGumCalls === 1) throw new DOMException('Camera unavailable', 'NotFoundError');
+        const stream = new MediaStream();
+        const context = new AudioContext();
+        stream.addTrack(context.createMediaStreamDestination().stream.getAudioTracks()[0]);
+        return stream;
+      },
+    });
+  });
+  await startRealtime(page);
+  expect(await page.evaluate(() => (window as unknown as { fallbackGumCalls: number }).fallbackGumCalls)).toBe(2);
+  const constraints = await page.evaluate(() => (window as unknown as { fallbackConstraints: Array<Record<string, unknown>> }).fallbackConstraints);
+  expect(constraints[0].video).toBeTruthy();
+  expect(constraints[1].video).toBeUndefined();
+  expect(constraints[1].audio).toBeTruthy();
+  await expect(page.getByText('纯语音模式（未启用摄像头）', { exact: true })).toBeVisible();
+  await expect(page.locator('.toast')).toContainText('已自动改用纯语音');
+  await expect(page.getByRole('button', { name: '点选识物' })).toBeDisabled();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('yaya-settings-v1') || '{}').voiceOnlyMode)).not.toBe(true);
+});
+
+test('V1.0 B4 自动降级：待权限期间结束学习后，不再发起麦克风重试也不弹降级成功提示', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await page.addInitScript(() => {
+    const state = window as unknown as { gumCalls: number; rejectGum?: (error: unknown) => void };
+    state.gumCalls = 0;
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      configurable: true,
+      value: () => {
+        state.gumCalls += 1;
+        return new Promise<MediaStream>((_resolve, reject) => { state.rejectGum = reject; });
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '实时', exact: true }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { gumCalls: number }).gumCalls)).toBe(1);
+
+  await page.getByRole('button', { name: '结束学习' }).click();
+  await expect(page.locator('.toast')).toContainText('已取消启动');
+  await page.evaluate(() => {
+    (window as unknown as { rejectGum?: (error: unknown) => void }).rejectGum?.(new DOMException('Denied later', 'NotAllowedError'));
+  });
+  await page.waitForTimeout(300);
+
+  // 取消后旧启动不得再请求麦克风，也不得弹出“已自动改用纯语音”的成功提示。
+  expect(await page.evaluate(() => (window as unknown as { gumCalls: number }).gumCalls)).toBe(1);
+  await expect(page.locator('.toast')).not.toContainText('已自动改用纯语音');
+  await expect(page.getByText('纯语音模式（未启用摄像头）', { exact: true })).toHaveCount(0);
+  expect((await realtimeDiagnostics(page)).mediaTracks.flat()).toHaveLength(0);
+});

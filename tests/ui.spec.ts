@@ -798,7 +798,8 @@ test('camera permission denial stops startup and explains how to recover', async
   });
   await page.goto('/');
   await page.getByRole('button', { name: '开始和芽芽对话' }).click();
-  await expect(page.locator('.toast')).toContainText('请允许使用摄像头和麦克风');
+  // 默认全媒体失败后会再自动尝试一次仅麦克风；最终失败的是麦克风权限，提示只提麦克风。
+  await expect(page.locator('.toast')).toContainText('请允许使用麦克风');
   await expect(page.getByRole('button', { name: '开始和芽芽对话' })).toBeEnabled();
   await expect(page.getByRole('button', { name: '结束学习' })).toHaveCount(0);
 });

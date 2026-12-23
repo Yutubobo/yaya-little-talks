@@ -1,0 +1,98 @@
+{
+  "at": "2026-12-23T08:22:36.173Z",
+  "note": "workspaceId is placeholder; maas host rewritten to dashscope.aliyuncs.com standard compatible endpoint for real model calls",
+  "results": {
+    "config": {
+      "status": 200,
+      "ms": 14,
+      "configuredWithPlaceholder": true,
+      "passphraseRequired": false,
+      "region": "cn-beijing",
+      "realtimeModel": "qwen3.8-omni-flash-realtime",
+      "visionModel": "qwen3.8-omni-flash",
+      "ttsModel": "qwen3-tts-flash"
+    },
+    "plan": {
+      "status": 200,
+      "ms": 4874,
+      "scenario": "吃饭",
+      "sentenceCount": 5,
+      "sentences": [
+        {
+          "en": "Time to eat.",
+          "zh": "该吃饭啦。",
+          "isNew": true
+        },
+        {
+          "en": "More milk.",
+          "zh": "再来点牛奶。",
+          "isNew": true
+        },
+        {
+          "en": "Eat the egg.",
+          "zh": "吃鸡蛋。",
+          "isNew": true
+        }
+      ],
+      "coreWords": [
+        {
+          "en": "breakfast",
+          "zh": "早餐"
+        },
+        {
+          "en": "milk",
+          "zh": "牛奶"
+        },
+        {
+          "en": "egg",
+          "zh": "鸡蛋"
+        }
+      ]
+    },
+    "talk": {
+      "status": 200,
+      "ms": 15133,
+      "en": "Time to eat.",
+      "zh": "该吃饭啦。",
+      "state": "model"
+    },
+    "choose": {
+      "status": 200,
+      "ms": 1922,
+      "candidateId": "c1",
+      "selectedBy": "model",
+      "model": "qwen4-max"
+    },
+    "imageSha256": "5544b6017ecc05dddc3b8c19464d7a7f5c7815cda5ec6eab951ab574c0a01a4c",
+    "imageBytes": 9051,
+    "identify": {
+      "status": "ok",
+      "ms": 1718,
+      "english": "apple",
+      "chinese": "苹果",
+      "example": "Red apple.",
+      "exampleChinese": "红苹果。",
+      "bbox": {
+        "x": 0.17,
+        "y": 0.21,
+        "width": 0.6699999999999999,
+        "height": 0.65
+      },
+      "guide": {
+        "id": "apple-1-naming-1",
+        "level": 1,
+        "question_type": "naming",
+        "text": "Look! An apple.",
+        "zh_anchor": "看！一个苹果。",
+        "score": 1
+      }
+    },
+    "speak": {
+      "status": 200,
+      "ms": 755,
+      "audioHost": "dashscope-result-bj.oss-cn-beijing.aliyuncs.com",
+      "audioPath": "/prod/qwen3-tts/20261223/1740510208325948/e2f2cddc-0469-9658-ada7-b54060cd48c9.wav",
+      "audioUrlLength": 237
+    }
+  }
+}

@@ -59,6 +59,8 @@ interface RealtimeCallbacks {
   onDailyPlanChange: (plan: DailyPlan) => void;
   onSessionEnd: () => void;
   onError: (message: string) => void;
+  /** 默认 camera+audio 的媒体获取失败，已自动改用仅麦克风继续本次实时（不持久化设置）。 */
+  onMediaFallback?: () => void;
   onPlaybackBlocked: () => void;
   /** 音频真正开始播放（解除 playback_blocked 门控）。 */
   onPlaybackStarted?: () => void;
@@ -303,6 +305,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
     };
     const speechInstructions = `${REALTIME_SPEECH_INSTRUCTIONS}\n英文朗读速度：${settings.speed === 'very-slow' ? '很慢' : settings.speed === 'slow' ? '慢速' : '自然'}。`;
     updatePhase('requesting');
+    let mediaAttemptedVoiceOnly = settings.voiceOnlyMode === true;
     try {
       try {
         assertSecureMediaContext({ voiceOnly: settings.voiceOnlyMode === true });
@@ -312,23 +315,43 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       }
       const mediaStartedAt = performance.now();
       let localStream: MediaStream;
-      const voiceOnly = settings.voiceOnlyMode === true;
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-            channelCount: 1,
+      let voiceOnly = settings.voiceOnlyMode === true;
+      const mediaConstraints = (audioOnly: boolean) => ({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          channelCount: 1,
+        },
+        ...(audioOnly ? {} : {
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
           },
-          ...(voiceOnly ? {} : {
-            video: {
-              facingMode: { ideal: 'environment' },
-              width: { ideal: 1280 },
-              height: { ideal: 720 },
-            },
-          }),
-        });
+        }),
+      });
+      try {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia(mediaConstraints(voiceOnly));
+        } catch (firstError) {
+          if (!isCurrentSession()) return;
+          const cameraFallbackEligible = !voiceOnly
+            && firstError instanceof DOMException
+            && ['NotAllowedError', 'SecurityError', 'NotFoundError', 'OverconstrainedError', 'NotReadableError'].includes(firstError.name);
+          if (!cameraFallbackEligible) throw firstError;
+          // 摄像头/全媒体失败：自动仅用麦克风重试一次（不持久化设置；本次会话 voiceOnlyActive=true）。
+          // 若麦克风也失败，则把麦克风错误作为最终错误；性能只记录最终结果一次。
+          mediaAttemptedVoiceOnly = true;
+          voiceOnly = true;
+          const fallbackStream = await navigator.mediaDevices.getUserMedia(mediaConstraints(true));
+          if (!isCurrentSession()) {
+            fallbackStream.getTracks().forEach((track) => track.stop());
+            return;
+          }
+          localStream = fallbackStream;
+          callbacksRef.current.onMediaFallback?.();
+        }
         recordPerformance({ metric: 'media.get_user_media', durationMs: performance.now() - mediaStartedAt, status: 'ok', requestId, sessionId });
         recordPerformance({ metric: 'media.permission', durationMs: performance.now() - permissionStartedAt, status: 'ok', requestId, sessionId });
       } catch (error) {
@@ -782,7 +805,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
               await audioSenderRef.current.replaceTrack(audioTrack);
             }
           } catch {
-            if (isCurrentSession()) callbacksRef.current.onError('摄像头或麦克风接入失败，请结束后重新开始。');
+            if (isCurrentSession()) callbacksRef.current.onError(voiceOnly ? '麦克风接入失败，请结束后重新开始。' : '摄像头或麦克风接入失败，请结束后重新开始。');
             return;
           }
           if (!isCurrentSession()) return;
@@ -1051,7 +1074,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
       if (!(error instanceof DOMException)) callbacksRef.current.onNetworkError?.();
       stop();
       throw new Error(error instanceof DOMException
-        ? cameraErrorMessage(error, { voiceOnly: settings.voiceOnlyMode === true })
+        ? cameraErrorMessage(error, { voiceOnly: mediaAttemptedVoiceOnly })
         : error instanceof Error ? error.message : '启动失败，请重试。');
     }
   }, [stop, updatePhase]);

@@ -126,15 +126,19 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **V1.0 B4 手动纯语音模式（2026-12-23，ADR 0034）**：`TutorSettings.voiceOnlyMode` 默认 false；设置页「实时媒体模式」；开始实时只请求 audio、不请求/显示 video，`cameraEnabled=false`、`voiceOnlyActive=true`；显示纯语音状态/AI 正在听、隐藏摄像头开关、禁用点选识物；自动抓拍不触发；实时中改动下次生效；关闭后恢复 audio+video；非纯语音媒体错误提示去设置开启后重试（**不自动切换**）；纯语音错误只提示麦克风、画面引导不误导。`v1VoiceOnlyMode.spec` **5**；全量 **138** UI 通过；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 代码 `7c1af52` / CI run 71 success。边界：手动模式无自动降级；真实设备未验收；仍是未通过发布门禁的 RC。
 
+**V1.0 B4 摄像头失败自动仅麦克风降级（2026-12-23，ADR 0035）**：默认全媒体 `getUserMedia` 抛媒体 DOMException 时自动仅麦克风重试一次；成功→本次 `voiceOnlyActive=true`/`cameraEnabled=false`（同手动纯语音 UI，识物/抓拍禁用，toast 告知），`voiceOnlyMode` 设置保持 false（不持久化）；仅麦克风也失败→最终麦克风错误、性能 1 条 error；非 DOMException/安全上下文/video.play/plan/网络错误不降级；verifier35 取消竞态→已补 `isCurrentSession()` 双检查/停旧流；`v1VoiceOnlyMode` 第 6/7 项；全量 **140** UI；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）；ADR 0035 提交/CI 待回填。边界：仅降级媒体获取一次；不区分摄像头/麦克风拒绝；真实设备未验收；仍是未通过发布门禁的 RC。
+
+**真实百炼模型探针（2026-12-23，用户本机 Key）**：`DASHSCOPE_API_KEY` 可用（未入库）、`DASHSCOPE_WORKSPACE_ID` 缺失。应用 handler + 标准兼容端点：`plan` 200/4.87s、`talk` 200/15.13s、`choose` 200/1.92s、`identify` 200/1.72s（自绘苹果正确）、`speak` 200/0.76s（真实音频 URL）→ **5 链路真实探针通过（部分验收）**；`realtime` 真实 SDP→标准端点 404 未验收。证据 `docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；仍需 `DASHSCOPE_WORKSPACE_ID` 补 realtime/exact 域名；真机/HTTPS/平台限流/法务仍未验收。
+
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
 仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。
 
 ## 7. 测试与真实验收
 
-- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **138** 通过（含 `v1VoiceOnlyMode` 5、`v1ExitConfirmation` 7、config 超时/重试 3；ADR 0032/0033/0034）；构建通过（主 JS **751.90KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 当前本地结果：`npm test` 493 通过；`npm run test:ui` **140** 通过（含 `v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3；ADR 0032/0033/0034/0035）；构建通过（主 JS **752.50KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
-- 仍未验收：真实百炼模型质量/延迟、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
+- 真实模型 5 条标准端点探针已通过（2026-12-23；plan 4.87s/talk 15.13s/choose 1.92s/identify 1.72s/speak 0.76s；realtime 缺 workspace 未验收）；仍未验收：真实 realtime、模型儿童适龄质量、真实麦克风/摄像头、iOS 真机、线上部署（Vercel/Netlify/Cloudflare 真实发布）、真实家庭声学阈值与长期学习效果。
 
 ## 8. 建议的后续顺序（按实施方案依赖）
 
