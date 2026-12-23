@@ -73,7 +73,7 @@ C 开始前：`agentContracts.ts` 只有旧 `AgentRun` 元数据（仅 knowledge
 
 ## 边界/残余（未做，不夸大）
 
-- 只把 knowledge_analyst/voice_script 接入统一 AgentTask/AgentResult（**后续 ADR 0037 把 assessment / learning_analyst 两个规则服务也接入**）；learning_planner 的模型选择、teaching_tutor 的实时模型仍是既有服务，未改成统一任务日志；这是刻意避免大规模改教学状态机的安全边界。
+- 只把 knowledge_analyst/voice_script 接入统一 AgentTask/AgentResult（**后续 ADR 0037 把 assessment / learning_analyst 两个规则服务也接入，ADR 0038 把 learning_planner 的受限模型候选选择也包装为 hybrid 任务**）；teaching_tutor 的实时模型仍是既有服务，未改成统一任务日志；这是刻意避免大规模改教学状态机的安全边界。
 - 没有真实 LLM 生成知识分析/语音脚本；没有真实模型评估/发音评分/儿童校准；无跨会话 Agent 日志/回放/可视化调用链。
 - 统一 runtime 异步路径只由测试假执行器覆盖；真实超时/重试仍以现有服务为准；`durationMs` 为运行时测量（规则任务与旧 AgentRun 的 0ms 不同）。
 - `AgentRun` 未增加 taskId/attempts/fallback/usage 字段（新字段在 AgentTask/AgentResult）；两套记录并存是兼容策略，消费方需按上下文区分。

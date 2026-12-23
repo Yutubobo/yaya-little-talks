@@ -42,7 +42,7 @@ ADR 0030 之后，统一 `AgentTask`/`AgentResult` 只接了 Knowledge Analyst �
 ## 边界（不夸大）
 
 - **仍不是 LLM 评估/发音评分/真实儿童校准**：两个模块是确定性规则派生；本轮只补任务协议/校验/日志，不改变规则阈值或报告语义。
-- **未迁移**：Learning Planner 的 `/api/teaching/choose` 受约束模型选择、Teaching Tutor 实时模型仍在各自既有服务（有各自超时/回退/校验，非 AgentTask）；“六类中模型服务统一迁移”仍未完成，不宣称全部六类已统一。
+- **未迁移**：Learning Planner 的 `/api/teaching/choose` 受约束模型选择当时仍在既有服务（**后续 ADR 0038 已包装为 learning_planner hybrid 任务**）；Teaching Tutor 实时模型仍未迁移（有各自超时/回退/校验，非 AgentTask）；不宣称全部六类已统一。
 - **useMemo 副作用**：报告任务在 React 渲染期执行；StrictMode/重渲染可能追加重复日志（既有知识诊断同问题），日志仅内存并截断 80 条；不影响报告输出。
 - **report 内部仍会重算 assessment**：App 的 report 来自 `buildLearningReport` 内部重新执行的 `buildAssessmentResult`；独立 assessment 任务的 `output` 被执行/校验/返回，但不是 `report.assessment` 的直接数据来源（两者输出一致、共享同一次 `now`；不传 `now` 时由 `runLearningAnalyst` 固定并传入 report，避免二次取时）。这是“包装+校验+任务结果/日志”，不是重构报告计算；两次计算的重复成本为本地毫秒级。
 - **execute/fallback 同一纯函数**：两个 analyst 的 fallback 只是重复同一确定性逻辑，不能提供独立恢复；作为统一协议封装可接受，不宣称真正独立降级路径。校验以顶层 Schema/类型为主（不深检 counts/period 内部每字段）。

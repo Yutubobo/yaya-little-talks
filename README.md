@@ -18,8 +18,8 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 497）、`npm run build`（tsc + Vite；主 JS 756.22KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
-- **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51），但真实 realtime/真机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（规则、无模型；ADR 0037），Planner `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未统一迁移；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
+- **验证命令**：`npm test`（Node 502）、`npm run build`（tsc + Vite；主 JS 759.83KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51），但真实 realtime/真机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
 
@@ -246,7 +246,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - Voice Script Agent（规则模板）：只做可听化、≤6 段（认识、要点、例子、易混淆、怎么记才有效）；每段含 analysisId、segmentIndex、language、estimatedSeconds、pauseAfterMs、`sourceRefs` 字符串 key；不改知识结论、不产生理解证据。
 - `runKnowledgeAgents` 只跑当前需要的两个只读 Agent（Knowledge Analyst → Voice Script），均为 `rule-template-v1`、0ms、无模型调用；返回 analysis、voiceScripts、agentRuns。AgentRun 是内存返回对象，未持久化。
 - 家长设置新增「知识点解析与语音脚本」：按 kind 选概念；展示解释/先备/要点/例子（含听词点图示范句）/容易混淆或相关概念/年龄适配/来源/置信度/版本；分段“试听本段/停止试听”与显示 AgentRun 明细。**知识试听走本地 TTS/设备语音，绝不走实时模型**：实时课进行中“试听本段”禁用并提示“不会把脚本发送给实时模型”，切概念/关闭设置会停止播放。既有“芽芽的声音→试听声音”保持原路径（实时中走实时音色试听，不属知识只读范围）。浏览器 2 项断言默认 `word:ball`、解析/试听前后全部 localStorage 仅允许 `yaya-performance-v1`（TTS 性能日志，非学习状态）变化、无 agent/analysis 存储键，以及实时中知识试听禁用且不新增 realtime 事件。
-- 边界：**未调用真实模型**（`mode='model'` 与 LLM 路径未实现，promptVersion 只是预留版本标记）；没有知识/语音 API 端点；AgentRun 不持久化/不进备份；解析不补外部百科；VoiceScript 时长为字符估算、无音频缓存；先修图仍只展示不门控；Planner/Assessment/Learning Analyst 未做。
+- 边界：**未调用真实模型**（`mode='model'` 与 LLM 路径未实现，promptVersion 只是预留版本标记）；没有知识/语音 API 端点；AgentRun 不持久化/不进备份；解析不补外部百科；VoiceScript 时长为字符估算、无音频缓存；先修图仍只展示不门控；当时 Planner/Assessment/Learning Analyst 未做（后续 Assessment/Learning Analyst 由 ADR 0037 接入规则任务、Planner 候选选择由 ADR 0038 接入 hybrid；见 §54/§55）。
 
 ### 22. Phase C-1：可搜索文本 PDF 本机导入 MVP
 
@@ -315,7 +315,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 新增 ADR [`0016-archive-ownership-write-guard.md`](docs/adr/0016-archive-ownership-write-guard.md)、可选迁移 [`0004_ownership_write_guard.sql`](docs/backend/0004_ownership_write_guard.sql)、`tests/archiveOwnershipGuard.test.mjs`（2 项 PGlite）。
 - 0004（接 0002+0003 后；可重复执行）：对 `archive_app` 收回 `textbook_documents`/`content_assets` 表级 INSERT/UPDATE；INSERT 按列授予除 `student_id` 外全部列；**UPDATE 进一步收回关联/定位列**（doc: document_id/family_id/student_id；asset: asset_id/family_id/document_id/storage_key/student_id）→ archive_app（含 admin/parent）不能直接写 student_id，也不能把 a2 asset 改挂 a1 document 借级联删除；title/status/deleted_at 等普通列仍可写；RLS/29 表/82 策略不变。
-- 唯一归属写入入口：`app.set_archive_target_student(family,type,target,student)` SECURITY DEFINER（search_path 固定、revoke PUBLIC、grant archive_app）：仅 `family_admin` 可调用（跨家庭/其他角色 42501）；仅 document/asset、内部常量映射 + 参数化；同家庭学生校验（23503）、空串/首尾空白 22023；目标不存在/跨家庭 P0002；NULL=家庭级；只改 student_id。
+- 唯一归属写入入口：`app.set_archive_target_student(family,type,target,student)` SECURITY DEFINER（search_path 固定、revoke PUBLIC、grant archive_app）：仅 `family_admin` 可调用（跨家庭/其他角色 42502）；仅 document/asset、内部常量映射 + 参数化；同家庭学生校验（23503）、空串/首尾空白 22023；目标不存在/跨家庭 P0002；NULL=家庭级；只改 student_id。
 - 闭合效果（PGlite 实测）：limited parent 直接 UPDATE/INSERT student_id（含 CTE/ON CONFLICT）→ permission denied；改 asset document_id/storage_key、改 doc document_id → permission denied；调 RPC → only family_admin；resolver 仍按 DB 返回 a2 → createDeletionJob 拒绝；admin 经 RPC 改归 a1 后 resolver 跟随（受控管理动作），asset-a2 仍 a2 被拒；`has_column_privilege`、PUBLIC 无 execute、RPC 权限已断言；admin 直写 student_id 也被拒（须走 RPC）。
 - 边界：**可选迁移 + PGlite 本地验证；无真实云 DB/连接池/API/Worker/UI**；未执行 0004 时 D-4b 的 parent 改归属绕过仍在；0004 需在 0002+0003 后执行（以表 owner/迁移 role；SECURITY DEFINER owner 需可 UPDATE 两表并绕 RLS）；**若在 0004 后重跑 0002，其表级 grant 会恢复并重新暴露 student_id 直接写，必须再执行 0004（0004 幂等）**；未来给两表加列要补列级 GRANT（UPDATE 默认未授权）；service/BYPASSRLS 维护角色仍可直接写归属（依赖可信 Worker/运维）；family_admin 可任意改同家庭归属（管理员权限，非越权）；parent 无“上传并设置归属”的 RPC/API/导入 UI；**parent 仍可改 title/status/created_at/deleted_at 等非保护列（含软删除），真实 Worker 不得据软删状态直接物理删除；D-4 仍需评估**；不保证 asset 与 document 归属一致；无审计/审批/变更历史；不替代认证层 `app.current_user_id()` 可信设置；未跑真实 Postgres 角色/连接池/认证验收。`verifier18` 无阻断；其关联列/空串/PUBLIC 测试/文档建议已补。
 
@@ -467,12 +467,12 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 45. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
 - 审计与文档：新增 [`agent-responsibilities.md`](docs/architecture/agent-responsibilities.md)（六类职责如实登记 + 现状/缺口/协作边界）与 [`agent-contracts.md`](docs/architecture/agent-contracts.md)（AgentTask/AgentResult/日志/校验/运行时语义）；ADR [`0030-v1-c-agent-runtime.md`](docs/adr/0030-v1-c-agent-runtime.md)。
-- **诚实结论**：六类逻辑职责 ≠ 六个自主 LLM Agent。可独立调用、独立校验并产出 `AgentResult` 的有 **Knowledge Analyst / Voice Script**（规则模板，0 次模型调用，保留旧 AgentRun）以及 **Assessment / Learning Analyst**（规则评估/报告，ADR 0037；无模型、无旧 AgentRun）；Learning Planner 是 Orchestrator 服务（规则 + 受限模型选候选）；Teaching Tutor 是实时模型服务 + 课堂状态机。没有自由协作/递归/投票/黑板/独立微服务。
+- **诚实结论**：六类逻辑职责 ≠ 六个自主 LLM Agent。可独立调用、独立校验并产出 `AgentResult` 的有 **Knowledge Analyst / Voice Script**（规则模板，0 次模型调用，保留旧 AgentRun）、**Assessment / Learning Analyst**（规则评估/报告，ADR 0037；无模型、无旧 AgentRun）以及 **Learning Planner 受限模型候选选择 wrapper**（`plannerAgent.ts`，ADR 0038；`callableModule:true`，完整规划编排仍是 Orchestrator 服务）；Teaching Tutor 是实时模型服务 + 课堂状态机。没有自由协作/递归/投票/黑板/独立微服务。
 - 新增 [`agentRuntime.ts`](src/lib/agentRuntime.ts)：`AGENT_ROLES` 注册表；`AgentTask`（taskId/role/action/inputHash/evidenceIds/sourceRefKeys/budgetMs/maxAttempts/allowModel）；`AgentResult`（ok/fallback/error、rule/model/hybrid/service、output、attempts、durationMs、fallbackUsed、validation、errorCode）；同步规则 `executeRuleAgentTaskSync`（预算实测/校验/可选回退）；异步 `executeAgentTask`（预算硬超时 + AbortSignal、最多 3 次尝试、非法输出/超时/异常重试、规则回退且校验）；旧 `AgentRun` 保持不变。
-- **实际接入**：`runKnowledgeAgents` 成功路径把 Knowledge Analyst → Voice Script 包装为两个 AgentTask/AgentResult（`taskResults`，预算 100ms、maxAttempts 1、校验、来源键），同时保留旧 `agentRuns`；未知概念等错误路径保持原行为。Learning Planner 的 `/api/teaching/choose`（7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4 候选）、Teaching Tutor 实时通道当时仍走既有实现，**未统一迁移**；Assessment/LearningReport 纯函数后续由 ADR 0037 接入统一任务（规则、无模型；见 §54，仍非 LLM 评估）。（已如实列边界）
+- **实际接入**：`runKnowledgeAgents` 成功路径把 Knowledge Analyst → Voice Script 包装为两个 AgentTask/AgentResult（`taskResults`，预算 100ms、maxAttempts 1、校验、来源键），同时保留旧 `agentRuns`；未知概念等错误路径保持原行为。Learning Planner 的 `/api/teaching/choose`（7s/candidateId 白名单/服务端重验/c1 回退）与 Teaching Tutor 实时通道当时仍走既有实现；Learning Planner 后续由 ADR 0038 接入 hybrid 任务（见 §55；7s/白名单/重验/c1 回退不变），Assessment/LearningReport 纯函数后续由 ADR 0037 接入统一任务（规则、无模型；见 §54，仍非 LLM 评估）；**Teaching Tutor 实时模型仍未统一迁移**。（已如实列边界）
 - **诊断日志**：仅内存任务摘要（最多 80 条；taskId/role/action/状态/mode/尝试/耗时/回退/错误码/≤20 证据 ID/来源数量）；**不记录**儿童原文、转写、输入摘要、模型输出文本；不写 localStorage、不参与备份、刷新清空。设置页新增「Agent 职责与任务诊断」：六类职责（实现性质/是否可独立调用/模型/边界）+ 本会话最近 8 条任务摘要。
 - 测试：新增 `agentRuntime.test.mjs` 5（职责登记、任务规范化、同步运行时的成功/校验/回退/错误/预算/日志、异步成功/重试/超时/非法输出回退、知识/语音脚本集成）；`knowledgeAnalysis.spec.ts` 增加 Agent 诊断 UI 断言且仍不写敏感 localStorage。**Node 485、UI 123、build 745.77KB（index-Me7wNE27.js 745,769B）**；CI [run 61](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51218065941) success（`0c6feec`）。
-- 边界：当时仅两个规则模块接入统一 runtime；四个逻辑职责未改成统一 AgentTask（其中两个是纯确定性服务，两个保留既有超时/回退）。**后续 ADR 0037 把 Assessment/Learning Analyst 两个规则服务也接入统一任务（见 §54）；Learning Planner 模型选择与 Teaching Tutor 实时模型仍未迁移。** 无真实 LLM 分析/语音脚本/模型评估；异步 runtime 仅由测试假执行器覆盖，真实模型超时/重试仍以既有服务为准；无跨会话日志/回放；教学状态机未改；真机/真实百炼/安全隐私/发布文档仍待。
+- 边界：当时仅两个规则模块接入统一 runtime；四个逻辑职责未改成统一 AgentTask（其中两个是纯确定性服务，两个保留既有超时/回退）。**后续 ADR 0037 把 Assessment/Learning Analyst 两个规则服务也接入统一任务（见 §54），ADR 0038 把 Learning Planner 受限模型候选选择接入 hybrid（见 §55）；仅 Teaching Tutor 实时模型仍未迁移。** 无真实 LLM 分析/语音脚本/模型评估；异步 runtime 仅由测试假执行器覆盖，真实模型超时/重试仍以既有服务为准；无跨会话日志/回放；教学状态机未改；真机/真实百炼/安全隐私/发布文档仍待。
 
 ### 46. V1.0 E：安全、隐私与发布准备（2026-12-23，主要项完成）
 
@@ -548,7 +548,18 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - App 的 `learningReport` memo 改走 `runLearningAnalyst(...).report`；报告任务摘要进入 Settings 诊断环形日志（最近 8 条展示；知识解析等后续任务多时会把它们挤出最近 8 条，但仍在 80 条日志内）；诊断文案/`AGENT_ROLES` 模块与实现说明同步。
 - 测试：`tests/analystAgents.test.mjs` **4**（结果与纯函数一致且账本只读；角色/校验/日志无原文/无 output；空账本与重复调用；不传 now 时 assessment 与 report.assessment 共享同一次生成时间）；Node **497**（+4）、Playwright 147、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）。
 - 验证/CI：Node **497**、Playwright **147**（5.3m）、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；代码 `d9656ad`，CI [run 83](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51322751489) success。
-- 边界：规则评估/报告，不是 LLM 评估；**Learning Planner `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移为 AgentTask**；useMemo 在渲染期追加日志（StrictMode/重渲染可能重复；仅内存、≤80）；旧 AgentRun 仍只给 Knowledge/Voice；`sourceRefKeys` 为通用来源标签；无跨会话日志/回放；真机/真实百炼/HTTPS 等仍未验收；V1.0 仍为未通过发布门禁的 RC。
+- 边界：规则评估/报告，不是 LLM 评估；**Learning Planner `/api/teaching/choose` 已由后续 ADR 0038 接入；Teaching Tutor 实时模型仍未迁移为 AgentTask**；useMemo 在渲染期追加日志（StrictMode/重渲染可能重复；仅内存、≤80）；旧 AgentRun 仍只给 Knowledge/Voice；`sourceRefKeys` 为通用来源标签；无跨会话日志/回放；真机/真实百炼/HTTPS 等仍未验收；V1.0 仍为未通过发布门禁的 RC。
+
+### 55. V1.0 C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（ADR 0038，2026-12-23）
+
+- ADR [`0038-v1-c-planner-agent.md`](docs/adr/0038-v1-c-planner-agent.md)：新增 `src/lib/plannerAgent.ts`；`runPlannerTeachingChoice(options)` 把 `/api/teaching/choose` 包装为 `learning_planner` / `choose_teaching_decision` 的 hybrid 任务（`allowModel:true`，`budgetMs = timeoutMs+500`，`maxAttempts:1`）。
+  - `execute` 仍调既有 `chooseTeachingDecision`（7s 超时/网络/非法响应回退 c1 不变），并把统一 runtime 的 `AbortSignal` 传入；`teachingChoice.ts` 仅加可选 `signal` 与导出 `fallbackTeachingChoice`。
+  - `validateTeachingChoiceOutcome` 校验 candidateIds 白名单、chosenCandidateId、decision 必须等于所选候选；runtime fallback 用规则 c1 并通过同一校验。
+  - App `chooseDecisionFor` 与 `replanChoice.chooseReplanStrategy` 的模型分支改走该 wrapper；候选≤1/未配置短路保持原样（不建任务）；`replanChoice` 另有缺课程上下文短路，App 无该短路（courseContext=null 仍建任务并回退 `missing_course_context`）。
+- 语义：成功（包括内部超时/网络/非法响应回退 c1）→ taskResult `ok/hybrid`、`fallbackUsed:false`，回退原因仍在 `selection.fallbackReason`；只有 runtime 级失败才是 `status:'fallback'`/`mode:'rule'`/`fallbackUsed:true`。服务端/prompt/候选/回退 c1 均未改；无持久化/无儿童原文。
+- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **502**（+5）、Playwright **147**（5.3m）、build **759.83KB**（`index-3seLqEhr.js` 759,829B）；定向 teachingOrchestrator+decisionOutcome 16 pass；待复核/提交/CI。
+- 偶发记录：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改用例，记为加载时序偶发待 CI 观察。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅候选选择 wrapper 可独立调用，完整编排仍是 Orchestrator 服务）。
+- 边界：**Teaching Tutor 实时模型仍未迁移**；`hybrid` 为整体模式，内部 c1 回退仍 status ok；fallback 复用同一确定性 c1，不是独立恢复源；任务日志在用户选择时追加，最近 8 条展示可能被后续任务挤出（仍留 80 条内存日志）；无跨会话日志/成本；真实模型响应为 stub，真实浏览器全流程/真机/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明
 

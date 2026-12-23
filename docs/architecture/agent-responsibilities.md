@@ -2,12 +2,12 @@
 
 - 日期：2026-12-23；基线：`10fe0ff`（V1.0 B4 记录）+ 本轮 C 工作树
 - 依据：V1.0《单设备收尾与轻量多 Agent 实施方案》§2.2/§2.3、阶段 C
-- 对应实现：`src/lib/agentRuntime.ts`、`src/lib/agentContracts.ts`、`src/lib/knowledgeAgents.ts`、`src/lib/analystAgents.ts`、`src/lib/teachingOrchestrator.ts`、`src/lib/learningReport.ts`
-- 相关 ADR：[0030](../adr/0030-v1-c-agent-runtime.md)、[0037](../adr/0037-v1-c-analyst-agents.md)
+- 对应实现：`src/lib/agentRuntime.ts`、`src/lib/agentContracts.ts`、`src/lib/knowledgeAgents.ts`、`src/lib/analystAgents.ts`、`src/lib/plannerAgent.ts`、`src/lib/teachingOrchestrator.ts`、`src/lib/learningReport.ts`
+- 相关 ADR：[0030](../adr/0030-v1-c-agent-runtime.md)、[0037](../adr/0037-v1-c-analyst-agents.md)、[0038](../adr/0038-v1-c-planner-agent.md)
 
-> 更新（2026-12-23，ADR 0037）：**Assessment / Learning Analyst** 两个确定性规则服务也已接入统一 `AgentTask`/`AgentResult`（`analystAgents.ts`；规则任务、无模型、输出不变）；现共 4 个规则模块/服务接入。**Learning Planner 的 `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移**。下文“只有 Knowledge Analyst / Voice Script 接入”为 ADR 0030 当时状态。
+> 更新（2026-12-23，ADR 0037/0038）：**Assessment / Learning Analyst** 两个确定性规则服务已接入统一 `AgentTask`/`AgentResult`（`analystAgents.ts`）；**Learning Planner 的受限模型候选选择**也已包装为 hybrid 任务（`plannerAgent.ts`；模型仍只从规则候选白名单选，服务端重验/7s/c1 回退不变）。现统一 runtime 有 4 个规则模块/服务 + Planner 受限模型选择接入；**仅 Teaching Tutor 实时模型未迁移**。下文“只有 Knowledge Analyst / Voice Script 接入”为 ADR 0030 当时状态。
 
-> 结论先行：**仓库里没有“六个自主 LLM Agent 自由协作”。** 有六个**逻辑职责**，其中当前真正可独立调用、独立校验的 Agent 模块只有 **Knowledge Analyst** 与 **Voice Script**（均为 `rule-template-v1`，0 次模型调用）；Learning Planner 是 Orchestrator 服务（规则主控 + 受限模型选候选）；Teaching Tutor 是实时模型服务 + 课堂状态机；Assessment 与 Learning Analyst 是 B3 的确定性规则服务。没有为了名称一致把它们包装成独立进程或虚构 Agent 数量。
+> 结论先行：**仓库里没有“六个自主 LLM Agent 自由协作”。** 有六个**逻辑职责**：可独立调用、独立校验的模块/服务有 **Knowledge Analyst / Voice Script**（规则模板，旧 AgentRun 兼容）、**Assessment / Learning Analyst**（规则评估/报告，ADR 0037）以及 **Learning Planner 受限模型候选选择 wrapper**（`plannerAgent.ts`，ADR 0038；完整规划编排仍是 Orchestrator 服务）；Teaching Tutor 是实时模型服务 + 课堂状态机。没有为了名称一致把它们包装成独立进程或虚构 Agent 数量。
 
 ## 1. 阶段 C 开始前的实际代码（审计）
 
@@ -25,7 +25,7 @@
 
 | 逻辑职责 | 当前实现归属 | 实现性质 | 可独立调用模块 | 产出 AgentRun | 模型 | 主要输出 | 核心边界 |
 |---|---|---|---|---|---|---|---|
-| 学习规划 Agent | `teachingOrchestrator.ts`、`lessonPlan.ts`、`teachingChoice.ts`、`replanChoice.ts` | Orchestrator 服务 | 否 | 否 | 仅约束候选选择 | `TeachingDecision` / `LessonPlan` | 规则先出合法候选；模型只能选候选且服务端重验；不改掌握 |
+| 学习规划 Agent | `teachingOrchestrator.ts`、`lessonPlan.ts`、`teachingChoice.ts`、`replanChoice.ts`、`plannerAgent.ts` | Orchestrator 服务（候选选择 wrapper 可独立调用） | **是**（wrapper；完整编排仍服务） | 否 | 仅约束候选选择 | `TeachingDecision` / `LessonPlan` | 规则先出合法候选；模型只能选候选且服务端重验；`plannerAgent` 的 hybrid 任务保留 7s/白名单/c1 回退；不改掌握 |
 | 知识点分析 Agent | `knowledgeAgents.ts` `buildKnowledgeAnalysis` / `runKnowledgeAgents` | 规则模板模块 | **是** | **是** | 无 | `KnowledgeAnalysis` | 只读概念图/来源；confidence 是来源完整度，不是儿童掌握概率 |
 | 教学辅导 Agent（逻辑职责） | `useRealtimeTutor.ts`、`GuidedLesson.tsx`、`GuidedBookReader.tsx`、`ListenAndPoint.tsx`、`/api/realtime/*` | 模型辅导服务 + 状态机 | 否 | 否 | 实时模型 | 课堂交互/`TeachingAction`（经状态机） | 动作经课堂状态机；证据/outcome 由规则与用户操作回写；不直接写掌握 |
 | 考核评估 Agent（逻辑职责） | `learningReport.ts` `buildAssessmentResult` | 规则评估服务 | **是**（纯函数） | 否 | 无 | `AssessmentResult` | 只从 KnowledgeState/证据派生；不写事件/状态；无模型评分/发音评分；证据不足不判定掌握 |
@@ -57,8 +57,8 @@
 | Learning Analyst | 纯本地同步；无 I/O/模型 | 无 | 无（确定性派生；无证据空态） | `learningReport.test`、`v1LearningReport.spec`、`v1LearningLoop.spec` |
 | Voice Script | `agentRuntime` 任务预算 100ms（execute 内实际 build+二次校验；同步执行后实测；超预算 `budget_exceeded`） | `maxAttempts=1` | 无模型回退；失败返回明确错误 | `validateVoiceScripts(output, analysis)`：≤6 段、索引/字段/来源/长度检查；null 输出 → error |
 
-**统一 runtime 目前实际接入的两个独立模块**：Knowledge Analyst、Voice Script（`runKnowledgeAgents` 成功路径创建 `AgentTask` → `executeRuleAgentTaskSync` → `AgentResult`，校验 + 预算后测量 + 内存日志；保留旧 `AgentRun` 的 `durationMs=0` 约定）。
-其余四类不是可独立调用的模型 Agent：Learning Planner 的模型选择与 Teaching Tutor 的实时模型已有各自的超时/回退/校验（上表），但**尚未统一迁移成 AgentTask/AgentResult 日志**；Assessment/Learning Analyst 是纯确定性函数，无外部超时/回退需求。这是 C 的诚实边界，不把它们伪装成已统一。
+**统一 runtime 当前接入**：Knowledge Analyst、Voice Script（`executeRuleAgentTaskSync` 规则模板，保留旧 AgentRun）；Assessment、Learning Analyst（`analystAgents.ts`，ADR 0037，规则任务/输出不变）；Learning Planner 受限模型候选选择（`plannerAgent.ts`，ADR 0038，`executeAgentTask` hybrid，7s/候选白名单/服务端重验/c1 回退不变）。
+**仍未迁移**：Teaching Tutor 的实时模型（自身超时/回退/状态机，未改成 AgentTask/AgentResult 日志）。Learning Planner 的完整规划编排仍是 Orchestrator 服务，只有候选选择 wrapper 可独立调用。这是 C 的诚实边界，不把它们伪装成已统一。
 
 ## 5. 统一协议与日志（本轮新增）
 
@@ -82,9 +82,9 @@
 
 ## 7. 本轮未做 / 仍待（不夸大）
 
-- 未把 Learning Planner、Teaching Tutor、Assessment、Learning Analyst 全部改造成统一的 AgentTask/AgentResult 调度；后两者是纯规则函数，无外部调用；前两者保留既有规则/模型服务与超时回退。
+- 未把 Teaching Tutor 实时模型改造成统一 AgentTask/AgentResult；Learning Planner 仅把受限候选选择包装为 `plannerAgent` hybrid 任务（完整编排仍 Orchestrator）；Assessment/Learning Analyst 已接规则任务；不宣称六类全统一。
 - 知识点/语音脚本仍是**规则模板**，没有真实 LLM 生成；`AgentRun.durationMs=0` 保留（规则模板无模型耗时）；统一 `AgentResult.durationMs` 为运行时实测（0–1ms 级）。
-- 统一 runtime 的异步路径仅由测试中的模型任务/假函数覆盖，尚未替换真实 `/api/teaching/choose` 或实时模型调用；真实模型的超时/重试/回退仍以既有服务为准。
+- 统一 runtime 的异步路径现有 Planner `/api/teaching/choose` 真实调用（`plannerAgent.ts`，ADR 0038）与测试模型任务；尚未替换 Teaching Tutor 实时模型；实时模型超时/重试/回退仍以既有服务为准。
 - 没有跨会话/持久化 Agent 日志、没有 Agent 回放/可视化调用链；只有本会话内存摘要 + 既有 AgentRun/时间线。
 - 没有 prompt 注入专门防护之外的新模型能力；无模型评估、无真实儿童校准、无自由协作；外部账号/真机/合规验收仍待（D/E）。
 - 统一日志的 `taskId` 只在本会话有诊断意义，不充当全局审计 ID。

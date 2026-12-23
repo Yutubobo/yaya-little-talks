@@ -3,7 +3,7 @@
  *
  * 诚实边界：
  * - 六类“Agent”是逻辑职责；knowledge_analyst / voice_script / assessment / learning_analyst 是被独立调用、独立校验的规则模块/服务。
- * - 其余两类落在 Orchestrator 或实时模型辅导服务中，不为了名称一致而拆成独立进程/Agent。
+ * - Learning Planner 候选选择（ADR 0038）也已包为 hybrid 任务；仅 Teaching Tutor 实时模型仍落在实时辅导服务中（不为了名称一致拆成独立进程/Agent）。
  * - 本运行时不做自由协作/递归委派/投票/黑板；模型只能返回受校验的输出，不能直接写掌握或证据。
  * - 任务日志只在内存保留有限摘要，不写儿童原文、转写、模型输出文本，也不写 localStorage。
  */
@@ -48,13 +48,13 @@ export const AGENT_ROLES: readonly AgentRoleDescriptor[] = [
     role: 'learning_planner',
     title: '学习规划 Agent（逻辑职责）',
     implementation: 'orchestrator-service',
-    implementationLabel: 'Orchestrator 服务（规则 + 受限模型候选选择）',
-    callableModule: false,
+    implementationLabel: 'Orchestrator 服务（规则 + 受限模型候选选择；候选选择经 hybrid AgentTask）',
+    callableModule: true,
     producesAgentRun: false,
     usesModel: 'constrained_choice',
     outputSchema: 'TeachingDecision / LessonPlan',
-    modules: ['teachingOrchestrator.ts', 'lessonPlan.ts', 'teachingChoice.ts', 'replanChoice.ts'],
-    boundary: '规则先决定合法候选；模型只能从候选里选（/api/teaching/choose 服务端重验）；不改掌握状态。',
+    modules: ['teachingOrchestrator.ts', 'lessonPlan.ts', 'teachingChoice.ts', 'replanChoice.ts', 'plannerAgent.ts'],
+    boundary: '完整规划编排仍是 Orchestrator 服务；受限模型候选选择 wrapper（plannerAgent.ts）可独立调用/测试，规则先决定合法候选、模型只能从候选里选（/api/teaching/choose 服务端重验），不改掌握状态。',
     writesCoreState: false,
   },
   {

@@ -1,4 +1,5 @@
-import { chooseTeachingDecision, type TeachingChoiceOutcome } from './teachingChoice.ts';
+import type { TeachingChoiceOutcome } from './teachingChoice.ts';
+import { runPlannerTeachingChoice } from './plannerAgent.ts';
 import { conceptsForActivityRef, type TeachingCandidate, type TeachingDecision, type TeachingDecisionSelection } from './teachingOrchestrator.ts';
 import type { CourseActivityRef, CourseContext } from './coursePackage.ts';
 import { getTeachingStrategy, strategyExpectedEvidence } from './teachingStrategies.ts';
@@ -106,14 +107,14 @@ export async function chooseReplanStrategy(input: ChooseReplanStrategyInput): Pr
   }
   if (!input.configured) return fallback(candidates, strategies, 'not_configured');
   if (!input.courseContext) return fallback(candidates, strategies, 'missing_course_context');
-  const outcome: TeachingChoiceOutcome = await chooseTeachingDecision({
+  const outcome: TeachingChoiceOutcome = (await runPlannerTeachingChoice({
     candidates,
     courseContext: input.courseContext,
     ageMonths: input.ageMonths,
     ...(input.remainingMs !== undefined ? { remainingMs: input.remainingMs } : {}),
     ...(input.fetchImpl ? { fetchImpl: input.fetchImpl } : {}),
     ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
-  });
+  })).outcome;
   const chosen = candidates.find((candidate) => candidate.candidateId === outcome.selection.chosenCandidateId);
   if (!chosen) return fallback(candidates, strategies, 'invalid_choice_response');
   const strategyId = strategies[candidates.indexOf(chosen)];

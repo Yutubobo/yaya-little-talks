@@ -106,7 +106,7 @@ import {
   type TeachingPlanRef,
   type TeachingDecisionSelection,
 } from './lib/teachingOrchestrator';
-import { chooseTeachingDecision } from './lib/teachingChoice';
+import { runPlannerTeachingChoice } from './lib/plannerAgent';
 import { buildLessonPlan, LESSON_ACTION_LABELS, LESSON_EVIDENCE_LABELS, type LessonPlan } from './lib/lessonPlan';
 import {
   appendLessonPlanRecord,
@@ -645,12 +645,12 @@ export default function App() {
       };
     }
     const primaryRef = findActivityRef(input.course, candidates[0].decision.activityKey);
-    return chooseTeachingDecision({
+    return (await runPlannerTeachingChoice({
       candidates,
       courseContext: primaryRef ? courseContextFor(input.course, primaryRef.key) : null,
       ageMonths: input.ageMonths,
       remainingMs: input.remainingMs,
-    });
+    })).outcome;
   }, [config?.configured]);
 
   const recordSafetySignal = useCallback((signal: SafetySignal) => {

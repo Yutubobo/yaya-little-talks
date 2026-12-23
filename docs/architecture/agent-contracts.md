@@ -4,7 +4,7 @@
 - 相关：[agent-responsibilities.md](agent-responsibilities.md)、[ADR 0030](../adr/0030-v1-c-agent-runtime.md)
 - 适用范围：本应用进程内的轻量模块/服务；不是分布式、不是自由多 Agent 协议。
 
-> 更新（2026-12-23，ADR 0037）：`assessment` / `learning_analyst` 两个规则服务也已接入 `executeRuleAgentTaskSync`（`src/lib/analystAgents.ts`；无模型、输出与 `buildAssessmentResult`/`buildLearningReport` 完全一致）。现统一 runtime 有 4 个规则模块/服务接入；Learning Planner 的 `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移。下文“两个模块”为 ADR 0030 当时状态。
+> 更新（2026-12-23，ADR 0037/0038）：`assessment` / `learning_analyst` 两个规则服务已接入 `executeRuleAgentTaskSync`（`analystAgents.ts`）；Learning Planner 的 `/api/teaching/choose` 候选选择也已通过 `executeAgentTask` 包装为 `learning_planner` hybrid 任务（`plannerAgent.ts`；保留候选白名单/服务端重验/7s/c1 回退）。现统一 runtime 有 4 个规则模块/服务 + Planner 受限模型选择接入；**仅 Teaching Tutor 实时模型未迁移**。下文“两个模块”为 ADR 0030 当时状态。
 
 ## 1. 协议层次
 
@@ -113,7 +113,7 @@ interface AgentResult<TOutput = unknown> {
 
 ### 5.2 异步/模型任务（`executeAgentTask`）
 
-适用：模型输出或未来受控异步任务；**当前真实模型调用尚未迁移进来**（见职责清单边界）。
+适用：模型输出或受控异步任务；当前 **Learning Planner 的受限模型候选选择**已通过 `executeAgentTask`（`plannerAgent.ts`，ADR 0038）接入；**Teaching Tutor 实时模型仍未迁移**（见职责清单边界）。
 
 - 输入 `{task,input,execute(input,{attempt,signal}),validate,validatorName,fallback?,validateFallback?,mode?,recordLog?}`；
 - 总预算 `task.budgetMs`：每次尝试的剩余预算作为硬超时；`Promise.race` + `AbortController.abort()`；超时错误码 `timeout`；
@@ -193,7 +193,7 @@ interface AgentTaskLogEntry {
 ## 10. 非目标/残余
 
 - 不是通用工作流引擎；没有持久化队列/重试 daemon/分布式追踪。
-- 没有把实时模型/`/api/teaching/choose` 包进 `executeAgentTask`；它们保留既有超时/回退/校验，未来可逐项接入。
+- Learning Planner 的 `/api/teaching/choose` 已由 ADR 0038 包装为 `executeAgentTask` 的 hybrid 任务（保留 7s 超时/候选白名单/服务端重验/c1 回退）；**没有把 Teaching Tutor 实时模型包进 `executeAgentTask`**，实时通道仍保留既有超时/回退/校验。
 - 没有 `AgentRun` 的 `taskId/attempts/fallback/usage` 回填；新字段只在 `AgentTask/AgentResult`；两套记录并存是刻意的兼容策略。
 - 没有模型评估、发音评分、prompt 注入自动红队；没有真实 LLM 生成的知识分析/语音脚本。
 - 内存日志不跨刷新；`/api/plan` 等纯规则派生不产生 AgentTask（不是 Agent 调用）。

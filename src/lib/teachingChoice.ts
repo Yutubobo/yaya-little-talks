@@ -16,6 +16,8 @@ export interface ChooseTeachingDecisionOptions {
   remainingMs?: number;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+  /** 可选外部取消信号（供统一 AgentTask 超时/取消使用）；与内部 7s 超时共同生效。 */
+  signal?: AbortSignal;
 }
 
 export interface TeachingChoiceOutcome {
@@ -32,7 +34,7 @@ interface TeachingChoiceResponse {
   model?: string;
 }
 
-function fallbackOutcome(candidates: readonly TeachingCandidate[], reason: string): TeachingChoiceOutcome {
+export function fallbackTeachingChoice(candidates: readonly TeachingCandidate[], reason: string): TeachingChoiceOutcome {
   const candidateIds = candidates.map((candidate) => candidate.candidateId);
   return {
     decision: candidates[0].decision,
@@ -55,11 +57,17 @@ export async function chooseTeachingDecision(options: ChooseTeachingDecisionOpti
       selection: { mode: 'rule-only', candidateIds, chosenCandidateId: candidateIds[0] },
     };
   }
-  if (!courseContext) return fallbackOutcome(candidates, 'missing_course_context');
+  if (!courseContext) return fallbackTeachingChoice(candidates, 'missing_course_context');
 
   const fetchImpl = options.fetchImpl || fetch;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs ?? TEACHING_CHOICE_TIMEOUT_MS);
+  const externalSignal = options.signal;
+  const abortFromExternal = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', abortFromExternal, { once: true });
+  }
   try {
     const response = await fetchImpl(apiUrl('/teaching/choose'), {
       method: 'POST',
@@ -74,10 +82,10 @@ export async function chooseTeachingDecision(options: ChooseTeachingDecisionOpti
     });
     reportAppPassphraseRejected(response);
     const data = await response.json().catch(() => ({})) as TeachingChoiceResponse;
-    if (!response.ok) return fallbackOutcome(candidates, `http_${response.status}`);
+    if (!response.ok) return fallbackTeachingChoice(candidates, `http_${response.status}`);
     const chosen = candidates.find((candidate) => candidate.candidateId === data.candidateId);
     if (!chosen || !['model', 'rule', 'fallback'].includes(String(data.selectedBy))) {
-      return fallbackOutcome(candidates, 'invalid_choice_response');
+      return fallbackTeachingChoice(candidates, 'invalid_choice_response');
     }
     const mode = data.selectedBy === 'model' ? 'model' : data.selectedBy === 'rule' ? 'rule-only' : 'fallback';
     return {
@@ -93,8 +101,9 @@ export async function chooseTeachingDecision(options: ChooseTeachingDecisionOpti
     };
   } catch (error) {
     const reason = error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError') ? 'timeout' : 'network_error';
-    return fallbackOutcome(candidates, reason);
+    return fallbackTeachingChoice(candidates, reason);
   } finally {
     clearTimeout(timeoutId);
+    if (externalSignal) externalSignal.removeEventListener('abort', abortFromExternal);
   }
 }
