@@ -49,7 +49,7 @@
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
 - Playwright **133 pass**（4.7m；新增 `v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
-- Build **748.46KB**（`index-CvJreNCU.js` 748,460B；ADR 0033 后）；CI run 63/64/65/66/67/68 success；ADR 0033 提交/CI 待回填；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
+- Build **748.46KB**（`index-CvJreNCU.js` 748,460B；ADR 0033 后）；CI run 63/64/65/66/67/68 success；ADR 0033 代码 `75c6ffe` / CI run 69 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 

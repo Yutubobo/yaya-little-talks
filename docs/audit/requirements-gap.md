@@ -122,7 +122,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **V1.0 B4/E 退出确认关闭（2026-12-23，ADR 0032）**：实时结束/跳过、导学退出/跳过、绘本退出/跳过、听词点图退出加原生 `window.confirm` 按钮级二次确认（取消无副作用；确认后原 outcome/evidence/classroom 语义；正常完成/自动 wrapping 不弹）；`v1ExitConfirmation.spec` **7**；既有 25 定向与全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。边界：从当前活动直接切另一活动/模式入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实百炼/真机/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍是未通过发布门禁的 RC。
 
-**V1.0 B4 config 超时/自动重试关闭（2026-12-23，ADR 0033）**：每次 `/api/config` 4s `AbortController` 超时、首次失败 500ms 后自动重试一次；`configured:false` 不重试；手动重新检查同策略；区分“配置检查超时/无法连接本机服务（已自动重试一次）”，演示仍可用；`v1StartupInteraction.spec` 新增 3（共 11）；全量 **133** UI 通过；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 提交/CI 待回填。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍是未通过发布门禁的 RC。
+**V1.0 B4 config 超时/自动重试关闭（2026-12-23，ADR 0033）**：每次 `/api/config` 4s `AbortController` 超时、首次失败 500ms 后自动重试一次；`configured:false` 不重试；手动重新检查同策略；区分“配置检查超时/无法连接本机服务（已自动重试一次）”，演示仍可用；`v1StartupInteraction.spec` 新增 3（共 11）；全量 **133** UI 通过；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍是未通过发布门禁的 RC。
 
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 

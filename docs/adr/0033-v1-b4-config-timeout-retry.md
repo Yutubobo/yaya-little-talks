@@ -46,7 +46,7 @@
   3. 两次真实尝试都不响应（StrictMode 首次挂载取消的请求额外计）→ 出现 `role=alert`“启动与配置检查”，文案含“配置检查超时 / 4 秒内没有响应 / 已自动重试一次 / 演示与内置课程”，无实时入口，演示主按钮可用；calls 2..3。
 - `v1StartupInteraction.spec.ts` 全 11 项通过；既有启动失败/手动重检测试仍通过（首次 503 后 600ms 内自动重试仍失败→alert，再点手动成功）。
 - 全量 Playwright **133 pass**（4.7m；123 + 7 按钮确认 + 3 config；强化测试后 3 项定向 17.9s、最终 `v1StartupInteraction` 11 项 26.2s 全通过）；Node **493**（仅前端改动，无服务端变化）；build **748.46KB**（`index-CvJreNCU.js` 748,460B）。
-- 独立复核：verifier35 首轮发现“失败横幅误写 8787 端口 / known-limitations 旧计数 / ADR 加载期页头口径 / StrictMode 次数”等；已统一为当前页面地址+默认 5173、同步计数并修正文档；提交/CI 待回填。
+- 独立复核：verifier35 首轮发现“失败横幅误写 8787 端口 / known-limitations 旧计数 / ADR 加载期页头口径 / StrictMode 次数”等；已统一为当前页面地址+默认 5173、同步计数并修正文档；代码 `75c6ffe`，CI [run 69](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51272043490) success。
 
 ## 边界（不夸大）
 

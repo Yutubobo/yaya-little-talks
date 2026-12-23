@@ -123,7 +123,7 @@ npm run test:ui
 
 - Phase V1.0-B4/E 退出确认关闭（2026-12-23）：ADR 0032 / `App.tsx` 7 个 `request*` 包装 / `GuidedLesson`·`GuidedBookReader`·`BookReader`·`ListenAndPoint` 可选 `onRequestClose` / `tests/fixtures.ts` / `tests/v1ExitConfirmation.spec.ts` 7；实时结束跳过、导学退出跳过、绘本退出跳过、听词点图退出均有原生二次确认（取消无副作用，确认后原 outcome 语义）；正常完成/自动 wrapping 不弹；既有 25 定向 + 全量 **130** UI 通过；Node 493；build **747.54KB**（`index-CjQLcmdF.js` 747,541B）；CI [run 67](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51257025533) success（`87ba298`）。边界：从当前活动直接切另一活动入口未逐一确认；原生确认样式/键盘随浏览器；beforeunload 仍依赖浏览器；纯语音、真实设备/百炼/HTTPS/平台限流/法务、C 模型服务/评估迁移未完成；仍为未通过发布门禁的 RC。
 
-- Phase V1.0-B4 config 超时/自动重试关闭（2026-12-23）：ADR 0033 / `App.tsx` 4s `AbortController` + 500ms 后一次自动重试 + `configFailureReason` timeout/unreachable 文案 / `tests/v1StartupInteraction.spec.ts` 3 新（共 11）；`configured:false` 不重试；手动重检同策略；新请求/卸载 abort + seq 防旧回写；全量 **133** UI、Node 493、build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 提交/CI 待回填。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍为未通过发布门禁的 RC。
+- Phase V1.0-B4 config 超时/自动重试关闭（2026-12-23）：ADR 0033 / `App.tsx` 4s `AbortController` + 500ms 后一次自动重试 + `configFailureReason` timeout/unreachable 文案 / `tests/v1StartupInteraction.spec.ts` 3 新（共 11）；`configured:false` 不重试；手动重检同策略；新请求/卸载 abort + seq 防旧回写；全量 **133** UI、Node 493、build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。边界：固定 4s/1 次/500ms，无退避/轮询，只覆盖 `/api/config`，真实弱网未验收；仍为未通过发布门禁的 RC。
 
 ## 仍是后续阶段（不假装完成）
 
