@@ -45,7 +45,7 @@ ADR 0032 给“结束/跳过/退出”按钮加了原生确认，但**从进行�
 5. 绘本引导共读中切“演示”模式（verifier35 阻断回归）：dismiss 保留绘本/无 outcome；accept 后绘本关闭、`体验演示`、outcome `interrupted`、summary 含“切换学习模式”；同时验证 CTA live 分支先确认再 setMode（不会取消却改 mode）。
 6. 绘本引导共读内切“自由翻读”：dismiss 保留引导共读/无 outcome；accept 后 `绘本模式`（自由）出现、引导 region 消失、outcome `interrupted`、summary 含“切换到自由翻读”。
 
-验证：定向 `v1ExitConfirmation` **13 pass** + `guidedReading` 3 pass；全量 Playwright **147 pass**（约 5.4m）；Node **493 pass**（未改 Node 代码）；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）。独立复核：verifier35 首轮发现“绘本引导共读→演示”未关绘本、start_now live 分支 setMode 早于确认与文档残留；已修并补第 5 项 native 测试；随后补第 6 项关闭内部引导↔自由切换；待复核/提交/CI。
+验证：定向 `v1ExitConfirmation` **13 pass** + `guidedReading` 3 pass；全量 Playwright **147 pass**（约 5.3m）；Node **493 pass**（未改 Node 代码）；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）。独立复核：verifier35 首轮发现“绘本引导共读→演示”未关绘本、start_now live 分支 setMode 早于确认与文档残留；已修并补第 5 项 native 测试；随后补第 6 项关闭内部引导↔自由切换；终核“可提交（无阻断）”；代码 `674deff` / CI [run 81](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51314867116) success。
 
 ## 边界（不夸大）
 

@@ -54,8 +54,8 @@
 ### Tests & CI
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
-- Playwright **147 pass**（5.4m；含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13（6 直接切换）、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
-- Build **753.08KB**（`index-Df4CLb_o.js` 753,075B；ADR 0036 引导→自由确认后）；CI run 63–79 success；ADR 0035 代码 `953ca17` / CI run 73 success；引导共读 CTA 全流程 E2E `def0091` / CI run 75 success；同流程导出→全新环境导入恢复 E2E `e6aeab0` / CI run 77 success；直接切换确认 ADR 0036 代码 `1327894` / CI run 79 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
+- Playwright **147 pass**（5.3m；含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13（6 直接切换）、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
+- Build **753.08KB**（`index-Df4CLb_o.js` 753,075B；ADR 0036 引导→自由确认后）；CI run 63–81 success；ADR 0035 代码 `953ca17` / CI run 73 success；引导共读 CTA 全流程 E2E `def0091` / CI run 75 success；同流程导出→全新环境导入恢复 E2E `e6aeab0` / CI run 77 success；直接切换确认 ADR 0036 代码 `1327894` / CI run 79 success；引导→自由确认 `674deff` / CI run 81 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 

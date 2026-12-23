@@ -135,7 +135,7 @@ npm run test:ui
 
 - Phase Gate 1 同流程导出→全新环境导入恢复 E2E（2026-12-23）：新增 `tests/v1BackupRoundTrip.spec.ts`：导学 3/3→报告→voice Momo→Jennifer→导出下载→全新 browser context（空 storage，0 证据/正在积累 0/voice 非 Jennifer；导入确认计数 1）→voice Jennifer/证据≥3/课堂 completed/outcome completed/plan-run/报告恢复→刷新保留；关闭 gate 1 同流程导入恢复残余；全量 **141** UI（5.2m）、Node 493、build **752.50KB** 未变；未改生产代码；verifier35 复核后“可提交”；代码 `e6aeab0` / CI run 77 success。
 
-- Phase B4 直接切换确认（2026-12-23，ADR 0036）：`App.tsx` `confirmLeaveActiveActivity(nextLabel)` + 6 入口 guard（openPointGame/openGuidedLesson/openBook/selectDemoObject/startLive/changeMode）；`v1ExitConfirmation` 新增 6 项 native（共 13，含绘本→演示、引导→自由）；verifier35 复核修 `changeMode` 未关绘本/CTA setMode 早于确认；全量 **147** UI（5.3m）、Node 493、build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；自由→引导无 active decision 不弹；待复核/提交/CI。
+- Phase B4 直接切换确认（2026-12-23，ADR 0036）：`App.tsx` `confirmLeaveActiveActivity(nextLabel)` + 6 入口 guard（openPointGame/openGuidedLesson/openBook/selectDemoObject/startLive/changeMode）；`v1ExitConfirmation` 新增 6 项 native（共 13，含绘本→演示、引导→自由）；verifier35 复核修 `changeMode` 未关绘本/CTA setMode 早于确认；全量 **147** UI（5.3m）、Node 493、build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；自由→引导无 active decision 不弹；verifier35 终核可提交；代码 `674deff` / CI run 81 success。
 
 ## 仍是后续阶段（不假装完成）
 
