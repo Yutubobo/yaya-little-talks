@@ -1,0 +1,37 @@
+{
+  "at": "2026-12-23T13:57:25.335Z",
+  "mode": "real-workspace-realtime-ui-active-check",
+  "env": {
+    "DASHSCOPE_API_KEY": "present (len 117, not recorded)",
+    "DASHSCOPE_WORKSPACE_ID": "present (len 20, llm- prefix, not recorded)",
+    "DASHSCOPE_REGION": "unset → default cn-beijing",
+    "server": "http://127.0.0.1:5173 (local Express, production build)",
+    "config": { "configured": true, "configurationIssue": null, "passphraseRequired": false }
+  },
+  "browser": {
+    "engine": "Playwright Chromium (headless, desktop)",
+    "media": "fake media flags: --use-fake-device-for-media-stream --use-fake-ui-for-media-stream --autoplay-policy=no-user-gesture-required",
+    "permissions": ["microphone", "camera"],
+    "notRealDevice": true
+  },
+  "steps": [
+    "open http://127.0.0.1:5173",
+    "家长设置 → 家长授权与隐私 → check 我是家长或监护人，同意为孩子开启实时学习 → 完成",
+    "click 开始和芽芽对话"
+  ],
+  "result": {
+    "offerResponses": [{ "status": 200, "url": "/api/realtime/offer" }],
+    "activeStatusVisible": true,
+    "activeStatusText": "实时对话中",
+    "msToActiveStatus": 4953,
+    "bodyIndicators": ["实时对话中", "AI 正在看", "我在听，直接说", "结束", "跳过"],
+    "endButtonVisibleAfterActive": true,
+    "consoleErrors": 0
+  },
+  "notes": [
+    "Earlier run saw an end button within 1s but that can be starting (requesting/connecting/liveStartPending); that is NOT proof of active. This record waits for '实时对话中' which maps to realtime.active (session.updated → setActive(true)).",
+    "A synthetic minimal recvonly WebRTC offer posted directly to /api/realtime/offer returned 400 SDP format and content error (1318 chars); the application's own full offer returned 200. This synthetic-offer result is not an app failure.",
+    "Fake media only: real microphone capture/ASR, real speaker playback/voice quality, camera vision during realtime and mobile/HTTPS devices remain unverified.",
+    "Full detail: v1.0-real-model-realtime-active-2026-12-23.json; local screenshot ..\\_real-bailian\\realtime-active-check.png (not committed)."
+  ]
+}

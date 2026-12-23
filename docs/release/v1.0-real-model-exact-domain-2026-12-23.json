@@ -1,0 +1,99 @@
+{
+  "at": "2026-12-23T13:43:09.565Z",
+  "mode": "exact-workspace-domain-via-local-server",
+  "config": {
+    "status": 200,
+    "ms": 22,
+    "configured": true,
+    "passphraseRequired": false,
+    "region": "cn-beijing",
+    "realtimeModel": "qwen3.8-omni-flash-realtime",
+    "visionModel": "qwen3.8-omni-flash",
+    "ttsModel": "qwen3-tts-flash",
+    "configurationIssue": null
+  },
+  "plan": {
+    "status": 200,
+    "ms": 5379,
+    "scenario": "吃饭 · 早餐时间",
+    "sentenceCount": 5,
+    "sentences": [
+      {
+        "en": "Time to eat.",
+        "zh": "该吃早饭啦。",
+        "isNew": true
+      },
+      {
+        "en": "Warm porridge.",
+        "zh": "热乎乎的粥。",
+        "isNew": true
+      },
+      {
+        "en": "More milk.",
+        "zh": "再来点牛奶。",
+        "isNew": true
+      }
+    ],
+    "coreWords": [
+      {
+        "en": "breakfast",
+        "zh": "早餐"
+      },
+      {
+        "en": "porridge",
+        "zh": "粥"
+      },
+      {
+        "en": "milk",
+        "zh": "牛奶"
+      }
+    ]
+  },
+  "talk": {
+    "status": 200,
+    "ms": 20015,
+    "en": "Time to eat.",
+    "zh": "该吃早饭啦。",
+    "state": "next"
+  },
+  "choose": {
+    "status": 200,
+    "ms": 2314,
+    "candidateId": "c1",
+    "selectedBy": "fallback",
+    "model": "qwen4-max",
+    "promptVersion": "yaya-teaching-choice-prompt-v1",
+    "reason": "invalid_or_unavailable"
+  },
+  "imageSha256": "5544b6017ecc05dddc3b8c19464d7a7f5c7815cda5ec6eab951ab574c0a01a4c",
+  "imageBytes": 9051,
+  "identify": {
+    "status": "ok",
+    "ms": 1910,
+    "english": "apple",
+    "chinese": "苹果",
+    "example": "Red apple.",
+    "exampleChinese": "红苹果。",
+    "bbox": {
+      "x": 0.17,
+      "y": 0.14,
+      "width": 0.6599999999999999,
+      "height": 0.72
+    },
+    "guide": {
+      "id": "apple-1-naming-1",
+      "level": 1,
+      "question_type": "naming",
+      "text": "Look! An apple.",
+      "zh_anchor": "看！一个苹果。",
+      "score": 1
+    }
+  },
+  "speak": {
+    "status": 200,
+    "ms": 1205,
+    "audioHost": "dashscope-result-bj.oss-cn-beijing.aliyuncs.com",
+    "audioPath": "/prod/qwen3-tts/20261223/1740510208325948/<file>",
+    "audioUrlLength": 237
+  }
+}

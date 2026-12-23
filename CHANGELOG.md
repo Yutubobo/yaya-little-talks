@@ -4,7 +4,7 @@
 
 ## [Unreleased] V1.0.0-rc.1 — 2026-12-23
 
-> **状态：V1.0 单设备收尾候选版，不是正式对外发布。** 2026-12-23 用户本机 Key 的真实模型探针通过 `plan`/`talk`/`choose`/`identify`/`speak` 5 条标准端点链路；**真实 realtime、真实麦克风/扬声器/摄像头、真机、HTTPS/公网/平台限流、法务/渗透未验收**；发布门禁未全部通过，详见 `docs/release/v1.0-release-checklist.md` 与 `docs/release/v1.0-real-acceptance-record.md`。realtime/真机等外部验收需用户补 workspace/设备后补测。
+> **状态：V1.0 单设备收尾候选版，不是正式对外发布。** 2026-12-23 用户本机 Key 的真实模型探针通过 `plan`/`talk`/`choose`/`identify`/`speak` 5 条标准端点链路；业务空间配置后 exact 域名 5 链路 200、Chromium(fake media)+授权后 realtime offer 200 并约 4.95s 进入“实时对话中”；**真实麦克风/扬声器/摄像头、手机/HTTPS、平台限流、法务/渗透未验收**；发布门禁未全部通过，详见 `docs/release/v1.0-release-checklist.md` 与 `docs/release/v1.0-real-acceptance-record.md`。realtime/真机等外部验收需用户补 workspace/设备后补测。
 
 ### Added
 
@@ -23,6 +23,7 @@
 - **B4 引导共读 CTA 全流程 E2E（2026-12-23）**：扩展现有 `v1StartupInteraction` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble 引导共读，走完整本（朗读/提问/提示/再试/翻页，独立找对 1/3），断言 completed outcome 摘要、引导共读证据、课堂活动 completed、plan/run 完成；关闭“CTA 只到阅读器、无整本读完/outcome 专项 E2E”的 B4 残余。测试数不变（140）；未改生产代码。
 - **同一流程导出→全新环境导入恢复 E2E（2026-12-23）**：新增 `tests/v1BackupRoundTrip.spec.ts`：环境 A 走完导学（独立找对 3/3）并查看学习报告（正在积累 3/独立理解命中 3/薄弱点 3）→ 把 voice 从默认 Momo 改为 Jennifer → 导出真实下载 JSON；环境 B 为全新 browser context（空 localStorage，先断言证据 0/正在积累 0/voice 非 Jennifer）→ 真实导入确认框（计数=1）→ 导入该备份 → 断言 voice Jennifer、证据≥3、课堂活动 completed、最近 outcome completed、plan-run 恢复，刷新后报告与进度仍在。关闭 gate 1 的“导出→测试环境导入恢复同一流程 E2E”残余；**仍不是单一 11 步真实模型/真机全流程，也未验证自定义课程包恢复**（由 curriculumBackup 等另测）。
 - **直接从活动切换确认（ADR 0036）**：新增 `confirmLeaveActiveActivity(nextLabel)`：有 active decision 时切另一活动/模式先原生 `window.confirm('确认结束当前活动并切换到…？当前活动将记为未完成；已产生的学习记录保留。')`；dismiss 完全无副作用；accept 走原 interrupted 语义。覆盖实时→听词点图/跟芽芽上课/演示模式/从设置开绘本，并给 `startLive`、`selectDemoObject` 加 guard；`changeMode` 同模式不弹。verifier35 复核发现：**绘本引导共读→演示确认后原先只清导学，绘本仍留屏**；已修 `changeMode` accept 时同时 `setBookSession(null)`/`setPointGameOpen(false)`/`restore loopPaused`，CTA live 分支先确认再 `setMode`（`switchConfirmed` 防双弹框）。再补 **`BookReader.onGuidedExit` 可返回 boolean** 阻止切 mode，App `requestEndGuidedReading` 确认后才从引导共读切自由翻读（取消保持引导）。`v1ExitConfirmation` 新增 **6** 项 native 断言（共 **13**，含绘本→演示、引导→自由回归）；自由翻读→引导共读无 active decision 不弹；自由翻读/点图 header 模式切换无 active decision 不弹但关覆盖层。
+- **业务空间配置后 exact-domain / realtime 复测（2026-12-23 晚）**：用户配置 `DASHSCOPE_WORKSPACE_ID` 后重启本机服务：`configured=true`；exact 专属域名 `plan` 5.38s、`talk` 20.0s、`choose` 首次 fallback + 连续重试 2/2 model（1.69s/1.95s，已落盘）、`identify` 1.91s、`speak` 1.21s 均 200；真实 Chromium（fake media）+ 家长授权后 `/api/realtime/offer` 200、约 4.95s 出现“实时对话中”（active）且无控制台错误；合成最小 SDP 直打 offer 400（不代表应用完整 offer）。证据 [`v1.0-real-model-workspace-2026-12-23.md`](docs/release/v1.0-real-model-workspace-2026-12-23.md) + 2 JSON；仍缺真实麦克风/扬声器/摄像头/手机/HTTPS 与真实音频验收；`talk` 贴边、`choose` 偶发 fallback。
 - **依赖与供应链只读审计（2026-12-23）**：`npm audit --omit=dev` 生产运行时 0 条已知公告；完整树（含 dev）16 条（1 critical/4 high/11 moderate），集中在 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI；本轮未升级工具链（云部署暂缓），上云/边缘部署前必须升级并重审；记录 [`docs/audit/dependency-audit-2026-12-23.md`](docs/audit/dependency-audit-2026-12-23.md)；不是 SBOM/渗透结论。
 - **本机导入大小上限（ADR 0039）**：`coursePackage.ts` 新增 2MB `COURSE_PACKAGE_IMPORT_MAX_BYTES`，App 课程包导入在 `file.text()`/`JSON.parse` 前按 `file.size` 拒绝，`parseCoursePackage` 也拒绝超限字符串；`backup.ts` 新增 16MB `BACKUP_IMPORT_MAX_BYTES`/`isBackupImportTooLarge`，App 备份导入在确认框/读文件/停止课堂前拒绝超限文件；超限只 toast，不改当前课程/学习状态。测试：coursePackage UI 既有流程+parse 断言、backup helper 新 1 项（Node **503**）；全量 Playwright 147；build **760.12KB**（`index-C5ydspi4.js` 760,116B）。边界：浏览器大小上限非上传安全；PDF 压缩炸弹/深层 JSON 仍未防护。
 - **C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（ADR 0038）**：新增 `src/lib/plannerAgent.ts` `runPlannerTeachingChoice`：`learning_planner`/`choose_teaching_decision` hybrid 任务（`allowModel:true`、预算 timeout+500、单次尝试、候选白名单/decision 一致校验、runtime 规则 c1 回退）；`execute` 仍调 `chooseTeachingDecision` 并把 runtime AbortSignal 传入（`teachingChoice.ts` 加可选 `signal`、导出 `fallbackTeachingChoice`）；App `chooseDecisionFor` 与 `replanChoice` 模型分支接入；成功含内部 timeout/network/非法响应回退 c1 → `ok/hybrid`、`fallbackUsed:false`，回退原因保留在 selection；仅 runtime 级失败才是 fallback/rule。`plannerAgent.test.mjs` 5（Node **503**）；Playwright 147；build **760.12KB**；**Teaching Tutor 实时模型仍未迁移**；不是真实模型验收。
@@ -63,12 +64,12 @@
 
 ### Known limitations / not done
 
-- **真实模型 5 条标准端点探针通过（2026-12-23）；realtime 与全部真实设备验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
+- **真实模型 5 条标准端点探针通过（2026-12-23）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（晚复测）；真实麦克风/扬声器/摄像头/手机/HTTPS 与真实音频未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
 - B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 全流程已由 `v1StartupInteraction` 扩展覆盖（不自动连播下一步）；直接切换主要入口确认已由 ADR 0036 补上（引导→自由已补、自由→引导无 active decision 不弹）；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
 - C 部分：统一 AgentTask/AgentResult 已接 Knowledge Analyst / Voice Script / Assessment / Learning Analyst（均规则、无模型；ADR 0030/0037），以及 Learning Planner `/api/teaching/choose` 受限模型候选选择（hybrid 任务；ADR 0038）；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放；报告任务日志在 useMemo 渲染期记录，StrictMode 可能重复、最近 8 条可能被后续任务挤出。
 - E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包导入已加 2MB、备份导入 16MB 上限（ADR 0039）；PDF 无压缩炸弹专项防护仍缺（仅 8MB/80 页/加密标记）；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。
-- 自动化 E2E 是 `v1LearningLoop` **十步片段**；新增 `v1BackupRoundTrip` 覆盖同一流程“导学→报告→导出→全新 browser context 导入恢复→刷新保留”；仍非单一 11 步真实模型/真机全流程；真机/realtime 未验收；真实模型 5 条标准端点探针通过。
+- 自动化 E2E 是 `v1LearningLoop` **十步片段**；新增 `v1BackupRoundTrip` 覆盖同一流程“导学→报告→导出→全新 browser context 导入恢复→刷新保留”；仍非单一 11 步真实模型/真机全流程；真机仍未验收；真实模型 5 条标准端点探针 + exact 域名/realtime 连接复测通过（fake media）。
 - 备份明文/无跨设备同步；清除不是安全擦除；无真实儿童校准/学习效果研究；导入仅 TXT/MD/文本 PDF + JSON 课程包；无 OCR/EPUB/DOCX；声音守护/防误判仅启发式。
 - 完整清单：`docs/release/v1.0-known-limitations.md`。发布前剩余项：`docs/release/v1.0-release-checklist.md`。真实验收执行：`docs/release/v1.0-real-acceptance-record.md`。
 

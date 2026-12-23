@@ -1,0 +1,17 @@
+{
+  "at": "2026-12-23T13:57:25.335Z",
+  "browser": "Playwright Chromium headless fake media",
+  "url": "http://127.0.0.1:5173/",
+  "offerResponses": [
+    {
+      "status": 200,
+      "url": "http://127.0.0.1:5173/api/realtime/offer"
+    }
+  ],
+  "activeStatusVisible": true,
+  "msToActiveStatus": 4953,
+  "endButtonVisible": true,
+  "consoleErrors": [],
+  "bodyExcerpt": "芽芽 | 一起发现，一起说 | 演示 | 实时 | 实时对话中 | 调试后台 | 家长设置 | LOOK · POINT · SAY | 小小世界，一起说 | 23 个月 双语启蒙 | AI 正在看 | 点一下物品，稳住约 1 秒自动识别 | 我在听，直接说 | 点选识物 | 听词点图 | 跟芽芽上课 | 跳过 | 结束 | 点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。 | 新单词，等你发现 | 指一指身边的物品，再问我“这是什么？” | 芽芽双语启蒙 · 内置课程 | 0 / 20 活动 | 当前吃饭与喝水 · 实时对话 | 下一课计划 | 8 分钟 · 3 步 | 1. 实时对话 | 示范 · 期望证据：曝光 | 开始下一步：实时对话 | 2. 听词点图 | 游戏练习 · 期望证据：独立理解 | 3. 引导共读：Baby Babble | 提问 · 期望证据：独立理解 | 调整说明 | 学习状态未变，沿用上一计划 | 查看计划变化（1） | 完成标准 | 建议用实时示范接触 meal-more-milk、meal-sit-down、meal-time-eat，先积累曝光；听过本身不增加理解证据。 | 听过 0 | 发声 0 | 点选 0 | 转写含目标 0/0 | 四类证据分开记录；已体验活动不等于掌握。 | 今日句卡 | 吃饭 | 本周主题：吃饭与喝水 | More milk. | 再来点牛奶。 | 新句 | 说过 0 次 | Sit down. | 坐下来。 | 新句 | 说过 0 次 | Time to eat. | 吃饭啦。 | 新句 | 说过 0 次 | Open wide. | 张开嘴。 | 新句 | 说过 0 次 | All done. | 吃完了。 | 新句 | 说过 0 次 | 本机物品库 | 0 张 | 识别成功后自动生成卡片，只保",
+  "screenshot": "..\\_real-bailian\\realtime-active-check.png"
+}

@@ -1,0 +1,27 @@
+{
+  "at": "2026-12-23T13:57:37.322Z",
+  "endpoint": "http://127.0.0.1:5173/api/teaching/choose (exact workspace domain)",
+  "note": "First exact-domain choose at 21:43 returned selectedBy=fallback invalid_or_unavailable (2314ms, see exact-domain JSON); these two immediate retries both selectedBy=model c1.",
+  "tries": [
+    {
+      "try": 1,
+      "status": 200,
+      "ms": 1690,
+      "candidateId": "c1",
+      "selectedBy": "model",
+      "model": "qwen4-max",
+      "promptVersion": "yaya-teaching-choice-prompt-v1",
+      "reason": null
+    },
+    {
+      "try": 2,
+      "status": 200,
+      "ms": 1947,
+      "candidateId": "c1",
+      "selectedBy": "model",
+      "model": "qwen4-max",
+      "promptVersion": "yaya-teaching-choice-prompt-v1",
+      "reason": null
+    }
+  ]
+}

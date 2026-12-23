@@ -399,7 +399,7 @@
 
 - 用户本机 `DASHSCOPE_API_KEY` 可用（未入库）；`DASHSCOPE_WORKSPACE_ID` 缺失；197 个模型，默认 `qwen4-max`/`qwen3.8-omni-flash`/`qwen3.8-omni-flash-realtime`/`qwen3-tts-flash` 在列。
 - 经应用 handler（真实 prompt/校验/解析）与标准兼容端点真实调用：`plan` 200/4.87s、`talk` 200/15.13s（接近 20s 超时）、`choose` 200/1.92s、`identify` 200/1.72s（苹果识别正确）、`speak` 200/0.76s（真实音频 URL）——5 链路探针通过；`realtime` 真实 SDP→标准端点 404（缺 workspace）未验收。
-- 详见 `docs/release/v1.0-real-model-probe-2026-12-23.md`（+ 2 JSON）。**请用户提供 `DASHSCOPE_WORKSPACE_ID`** 后补 realtime 与 exact 工作空间域名；真机/HTTPS/平台限流/法务仍未验收；仍是未通过发布门禁的 RC。
+- 详见 `docs/release/v1.0-real-model-probe-2026-12-23.md`（+ 2 JSON）。当时请用户提供 `DASHSCOPE_WORKSPACE_ID`（**后续已配置并完成 exact/realtime 晚复测，见 `v1.0-real-model-workspace-2026-12-23.md`**）；真机/HTTPS/平台限流/法务仍未验收；仍是未通过发布门禁的 RC。
 
 ### AZ. B4 残余关闭：start_now → 引导共读整本/outcome 全流程 E2E（2026-12-23）
 
@@ -449,7 +449,7 @@
 - 课堂控制器不是通用自主教学规划器：它按课程包顺序和规则状态机执行；LLM 在当前实时句卡内提议一句，或当规则产生多个合法复习候选时在其中选择一个。已有单课 LessonPlan 建议和活动结果回写，但结果只用于说明/计划对比，尚未驱动跨轮重规划；没有跨课长期规划或自主评估掌握。
 - 点选和文字重合证据只能表示一次界面表现或转写重合，不能代表长期记忆、发音、语言能力或学习成效；家长代点、猜测、ASR 错转和提示都会影响证据。
 - 声音守护是启发式旁路提示：哭声样频谱会被笑声、玩具或电视误触发，词表会漏掉谐音/方言并可能把成人背景说话中的明确用语作为暂停信号；不能确认是谁说的、不能替代家长查看孩子，也没有经真实数据验证的准确率。当前只覆盖实时麦克风开启期间，不支持回放音频文件。
-- 真实模型 5 条标准端点探针已通过（2026-12-23；realtime 缺 workspace 未验收）；仍未验收真实 realtime、真实麦克风/摄像头、托管线上入口、iPhone/iPad 真机与实际幼儿学习效果。
+- 真实模型 5 条标准端点探针已通过；用户配置 workspace 后 exact 域名 5 链路 200 + Chromium fake media realtime 会话建立（晚复测）；仍未验收真实麦克风/扬声器/摄像头、手机/HTTPS、托管线上入口、iPhone/iPad 真机与实际幼儿学习效果。
 - 课程包、进度、证据和会话都在本机浏览器，没有账号、云同步或跨设备恢复；清缓存会丢失。备份可导出但需手动保存。D-1/D-2 只有云档案 ADR/Schema/契约/本地 Repository 与客户端同步骨架（flag 默认关、App 未接），未部署云；不要称“云档案/云同步已上线”。
 
 ## 4. 下一阶段优先级

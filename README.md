@@ -6,7 +6,7 @@
 
 ## V1.0 使用说明（先读）
 
-> **状态：V1.0 单设备收尾候选版（RC），不是已通过真实验收的正式发布版。** 2026-12-23 用户本机 Key 的**真实模型 5 条标准端点探针已通过**（plan/talk/choose/identify/speak）；**真实 realtime、真实麦克风/扬声器/摄像头、真机、HTTPS/公网/平台限流、法务/渗透未验收**；正式发布门禁见 [`docs/release/v1.0-release-checklist.md`](docs/release/v1.0-release-checklist.md)，未验收项与执行步骤见 [`v1.0-real-acceptance-record.md`](docs/release/v1.0-real-acceptance-record.md)，已知限制见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+> **状态：V1.0 单设备收尾候选版（RC），不是已通过真实验收的正式发布版。** 2026-12-23 用户本机 Key 的**真实模型 5 条标准端点探针已通过**；用户配置业务空间后 **exact 域名 5 链路均 200；Chromium(fake media)+授权后 realtime offer 200、约 4.95s 出现“实时对话中”（active）**（见 §58）；**真实麦克风/扬声器/摄像头、手机/HTTPS、平台限流、法务/渗透未验收**；正式发布门禁见 [`docs/release/v1.0-release-checklist.md`](docs/release/v1.0-release-checklist.md)，未验收项与执行步骤见 [`v1.0-real-acceptance-record.md`](docs/release/v1.0-real-acceptance-record.md)，已知限制见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 - **环境**：Node ≥ 22.12、npm；Chrome/Edge 等支持 WebRTC/Web Media 的现代浏览器。手机/平板摄像头与麦克风需要受信任 HTTPS（`localhost` 例外）。
 - **安装与配置**：
@@ -19,7 +19,7 @@
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
 - **验证命令**：`npm test`（Node 503）、`npm run build`（tsc + Vite；主 JS 760.12KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
-- **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51），但真实 realtime/真机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包导入上限 2MB、备份导入上限 16MB（ADR 0039）；PDF 仅 8MB/80 页上限，仍无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
+- **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（§58）；但真实麦克风/扬声器/摄像头/手机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包导入上限 2MB、备份导入上限 16MB（ADR 0039）；PDF 仅 8MB/80 页上限，仍无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
 
@@ -452,7 +452,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - 备份新增可选 `parentGoal`（校验往返；旧备份清除旧目标）；清空学习记录保留目标，清空全部本机数据一并删除。
 - **学习报告 UI**：设置页“学习报告”区展示阶段事实、评估汇总（证据较充分/正在积累/需要再复习/已接触）、薄弱点、复习建议、下一步（可定位 activityKey）、评估依据原始证据 ID；空态不伪造结论；顶部可选“本阶段学习目标”（适用性按真实规则：适龄且未完成活动与目标概念有交集；无适龄覆盖/活动全完成会标注暂不生效）。
 - 测试：`learningReport.test` 3（只读/计数/薄弱点/复习/下一步、无证据、目标优先且不越过复习）、`learningGoal.test` 1、`backup.test` parentGoal 往返/替换/坏数据、`v1LearningReport.spec.ts` 2、`v1LearningLoop.spec.ts` 1（十步自动化 E2E：进入→内置课程→计划→导学完成 3 目标→证据→报告→下一步→刷新保留→备份导出）；`v1DataSafety` 清空保留 parentGoal。**Node 480、UI 115（3.7m）、build 主 JS 733.28KB（index-DcbQpr1r.js 733,282B）**；CI [run 57](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51199660828) success（`f80bb60`）。
-- 边界：仍无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、`objectiveId` 未改为目标 ID；报告不导出 PDF；10 步 E2E 是模拟/本机自动化，**真实 realtime/真机/公网未验收**（后续真实模型 5 条标准端点探针通过，见 §51）；B4/C/E/D/F 仍待。
+- 边界：仍无真实 LLM 评估/发音评分/真实儿童校准；目标非硬约束、`objectiveId` 未改为目标 ID；报告不导出 PDF；10 步 E2E 是模拟/本机自动化，**真实设备 realtime/真机/公网未验收**（后续真实模型 5 条标准端点探针通过，见 §51；fake media realtime 见 §58）；B4/C/E/D/F 仍待。
 
 ### 44. V1.0 B4：启动就绪检查、启动防双击、下一步 CTA 与退出保护（2026-12-23，部分完成）
 
@@ -484,7 +484,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **占位管理员密码拒绝**：`adminPasswordStatus` 拒绝 `replace-with-*`/`change-me`/`changeme`/`your-password`/`example-password`/`placeholder` 等示例占位值（长度够也拒绝）；session 返回 `passwordIssue:'placeholder'`，login 503 提示，Admin UI 显示说明并禁用登录；`hasValidAdminSession` 只认 status=ok（C-P0-3）。
 - **隐私文案修订**：导入/解析只在本机、不上传公共教材库；**导入后的句卡会在实时课堂/规划请求中按最小必要发送百炼**；明确开启摄像头且**连续 3 次对话失败、约 2 分钟无新语音后会自动抓拍一帧识物**（可关闭摄像头，抓拍前无单独确认弹窗）；识物/实时音频/TTS/教材句会发百炼，不主动存原始媒体、第三方留存以其政策为准。README、TextbookImportPanel、SettingsSheet 同步修正；备份明文/含出生日期/来源/不含口令/授权/原始媒体继续披露。
 - 测试：新增 `tests/securityHardening.test.mjs` 8（路径规范化；worker/handler 404 不触达上游；托管无口令 503；占位密码；绑定策略；Express 非回环拒绝启动；错误口令耗限流额度；admin/voice 未登录先 401 不解析 body）。Node **493**、UI **123**、build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI [run 63](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51222532337) success（`8216462`）。
-- **边界/残余**：按钮级退出确认由 ADR 0032、config 超时/重试由 ADR 0033、手动纯语音模式由 ADR 0034 补上；真实 Cloudflare/Netlify 部署、平台限流配额/post-processing、HTTPS、真实 IP/代理头未验收；无强认证/账号/OIDC；APP_PASSPHRASE 非强认证；未做法务/渗透测试；公网/真机/真实 realtime 仍未验收（真实模型 5 条标准端点探针通过，见 §51）。E 不能称全部完成。
+- **边界/残余**：按钮级退出确认由 ADR 0032、config 超时/重试由 ADR 0033、手动纯语音模式由 ADR 0034 补上；真实 Cloudflare/Netlify 部署、平台限流配额/post-processing、HTTPS、真实 IP/代理头未验收；无强认证/账号/OIDC；APP_PASSPHRASE 非强认证；未做法务/渗透测试；公网/真机/真实设备 realtime 仍未验收（真实模型 5 条标准端点探针见 §51；fake media realtime 见 §58）。E 不能称全部完成。
 
 ### 47. V1.0 B4/E 残余：结束/跳过/退出按钮级二次确认（2026-12-23，关闭该残余）
 
@@ -520,14 +520,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 用户本机 Windows 用户环境变量有 `DASHSCOPE_API_KEY`（未写入仓库）；`DASHSCOPE_WORKSPACE_ID` 缺失。
 - 通过应用 `createHandler` 真实 prompt/校验器/解析器，经标准 DashScope 兼容端点（探针仅重写 `*.maas.aliyuncs.com` 主机，不改生产代码）真实调用：`plan` 200/4.87s（吃饭 5 句）、`talk` 200/15.13s（Time to eat.）、`teaching/choose` 200/1.92s（`selectedBy:model`）、`identify` 200/1.72s（自绘苹果→apple/苹果+bbox）、`speak` 200/0.76s（真实 OSS 音频 URL）。
-- **`realtime` 未验收**：真实 SDP 打到标准端点返回 404，需 `DASHSCOPE_WORKSPACE_ID`（`llm-…`）后走工作空间专属域名；`talk` 15.1s 接近 20s 超时需关注。
+- **`realtime` 当时未验收**：真实 SDP 打到标准端点返回 404，需 `DASHSCOPE_WORKSPACE_ID`（`llm-…`）后走工作空间专属域名；`talk` 15.1s 接近 20s 超时需关注。**后续用户配置业务空间后已复测，见 §58 + [`v1.0-real-model-workspace-2026-12-23.md`](docs/release/v1.0-real-model-workspace-2026-12-23.md)。**
 - 真实设备（麦克风/扬声器/摄像头/手机）、HTTPS/公网、平台限流、法务仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 52. 同一流程导出→全新浏览器环境导入恢复 E2E（2026-12-23）
 
 - 新增 `tests/v1BackupRoundTrip.spec.ts`：在环境 A 走完一节导学（milk/water/mouth，独立 3/3）→ 打开学习报告（正在积累 3 / 独立理解命中 3 / 薄弱点 3 条）→ **把 voice 从默认 Momo 改为 Jennifer** → 导出真实下载的备份 JSON；
 - 在同一浏览器的**全新 browser context**（独立 localStorage，非同一页面）打开应用：先断言证据为 0、报告“正在积累 0”、voice 非 Jennifer；真实触发导入确认框（计数=1）后 `导入恢复` 该备份；断言报告/学习进度恢复、证据≥3、最近 outcome completed、课堂活动 completed、plan/run 保留、voice 恢复为 Jennifer；刷新后报告/进度仍在。自定义课程包恢复不在本用例（由 `curriculumBackup` 等另测）。
-- 关闭 gate 1 残余“缺同一流程导出→测试环境导入恢复 E2E”；仍不是单一 11 步真实模型/真机全流程（真机、realtime、HTTPS 等仍未验收）。
+- 关闭 gate 1 残余“缺同一流程导出→测试环境导入恢复 E2E”；仍不是单一 11 步真实模型/真机全流程（真机、真实设备 realtime、HTTPS 等仍未验收；fake media realtime 见 §58）。
 - 测试：Playwright **141 pass**（5.2m，新增 `v1BackupRoundTrip` 1）；Node 493；build 752.50KB 未变；CI [run 77](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51304023184) success（`e6aeab0`）。
 
 ### 53. V1.0 B4 残余：从进行中活动直接切另一活动/模式确认（ADR 0036，2026-12-23）
@@ -572,6 +572,13 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 记录：[`docs/audit/dependency-audit-2026-12-23.md`](docs/audit/dependency-audit-2026-12-23.md)。
 - `npm audit --omit=dev`：生产运行时依赖 **0** 条已知公告；`npm audit` 完整树（含 dev）：**16** 条（1 critical / 4 high / 11 moderate），集中在 `netlify-cli`/`wrangler`→`miniflare`/`ws`/`cross-spawn`/`tar` 等部署构建 CLI。
 - 本轮不升级大版本工具链（云/边缘部署暂缓，避免在真机收尾前引入无关闭路径的变更）；**上云/启用 Netlify/Cloudflare 部署前必须升级并重审**。不是 SBOM/供应链红队/渗透结论，不改变 Gate 10 未完全通过。verifier35 终核可提交；代码 `7dd2624` / CI run 89 success。
+
+### 58. 业务空间配置后的 exact-domain / realtime 补充验收（2026-12-23 晚）
+
+- 用户配置 `DASHSCOPE_WORKSPACE_ID`（llm-，不入库）并重启后：`/api/config configured=true`；记录 [`v1.0-real-model-workspace-2026-12-23.md`](docs/release/v1.0-real-model-workspace-2026-12-23.md) + 2 JSON。
+- exact 专属域名 5 链路均 200：`plan` 5.38s（5 句）、`talk` 20.0s（贴 20s 超时）、`choose` 首次 fallback→连续重试 2/2 model c1（1.69s/1.95s，已落盘；更早 stdout 未落盘不引）、`identify` 1.91s（苹果）、`speak` 1.21s 真实 OSS URL；真实 Chromium(fake media)+家长授权后 `/api/realtime/offer` **200**、约 **4.95s** 出现 **“实时对话中”**（`realtime.active`）与“AI 正在看/我在听，直接说”，无控制台错误；合成最小 SDP 直打 offer 400（不代表应用完整 offer 失败）。
+- **仍未验收**：真实麦克风采集/ASR、扬声器听真实语音、真实摄像头识物、手机/平板/HTTPS、真实网络切换与法务；`talk` 20.0s 贴边、`choose` 偶发 fallback 需关注。Gate 5 仍“部分验收”，发布门禁未通过。
+- 已为测试在 `127.0.0.1:5173` 起服务，并另起带访问口令的 LAN HTTPS 5176 / 临时隧道供手机链接（测试后关闭）。
 
 ## 功能使用说明
 
