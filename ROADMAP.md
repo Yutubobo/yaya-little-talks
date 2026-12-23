@@ -363,8 +363,8 @@
 
 ### AS. V1.0 D/F：真实验收记录、发布清单、已知限制、CHANGELOG 与 README 使用说明（2026-12-23）
 
-- 新增 `docs/release/v1.0-real-acceptance-record.md`（D）：逐项记录真实百炼 API/鉴权/延迟、真实麦克风/扬声器/摄像头、真实弱网/刷新/真机触控、家长控制、误判风险、真实 HTTPS/公网；本轮**全部标记未验收**并写明自动化证据≠真机、执行步骤、记录字段、所需用户账号/设备/域名。未获取真实百炼账号、真机、HTTPS，故不得写成通过。
-- 新增 `docs/release/v1.0-release-checklist.md`（F）：12 项发布门禁逐项 `[x]/[ ]` 与证据——自动化/类型/构建/已知限制/不依赖云 Worker 已满足；主闭环仅自动化未真机；真实百炼/麦克风扬声器/摄像头/儿童数据安全未验收/未完全；**正式发布门禁未通过，当前为本机回环/家长自管部署候选版**；含发布/回滚步骤。
+- 新增 `docs/release/v1.0-real-acceptance-record.md`（D）：逐项记录真实百炼 API/鉴权/延迟、真实麦克风/扬声器/摄像头、真实弱网/刷新/真机触控、家长控制、误判风险、真实 HTTPS/公网；本轮**全部标记未验收**并写明自动化证据≠真机、执行步骤、记录字段、所需用户账号/设备/域名。未获取真实百炼账号、真机、HTTPS，故不得写成通过。（**后续 2026-12-23：用户本机 Key 的真实模型 5 链路标准端点探针通过；realtime 缺 workspace、真机/HTTPS 仍未验收，见 AX/探针记录。**）
+- 新增 `docs/release/v1.0-release-checklist.md`（F）：12 项发布门禁逐项 `[x]/[ ]` 与证据——自动化/类型/构建/已知限制/不依赖云 Worker 已满足；主闭环仅自动化未真机；真实百炼/麦克风扬声器/摄像头/儿童数据安全未验收/未完全；**正式发布门禁未通过，当前为本机回环/家长自管部署候选版**；含发布/回滚步骤。（后续真实模型 5 链路探针通过；gate 5 改部分验收，realtime/真机仍未验收。）
 - 新增 `docs/release/v1.0-known-limitations.md`：范围/模型与证据/Agent C 部分/数据与隐私/B4-E 残余/自动化与真实验收/暂缓 V2.0 完整边界；新增 `CHANGELOG.md`（V1.0.0-rc.1）；README 顶部新增「V1.0 使用说明（先读）」：环境/配置（HOST/APP_PASSPHRASE/ADMIN_PASSWORD 占位拒绝）/启动/家长使用/备份恢复/隐私/验证/未完成边界。
 - 本轮无代码改动；基线 Node 493、UI 123、build 746.42KB、CI run 63/64/65 success（D/F 文档 `3a033f5`）。**D/F 文档与自动化证据已交付；V1.0 仍是未通过发布门禁的 RC（B4/C/E 代码残余照旧），正式发布与真实验收仍不通过**；下一步需用户提供真实百炼/真机/HTTPS 后执行 D，再按 F 门禁重评；之后才进入 V2.0/后续升级。
 
@@ -392,7 +392,7 @@
 ### AW. V1.0 B4 残余关闭：摄像头/全媒体失败自动仅用麦克风继续（ADR 0035，2026-12-23）
 
 - 默认 camera+audio 的 `getUserMedia` 抛媒体 `DOMException`（NotAllowed/Security/NotFound/Overconstrained/NotReadable）时自动仅麦克风重试一次；成功则本次 `voiceOnlyActive=true`/`cameraEnabled=false`（同手动纯语音 UI；识物/自动抓拍禁用；toast 告知），`voiceOnlyMode` 设置保持 false（不持久化）；仅麦克风也失败→最终麦克风专用错误、性能 1 条 error；非 DOMException/安全上下文/video.play/plan/网络错误不降级。
-- 测试：`v1VoiceOnlyMode.spec.ts` 第 6 项（第 1 次含 video 抛 NotFound、第 2 次 audio-only 成功；calls=2/无 video/纯语音 UI/toast/设置不持久化）+ 第 7 项（待权限期间结束学习后不再重试/不弹成功 toast/无遗留轨）；camera denial/performance 断言更新为最终麦克风错误；定向 7 与全量 **140**（4.9m）通过；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）；CI 待回填。
+- 测试：`v1VoiceOnlyMode.spec.ts` 第 6 项（第 1 次含 video 抛 NotFound、第 2 次 audio-only 成功；calls=2/无 video/纯语音 UI/toast/设置不持久化）+ 第 7 项（待权限期间结束学习后不再重试/不弹成功 toast/无遗留轨）；camera denial/performance 断言更新为最终麦克风错误；定向 7 与全量 **140**（4.9m）通过；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）；ADR 0035 代码 `953ca17` / CI run 73 success。
 - **边界**：只降级媒体获取一次；浏览器可能先弹 camera+mic 再弹 mic；不区分摄像头/麦克风拒绝（两次失败提示麦克风）；不改变默认偏好/手动模式；取消/停止时不再二次请求（ADR 0035 复核修复）；真实设备/D 验收仍未做；仍是未通过发布门禁的 RC。
 
 ### AX. 真实百炼模型探针（2026-12-23，用户本机 Key）

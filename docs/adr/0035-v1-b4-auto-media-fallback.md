@@ -45,7 +45,7 @@ ADR 0034 提供了手动「纯语音模式（不启用摄像头）」，但默�
 - 既有“camera permission denial stops startup…”与 `performance` 权限失败用例：
   - 默认全媒体失败后自动再试仅麦克风；两次都被 mock 拒绝 → 最终错误为麦克风权限，断言改为“请允许使用麦克风”；性能仍只 1 条 error 记录。
 - 定向 7 项（voice-only 文件）与 camera denial/performance 通过；全量 **140 pass**（4.9m）；Node **493 pass**；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）。
-- 独立复核：verifier35 首轮发现取消/停止竞态（首次失败后未校验 `isCurrentSession()`，会二次请求麦克风/弹错 toast）、旧文档“无自动降级”残留；已补双重 `isCurrentSession()` 检查、停旧流、第 7 项取消测试，并清文档口径；待复核确认后提交/CI。
+- 独立复核：verifier35 首轮发现取消/停止竞态（首次失败后未校验 `isCurrentSession()`，会二次请求麦克风/弹错 toast）；已补双重 `isCurrentSession()` 检查、停旧流、第 7 项取消测试。第二轮确认取消修复通过，但发现多份文档仍写“真实模型全部未验收/无自动降级”；已同步为“真实模型 5 链路标准端点探针通过；realtime/真机/HTTPS 未验收”，并补 `953ca17` / CI run 73 success 记录。
 
 ## 边界（不夸大）
 
