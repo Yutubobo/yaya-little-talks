@@ -1,6 +1,6 @@
 import { adminOverview, createAdminHandler } from './admin.mjs';
-import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from './access.mjs';
-import { isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
+import { appPassphraseMatches, isPlaceholderSecret, readAppPassphrase, validAppPassphrase } from './access.mjs';
+import { canonicalAppRoute, isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
 import { performanceRequestId, recordGuideFallback, withPerformanceHeaders } from './performance.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
@@ -41,6 +41,7 @@ async function upstreamError(response, fallback, config) {
 }
 
 export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
+  const requirePassphraseOnHost = options.requireAppPassphrase === true;
   const guideProvider = createGuideProvider(getEnv, { fetchImpl, onFallback: recordGuideFallback });
   const queryGuidesImpl = typeof options.queryGuides === 'function'
     ? options.queryGuides
@@ -84,7 +85,13 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
 
   async function requireAppPassphrase(request, config) {
     if (!config.appPassphrase) return null;
-    if (!validAppPassphrase(config.appPassphrase)) return json({ error: '访问口令的服务端配置不正确。' }, 503);
+    if (!validAppPassphrase(config.appPassphrase)) {
+      return json({
+        error: isPlaceholderSecret(config.appPassphrase)
+          ? 'APP_PASSPHRASE 仍是示例占位值，请改成只有家庭知道的长口令后重试。'
+          : '访问口令的服务端配置不正确。',
+      }, 503);
+    }
     if (await appPassphraseMatches(request.headers.get('X-App-Passphrase') || '', config.appPassphrase)) return null;
     return json({ error: '访问口令不正确，请家长重新输入。' }, 401);
   }
@@ -98,8 +105,11 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
 
   async function handleRequest(request) {
     const pathname = new URL(request.url).pathname;
-    if (pathname.includes('/admin/')) return adminHandler(request);
-    const route = pathname.split('/').filter(Boolean).at(-1) || '';
+    // 只接受规范 /functions/v1/app/<route>：拒绝尾斜杠、重复斜杠、点段、额外前缀等；
+    // 与 worker 的限流路径使用同一个 canonicalAppRoute，避免“限流一套、路由一套”的绕过。
+    const route = canonicalAppRoute(pathname);
+    if (route === null) return json({ error: '接口不存在。' }, 404);
+    if (route.startsWith('admin/')) return adminHandler(request);
     const config = configuration();
 
     if (route === 'config') {
@@ -117,6 +127,11 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     }
 
     if (!isSameOriginRequest(request)) return json({ error: '请从芽芽应用页面发起请求。' }, 403);
+    // 托管入口（Cloudflare/Netlify）必须显式配置访问口令，不能靠“本机回环”这个前提。
+    // 本机 Express 仍允许无口令（默认只监听 127.0.0.1）；直接单测/createHandler 默认不强制，便于本地嵌入。
+    if (requirePassphraseOnHost && !config.appPassphrase) {
+      return json({ error: '托管部署必须设置 APP_PASSPHRASE（12–256 位）；请完成环境变量配置后重试。' }, 503);
+    }
     const accessDenied = await requireAppPassphrase(request, config);
     if (accessDenied) return accessDenied;
 
@@ -124,15 +139,11 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
       return json(builtinCourseDescriptor());
     }
-    const teachingChoiceRoute = pathname.endsWith('/teaching/choose');
-    if (!['realtime', 'identify', 'speak', 'plan', 'talk', 'guides', 'choose'].includes(route) || (route === 'choose' && !teachingChoiceRoute)) {
-      if (route === 'offer' && new URL(request.url).pathname.includes('/realtime/')) {
-        return handleRealtime(request, config);
-      }
+    if (route === 'realtime/offer') return handleRealtime(request, config);
+    if (route === 'guides') return handleGuides(request);
+    if (!['identify', 'speak', 'plan', 'talk', 'teaching/choose'].includes(route)) {
       return json({ error: '接口不存在。' }, 404);
     }
-    if (route === 'realtime') return json({ error: '接口不存在。' }, 404);
-    if (route === 'guides') return handleGuides(request);
     const missing = requireConfiguration(config);
     if (missing) return missing;
     if (!Object.hasOwn(REGIONS, config.region)) return json({ error: '百炼地域配置不正确。' }, 500);
@@ -140,7 +151,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     if (route === 'identify') return handleIdentify(request, config);
     if (route === 'plan') return handlePlan(request, config);
     if (route === 'talk') return handleTalk(request, config);
-    if (route === 'choose') return handleChoose(request, config);
+    if (route === 'teaching/choose') return handleChoose(request, config);
     if (route === 'speak') return handleSpeak(request, config);
     return json({ error: '接口不存在。' }, 404);
 

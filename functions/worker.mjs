@@ -1,19 +1,19 @@
 import { createHandler } from './handler.mjs';
-import { withSecurityHeaders } from './security.mjs';
+import { APP_FUNCTION_BASE_PATH, canonicalAppRoute, withSecurityHeaders } from './security.mjs';
 
 const ROUTE_LIMITERS = {
-  '/functions/v1/app/realtime/offer': 'YAYA_REALTIME_LIMITER',
-  '/functions/v1/app/identify': 'YAYA_IDENTIFY_LIMITER',
-  '/functions/v1/app/plan': 'YAYA_PLAN_LIMITER',
-  '/functions/v1/app/talk': 'YAYA_TALK_LIMITER',
-  '/functions/v1/app/teaching/choose': 'YAYA_TEACHING_CHOICE_LIMITER',
-  '/functions/v1/app/speak': 'YAYA_SPEAK_LIMITER',
-  '/functions/v1/app/guides': 'YAYA_GUIDES_LIMITER',
-  '/functions/v1/app/admin/login': 'YAYA_ADMIN_LOGIN_LIMITER',
+  'realtime/offer': 'YAYA_REALTIME_LIMITER',
+  identify: 'YAYA_IDENTIFY_LIMITER',
+  plan: 'YAYA_PLAN_LIMITER',
+  talk: 'YAYA_TALK_LIMITER',
+  'teaching/choose': 'YAYA_TEACHING_CHOICE_LIMITER',
+  speak: 'YAYA_SPEAK_LIMITER',
+  guides: 'YAYA_GUIDES_LIMITER',
+  'admin/login': 'YAYA_ADMIN_LOGIN_LIMITER',
 };
 
-async function enforceRateLimit(request, env, pathname) {
-  const bindingName = ROUTE_LIMITERS[pathname];
+async function enforceRateLimit(request, env, route) {
+  const bindingName = ROUTE_LIMITERS[route];
   if (!bindingName) return null;
   const limiter = env[bindingName];
   if (typeof limiter?.limit !== 'function') {
@@ -34,11 +34,15 @@ async function enforceRateLimit(request, env, pathname) {
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
-    const limited = await enforceRateLimit(request, env, pathname);
-    if (limited) return withSecurityHeaders(limited);
-    if (pathname === '/functions/v1/app' || pathname.startsWith('/functions/v1/app/')) {
-      return withSecurityHeaders(await createHandler((name) => env[name])(request));
+    const isAppPath = pathname === APP_FUNCTION_BASE_PATH || pathname.startsWith(`${APP_FUNCTION_BASE_PATH}/`);
+    if (!isAppPath) return withSecurityHeaders(await env.ASSETS.fetch(request));
+    const route = canonicalAppRoute(pathname);
+    // 非规范路径（尾斜杠/额外段/点段等）不进入任何业务或限流绕过路径：统一 404。
+    if (route === null) {
+      return withSecurityHeaders(Response.json({ error: '接口不存在。' }, { status: 404 }));
     }
-    return withSecurityHeaders(await env.ASSETS.fetch(request));
+    const limited = await enforceRateLimit(request, env, route);
+    if (limited) return withSecurityHeaders(limited);
+    return withSecurityHeaders(await createHandler((name) => env[name], undefined, { requireAppPassphrase: true })(request));
   },
 };

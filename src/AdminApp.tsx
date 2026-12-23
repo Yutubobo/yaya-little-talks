@@ -376,6 +376,7 @@ export default function AdminApp() {
               <strong>后台尚未启用</strong>
               <p>请在托管平台的服务端环境变量中设置 <code>ADMIN_PASSWORD</code>，密码至少 12 位。不要把它写进前端或发送到聊天中。</p>
               {session.passwordIssue === 'invalid-length' && <small>当前密码长度不符合要求，请设置为 12–256 位。</small>}
+              {session.passwordIssue === 'placeholder' && <small>当前仍是示例占位密码，请改成只有你知道的长随机密码（12–256 位）并重启服务。</small>}
             </div>
           )}
           <form onSubmit={login} className="admin-login-form">

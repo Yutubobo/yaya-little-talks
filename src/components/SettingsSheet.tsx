@@ -333,7 +333,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
                 }}
               />
             </div>
-            <p className="book-picker-credit">导入只读取 JSON 文本并校验结构、版本、许可、署名和随包资源引用，不执行其中内容；许可是对声明的检查，不替代法律审查。导入不会上传到服务器。</p>
+            <p className="book-picker-credit">导入只读取 JSON 文本并校验结构、版本、许可、署名和随包资源引用，不执行其中内容；许可是对声明的检查，不替代法律审查。导入/解析在本机完成，不上传到公共教材库；导入后的句卡会在实时课堂/规划请求中按最小必要发送给百炼处理。</p>
           </div>
           <TextbookImportPanel onImportTextbook={onImportTextbook} />
         </section>
@@ -681,7 +681,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <span><strong>我是家长或监护人，同意为孩子开启实时学习</strong><p>摄像头用于拍摄孩子主动展示的物品，麦克风用于实时对话和跟读。未勾选时不会请求这些设备权限；撤销授权会结束当前实时学习。</p></span>
           </label>
           <div className="info-row"><ShieldCheck size={20} /><div><strong>{secure ? '当前是安全连接' : '当前未启用 HTTPS'}</strong><p>{secure ? '结束学习会停止本设备的摄像头、麦克风采集和实时发送。' : 'iPhone / iPad 真机需要 HTTPS 才能开启摄像头和麦克风。'}</p></div></div>
-          <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理。本应用不主动把儿童原始音视频保存到自有数据库；百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
+          <div className="info-row"><LockKeyhole size={20} /><div><strong>原始媒体会发送给阿里云百炼处理</strong><p>识物图片经服务端转发，实时音频通过 WebRTC 链路处理；开启摄像头且连续 3 次对话失败、约 2 分钟无新语音后会自动抓拍一帧识物（可关闭摄像头），导入教材的句卡会作为实时课堂/规划上下文发送。本应用不主动把儿童原始音视频保存到自有数据库；百炼与托管平台的处理和留存以其政策为准，不承诺“数据绝不留存”。API Key 不会发送到浏览器。</p></div></div>
           <div className="info-row"><Database size={20} /><div><strong>文字学习记忆仅在这台设备</strong><p>浏览器 localStorage 保存物品卡、证据、课堂进度、决策/计划、会话、安全提醒、设置、课程包与导入来源；不保存原始音视频或完整转写。当前物品卡 {learningCardCount} 张；{hasLearningData ? '存在本机学习记录' : '还没有本机学习记录'}。</p><button type="button" className="clear-learning-button" onClick={onClearLearning} disabled={!hasLearningData}><Trash2 size={14} />清空学习记忆</button><p>清空物品卡、证据、课堂进度、决策/计划、会话、安全提醒与今日句卡；保留设置、课程包、授权与口令。</p></div></div>
           <div className="info-row"><Trash2 size={20} /><div><strong>清除全部本机数据</strong><p>删除这台设备上的全部 yaya-* 数据（含设置、课程包、导入来源、物品卡、学习记录、家长授权、访问口令与云档案 outbox）。重载后会恢复默认空状态，需重新配置与授权；此操作无法撤销，建议先导出备份。</p><button type="button" className="clear-learning-button" onClick={onClearAllData}>清除全部本机数据</button></div></div>
           <p className="consent-note">这里的授权不包含儿童声纹识别或声音复刻；这些敏感功能需要单独明确授权。</p>

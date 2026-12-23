@@ -1,4 +1,5 @@
 import { isSameOriginRequest as sameOrigin } from './security.mjs';
+import { isPlaceholderSecret } from './access.mjs';
 
 const COOKIE_NAME = 'yaya_admin_session';
 const SESSION_SECONDS = 2 * 60 * 60;
@@ -23,8 +24,21 @@ function adminPassword(getEnv) {
   return getEnv('ADMIN_PASSWORD') || '';
 }
 
+/**
+ * 管理员密码状态：unset / invalid-length / placeholder / ok。
+ * 示例 .env 里的占位密码（replace-with-a-long-random-password 等）长度够也必须拒绝，
+ * 否则把示例文件复制成 .env 就会得到一个公开可知的后台密码。
+ */
+export function adminPasswordStatus(password) {
+  const value = typeof password === 'string' ? password : '';
+  if (!value) return 'unset';
+  if (value.length < 12 || value.length > 256) return 'invalid-length';
+  if (isPlaceholderSecret(value)) return 'placeholder';
+  return 'ok';
+}
+
 function passwordConfigured(password) {
-  return password.length >= 12 && password.length <= 256;
+  return adminPasswordStatus(password) === 'ok';
 }
 
 function clientKey(request) {
@@ -95,6 +109,13 @@ async function hasValidSession(request, password) {
   return constantTimeEqual(new TextEncoder().encode(signature), new TextEncoder().encode(expected));
 }
 
+/** Express 在解析 /api/admin/voice 的大请求体前先做这个只读会话检查（不读取 body）。 */
+export async function hasValidAdminSession(request, getEnv) {
+  const password = adminPassword(getEnv);
+  if (adminPasswordStatus(password) !== 'ok') return false;
+  return hasValidSession(request, password);
+}
+
 async function readLoginPassword(request) {
   const declaredLength = Number(request.headers.get('content-length') || 0);
   if (declaredLength > 4096) return { error: json({ error: '登录请求太大。' }, 413) };
@@ -132,13 +153,14 @@ export function createAdminHandler(getEnv, getOverview, protectedHandler) {
     const pathname = new URL(request.url).pathname;
     const route = pathname.slice(pathname.indexOf('/admin/') + 7).replace(/\/$/, '');
     const password = adminPassword(getEnv);
-    const configured = passwordConfigured(password);
+    const passwordStatus = adminPasswordStatus(password);
+    const configured = passwordStatus === 'ok';
 
     if (route === 'session') {
       if (request.method !== 'GET') return json({ error: '请求方式不正确。' }, 405);
       return json({
         passwordConfigured: configured,
-        passwordIssue: password && !configured ? 'invalid-length' : null,
+        passwordIssue: password && !configured ? passwordStatus : null,
         authenticated: await hasValidSession(request, password),
       });
     }
@@ -146,7 +168,13 @@ export function createAdminHandler(getEnv, getOverview, protectedHandler) {
     if (route === 'login') {
       if (request.method !== 'POST') return json({ error: '请求方式不正确。' }, 405);
       if (!sameOrigin(request)) return json({ error: '请求来源不正确。' }, 403);
-      if (!configured) return json({ error: '请先在服务端设置至少 12 位的 ADMIN_PASSWORD。' }, 503);
+      if (!configured) {
+        return json({
+          error: passwordStatus === 'placeholder'
+            ? '请先把服务端 ADMIN_PASSWORD 的示例占位值改成只有你知道的长随机密码（至少 12 位）并重启。'
+            : '请先在服务端设置至少 12 位的 ADMIN_PASSWORD。',
+        }, 503);
+      }
       const key = clientKey(request);
       if (loginLimited(key)) return json({ error: '登录尝试较多，请十分钟后再试。' }, 429);
       const { password: input, error } = await readLoginPassword(request);

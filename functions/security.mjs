@@ -1,5 +1,24 @@
 export const CONTENT_SECURITY_POLICY = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data: https:; connect-src 'self' https: wss:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
 
+export const APP_FUNCTION_BASE_PATH = '/functions/v1/app';
+
+/**
+ * 只接受规范应用路径：/functions/v1/app/<route>，无尾斜杠、空段、点段或反斜杠。
+ * 目的：Cloudflare/Netlify 路径路由与 Node 的最后一段路由不能各用一套口径，
+ * 否则 `/plan/`、`/x/plan` 之类路径可绕过按精确 path 配置的限流器。
+ * 非规范路径由 worker/handler 统一 404，不进入业务、鉴权或模型调用。
+ */
+export function canonicalAppRoute(pathname) {
+  if (typeof pathname !== 'string') return null;
+  if (pathname === APP_FUNCTION_BASE_PATH) return '';
+  if (!pathname.startsWith(`${APP_FUNCTION_BASE_PATH}/`)) return null;
+  const rest = pathname.slice(APP_FUNCTION_BASE_PATH.length + 1);
+  if (!rest || rest.endsWith('/') || rest.includes('//') || rest.includes('\\')) return null;
+  const segments = rest.split('/');
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..')) return null;
+  return rest;
+}
+
 export function withSecurityHeaders(response) {
   const headers = new Headers(response.headers);
   headers.set('Content-Security-Policy', CONTENT_SECURITY_POLICY);

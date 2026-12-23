@@ -206,7 +206,7 @@ export function TextbookImportPanel({ onImportTextbook }: TextbookImportPanelPro
     <details className="textbook-import-panel">
       <summary><FileText size={15} />从 TXT / Markdown 导入教材（MVP，含 PDF 文本）</summary>
       <div className="textbook-import-body">
-        <p className="book-picker-credit">只解析受控标题和列表；PDF 只支持可搜索的文本 PDF（本机 pdfjs-dist 提取逐页文本），不支持扫描图片 OCR 或缺少 Unicode 映射的字体；正文只作为教材数据，不执行脚本、不上传到云端。支持实时对话与听词点图；小节标题支持 听一听/实时对话/听词点图 及英文别名 Listen/Live Dialogue/Point/Listen and Point。请确认你拥有文本的使用或改编权。</p>
+        <p className="book-picker-credit">只解析受控标题和列表；PDF 只支持可搜索的文本 PDF（本机 pdfjs-dist 提取逐页文本），不支持扫描图片 OCR 或缺少 Unicode 映射的字体。导入/解析在本机完成，不上传到公共教材库；导入后的句卡会在实时课堂/规划请求中按最小必要发送给阿里云百炼处理。正文只作为教材数据，不执行脚本、不作为系统指令。支持实时对话与听词点图；小节标题支持 听一听/实时对话/听词点图 及英文别名 Listen/Live Dialogue/Point/Listen and Point。请确认你拥有文本的使用或改编权。</p>
         <div className="textbook-import-actions">
           <button type="button" className="preview-button" onClick={() => { setText(TEXTBOOK_IMPORT_SAMPLE); setMeta((current) => ({ ...current, title: DEFAULT_TEXTBOOK_IMPORT_METADATA.title })); setFileLabel(''); setMessage(null); setPdfJob(null); setPdfEdited(false); }}>填入示例文本</button>
           <button type="button" className="preview-button" onClick={() => fileRef.current?.click()} disabled={pdfReading}><Upload size={14} />{pdfReading ? '正在提取 PDF…' : '读取 TXT / Markdown / PDF 文件'}</button>

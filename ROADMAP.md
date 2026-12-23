@@ -355,6 +355,12 @@
 - **未统一迁移**：Learning Planner 的 `/api/teaching/choose`（既有 7s 超时/candidateId 白名单/服务端重验/回退 c1/重规划≤4候选）、Teaching Tutor 实时模型、Assessment/LearningReport 纯函数；无真实 LLM 知识分析/语音脚本/模型评估；异步 runtime 仅测试假执行器；无跨会话日志/回放。**C 部分完成**。
 - 测试：`agentRuntime.test.mjs` 5；`knowledgeAnalysis.spec.ts` 增诊断断言且无敏感存储；Node **485**、UI **123**、build **745.77KB（index-Me7wNE27.js，745,769B）**；CI run 61 success（`0c6feec`）。
 
+### AR. V1.0 E：安全、隐私与发布准备（2026-12-23，主要项完成）
+
+- ADR 0031：默认 `HOST=127.0.0.1`；非回环无有效 APP_PASSPHRASE 拒绝启动（bindPolicy）；托管 worker/Netlify `requireAppPassphrase` 无口令 503；`canonicalAppRoute` 与 worker/handler 共用，尾斜杠/双斜杠/点段/未知段 404 不再绕过限流；Node AI 路由/admin login·voice limiter 前置到口令与 body 解析之前（错误口令也耗额度；admin/voice 15MB 先只读 cookie 鉴权，未登录 401 不解析；login/logout 4kb）；拒绝占位 ADMIN_PASSWORD（占位值 login 503、Admin UI 说明、hasValidAdminSession 只认 ok）；隐私文案修正（导入句卡/自动超时识物会发百炼；导入解析仅本机）。
+- 测试：`securityHardening.test.mjs` 8（路径规范化/worker/handler 404/托管 fail-closed/占位密码/绑定策略/Express 非回环拒绝/错误口令限流/admin voice 401 先于解析）；Node **493**、UI **123**、build **746.42KB（index-Csw5sMwx.js，746,422B）**。
+- **E 主要项完成但非全部**：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify 部署/HTTPS/平台限流/真机/百炼未验收；无强认证/账号/OIDC；未做法务/渗透测试；F 发布文档与 D 真实验收记录仍待。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。
@@ -375,13 +381,13 @@
 | 4 | 引导共读内容与体验扩充 | 先人工审阅更多授权页任务；音频可重听、图片加载失败兜底、低龄无障碍；仍然保留自由翻读与家长退出权 |
 | 5 | 家庭账号与数据生命周期 | D-1 云档案 ADR/Schema+RLS/Repository 契约；D-2 离线 outbox/同步客户端/flag/RemoteRepository 骨架；继续 D-3 导出/删除/撤销 Worker、真实同步端点与多设备验收；为 `yaya-safety-v1` 增加清理入口；真实云部署前需账号/区域/预算/合规评审 |
 | 6 | 真实模型评估与真机验收 | 用录制样本检查守句卡、守动作、受约束选择、月龄规则、沉默处理与误报；真实百炼/iOS 真机分别归档 |
-| 7 | 工程体验 | 当前主 JS 约 745.77KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
+| 7 | 工程体验 | 当前主 JS 约 746.42KB（另动态 PDF chunk 397KB / worker 1.08MB；Vite >500KB 提示），后续按路由拆包；补齐性能与可访问性回归 |
 | 8 | 声音守护标定 | 明确授权下在目标手机/客厅环境记录漏报/误报，校准 `AUDIO_SAFETY_THRESHOLDS`；若引入本地或云端声音分类模型先补隐私授权与删除路径，模型只能输出候选信号 |
 
 ## 5. 验证基线
 
 - `npm run build`：通过（TypeScript 严格检查 + Vite 生产构建；目前有单个构建分块略超 500KB 的非阻断提示）。
-- `npm test`：485 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- `npm test`：493 个 Node 测试全部通过（新增 LessonPlanRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
 - `npm run test:ui`：123 个浏览器测试全部通过（新增**家长跳过实时活动/导学小课堂/绘本引导共读 parent_skip、live repeat_same_prompt 真实重说**；新增结果回写、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因、可视化示范执行、重规划模型 c2、家长暂停/网络重连与启动失败信号、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 文本提取/审核导入/空白 PDF 拒绝/活动来源与记录持久化、IndexedDB outbox 持久化验证）。
 - 完整差距核对：[`docs/audit/requirements-gap.md`](docs/audit/requirements-gap.md)；架构 v2.0 的 Phase A-1 设计见 [`docs/adr/0001-lesson-plan-run.md`](docs/adr/0001-lesson-plan-run.md)。
 - 基线记录见 `docs/audit/baseline.md`。

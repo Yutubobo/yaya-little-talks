@@ -6,8 +6,9 @@ import { createServer as createHttpsServer } from 'node:https';
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import selfsigned from 'selfsigned';
-import { adminOverview, createAdminHandler } from '../functions/admin.mjs';
+import { adminOverview, createAdminHandler, hasValidAdminSession } from '../functions/admin.mjs';
 import { appPassphraseMatches, readAppPassphrase, validAppPassphrase } from '../functions/access.mjs';
+import { evaluateBindSecurity } from '../functions/bindPolicy.mjs';
 import { CONTENT_SECURITY_POLICY, normalizeAliyunAudioUrl, redactSecrets } from '../functions/security.mjs';
 import { createVoiceHandler } from '../functions/voice.mjs';
 import { loadGuideVectors } from '../functions/guideVectors.mjs';
@@ -46,6 +47,11 @@ const production = process.argv.includes('--production') || process.env.NODE_ENV
 const useHttps = process.argv.includes('--https') || Boolean(process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE);
 const port = Number(process.env.PORT || 5173);
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT 必须是有效端口号。');
+const bind = evaluateBindSecurity(process.env.HOST, appPassphrase);
+if (!bind.ok) {
+  console.error(`启动失败：${bind.error}`);
+  process.exit(1);
+}
 
 const app = express();
 const adminHandler = createAdminHandler((name) => process.env[name], () => adminOverview({
@@ -62,6 +68,26 @@ const adminHandler = createAdminHandler((name) => process.env[name], () => admin
 }), createVoiceHandler((name) => process.env[name]));
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
+
+function aiLimiter(limit) {
+  return rateLimit({
+    windowMs: 60_000,
+    limit,
+    standardHeaders: 'draft-8',
+    legacyHeaders: false,
+    message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。', retryAfter: 60 },
+  });
+}
+
+const realtimeLimiter = aiLimiter(6);
+const identifyLimiter = aiLimiter(12);
+const guideLimiter = aiLimiter(30);
+const planLimiter = aiLimiter(6);
+const talkLimiter = aiLimiter(60);
+const teachingChoiceLimiter = aiLimiter(12);
+const speakLimiter = aiLimiter(30);
+const adminLoginLimiter = aiLimiter(30);
+const adminVoiceLimiter = aiLimiter(30);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -85,6 +111,19 @@ app.use('/api', (req, res, next) => {
   }
   next();
 });
+// 限流必须在访问口令校验与 body 解析之前：错误口令也会消耗额度，避免无限试口令/大 body DoS。
+// 按路径挂载与后续路由一一对应（不再在路由定义里重复挂 limiter，避免双计数）。
+app.use('/api/realtime/offer', realtimeLimiter);
+app.use('/api/identify', identifyLimiter);
+app.use('/api/plan', planLimiter);
+app.use('/api/talk', talkLimiter);
+app.use('/api/teaching/choose', teachingChoiceLimiter);
+app.use('/api/speak', speakLimiter);
+app.use('/api/guides', guideLimiter);
+app.use('/api/course-catalog', guideLimiter);
+app.use('/api/admin/login', adminLoginLimiter);
+app.use('/api/admin/voice', adminVoiceLimiter);
+
 app.use('/api', async (req, res, next) => {
   if (!appPassphrase || req.path === '/config' || req.path.startsWith('/admin')) return next();
   if (!validAppPassphrase(appPassphrase)) return res.status(503).json({ error: '访问口令的服务端配置不正确。' });
@@ -96,9 +135,24 @@ app.use('/api', async (req, res, next) => {
   }
 });
 app.use('/api/realtime/offer', express.text({ type: () => true, limit: '64kb' }));
-app.use('/api/admin/voice', express.json({ limit: '15mb' }));
 app.use('/api/admin/login', express.json({ limit: '4kb' }));
 app.use('/api/admin/logout', express.json({ limit: '4kb' }));
+// /api/admin/voice 的 15MB 请求体：先用只读 Cookie 会话检查挡住匿名请求，再解析 body。
+// 旧顺序会在 admin 鉴权前解析 15MB，构成未鉴权大 body DoS；匿名/未登录者现在直接 401 且不读 body。
+app.use('/api/admin/voice', async (req, res, next) => {
+  try {
+    const probe = new Request(new URL(req.originalUrl, `${req.protocol}://${req.get('host')}`), {
+      method: 'GET',
+      headers: { cookie: req.get('cookie') || '' },
+    });
+    if (!(await hasValidAdminSession(probe, (name) => process.env[name]))) {
+      return res.status(401).json({ error: '请先登录调试后台。' });
+    }
+    next();
+  } catch (error) {
+    next(error);
+  }
+}, express.json({ limit: '15mb' }));
 app.use('/api/speak', express.json({ limit: '16kb' }));
 app.use('/api/plan', express.json({ limit: '256kb' }));
 app.use('/api/talk', express.json({ limit: '512kb' }));
@@ -132,24 +186,6 @@ app.use('/api/admin', async (req, res, next) => {
   }
 });
 
-function aiLimiter(limit) {
-  return rateLimit({
-    windowMs: 60_000,
-    limit,
-    standardHeaders: 'draft-8',
-    legacyHeaders: false,
-    message: { error: '操作有点频繁，请陪宝贝休息一分钟再试。', retryAfter: 60 },
-  });
-}
-
-const realtimeLimiter = aiLimiter(6);
-const identifyLimiter = aiLimiter(12);
-const guideLimiter = aiLimiter(30);
-const planLimiter = aiLimiter(6);
-const talkLimiter = aiLimiter(60);
-const teachingChoiceLimiter = aiLimiter(12);
-const speakLimiter = aiLimiter(30);
-
 app.get('/api/config', (req, res) => {
   res.json({
     configured,
@@ -163,7 +199,7 @@ app.get('/api/config', (req, res) => {
   });
 });
 
-app.get('/api/course-catalog', guideLimiter, (req, res) => {
+app.get('/api/course-catalog', (req, res) => {
   res.json(builtinCourseDescriptor());
 });
 
@@ -193,7 +229,7 @@ async function upstreamError(response, fallback) {
   return redactSecrets(raw, { apiKey, workspaceId });
 }
 
-app.post('/api/realtime/offer', realtimeLimiter, async (req, res) => {
+app.post('/api/realtime/offer', async (req, res) => {
   if (!requireConfiguration(res)) return;
   if (typeof req.body !== 'string' || !req.body.trimStart().startsWith('v=0')) {
     return res.status(400).json({ error: '实时连接描述不正确，请刷新后重试。' });
@@ -216,7 +252,7 @@ app.post('/api/realtime/offer', realtimeLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/identify', identifyLimiter, async (req, res) => {
+app.post('/api/identify', async (req, res) => {
   if (!requireConfiguration(res)) return;
   let input;
   try {
@@ -243,7 +279,7 @@ app.post('/api/identify', identifyLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/guides', guideLimiter, async (req, res) => {
+app.post('/api/guides', async (req, res) => {
   let input;
   try {
     input = validateGuideQueryInput(req.body);
@@ -257,7 +293,7 @@ app.post('/api/guides', guideLimiter, async (req, res) => {
   }
 });
 
-app.post('/api/plan', planLimiter, async (req, res) => {
+app.post('/api/plan', async (req, res) => {
   if (!requireConfiguration(res)) return;
   let input;
   try {
@@ -273,7 +309,7 @@ app.post('/api/plan', planLimiter, async (req, res) => {
   res.status(result.status).json(result.body);
 });
 
-app.post('/api/talk', talkLimiter, async (req, res) => {
+app.post('/api/talk', async (req, res) => {
   if (!requireConfiguration(res)) return;
   let input;
   try {
@@ -289,7 +325,7 @@ app.post('/api/talk', talkLimiter, async (req, res) => {
   res.status(result.status).json(result.body);
 });
 
-app.post('/api/teaching/choose', teachingChoiceLimiter, async (req, res) => {
+app.post('/api/teaching/choose', async (req, res) => {
   if (!requireConfiguration(res)) return;
   const result = await runTeachingChoiceTurn(req.body, {
     config: { apiKey, workspaceId, region },
@@ -298,7 +334,7 @@ app.post('/api/teaching/choose', teachingChoiceLimiter, async (req, res) => {
   res.status(result.status).json(result.body);
 });
 
-app.post('/api/speak', speakLimiter, async (req, res) => {
+app.post('/api/speak', async (req, res) => {
   if (!requireConfiguration(res)) return;
   const text = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   const voice = req.body?.voice;
@@ -385,9 +421,15 @@ if (!production) {
   });
 }
 
-server.listen(port, '0.0.0.0', () => {
+server.listen(port, bind.host, () => {
   const protocol = useHttps ? 'https' : 'http';
-  console.log(`\n芽芽已启动：${protocol}://localhost:${port}`);
+  const displayHost = bind.loopback ? 'localhost' : bind.host;
+  console.log(`\n芽芽已启动：${protocol}://${displayHost}:${port}`);
+  if (bind.loopback) {
+    console.log(`监听 ${bind.host}（仅本机回环访问）。`);
+  } else {
+    console.log(`监听 ${bind.host}（非回环，APP_PASSPHRASE 已启用）。仅应在可信网络/HTTPS 下使用；局域网访问仍受平台/证书与口令保护限制。`);
+  }
   console.log(configured ? `百炼 ${region}：已配置，可开始实时学习。` : '百炼：未配置密钥，当前开放明确标注的体验演示。');
   console.log(`引导句检索模式：${guideProvider.mode}`);
   if (!useHttps) console.log('iPhone / iPad 真机使用摄像头前，请部署受信任的 HTTPS 证书。\n');

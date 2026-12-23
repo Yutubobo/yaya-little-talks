@@ -1,7 +1,10 @@
 import { createHandler } from '../../functions/handler.mjs';
 import { loadGuideVectors } from '../../functions/guideVectors.mjs';
 
-const handler = createHandler((name) => process.env[name], undefined, { guideVectors: loadGuideVectors() });
+const handler = createHandler((name) => process.env[name], undefined, {
+  guideVectors: loadGuideVectors(),
+  requireAppPassphrase: true,
+});
 
 export default async (request) => handler(request);
 

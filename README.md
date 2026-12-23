@@ -150,7 +150,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 13. TXT / Markdown 教材导入 MVP（Phase 3 起点）
 
 - `src/lib/textbookImport.ts` 提供确定性的文本教材解析与课程包草稿生成：只识别 `# 单元`、`## 课`、`### 听一听`（别名「实时对话」）和 `### 听词点图`，列表用 `|` 分隔 `English | 中文` 或 `optionId | English | 中文`。生成的课程包沿用 `yaya-course-package` v1 与现有安装/版本递增/课堂/证据流程，不另建一套教材格式。
-- 解析安全与可靠性：仅接受 `.txt` / `.md` / `.markdown`，文件上限 512KB、正文最多 128,000 字符且必须为 UTF-8；拒绝 HTML 标签、控制字符、未知普通段落、非法英文句长、未知点图 optionId、重复句子/目标词、无单元或空课；所有拒绝都给出具体行号，不静默丢弃。内容只作为教材数据，不执行、不作为系统指令、不发送到模型或云端。
+- 解析安全与可靠性：仅接受 `.txt` / `.md` / `.markdown`，文件上限 512KB、正文最多 128,000 字符且必须为 UTF-8；拒绝 HTML 标签、控制字符、未知普通段落、非法英文句长、未知点图 optionId、重复句子/目标词、无单元或空课；所有拒绝都给出具体行号，不静默丢弃。导入/解析阶段只在本机，不上传公共教材库；内容只作为教材数据，不执行、不作为系统指令。**导入后的句卡会在实时课堂/规划请求中按最小必要发送给百炼处理**（与实时句卡同一路径）。
 - 家长预览与确认：新增 `src/components/TextbookImportPanel.tsx`，可粘贴文本或读取文件，编辑标题/课程 ID/版本/月龄/权利人/署名/可选 HTTPS 来源链接；必须勾选「拥有使用或改编权」后才生成可读预览与「确认并导入为课程包」。导入成功后当前课程立即切换，版本号自动加 1 便于下次修订；课程库随既有备份一起导出/恢复。
 - 版式与来源：文本/PDF 导入目前只生成实时对话与听词点图，不支持 `guided_reading`、任意图片/音频、EPUB/DOCX 或扫描 OCR；PDF 仅支持可搜索文本，活动可带页级 chunk/行/字符来源并随课程包持久化/备份，导入来源记录（仅元数据）保存在本机。许可标为 `project-owned` 并记录家庭声明权利人/署名，仍不是对真实授权的法律核验。导入后的本机包进入实时课堂时继续携带完整信封，由服务端每次重新做课程包校验和候选句解析。
 - 与完整 Phase 3 的差距：没有文件上传解析服务、服务端 OCR、段落级精确来源/章节自动抽取、家长逐项修订、教材向量索引或跨设备教材库；C-2 已做本机活动级来源绑定、导入来源记录与备份，下一步是服务端存储/检索、OCR/EPUB/DOCX。
@@ -233,7 +233,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 ### 22. Phase C-1：可搜索文本 PDF 本机导入 MVP
 
-- 新增 ADR [`0009-pdf-text-import.md`](docs/adr/0009-pdf-text-import.md)、`pdfTextImport.ts`：`pdfjs-dist@5.4.624`（Apache-2.0）动态加载（PDF chunk 约 397KB、worker 约 1.08MB），在本机浏览器提取逐页文本，不上传、不发送模型；主 JS 因导入入口约 698KB。
+- 新增 ADR [`0009-pdf-text-import.md`](docs/adr/0009-pdf-text-import.md)、`pdfTextImport.ts`：`pdfjs-dist@5.4.624`（Apache-2.0）动态加载（PDF chunk 约 397KB、worker 约 1.08MB），在本机浏览器提取逐页文本，PDF 文件本身不上传；**导入后的句卡会在实时课堂/规划请求中按最小必要发送给百炼处理**；主 JS 因导入入口约 698KB。
 - 校验：仅 `.pdf`、≤8MB、`%PDF-` 文件头、页数 ≤80、文本 ≤128k 字符；空/伪造/带 `/Encrypt`（含权限加密）/需密码/无法恢复损坏/无可提取文本拒绝；空文本页（扫描或字体无 Unicode 映射）warning、整份无文本拒绝并提示不支持 OCR/自定义 CMap；PDF.js 可恢复的轻微 xref 损坏可能仍能提取，需审核。
 - 页级来源：`PdfImportJob`（内存）含 SHA-256 内容指纹、页码、每页 charCount/textHash/预览、`pdf:<hash>:p<n>` chunk 及行/字符范围；只保留定位元数据，不保存 PDF 原件与完整页面文本到 job/存储。
 - 提取文本进入原审核/发布流程：可读/改、权利确认、预览、导入 rN 并自动递增版本；新增 `### Listen` / `### Live Dialogue` / `### Point` / `### Listen and Point` ASCII 小节别名（旧 TXT/Markdown 不变）；手动编辑后提示来源按原始行号生成、编辑后可能不对应，以人工审核为准。
@@ -457,6 +457,18 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 测试：新增 `agentRuntime.test.mjs` 5（职责登记、任务规范化、同步运行时的成功/校验/回退/错误/预算/日志、异步成功/重试/超时/非法输出回退、知识/语音脚本集成）；`knowledgeAnalysis.spec.ts` 增加 Agent 诊断 UI 断言且仍不写敏感 localStorage。**Node 485、UI 123、build 745.77KB（index-Me7wNE27.js 745,769B）**；CI [run 61](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51218065941) success（`0c6feec`）。
 - 边界：仅两个规则模块接入统一 runtime；四个逻辑职责未改成统一 AgentTask（其中两个是纯确定性服务，两个保留既有超时/回退）；无真实 LLM 分析/语音脚本/模型评估；异步 runtime 仅由测试假执行器覆盖，真实模型超时/重试仍以既有服务为准；无跨会话日志/回放；教学状态机未改；真机/真实百炼/安全隐私/发布文档仍待。
 
+### 46. V1.0 E：安全、隐私与发布准备（2026-12-23，主要项完成）
+
+- 审计/决策：ADR [`0031-v1-e-security-privacy-release.md`](docs/adr/0031-v1-e-security-privacy-release.md)；修复阶段 A 的 3 项条件性 P0 + Node 鉴权/限流/body 顺序 + 隐私文案。
+- **默认仅回环 + 非回环强制口令**：`server/index.mjs` 默认 `HOST=127.0.0.1`；`functions/bindPolicy.mjs` 只认 `localhost/127.0.0.1/::1` 为回环；`HOST` 设为 `0.0.0.0`/LAN IP 而无有效 12–256 位 `APP_PASSPHRASE` → **拒绝启动**（exit 1 + 原因）；启动日志明确显示监听地址与“仅本机回环/非回环警告”。`.env.example` 增加 `HOST=127.0.0.1`。**示例占位口令（`replace-with-*`/`change-me`/`your-password`/`placeholder` 等）与 `ADMIN_PASSWORD` 共用拒绝规则**：无效/占位 `APP_PASSPHRASE` 不算已配置（非回环拒绝启动；托管/Node 受保护接口 503）。
+- **托管入口 fail-closed**：`createHandler` 新增 `requireAppPassphrase`；Cloudflare `worker.mjs` 与 `netlify/functions/app.mjs` 强制启用——托管绑定时无 `APP_PASSPHRASE` 的受保护接口返回 503（本机 Express 仍可按回环无口令；直接 createHandler 单测默认不强制保持兼容）。
+- **路径规范化**：`functions/security.mjs` `canonicalAppRoute`；worker/handler 共用：只接受规范 `/functions/v1/app/<route>`，原始尾斜杠/双斜杠/反斜杠/未知路由一律 404，不进入限流绕过或业务；字面点段会被 WHATWG URL 规范化后按规范路径限流/处理（不可绕过；`%2e%2e` 规范化后落空 404）；非 app 静态资源仍走 ASSETS。Node Express 的 `app.use` 前缀挂载会把 `/api/plan/` 当 `/api/plan` 受限流/口令（不是 404）；托管 functions 才严格 404。
+- **Node 限流前置 + admin body**：AI 路由、`course-catalog`、admin login/voice limiter 均在访问口令校验与 body 解析之前；错误口令也消耗额度；路由不再重复挂 limiter。`/api/admin/voice` 15MB body 先用只读 cookie 会话检查，未登录 401 且不解析；admin login/logout 4kb；admin login/voice 独立 30/min；错误口令 6 次后第 7 次 429、正确口令也必须等额度（C-P0-1/2 的 Node 侧）。**admin/voice 30/min 仅 Node 有此独立规则；Cloudflare/Netlify 只有 admin login 10/min 与平台入口规则，admin voice 无独立 30/min（仍受 session/同源/body 上限保护）**；托管无 APP_PASSPHRASE 时未知 app 路由先 503 而非 404（不触上游/限流）。
+- **占位管理员密码拒绝**：`adminPasswordStatus` 拒绝 `replace-with-*`/`change-me`/`changeme`/`your-password`/`example-password`/`placeholder` 等示例占位值（长度够也拒绝）；session 返回 `passwordIssue:'placeholder'`，login 503 提示，Admin UI 显示说明并禁用登录；`hasValidAdminSession` 只认 status=ok（C-P0-3）。
+- **隐私文案修订**：导入/解析只在本机、不上传公共教材库；**导入后的句卡会在实时课堂/规划请求中按最小必要发送百炼**；明确开启摄像头且**连续 3 次对话失败、约 2 分钟无新语音后会自动抓拍一帧识物**（可关闭摄像头，抓拍前无单独确认弹窗）；识物/实时音频/TTS/教材句会发百炼，不主动存原始媒体、第三方留存以其政策为准。README、TextbookImportPanel、SettingsSheet 同步修正；备份明文/含出生日期/来源/不含口令/授权/原始媒体继续披露。
+- 测试：新增 `tests/securityHardening.test.mjs` 8（路径规范化；worker/handler 404 不触达上游；托管无口令 503；占位密码；绑定策略；Express 非回环拒绝启动；错误口令耗限流额度；admin/voice 未登录先 401 不解析 body）。Node **493**、UI **123**、build **746.42KB**（`index-Csw5sMwx.js` 746,422B）。
+- **边界/残余**：退出课堂按钮级二次确认仍未做（B4 部分；仅 beforeunload）；真实 Cloudflare/Netlify 部署、平台限流配额/post-processing、HTTPS、真实 IP/代理头未验收；无强认证/账号/OIDC；APP_PASSPHRASE 非强认证；未做法务/渗透测试；公网/真机/真实百炼仍未验收。E 不能称全部完成。
+
 ## 功能使用说明
 
 ### 教材与课程包
@@ -549,18 +561,21 @@ npm run dev:https
 | `PLANNER_MODEL` | 可选 | `qwen4-max` | 覆盖规划层模型，对应 `shared/models.mjs` 的 `PLANNER_MODEL`。 |
 | `TALKER_MODEL` | 可选 | `qwen3.8-omni-flash` | 覆盖对话决策模型，对应 `TALKER_MODEL`；默认取 `VISION_MODEL`。 |
 | `EMBEDDING_MODEL` | 可选 | `text-embedding-v4` | 覆盖引导句向量兜底模型，对应 `shared/models.mjs` 的 `EMBEDDING_MODEL`；向量表维度由 `shared/guideVectors.json` 决定。 |
-| `APP_PASSPHRASE` | 可选 | 无 | 家庭接口访问口令，去除首尾空白后须为 12–256 个字符；配置后除 `/config`、`/admin` 外的接口要求 `X-App-Passphrase`。 |
+| `APP_PASSPHRASE` | 可选（非回环 HOST 时必需） | 无 | 家庭接口访问口令，去除首尾空白后须为 12–256 个字符；配置后除 `/config`、`/admin` 外的接口要求 `X-App-Passphrase`。`HOST` 为非回环地址时必须设置，否则拒绝启动。 |
 | `RAG_SERVICE_URL` | 可选 | 无 | 配置后引导句检索走远程服务（`remote` 模式），POST 到 `${RAG_SERVICE_URL}/search`。 |
 | `RAG_SERVICE_TOKEN` | 可选 | 无 | 远程检索服务的共享密钥，作为 `X-RAG-Token` 请求头发送；`rag/service.py` 用同名变量校验。 |
 | `RAG_PYTHON` | 可选 | 本机 `.venv` | 指定 Python 可执行文件后启用 `python` 模式；未设置时只要仓库根目录存在 `.venv` 也会启用。 |
-| `ADMIN_PASSWORD` | 使用 `/admin` 时必需 | 无 | 调试后台密码，至少 12 位；不要复用百炼密钥。 |
+| `ADMIN_PASSWORD` | 使用 `/admin` 时必需 | 无 | 调试后台密码，至少 12 位；不要复用百炼密钥。示例占位值（`replace-with-*` 等）会被拒绝，后台保持关闭。 |
 | `PORT` | 可选 | `5173` | Express 监听端口，范围为 1–65535。 |
+| `HOST` | 可选 | `127.0.0.1` | Express 监听地址。默认仅本机回环；设 `0.0.0.0`/局域网 IP 时必须同时配置有效 `APP_PASSPHRASE`，否则启动失败。非回环访问仍应使用 HTTPS/可信网络与平台访问控制。 |
 | `NODE_ENV` | 可选 | 无 | 设为 `production` 时让 Express 提供 `dist` 静态文件；`npm start` 已通过参数启用生产模式。 |
 | `TRUST_PROXY` | 可选 | 无 | 仅 Express 位于一个可信反向代理之后时设为 `1`，用于正确识别客户端 IP；多副本仍需平台入口统一限流。 |
 | `HTTPS_KEY_FILE` | 可选 | 无 | 受信任 HTTPS 私钥文件路径，必须与 `HTTPS_CERT_FILE` 成对设置。 |
 | `HTTPS_CERT_FILE` | 可选 | 无 | 受信任 HTTPS 证书链文件路径，必须与 `HTTPS_KEY_FILE` 成对设置。 |
 
-`APP_PASSPHRASE` 应是独立于百炼密钥和后台密码的长口令。`/config` 只返回是否启用，不回传口令；儿童端把家长输入的口令保存在当前浏览器并随接口请求发送，401 时要求重新输入。它只能减少陌生人随手调用，不是强认证：能访问该设备或页面的人仍可能读取口令，不能替代 HTTPS、平台访问控制和限流，也不会包含在学习备份中。
+`APP_PASSPHRASE` 应是独立于百炼密钥和后台密码的长口令；示例占位值（`replace-with-*`、`change-me`、`your-password`、`placeholder` 等）会被拒绝，不能靠取消注释 `.env.example` 的占位口令获得“已配置”状态。`/config` 只返回是否启用，不回传口令；儿童端把家长输入的口令保存在当前浏览器并随接口请求发送，401 时要求重新输入。它只能减少陌生人随手调用，不是强认证：能访问该设备或页面的人仍可能读取口令，不能替代 HTTPS、平台访问控制和限流，也不会包含在学习备份中。
+
+服务默认只监听 `127.0.0.1`（仅本机回环）。如果显式把 `HOST` 设为 `0.0.0.0` 或局域网 IP，必须同时设置 12–256 位 `APP_PASSPHRASE`（示例占位值会被拒绝），否则服务会拒绝启动并打印原因；启动日志会明确显示实际监听地址与“非回环”警告。Node 端限流先于访问口令校验与请求体解析（错误口令也消耗额度）；`/api/admin/voice` 的 15MB body 在只读会话检查通过后才解析；**登录/调试语音的独立 30/min 限流只在 Node Express 有**（Cloudflare/Netlify 仅 admin login 限流，admin voice 无独立规则）。Cloudflare/Netlify 函数对原始非规范路径（尾斜杠、重复斜杠、反斜杠、未知/额外路径段）统一 404，不再能以 `/plan/` 或 `/x/plan` 绕过精确路径限流；字面点段会被 WHATWG URL 先规范化成规范路径后照常限流（不可绕过；`%2e%2e` 规范化后落空 404）。Node Express 的 `app.use` 前缀挂载仍把 `/api/plan/` 当 `/api/plan`（受限流/口令），不是 404。
 
 `PLAYWRIGHT` 测试还识别可选的 `CHROME_PATH`，用于指定本机 Chromium/Edge 可执行文件；它不是应用运行配置。
 
@@ -652,9 +667,9 @@ npx playwright test tests/sessionLoop.spec.ts
 - 幼儿语音转写可能为空或不准确；4 秒等待、重述和换句只是交互节奏，不代表系统理解孩子是否听懂、愿意或掌握。
 - `practiceCount`、`successCount` 只用于读取旧数据，不再据此评价孩子是否正确；`exposureCount` 仅表示完整播放接触量。
 - TALKER 与句卡结果提供中英双字段；本地欢迎语、演示内容和识物口播有各自既有格式，不应把它们都视为经过 TALKER 的双语分行结果。
-- 识物、实时音频和语音合成会把相应媒体或文字发送给阿里云百炼处理；本应用不主动保存原始媒体到自有数据库，但第三方处理与留存以其政策为准。
+- 识物、实时音频、语音合成、实时课堂/规划中的教材句卡会发送给阿里云百炼处理；实时课堂开启摄像头且连续 3 次对话失败、约 2 分钟无新语音后会自动抓拍一帧识物（可关闭摄像头）。导入/解析本身在本机完成，不上传公共教材库。本应用不主动保存原始媒体到自有数据库，但第三方处理与留存以其政策为准。
 - 学习记录仅存在当前浏览器，清缓存、隐私模式或禁用存储会影响保留；没有账号同步、跨设备同步或云端学习档案。
-- 课程包导入只保存在当前浏览器，不联网、不执行内容、不上传服务器；PDF 在本机提取（PDF.js worker 同源加载），不执行 PDF JS、不加载字体文件。JSON 包只能引用内置表情词表和随包四本授权绘本；TXT/Markdown/PDF 文本 MVP 只解析受控标题与列表并生成实时对话/听词点图，不能导入任意图片、音频、扫描件、EPUB/DOCX 或 OCR；PDF 页级来源仅内存，未绑定到活动/未持久化。许可/署名校验只检查声明与内置资源引用的一致性，不能确认上传者是否真的拥有相应权利；上线前仍需人工确认真实授权。
+- 课程包导入/解析只在本机浏览器完成、不执行内容、不上传公共教材库；导入后的句卡会在实时课堂/规划请求中按最小必要发送百炼处理。PDF 在本机提取（PDF.js worker 同源加载），不执行 PDF JS、不加载字体文件。JSON 包只能引用内置表情词表和随包四本授权绘本；TXT/Markdown/PDF 文本 MVP 只解析受控标题与列表并生成实时对话/听词点图，不能导入任意图片、音频、扫描件、EPUB/DOCX 或 OCR；PDF 页级来源仅内存，未绑定到活动/未持久化。许可/署名校验只检查声明与内置资源引用的一致性，不能确认上传者是否真的拥有相应权利；上线前仍需人工确认真实授权。
 - 本地性能指标只代表当前设备采样，不是云端多实例全局 P50/P95，也不能据此宣称真实性能改善。
 - 真实模型可用性、网络延迟、声音实验能力、iOS Safari 媒体行为和托管限流仍需在对应账号、部署入口和真机上分别验收。
 - 听音指物只记录点按次数和播放次数，不判断孩子是否指对；词表限于课程词表里 emoji 可用的词。
