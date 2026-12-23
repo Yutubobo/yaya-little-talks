@@ -361,6 +361,13 @@
 - 测试：`securityHardening.test.mjs` 8（路径规范化/worker/handler 404/托管 fail-closed/占位密码/绑定策略/Express 非回环拒绝/错误口令限流/admin voice 401 先于解析）；Node **493**、UI **123**、build **746.42KB（index-Csw5sMwx.js，746,422B）**；CI run 63 success（`8216462`）。
 - **E 主要项完成但非全部**：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify 部署/HTTPS/平台限流/真机/百炼未验收；无强认证/账号/OIDC；未做法务/渗透测试；F 发布文档与 D 真实验收记录仍待。
 
+### AS. V1.0 D/F：真实验收记录、发布清单、已知限制、CHANGELOG 与 README 使用说明（2026-12-23）
+
+- 新增 `docs/release/v1.0-real-acceptance-record.md`（D）：逐项记录真实百炼 API/鉴权/延迟、真实麦克风/扬声器/摄像头、真实弱网/刷新/真机触控、家长控制、误判风险、真实 HTTPS/公网；本轮**全部标记未验收**并写明自动化证据≠真机、执行步骤、记录字段、所需用户账号/设备/域名。未获取真实百炼账号、真机、HTTPS，故不得写成通过。
+- 新增 `docs/release/v1.0-release-checklist.md`（F）：12 项发布门禁逐项 `[x]/[ ]` 与证据——自动化/类型/构建/已知限制/不依赖云 Worker 已满足；主闭环仅自动化未真机；真实百炼/麦克风扬声器/摄像头/儿童数据安全未验收/未完全；**正式发布门禁未通过，当前为本机回环/家长自管部署候选版**；含发布/回滚步骤。
+- 新增 `docs/release/v1.0-known-limitations.md`：范围/模型与证据/Agent C 部分/数据与隐私/B4-E 残余/自动化与真实验收/暂缓 V2.0 完整边界；新增 `CHANGELOG.md`（V1.0.0-rc.1）；README 顶部新增「V1.0 使用说明（先读）」：环境/配置（HOST/APP_PASSPHRASE/ADMIN_PASSWORD 占位拒绝）/启动/家长使用/备份恢复/隐私/验证/未完成边界。
+- 本轮无代码改动；基线 Node 493、UI 123、build 746.42KB、CI run 63/64 success。**D/F 文档与自动化证据已交付；V1.0 仍是未通过发布门禁的 RC（B4/C/E 代码残余照旧），正式发布与真实验收仍不通过**；下一步需用户提供真实百炼/真机/HTTPS 后执行 D，再按 F 门禁重评；之后才进入 V2.0/后续升级。
+
 ## 3. 仍然必须诚实说明的边界
 
 - 课程包导入是本机 JSON 或受控 TXT/Markdown/可搜索文本 PDF 导入；JSON 只能引用内置表情词表和随包四本绘本页，文本/PDF MVP 只生成实时对话与听词点图；暂不支持任意图片、音频、扫描 PDF/EPUB/DOCX、OCR 或远程资源。

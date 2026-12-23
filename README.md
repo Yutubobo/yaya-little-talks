@@ -4,6 +4,23 @@
 
 > 未配置百炼时，实时 AI 只开放明确标注的内置演示，不代表真实模型已可用；听词点图、规则导学和绘本共读仍可用点读服务或设备语音。
 
+## V1.0 使用说明（先读）
+
+> **状态：V1.0 单设备收尾候选版（RC），不是已通过真实验收的正式发布版。** 真实百炼、真实麦克风/扬声器/摄像头、真机、HTTPS/公网/平台限流、法务/渗透未验收；正式发布门禁见 [`docs/release/v1.0-release-checklist.md`](docs/release/v1.0-release-checklist.md)，全部未验收项与执行步骤见 [`v1.0-real-acceptance-record.md`](docs/release/v1.0-real-acceptance-record.md)，已知限制见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+
+- **环境**：Node ≥ 22.12、npm；Chrome/Edge 等支持 WebRTC/Web Media 的现代浏览器。手机/平板摄像头与麦克风需要受信任 HTTPS（`localhost` 例外）。
+- **安装与配置**：
+  1. 复制 `.env.example` 为 `.env`（不要提交）；真实 AI 填 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（只放服务端），可选 `DASHSCOPE_REGION`。
+  2. 默认 `HOST=127.0.0.1`（仅本机回环，推荐）。**手机/平板真机验收**不能用回环：须另设 `HOST=0.0.0.0`/LAN IP + 12–256 位、非示例占位的 `APP_PASSPHRASE`（否则拒绝启动）+ 受信任 HTTPS 证书（`HTTPS_KEY_FILE`/`HTTPS_CERT_FILE`；自签 `npm run dev:https` 仅开发，手机需手动信任或改用托管 HTTPS）；只应在可信局域网，口令非强认证。
+  3. 使用 `/admin` 时设置 12–256 位 `ADMIN_PASSWORD`；示例 `replace-with-*`/`change-me`/`change_me` 等占位值会被拒绝（后台保持关闭）。
+  4. 安装：`npm install`。
+- **启动**：开发 `npm run dev` → 打开 `http://localhost:5173`（或 `PORT` 指定端口）；生产构建 `npm run build && npm start`；HTTPS 本机调试 `npm run dev:https`（自签名仅开发，真机需受信任证书/HTTPS 托管）。未配置百炼仍可用演示、内置课程、规则导学/绘本与设备语音；**点击“开始和芽芽对话”时若无家长授权会打开家长设置并阻止启动**，勾选同意后才开摄像头/麦克风；首次加载不会自动弹授权。
+- **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
+- **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
+- **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
+- **验证命令**：`npm test`（Node 493）、`npm run build`（tsc + Vite；主 JS 746.42KB）、`npm run test:ui`（Playwright 123，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **已知未完成（发布前需读）**：结束/跳过/退出导学·绘本·点图**按钮级二次确认**未做（仅 beforeunload）；实时无纯语音降级；真实百炼/真机/HTTPS/公网平台限流/法务未验收；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 只把 Knowledge Analyst/Voice Script 接入统一 Agent runtime，Planner/教学实时模型/评估·报告纯函数未统一迁移；`v1LearningLoop` 是十步片段（导入恢复另测）；课程包 JSON 无大小上限/PDF 无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**只有真实设备/真实模型验收补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
+
 ## 当前架构
 
 ### 1. 规划层：今日句卡

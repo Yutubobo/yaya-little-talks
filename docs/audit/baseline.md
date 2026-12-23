@@ -119,6 +119,8 @@ npm run test:ui
 
 - Phase V1.0-E（主要项完成，非全部）：ADR 0031 / `functions/bindPolicy.mjs` / `functions/security.mjs` / `functions/handler.mjs` / `functions/worker.mjs` / `functions/admin.mjs` / `netlify/functions/app.mjs` / `server/index.mjs` / `AdminApp.tsx` / `TextbookImportPanel.tsx` / `SettingsSheet.tsx` / `.env.example` / `tests/securityHardening.test.mjs` 8；默认 `HOST=127.0.0.1`（非回环无有效 APP_PASSPHRASE 拒绝启动）；托管 worker/Netlify 强制 APP_PASSPHRASE（缺失 503）；canonicalAppRoute 统一限流/路由并 404 非规范路径（C-P0-1）；Node 限流前置、错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权（未登录 401 不解析），admin login/logout 4kb + 独立限流；占位 ADMIN_PASSWORD 拒绝（C-P0-3）；隐私文案修订（导入句卡/自动超时识物发百炼）。Node 493、UI 123、build 746.42KB（746,422B，index-Csw5sMwx.js）。**边界**：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify/HTTPS/平台限流/真机/百炼未验收；无强认证/OIDC；未做法务/渗透测试；D/F 仍待。
 
+- Phase V1.0-D/F：`docs/release/v1.0-real-acceptance-record.md`（D：11 项 = D 9 + E 公网 + `/admin` 声音实验，全部未验收 + 执行步骤/记录字段/所需用户条件）；`v1.0-release-checklist.md`（F：12 项门禁逐项；自动化/类型/构建/已知限制/不依赖云 Worker 满足；正式发布未通过）；`v1.0-known-limitations.md`；`CHANGELOG.md`（V1.0.0-rc.1）；README「V1.0 使用说明（先读）」。**D/F 文档与自动化证据已交付，V1.0 仍为未通过门禁的 RC（B4/C/E 代码残余照旧）**；真实百炼、真机、HTTPS/公网/平台限流未验收，需用户提供后补测；之后进入 V2.0 暂缓项。
+
 ## 仍是后续阶段（不假装完成）
 
 - plan/talk 已收敛到 `shared/tutorService.mjs` + `shared/courseAuthority.mjs`（没有强制套用 `server/services` 目录名）；identify/speak 等仍主要留在各自入口适配，后续可按同样模式迁移。

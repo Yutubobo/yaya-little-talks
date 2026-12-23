@@ -118,6 +118,8 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **V1.0 E（2026-12-23，ADR 0031，主要项完成）**：默认 `HOST=127.0.0.1`，非回环无有效 APP_PASSPHRASE 拒绝启动（bindPolicy）；托管 worker/Netlify `requireAppPassphrase` 无口令 503；canonicalAppRoute 统一 worker/handler，非规范路径 404 不再绕过限流；Node AI 路由/admin login·voice limiter 先于口令与 body 解析（错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权，未登录 401 不解析；login/logout 4kb）；拒绝占位 ADMIN_PASSWORD（占位值 login 503、session issue、Admin UI 说明、hasValidAdminSession 只认 ok）；隐私文案修正（导入句卡/自动超时识物发百炼；导入解析仅本机）。`securityHardening.test.mjs` 8；Node 493、UI 123、build 746.42KB（746,422B，index-Csw5sMwx.js）。边界：退出课堂按钮级二次确认仍未做（B4 残余）；真实 Cloudflare/Netlify/HTTPS/平台限流/真机/百炼未验收；无强认证/OIDC；未做法务/渗透测试；D/F 仍待。
 
+**V1.0 D/F（2026-12-23）**：`docs/release/v1.0-real-acceptance-record.md`（11 项 = D 9 + E 公网 + `/admin` 声音实验，全部未验收，含执行步骤/所需用户条件）、`v1.0-release-checklist.md`（12 项门禁；正式发布未通过）、`v1.0-known-limitations.md`、`CHANGELOG.md`、README V1.0 使用说明。D/F 文档与自动化证据已交付，V1.0 仍是未通过门禁的 RC（B4/C/E 代码残余照旧）；真实百炼/真机/HTTPS/公网平台限流/法务未验收，需用户提供后按 D 表补测并重评 F；正式发布门禁不通过，不宣称 V1.0 已正式发布；之后进入 V2.0 暂缓项。
+
 仍未做：上述所有真实云端依赖（账号/供应商/区域/预算/合规评审）、真实 DB 事务与 job 表联动（D-4d 显式适配器、D-4e 请求→job、D-4f claim/lease、D-4g 重试、D-4h 单 tick、D-4i 复核；尚未真实 Worker daemon/scheduler 轮询/队列/事务/自动接线）、死信表/告警/人工重放、对象存储 SDK/孤儿枚举/签名 URL、pgvector/缓存/备份到期 Worker、HTTP API/认证/限流、UI/App 接入、多设备/两家庭/恢复演练验收。
 
 仍未做：真实云账号/供应商/区域/预算、OIDC 中间件与 `app.user_id` 连接池事务适配、对象存储/备份 PITR、真实 `/api/archive/sync/*` 服务端（幂等入库/限流/鉴权）、pull/多设备合并/冲突解决、定时同步/后台 flush/死信/人工重放、导出/删除/撤销 Worker、pgvector、真实多设备/两家庭验收、专业儿童隐私法务评审。当前 App 仍只使用本机 `localStorage` 与手工备份。

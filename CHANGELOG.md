@@ -1,0 +1,68 @@
+# Changelog
+
+本项目从 V2.0 架构探索中收敛出 V1.0“单设备收尾”范围。变更按时间倒序；更早的 Phase A/B（教学总控、LessonPlan/LessonPlanRun、重规划、概念图、知识/语音规则模板、教材/PDF 导入、云档案设计与 SQL 测试）见 README 与 `docs/adr/`。
+
+## [Unreleased] V1.0.0-rc.1 — 2026-12-23
+
+> **状态：V1.0 单设备收尾候选版，不是正式对外发布。** 真实百炼/真实麦克风/扬声器/摄像头/真机/HTTPS/公网/平台限流/法务/渗透未验收；发布门禁未全部通过，详见 `docs/release/v1.0-release-checklist.md` 与 `docs/release/v1.0-real-acceptance-record.md`。真实百炼/真机等外部验收需用户提供账号/设备后补测。
+
+### Added
+
+- **B1a 证据保留与播放门控**（ADR 0026）：核心学习证据 600 + 曝光 200 + 发声 100（总≤900）分账保留；追加曝光/发声不再抹掉掌握/FSRS；实时播放被自动播放策略拦截时不记 exposure、不完成活动、不出现重说按钮。
+- **B1b 本机数据控制**（ADR 0027）：`localData.ts`；清空学习记忆（12 学习键 + state/ref，保留设置/课程/来源/授权/口令/persona/性能/目标）与清除全部本机数据（所有 `yaya-*` + outbox，reload 前再清，防 beforeunload 回写）；保存失败可见横幅 + 设置页内联提示；备份替换语义/缺失可选键删除/失败回滚；导入前结束活动并关闭导学/绘本/点图；全播完后跳过与 classroom 一致（reopen）；参与信号待结算曝光在跳过时丢弃、结束时 flush；清空/导入重置旧会话/参与/家长信号。
+- **B3 规则评估、学习报告与家长目标**（ADR 0028）：`learningReport.ts` 的 `AssessmentResult`（状态/置信度/分项证据/FSRS 排期/原始 evidenceIds/caveat）与 `LearningReport`（近 7 天阶段事实、薄弱点、复习建议、下一步、证据追溯）；设置页“学习报告”与家长目标（自动+12 个概念图目标，只调自然顺序，不越过复习/月龄/模式/选书）；目标可选备份 `parentGoal`；十步自动化 E2E（`v1LearningLoop.spec`）。
+- **B4 启动/交互**（ADR 0029，部分）：`configStatus` 状态机与“启动与配置检查”横幅/重新检查；`startLive` 防双击/可取消；下一课计划首个 `start_now` 的“开始下一步”CTA（实时/听词点图/引导共读）；活跃课堂/导学/绘本/点图/启动中 beforeunload 保护；清空全部自身 reload 抑制 beforeunload 并关闭旧活动（防旧内存回写）。
+- **C 轻量 Agent 规范化**（ADR 0030，部分）：`agentRuntime.ts` 六类职责登记、`AgentTask`/`AgentResult`、同步/异步运行时（预算/超时/重试/校验/规则回退）、内存诊断日志（≤80，无原文、不落盘）；知识分析/语音脚本接入 `taskResults` 并保留旧 `AgentRun`；家长设置“Agent 职责与任务诊断”；新增 `docs/architecture/agent-responsibilities.md`、`docs/architecture/agent-contracts.md`。
+- **E 安全/隐私/发布准备**（ADR 0031，主要项）：默认 `HOST=127.0.0.1`、非回环无有效 `APP_PASSPHRASE` 拒绝启动；托管 Cloudflare/Netlify 强制 APP_PASSPHRASE（缺 503）；`canonicalAppRoute` 统一限流/路由并拒绝原始非规范路径；Node 限流前置、错误口令耗额度；admin voice 15MB 先只读 cookie 鉴权；admin login/logout 4kb；占位 `ADMIN_PASSWORD`/`APP_PASSPHRASE` 拒绝（replace-with/change-me/change_me/…）；无配置/未就绪不再误显“百炼已就绪”；隐私文案修正（导入句卡/自动抓拍发百炼、导入解析仅本机）。
+- **D/F 发布记录**：`v1.0-real-acceptance-record.md`（本轮全部未验收 + 执行步骤/所需条件）；`v1.0-release-checklist.md`；`v1.0-known-limitations.md`；本 CHANGELOG；README「V1.0 使用说明（先读）」与真实边界。
+
+### Changed
+
+- 设置页：学习报告/目标、Agent 职责与任务诊断、启动与配置横幅、保存失败内联提示、备份/隐私说明、清空/全清说明；`SettingsSheet` 内联 notice/storageWarning 自动滚回顶部，避免被 `showModal` 遮挡。
+- 学习报告标题明确“阶段计数=近 7 天；评估/薄弱点/复习=本机全部保留证据”；`activeDays` 用本地日界；窗口 clamp 1–90；评估 evidenceIds 还原为原始证据 ID；目标适用性按真实规则（适龄/未完成活动与目标概念交集）标注“暂不生效”。
+- 启动配置失败不再伪造 `configured:false`；`/api/config` 不可达/未配置区分提示；演示仍可用。
+- 备份替换语义扩展到 11 个可选受管键（含 `parentGoal`）；旧备份缺 parentGoal 会清除旧目标。
+- 隐私文案：导入/解析在本机、不上传公共教材库；导入后的句卡会在实时课堂/规划请求中按最小必要发百炼；自动抓拍明确为开启摄像头+连续 3 次对话失败+约 2 分钟无新语音（可关摄像头、无单独确认弹窗）。
+- 旧 `AgentRun` 保持 `durationMs=0`；`validateAgentRun` 删除不可达检查；`knowledgeAgents.test` 的确定性比较剥离 taskResults wall-clock 字段。
+
+### Fixed
+
+- 600 条证据截断抹掉知识状态/FSRS；播放被拦仍记 exposure；清空不完整/无全量删除；live 中清空后 session 回写复活；参与信号跳过 4s 后回写 completed/推进；全清 reload 前 pagehide 写回性能记录；清空/导入旧跳过/暂停/网络建议残留；纯清空后旧内存回写。
+- 全播完后跳过 classroom 已推进；家长目标适用性标注与实际行为不一致；学习目标选择只影响自然顺序且不越权；计划指纹包含目标。
+- 报告 `now` 用真实当前时间而非挂载 `clockNow`（避免新证据被 7 天窗口排除）。
+- 启动 pending 期间重复点击/重复 offer；取消后旧启动 finally 清掉新启动锁；连接窗口背后切活动（导学/点图按 `starting` 禁用）。
+- 设置页 toast/存储横幅被 dialog 遮挡；清空全部自身 reload 再弹 beforeunload（用户选留下导致旧状态回写）。
+- 占位管理员密码可登录；`replace-with-*`/`change_me` 占位 APP 口令可绕过口令 fail-closed；Cloudflare `/plan/`、`/x/plan` 等绕过限流；Node 错误口令不限流；admin voice 15MB 在鉴权前解析。
+- 修复复核发现的 verifier34 4 项 B1b 阻断、C 确定性测试时序 flake、E 两项占位口令阻断（详见 ADR 0027/0030/0031）。
+
+### Security
+
+- API Key 仍只在服务端；前端构建不含密钥；错误/日志脱敏既有回归。
+- Node 默认回环；非回环/托管强制有效 APP 口令；占位/短口令拒绝；限流前置；admin/voice 先鉴权后解析。
+- 删除/覆盖恢复/清空有确认与结果提示；**结束/跳过/退出导学·绘本·点图的按钮级二次确认仍未做**（仅 beforeunload），已列发布残余。
+- 真实部署/HTTPS/平台限流/独立渗透/儿童隐私法务评审未做（外部条件）。
+
+### Tests & CI
+
+- Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
+- Playwright **123 pass**（4.1m；新增 `v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 8；含 B1a playback gate 等）。
+- Build **746.42KB**（`index-Csw5sMwx.js` 746,422B）；CI run 63（代码 `8216462`）/run 64（文档 `3639875`）success；多轮独立复核阻断修复后提交；D/F 文档复核发现项（门禁 8/9 状态、声音实验范围、验收矩阵口径、边界/文案）已修。
+
+### Known limitations / not done
+
+- **全部真实设备/真实百炼验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
+- B4/E 残余：按钮级退出确认、实时纯语音降级；config 无超时/自动重试；guided_reading CTA 未做整本读完/outcome 专项 E2E。
+- C 部分：统一 AgentTask/AgentResult 只接 Knowledge Analyst/Voice Script；Planner/Teaching 模型服务/Assessment·LearningReport 纯函数未统一迁移；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放。
+- E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包 JSON 读取前无大小上限、PDF 无压缩炸弹专项防护；无 CSRF token/除 voice 外无全局上传预算。
+- **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。
+- 自动化 E2E 是 `v1LearningLoop` **十步片段**（导出已测，导入恢复由 backup/curriculumBackup/v1DataSafety 另测，非同一 11 步流程）；真机/真实百炼未验收。
+- 备份明文/无跨设备同步；清除不是安全擦除；无真实儿童校准/学习效果研究；导入仅 TXT/MD/文本 PDF + JSON 课程包；无 OCR/EPUB/DOCX；声音守护/防误判仅启发式。
+- 完整清单：`docs/release/v1.0-known-limitations.md`。发布前剩余项：`docs/release/v1.0-release-checklist.md`。真实验收执行：`docs/release/v1.0-real-acceptance-record.md`。
+
+## 更早里程碑（摘要）
+
+- **Phase A-1/A-2/A-3**：LessonPlanRun/StepRun/outcome/evidenceIds、策略注册表/重规划/预算/使用窗口、show_visual_example、绘本引导共读。
+- **Phase B-1/B-2**：概念图/先修/学习目标、KnowledgeAnalysis/VoiceScript 规则模板与家长只读界面。
+- **Phase C-1/C-2**：TXT/Markdown/文本 PDF 本机导入、活动级 sourceRefs/导入来源/备份往返。
+- **D-1…D-4**：云档案/RLS/outbox/PG17/部署包等设计/测试（V2.0 暂缓，App 未接）。
+- **V1.0 阶段 A**：`docs/release/v1.0-current-state.md`/`v1.0-blockers.md`/`v1.0-acceptance-matrix.md`（2026-12-22，基线 `aa572ac`）。
