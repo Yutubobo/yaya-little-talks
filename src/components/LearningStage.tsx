@@ -3,7 +3,16 @@ import { Camera, CameraOff, Hand, LoaderCircle, ScanLine, Sparkles } from 'lucid
 import { DemoScene } from './DemoScene';
 import type { DemoObject } from '../lib/data';
 import type { BoundingBox, Point } from '../lib/types';
-import { captureFocusSample, eventToNormalizedPoint, FOCUS_SAMPLE_MS, FOCUS_STABLE_MS, isStableFocusSample, pointFocusBox } from '../lib/media';
+import {
+  captureFocusSample,
+  evaluateFocusWindow,
+  eventToNormalizedPoint,
+  FOCUS_SAMPLE_MS,
+  FOCUS_WINDOW_MS,
+  isStableFocusSample,
+  pointFocusBox,
+  type FocusMotionSample,
+} from '../lib/media';
 
 interface LearningStageProps {
   videoRef: RefObject<HTMLVideoElement | null>;
@@ -52,7 +61,7 @@ export function LearningStage({
     }
     if (consumedPointRef.current === point) return;
     let previous: Uint8ClampedArray | null = null;
-    let stableSince = 0;
+    let samples: FocusMotionSample[] = [];
     let stopped = false;
     let timer: number | null = null;
     const sample = () => {
@@ -63,22 +72,23 @@ export function LearningStage({
         current = captureFocusSample(videoRef.current, point);
       } catch {
         previous = null;
-        stableSince = 0;
+        samples = [];
         setFocusProgress(0);
+        setFocusMoving(false);
         return;
       }
       if (!previous) {
         previous = current;
-        stableSince = now;
         return;
       }
       const stable = isStableFocusSample(previous, current);
       previous = current;
-      if (!stable) stableSince = now;
-      setFocusMoving(!stable);
-      const elapsed = stable ? now - stableSince : 0;
-      setFocusProgress(Math.min(1, elapsed / FOCUS_STABLE_MS));
-      if (elapsed < FOCUS_STABLE_MS) return;
+      samples.push({ at: now, stable });
+      samples = samples.filter((sample) => now - sample.at <= FOCUS_WINDOW_MS);
+      const evaluation = evaluateFocusWindow(samples, now);
+      setFocusMoving(evaluation.moving);
+      setFocusProgress(evaluation.progress);
+      if (!evaluation.ready) return;
       stopped = true;
       consumedPointRef.current = point;
       if (timer !== null) window.clearInterval(timer);
@@ -132,7 +142,7 @@ export function LearningStage({
           role="status"
           aria-label="点选取景框"
         >
-          <span>{identifying ? '正在识别这个区域' : focusMoving ? '物品移动了，重新稳住' : '稳住物品，约 1 秒自动识别'}</span>
+          <span>{identifying ? '正在识别这个区域' : focusMoving ? '物品在动，再稳一点' : '稳住物品，约半秒自动识别'}</span>
           {!identifying && <b aria-hidden="true"><i style={{ width: `${focusProgress * 100}%` }} /></b>}
         </div>
       )}
@@ -152,7 +162,7 @@ export function LearningStage({
       )}
       <div className="stage-guide">
         {liveActive && voiceOnly ? <CameraOff size={18} /> : <Hand size={18} />}
-        <span>{liveActive ? (voiceOnly ? '纯语音模式：只用麦克风，不启用摄像头' : '点一下物品，稳住约 1 秒自动识别') : '小手指一指，新单词就出现啦'}</span>
+        <span>{liveActive ? (voiceOnly ? '纯语音模式：只用麦克风，不启用摄像头' : '点一下物品，稳住约半秒自动识别') : '小手指一指，新单词就出现啦'}</span>
       </div>
     </div>
   );

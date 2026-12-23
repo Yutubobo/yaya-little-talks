@@ -197,6 +197,7 @@ export interface AppConfig {
   visionModel: string;
   ttsModel: string;
   guideMode?: 'js' | 'python' | 'remote';
+  liveMode?: 'chat' | 'cards';
 }
 
 export interface Point {

@@ -1,7 +1,44 @@
 import type { BoundingBox, Point } from './types';
 
-export const FOCUS_STABLE_MS = 1_000;
-export const FOCUS_SAMPLE_MS = 140;
+// 快速自动锁定（ADR 0044）：从 1s 连续稳定改为 ~0.7s 窗口 + 容忍轻微闪动。
+export const FOCUS_STABLE_MS = 600;
+export const FOCUS_SAMPLE_MS = 100;
+export const FOCUS_WINDOW_MS = 900;
+export const FOCUS_MAX_UNSTABLE_IN_WINDOW = 2;
+export const FOCUS_STABLE_RATIO = 0.7;
+
+export interface FocusMotionSample {
+  at: number;
+  stable: boolean;
+}
+
+export interface FocusWindowState {
+  ready: boolean;
+  progress: number;
+  moving: boolean;
+  unstable: number;
+  stableRatio: number;
+}
+
+/**
+ * 滚动窗口判断：不是“任意一帧变化就清零重等 1 秒”，而是在最近窗口内允许少量闪动；
+ * 只要窗口跨度达到 FOCUS_STABLE_MS、稳定占比 >= 70% 且最多 2 个不稳定采样，就自动锁定。
+ */
+export function evaluateFocusWindow(samples: FocusMotionSample[], now: number): FocusWindowState {
+  const recent = samples.filter((sample) => sample.at <= now && now - sample.at <= FOCUS_WINDOW_MS);
+  const last = recent[recent.length - 1];
+  if (!last) return { ready: false, progress: 0, moving: false, unstable: 0, stableRatio: 0 };
+  const previous = recent[recent.length - 2];
+  const span = last.at - recent[0].at;
+  const unstable = recent.filter((sample) => !sample.stable).length;
+  const stableRatio = (recent.length - unstable) / recent.length;
+  const moving = !last.stable && (!previous || !previous.stable);
+  const ready = span >= FOCUS_STABLE_MS
+    && unstable <= FOCUS_MAX_UNSTABLE_IN_WINDOW
+    && stableRatio >= FOCUS_STABLE_RATIO
+    && (last.stable || Boolean(previous?.stable));
+  return { ready, progress: Math.min(1, span / FOCUS_STABLE_MS), moving, unstable, stableRatio };
+}
 
 export function cameraErrorMessage(error: unknown, options: { voiceOnly?: boolean } = {}): string {
   if (!(error instanceof DOMException)) return '摄像头或麦克风暂时没有准备好，请再试一次。';

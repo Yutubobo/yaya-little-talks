@@ -10,7 +10,7 @@ import {
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
-import { runPlanTurn, runTalkTurn, runTeachingChoiceTurn } from '../shared/tutorService.mjs';
+import { runChatTurn, runPlanTurn, runTalkTurn, runTeachingChoiceTurn } from '../shared/tutorService.mjs';
 import { builtinCourseDescriptor } from '../shared/courseAuthority.mjs';
 import {
   buildVisionRequest,
@@ -122,6 +122,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         visionModel: VISION_MODEL,
         ttsModel: TTS_MODEL,
         guideMode: guideProvider.mode,
+        liveMode: getEnv('LIVE_MODE') === 'cards' ? 'cards' : 'chat',
         configurationIssue: config.configurationIssue,
       });
     }
@@ -254,7 +255,10 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       } catch (cause) {
         return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
       }
-      const result = await runTalkTurn(input, {
+      const result = input.conversation ? await runChatTurn(input, {
+        config: talkConfig,
+        fetchImpl,
+      }) : await runTalkTurn(input, {
         config: talkConfig,
         fetchImpl,
         getGuideSearch: vectorGuideSearch,

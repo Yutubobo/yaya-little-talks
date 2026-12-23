@@ -1411,7 +1411,7 @@ export default function App() {
           zh: sentence.zh,
           isNew: sentence.isNew,
         })),
-      });
+      }, { conversationMode: config?.liveMode === 'chat' });
     } catch (error) {
       if (liveStartSeqRef.current !== startSeq) return;
       settleActiveDecision('interrupted', '实时课堂未能成功启动');
@@ -2413,7 +2413,7 @@ export default function App() {
                   </>
                 )}
               </div>
-              <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : realtime.voiceOnlyActive ? '纯语音模式：本次实时对话只用麦克风，不请求/不显示摄像头；自动抓拍与点选识物不可用。可在家长设置关闭纯语音模式后重新开始。' : '点选后只在本机检查取景框是否稳定，触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
+              <p className="control-caption"><Info size={14} />{mode === 'demo' ? '演示使用内置示例，不会打开摄像头或调用识别模型。' : realtime.voiceOnlyActive ? '纯语音模式：本次实时对话只用麦克风，不请求/不显示摄像头；自动抓拍与点选识物不可用。可在家长设置关闭纯语音模式后重新开始。' : '点选后只在本机检查取景框是否稳定（约半秒、容忍一次轻微闪动），触发时才发送一张图片识别；也可直接按“点选识物”。'}</p>
             </>
           )}
         </section>

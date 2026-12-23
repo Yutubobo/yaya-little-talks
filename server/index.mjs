@@ -20,7 +20,7 @@ import {
   validatePlanInput,
   validateTalkInput,
 } from '../shared/dialogue.mjs';
-import { runPlanTurn, runTalkTurn, runTeachingChoiceTurn } from '../shared/tutorService.mjs';
+import { runChatTurn, runPlanTurn, runTalkTurn, runTeachingChoiceTurn } from '../shared/tutorService.mjs';
 import { builtinCourseDescriptor } from '../shared/courseAuthority.mjs';
 import {
   buildVisionRequest,
@@ -195,6 +195,7 @@ app.get('/api/config', (req, res) => {
     visionModel: VISION_MODEL,
     ttsModel: TTS_MODEL,
     guideMode: guideProvider.mode,
+    liveMode: process.env.LIVE_MODE === 'cards' ? 'cards' : 'chat',
     configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
   });
 });
@@ -317,7 +318,10 @@ app.post('/api/talk', async (req, res) => {
   } catch (error) {
     return res.status(400).json({ error: error.message });
   }
-  const result = await runTalkTurn(input, {
+  const result = input.conversation ? await runChatTurn(input, {
+    config: { apiKey, workspaceId, region },
+    fetchImpl: fetch,
+  }) : await runTalkTurn(input, {
     config: { apiKey, workspaceId, region },
     fetchImpl: fetch,
     getGuideSearch: () => vectorGuideSearch(),

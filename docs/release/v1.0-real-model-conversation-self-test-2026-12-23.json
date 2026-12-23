@@ -1,0 +1,93 @@
+{
+  "at": "2026-12-23T15:12:40.540Z",
+  "mode": "real-model conversation-mode self-test (ADR 0043)",
+  "build": "index-BexLdOzV.js 760,967B",
+  "service": "http://127.0.0.1:5173 (production build, configured true, liveMode=chat)",
+  "browser": {
+    "engine": "Playwright Chromium headless",
+    "media": "fake media flags + silent fake audio capture WAV (30s silence; avoids fake-mic noise triggering model responses)",
+    "permissions": [
+      "microphone",
+      "camera"
+    ],
+    "notRealDevice": true
+  },
+  "asrInjection": {
+    "why": "Fake mic cannot reliably speak; real phone ASR already transcribed user's child speech in earlier screenshots. This test injects the ASR transcript event into the real RTCDataChannel to exercise the real text model + real realtime TTS.",
+    "events": [
+      "conversation.item.input_audio_transcription.completed transcript=apple",
+      "conversation.item.input_audio_transcription.completed transcript=banana"
+    ]
+  },
+  "result": {
+    "activeStatus": "实时对话中",
+    "msToActive": 5427,
+    "autoTalkRequestsBeforeChildSpeech": 0,
+    "turn1": {
+      "request": {
+        "conversation": true,
+        "childUtterance": "apple",
+        "state": "model"
+      },
+      "status": 200,
+      "ms": 2231,
+      "reply": {
+        "en": "Yummy apple! Eat the apple.",
+        "zh": "苹果真好吃！咬一口苹果吧。"
+      }
+    },
+    "turn2": {
+      "request": {
+        "conversation": true,
+        "childUtterance": "banana",
+        "state": "model"
+      },
+      "status": 200,
+      "ms": 3113,
+      "reply": {
+        "en": "Banana! Yummy banana.",
+        "zh": "香蕉！甜甜的香蕉，好吃吗？"
+      }
+    },
+    "assistantMessagesVisible": [
+      "Yummy apple. Eat the apple. / 苹果真好吃！咬一口苹果吧。",
+      "Banana. Yummy banana. / 香蕉！甜甜的香蕉，好吃吗？"
+    ],
+    "webrtcStats": {
+      "inboundAudioBytes": 187515,
+      "inboundAudioPackets": 264,
+      "inboundAudioEnergy": 0.4488659273726396,
+      "inboundSamplesDurationSec": 18.93
+    },
+    "consoleErrors": 0
+  },
+  "boundaries": [
+    "Fake media + synthetic ASR transcript event; not real microphone/ASR or real phone/tablet acceptance.",
+    "Real phone ASR of child speech was observed earlier via screenshot (宝贝 transcribed messages); real phone audible answer was reported by user ('有声音了') before conversation-mode change.",
+    "This run used the new default LIVE_MODE=chat: no auto sentence-card reading; each child utterance triggers a freeform qwen4-max reply read by realtime TTS.",
+    "Real phone must refresh to load the new bundle; real-device chat audition is still pending user confirmation.",
+    "An earlier run with default fake mic captured noise and produced an unintended unsolicited realtime phrase and a fallback turn; not used as evidence. Silent fake mic avoids that."
+  ],
+  "postCreateResponseFalseCheck": {
+    "at": "2026-12-23T15:24:24.737Z",
+    "change": "session.update.turn_detection.create_response=false; all speech only via App speakText pending response.create",
+    "silentPlusInjected": {
+      "active": true,
+      "talk": {
+        "conversation": true,
+        "childUtterance": "apple"
+      },
+      "reply": {
+        "en": "Apple! Yummy apple.",
+        "zh": "苹果！甜甜的苹果，你想吃吗？"
+      },
+      "consoleErrors": []
+    },
+    "defaultNoiseNoInjection12s": {
+      "active": true,
+      "talks": 0,
+      "assistantReply": false,
+      "consoleErrors": []
+    }
+  }
+}

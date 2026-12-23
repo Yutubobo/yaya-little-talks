@@ -118,6 +118,44 @@ test('talk falls back to the plan for malformed model JSON', async () => {
   assert.deepEqual(await response.json(), { en: 'Hello there.', zh: '你好。', state: 'next' });
 });
 
+test('conversation talk returns a freeform short reply instead of forcing a plan sentence', async () => {
+  const handler = createHandler(getEnv, async (url, options) => {
+    const payload = JSON.parse(options.body);
+    assert.equal(String(url).includes('llm-dialogue-test.cn-beijing.maas.aliyuncs.com'), true);
+    assert.equal(payload.model, 'qwen4-max');
+    assert.match(payload.messages[0].content, /不要机械背诵今日句卡/);
+    assert.ok(payload.messages[0].content.includes('Hello there.'));
+    const input = JSON.parse(payload.messages[1].content);
+    assert.equal(input.childUtterance, 'apple');
+    return modelResponse({ en: 'That is an apple!', zh: '那是苹果！' });
+  });
+  const response = await handler(post('talk', { ...talkInput, conversation: true, childUtterance: 'apple' }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { en: 'That is an apple!', zh: '那是苹果！', state: 'model' });
+});
+
+test('conversation talk falls back to an open invitation when the model output is invalid', async () => {
+  const handler = createHandler(getEnv, async () => modelResponse('not json at all'));
+  const response = await handler(post('talk', { ...talkInput, conversation: true, childUtterance: 'mystery' }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' });
+});
+
+test('conversation talk rejects overlong or overly complex replies before truncation', async () => {
+  const cases = [
+    { en: 'a'.repeat(200), zh: '苹果' },
+    { en: 'Apple.', zh: '苹'.repeat(150) },
+    { en: 'One. Two. Three.', zh: '好。' },
+    { en: 'This sentence definitely has way more than nine words here.', zh: '太长。' },
+  ];
+  for (const reply of cases) {
+    const handler = createHandler(getEnv, async () => modelResponse(reply));
+    const response = await handler(post('talk', { ...talkInput, conversation: true, childUtterance: 'apple' }));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' });
+  }
+});
+
 test('talk falls back to the next plan sentence after an upstream error', async () => {
   const handler = createHandler(getEnv, async () => Response.json({ message: 'upstream failed' }, { status: 500 }));
   const response = await handler(post('talk', {

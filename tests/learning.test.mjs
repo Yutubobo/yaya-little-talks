@@ -18,7 +18,7 @@ import {
   startLearningSession,
 } from '../src/lib/learning.ts';
 import { findObjectKnowledge, objectKnowledgeResult } from '../src/lib/objectLibrary.ts';
-import { isStableFocusSample, pointFocusBox } from '../src/lib/media.ts';
+import { evaluateFocusWindow, isStableFocusSample, pointFocusBox } from '../src/lib/media.ts';
 
 const apple = {
   status: 'ok', english: 'apple', chinese: '苹果',
@@ -70,6 +70,20 @@ test('point focus boxes stay in frame and stability rejects moving pixels', () =
   assert.equal(isStableFocusSample(previous, stable), true);
   assert.equal(isStableFocusSample(previous, moving), false);
   assert.equal(isStableFocusSample(previous, new Uint8ClampedArray(4)), false);
+});
+
+test('focus window tolerates a brief flicker and locks faster than one full second', () => {
+  const stable = (at) => ({ at, stable: true });
+  const moving = (at) => ({ at, stable: false });
+  const stableWindow = [stable(100), stable(200), stable(300), stable(400), stable(500), stable(600), stable(700)];
+  assert.equal(evaluateFocusWindow(stableWindow, 600).ready, false, '需要窗口跨度达到稳定阈值');
+  assert.equal(evaluateFocusWindow(stableWindow, 700).ready, true);
+  const oneFlicker = [stable(100), stable(200), moving(300), stable(400), stable(500), stable(600), stable(700)];
+  assert.equal(evaluateFocusWindow(oneFlicker, 700).ready, true, '单次轻微闪动不应清零重等一秒');
+  assert.equal(evaluateFocusWindow(oneFlicker, 700).unstable, 1);
+  const shaky = [moving(100), stable(200), moving(300), moving(400), stable(500), moving(600), moving(700)];
+  assert.equal(evaluateFocusWindow(shaky, 700).ready, false);
+  assert.equal(evaluateFocusWindow([], 100).ready, false);
 });
 
 test('object aliases find trusted teaching material without inventing unknown objects', () => {

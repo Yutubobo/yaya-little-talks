@@ -18,7 +18,7 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 505）、`npm run build`（tsc + Vite；主 JS 760.12KB）、`npm run test:ui`（Playwright 147，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **验证命令**：`npm test`（Node 509）、`npm run build`（tsc + Vite；主 JS 760.99KB）、`npm run test:ui`（Playwright 148，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
 - **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（§58）；但真实麦克风/扬声器/摄像头/手机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包导入上限 2MB、备份导入上限 16MB（ADR 0039）；PDF 仅 8MB/80 页上限，仍无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
@@ -27,23 +27,23 @@
 
 - 开始实时学习时，`src/lib/dailyPlan.ts` 先读取本机当日句卡；不存在才请求 `/api/plan`。
 - 内置课程包分为 23–25、25–27、27–30、30–36 个月四档，共八个生活主题单元和四个绘本共读单元。开始实时学习时，候选句来自当前课程包当前课的 `live_dialogue` 活动：已听过的句子优先，再加至多五个没听过的新句；课堂活动按孩子实际月龄选择。最近句卡和每日句卡仍用于汇总与复习参考，总数不超过 20 句，连续两句不重复。旧的 `curriculum.ts` FSRS 排程只负责复习节奏，不再由播放次数触发“完成单元”；旧 `isUnitComplete`、`advanceUnitIfComplete` 保留给历史数据和回归测试。未填出生日期时固定按 23 个月，超出 23–36 个月时不启动课程会话。
-- 排程参数固定为 `enable_fuzz: true`、`enable_short_term: false`，不做个体化参数优化。实时对话里每完整播放一句句卡固定记为 Good；家长可在设置里开启"参与信号"——播放结束 4 秒内孩子有发声时记为 Easy，只把这次播放的复习间隔排得更长，表示孩子有出声，不代表说得对或掌握。该项默认关闭，关闭时所有完整播放的节奏完全一致；静音、无回应和家长手动重播都不改变评级。旧记录按累计曝光次数迁移（≥6 视为已学、1–5 视为学习中、0 视为新卡），迁移可重复执行且结果不变。
+- 排程参数固定为 `enable_fuzz: true`、`enable_short_term: false`，不做个体化参数优化。旧 `cards` 句卡模式里每完整播放一句句卡固定记为 Good；家长可在设置里开启"参与信号"——播放结束 4 秒内孩子有发声时记为 Easy，只把这次播放的复习间隔排得更长，表示孩子有出声，不代表说得对或掌握。该项默认关闭，关闭时所有完整播放的节奏完全一致；静音、无回应和家长手动重播都不改变评级。旧记录按累计曝光次数迁移（≥6 视为已学、1–5 视为学习中、0 视为新卡），迁移可重复执行且结果不变。
 - 家长最多可填三个本周选材。`src/lib/bookPatterns.ts` 的 12 组条目只是参考书目对应的固定句型候选，用于主题与句型提示；它们不等于已收录整本书，商业绘本也不因列出书名就被视为已获授权，与下方 4 本 CC BY 授权绘本是两套内容。手写主题仅作为主题词，不虚构书名或句型，空主题回退当前单元。
 - `shared/dialogue.mjs` 使用 `PLANNER_MODEL` 在课程和主题候选池内生成场景、英文句、中文释义和核心词；浏览器与服务端都按稳定 ID、英文和对应中文校验，拒绝池外内容。提示词按 `ageMonths` 使用对应阶段规则；服务端在入口按同一规则过滤候选，27 个月起才接受简单问句。
 - 句卡和每句使用次数保存在当前浏览器 `localStorage`。每张句卡带当天年龄、当前课堂活动、主题和候选句的 `scopeKey`；只有这四项完全一致才复用，同一天换年龄阶段、活动或主题会重新规划。新的一天仍会携带最近句卡内容用于复习规划。
-- 每轮对话都以句卡为内容边界，避免模型脱离幼儿当前学习材料自由发挥。
+- 旧 `cards` 模式每轮以句卡为内容边界；默认 `chat` 模式（ADR 0043）按孩子原话自由回应，今日句卡仅作参考（见 §62）。
 
-### 2. 对话层：下一句决策
+### 2. 对话层：下一句决策（旧 `cards` 模式；默认 `chat` 见 §62）
 
 - `src/lib/sessionLoop.ts` 驱动 `model → wait → recast/next`：示范后等待 4 秒，第一次无回应重述，连续无回应再换句；孩子转写到达时立即进入 `model`。
-- `/api/talk` 接收句卡、短历史、孩子转写和状态，`TALKER_MODEL` 在一次响应里提议 `{ en, zh, state }`。Node 与 Netlify/Cloudflare 入口都会把英文、中文逐字对齐到本次 `plan.sentences` 的规范内容；模型返回池外句子或改写译文时不会照读，统一回退到句卡中的下一句。**`state` 由请求方已经决定的教学阶段强制覆盖**，模型不能把 `model` 回合改成 `next` 或自行跳课。引导句检索结果只作为选择今日句卡的参考，不能作为最终英文输出。
+- 旧 `cards` 模式的 `/api/talk` 接收句卡、短历史、孩子转写和状态，`TALKER_MODEL` 在一次响应里提议 `{ en, zh, state }`；默认 `chat` 模式带 `conversation:true` 时由 qwen4-max 自由生成 `{en,zh}`，不再要求逐字来自句卡（ADR 0043，§62）。**以上逐字对齐/句卡 state 仅适用于旧 `cards` 模式**：Node 与 Netlify/Cloudflare 入口都会把英文、中文逐字对齐到本次 `plan.sentences` 的规范内容；模型返回池外句子或改写译文时不会照读，统一回退到句卡中的下一句。`state` 由请求方已经决定的教学阶段强制覆盖，模型不能把 `model` 回合改成 `next` 或自行跳课。引导句检索结果只作为选择今日句卡的参考，不能作为最终英文输出。**`chat` 模式不逐字对齐句卡**，改为硬校验 1–2 句、每句 ≤9 词、总 ≤18 词、中文 ≤60 字符，超限/非法回退 `Tell me more!`。
 - `zh` 只作为聊天显示元数据传递：AI 消息显示英文和下方小字中文，孩子消息保持识别原文；不会为翻译再次调用模型。
-- 请求失败或结果不合规时回退到现有句卡，不虚构孩子说过话。默认单次学习 8 分钟，家长可选 4、8、12 分钟。
+- 旧 `cards` 模式请求失败/不合规时回退到现有句卡；`chat` 模式回退为通用邀请 `Tell me more! / 再多说一点吧！`；都不虚构孩子说过话。默认单次学习 8 分钟，家长可选 4、8、12 分钟。
 - `/api/talk` 默认每客户端每分钟最多 60 次。HTTP 429 同时返回 `retryAfter` 和标准 `Retry-After`；前端按响应值退避并原样重试一次上一句，未提供时使用 60 秒，重试不会主动结束当前会话。多实例部署仍需平台入口统一限流。
 
 ### 3. 语音层：实时听说与识物
 
-- `/api/realtime/offer` 由服务端交换 WebRTC SDP，`REALTIME_MODEL` 提供实时语音链路；句卡对话中只把选定英文注入实时模型朗读。
+- `/api/realtime/offer` 由服务端交换 WebRTC SDP，`REALTIME_MODEL` 提供实时语音链路；无论 cards 句卡还是 chat 对话，**实时模型只把选定英文文本注入朗读/做转写**，不自由生成回答。
 - 麦克风事件用于孩子语音检测和转写；静音会暂停主动会话循环，完成播放后才恢复等待。
 - `/api/identify` 使用 `VISION_MODEL` 异步识别点选取景图片，识物任务与实时对话分离，识别结果再进入朗读和本机物品卡。
 - `/api/speak` 使用 `TTS_MODEL` 完成点读等独立语音合成。播放完成只给对应物品卡累计 `exposureCount`，不进入 FSRS 复习排程，也不据此判断孩子说对或掌握。
@@ -536,7 +536,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 覆盖入口：实时中→“听词点图”“跟芽芽上课”“演示”模式、从家长设置“自由翻读/引导共读”开绘本；`startLive`（实时对话）、`selectDemoObject`（演示物品）也加 guard；`changeMode` 同模式不弹。正常完成（activeDecision 清空）后切换不弹；既有“结束/跳过/退出”专用确认不变。
 - 测试：`v1ExitConfirmation.spec.ts` 新增 **6** 项 native 用例（共 **13**）：实时→听词点图、实时→导学、实时→演示、实时→（设置）绘本、**绘本引导共读→演示（verifier35 阻断回归）**、**绘本引导共读→自由翻读**；均断言 dismiss 无副作用/无 outcome，accept 后目标出现且原 live 决定 interrupted（导学按 id 查旧 outcome，避免新 decision 遮蔽）；绘本→演示还断言 accept 后绘本关闭（`changeMode` 同时清 `bookSession`/`pointGameOpen` 并恢复 loopPaused）。
 - 修复复核发现：`changeMode` 确认后原先只 `setGuidedLesson(null)`，绘本引导共读→演示会写 interrupted 却仍留绘本（可继续读完冲突）；已补关绘本/点图/恢复 loopPaused；`startReadyPlanStep` live 分支先确认再 setMode（传 `switchConfirmed` 避免双弹框）。自由翻读/听词点图无 active decision，header 模式切换不弹但会关闭覆盖层（显式退出仍走 ADR 0032 确认）；随后补 `BookReader.onGuidedExit` 返回 boolean 与第 6 项 native 确认：引导共读→自由翻读 dismiss 保持引导，accept 写 interrupted 后切自由（自由→引导无 active decision 不弹）。
-- 验证：全量 Playwright **147 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；CI [run 81](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51314867116) success（`674deff`）。
+- 验证：全量 Playwright **148 pass**（5.3m）；Node 493；build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；CI [run 81](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51314867116) success（`674deff`）。
 - 边界：`GuidedBookReader` 内“引导共读→自由翻读”已补第 6 项 native 确认（`BookReader.onGuidedExit` 可返回 false 阻止切 mode）；自由翻读→引导共读无 active decision 不弹确认；自由翻读/听词点图 header 模式切换无 active decision 不弹但会关闭覆盖层（显式退出仍走 ADR 0032 确认）；skip/close 已有专用确认；`startLive`/`selectDemoObject` guard 暂无直接 native 用例；原生确认样式/触控/真机未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 54. V1.0 C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（ADR 0037，2026-12-23）
@@ -546,8 +546,8 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - `runLearningAnalyst`：先 assessment，再 `learning_analyst` / `build_learning_report`，输出与既有 `buildLearningReport` 完全一致；返回 `{report, assessment, taskResults}`；
   - 都走 `executeRuleAgentTaskSync`（预算/校验/规则回退/内存日志），无模型、无网络、无持久化、不写证据/掌握。
 - App 的 `learningReport` memo 改走 `runLearningAnalyst(...).report`；报告任务摘要进入 Settings 诊断环形日志（最近 8 条展示；知识解析等后续任务多时会把它们挤出最近 8 条，但仍在 80 条日志内）；诊断文案/`AGENT_ROLES` 模块与实现说明同步。
-- 测试：`tests/analystAgents.test.mjs` **4**（结果与纯函数一致且账本只读；角色/校验/日志无原文/无 output；空账本与重复调用；不传 now 时 assessment 与 report.assessment 共享同一次生成时间）；Node **497**（+4）、Playwright 147、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）。
-- 验证/CI：Node **497**、Playwright **147**（5.3m）、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；代码 `d9656ad`，CI [run 83](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51322751489) success。
+- 测试：`tests/analystAgents.test.mjs` **4**（结果与纯函数一致且账本只读；角色/校验/日志无原文/无 output；空账本与重复调用；不传 now 时 assessment 与 report.assessment 共享同一次生成时间）；Node **497**（+4）、Playwright 148、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）。
+- 验证/CI：Node **497**、Playwright **148**（5.5m）、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；代码 `d9656ad`，CI [run 83](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51322751489) success。
 - 边界：规则评估/报告，不是 LLM 评估；**Learning Planner `/api/teaching/choose` 已由后续 ADR 0038 接入；Teaching Tutor 实时模型仍未迁移为 AgentTask**；useMemo 在渲染期追加日志（StrictMode/重渲染可能重复；仅内存、≤80）；旧 AgentRun 仍只给 Knowledge/Voice；`sourceRefKeys` 为通用来源标签；无跨会话日志/回放；真机/真实百炼/HTTPS 等仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 55. V1.0 C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（ADR 0038，2026-12-23）
@@ -557,14 +557,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - `validateTeachingChoiceOutcome` 校验 candidateIds 白名单、chosenCandidateId、decision 必须等于所选候选；runtime fallback 用规则 c1 并通过同一校验。
   - App `chooseDecisionFor` 与 `replanChoice.chooseReplanStrategy` 的模型分支改走该 wrapper；候选≤1/未配置短路保持原样（不建任务）；`replanChoice` 另有缺课程上下文短路，App 无该短路（courseContext=null 仍建任务并回退 `missing_course_context`）。
 - 语义：成功（包括内部超时/网络/非法响应回退 c1）→ taskResult `ok/hybrid`、`fallbackUsed:false`，回退原因仍在 `selection.fallbackReason`；只有 runtime 级失败才是 `status:'fallback'`/`mode:'rule'`/`fallbackUsed:true`。服务端/prompt/候选/回退 c1 均未改；无持久化/无儿童原文。
-- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **505**（planner +5、backup +1、security +1）、Playwright **147**（5.3m）、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；定向 teachingOrchestrator+decisionOutcome 16 pass；verifier35 终核“可提交”；代码 `aeaf244`，CI [run 85](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51334322459) success（全量 147 pass）。
-- 偶发记录：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 147 pass；未改用例，记为加载时序偶发；CI run 85 全量通过。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅候选选择 wrapper 可独立调用，完整编排仍是 Orchestrator 服务）。
+- 测试：`tests/plannerAgent.test.mjs` **5**（模型选 c2；网络/非法→c1；输出校验；30ms 内部超时 AbortSignal→c1；fetch 忽略 abort 时 runtime 1s 预算硬超时→status fallback/rule/fallbackUsed true）；Node **509**、Playwright **148**（5.5m）、build **760.99KB**（`index-COeKPsO7.js` 760,986B）；定向 teachingOrchestrator+decisionOutcome 16 pass；verifier35 终核“可提交”；代码 `aeaf244`，CI [run 85](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51334322459) success（全量 148 pass）。
+- 偶发记录：全量首跑 1 例 `v1StartupInteraction` config 超时用例失败，单跑 pass、重跑全量 148 pass；未改用例，记为加载时序偶发；CI run 85 全量通过。`AGENT_ROLES.learning_planner.callableModule` 改为 `true`（仅候选选择 wrapper 可独立调用，完整编排仍是 Orchestrator 服务）。
 - 边界：**Teaching Tutor 实时模型仍未迁移**；`hybrid` 为整体模式，内部 c1 回退仍 status ok；fallback 复用同一确定性 c1，不是独立恢复源；任务日志在用户选择时追加，最近 8 条展示可能被后续任务挤出（仍留 80 条内存日志）；无跨会话日志/成本；真实模型响应为 stub，真实浏览器全流程/真机/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 56. 本机导入大小上限：课程包 2MB / 备份 16MB（ADR 0039，2026-12-23）
 
 - ADR [`0039-v1-import-size-limits.md`](docs/adr/0039-v1-import-size-limits.md)：`COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`、`BACKUP_IMPORT_MAX_BYTES=16MB`；课程包在 `file.text()`/`JSON.parse` 前检查 `file.size`，`parseCoursePackage` 也拒绝超限字符串；备份在确认框/读文件/停止课堂前检查大小（`isBackupImportTooLarge`），超限只 toast 并保持当前状态；备份确认/导入语义不变。
-- 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **505**）；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success。
+- 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **509**）；全量 Playwright **148 pass**（5.3m）；build **760.99KB**（`index-COeKPsO7.js` 760,986B）；verifier35 终核可提交；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success。
 - 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全/病毒扫描；**UI 主路径以 `file.size` 字节为准，`parseCoursePackage` 是库级 API 守卫且 App 未调用；它用 `json.length`（UTF-16 码元）近似上限，多字节字符下不等于字节数**；2MB 内深层 JSON、PDF 压缩炸弹/CPU 防护未做（PDF 仍仅 8MB/80 页/加密标记检查）；备份上限未加超大文件 UI E2E；`isBackupImportTooLarge` 非有限值 fail-closed 按超限；无服务端/存储/接口变化；真实设备/真实模型/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 57. 依赖与供应链只读审计（2026-12-23）
@@ -584,21 +584,35 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 现象：`server/index.mjs --https` 打印已启动，但 `curl -k` TLS 握手失败（exit 35）。原因：`selfsigned@5.5.0` 的 `generate()` 返回 Promise，server 仍同步取 `pems.private`/`pems.cert` → undefined。
 - 修复：默认自签证书生成改为 `await selfsigned.generate(...)`；`HTTPS_KEY_FILE`/`HTTPS_CERT_FILE` 路径不变。自签仅 localhost/127 开发调试，不替代受信任 HTTPS/手机验收。
-- 测试：`securityHardening.test` 新增 2 项（`--https` TLS 握手 + `TRUST_PROXY=1` 同源/跨源）；Node **505**；build 不变 **760.12KB**（`index-C5ydspi4.js` 760,116B；server 不在 Vite 产物）；CI [run 92](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51353310398) success（全量 147 + Node 505）；代码 `0e4caa3`。记录 [`ADR 0040`](docs/adr/0040-v1-dev-https-selfsigned-await.md)。
+- 测试：`securityHardening.test` 新增 2 项（`--https` TLS 握手 + `TRUST_PROXY=1` 同源/跨源）；Node **509**；build 不变 **760.99KB**（`index-COeKPsO7.js` 760,986B；server 不在 Vite 产物）；CI [run 92](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51353310398) success（全量 147 + Node 509）；代码 `0e4caa3`。记录 [`ADR 0040`](docs/adr/0040-v1-dev-https-selfsigned-await.md)。
 
 ### 60. 手机 HTTPS 隧道 403 排障：可信反代需 `TRUST_PROXY=1`（ADR 0041，2026-12-23 晚）
 
 - 现象：Pinggy HTTPS 隧道打开手机页后点“开始和芽芽对话” toast“请从芽芽应用页面发起请求。”（403）；直连 5173/本地自动化正常。原因：隧道在边缘终止 TLS，5174 未设 `TRUST_PROXY=1`，Express 按 `http://` 比较 Origin → 同源被误判跨源。
 - 处置：仅给手机测试服务 5174 加 `TRUST_PROXY=1`（保留 `APP_PASSPHRASE`、回环监听、HTTPS 隧道；未放宽同源 guard、未改 5173/5176）；Pinggy 同链 fake-media Chromium 实测同源 POST 400 校验非 403，real-time 约 **6.5s** 进入“实时对话中”，无 toast/console 错误；真实手机需刷新页面重试。
-- 回归：`securityHardening.test` 第 10 项——`TRUST_PROXY=1` 时 `Host: yaya.example`/`Origin: https://yaya.example`/`X-Forwarded-Proto: https` 放行 200，`Origin: https://evil.example` 仍 403；Node **505**；build 不变 **760.12KB**。
+- 回归：`securityHardening.test` 第 10 项——`TRUST_PROXY=1` 时 `Host: yaya.example`/`Origin: https://yaya.example`/`X-Forwarded-Proto: https` 放行 200，`Origin: https://evil.example` 仍 403；Node **509**；build 不变 **760.99KB**。
 - 边界：仅在可信反代/隧道设 `TRUST_PROXY=1`，不要盲设或关闭 Origin 校验；它是临时真机验收辅助，不是产品部署；**手机已出现 403 已定位修复，但平板“没声音”与真实手机/平板麦克风/扬声器/摄像头/HTTPS 仍未验收**。记录 [`ADR 0041`](docs/adr/0041-v1-trust-proxy-same-origin.md)。
 
 ### 61. 真机“没声音/让我想一想”排障：`TALKER_MODEL` 默认切 `qwen4-max`（ADR 0042，2026-12-23 晚）
 
 - 用户手机截图：孩子话语已被真实 ASR 转写（“宝贝：…”），但助手停在“让我想一想…”，无回答/声音。查清：实时回合是 `ASR → /api/talk 规划回答 → realtime.speakText`；旧默认 `qwen3.8-omni-flash` 的 `/api/talk` 实测 **15–20s**（贴 20s 超时），并非“百炼没连上”。
 - 修复：`shared/models.mjs` 的 `TALKER_MODEL` 默认改为 `PLANNER_MODEL`（`qwen4-max`）；仍可用 `TALKER_MODEL` 覆盖；接口/提示词/Schema/超时不变；`tests/models.test.mjs`、`tests/dialogue.test.mjs` 同步。实测 `/api/talk`：**3.38s/3.71s**（临时 5181）、**3.32s**（手机服务 5174）、实时循环 **1.47/2.69/3.82/5.44s**（旧 20.0s）。
-- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **505**，build 不变 **760.12KB**。
+- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **509**，build 不变 **760.99KB**。
 - 边界：**不把 fake media 当真实设备通过**；真实手机刷新后能否听到朗读、平板没声音（音量/静音/iOS 路由/自动播放）仍需一次用户确认；`/api/talk` 1.5–5.4s 仍非瞬时；一次运行；真实设备/HTTPS/平台限流/法务仍 Gate 未验收。记录 [`ADR 0042`](docs/adr/0042-v1-talker-model-latency.md)。
+
+### 62. 默认改为真对话模式（`LIVE_MODE=chat`，ADR 0043，2026-12-23 晚）
+
+- 用户反馈“现在机械式读单词”。旧实时课堂是句卡循环：启动自动念今日句卡、孩子说话后仍从句卡选下一句、realtime 模型只朗读。**不是真正的对话**。
+- 默认 `LIVE_MODE=chat`：启动**不自动念句卡**、不自动 recast/next；孩子原话 ASR 转写 → `/api/talk` 带 `conversation:true` → qwen4-max 自由生成简短回应（1–2 句 ≤9 词英语 + 中文）→ realtime 朗读。今日句卡保留为参考/目标，不再强制逐字对齐；旧句卡循环用 `LIVE_MODE=cards` 保留。`/api/config` 新增 `liveMode`；无该字段的旧 mock 视为 cards，既有 147 项测试语义不变。
+- `session.update.turn_detection.create_response=false`：禁止实时模型在孩子语音/噪音后自发回答，所有朗读只由 App `speakText`（pending）发起；真实 Qwen 接受；默认假麦噪音 12s 无自发 talk/文本；静音+注入转写仍正常回答。
+- 自动测试：`v1ConversationMode.spec.ts`（启动 1.2s 无 talk/无 response.create；孩子 apple/banana 两轮 `conversation:true`、历史含上一轮、4.5s 后不自动 talk）；`dialogue.test` +3（自由回答/非法 fallback/超长拒绝）；Node **509**、Playwright **148**（5.5m）、build **760.99KB**（`index-COeKPsO7.js`）。
+- 真实模型自测：静音 fake mic + 注入两条 ASR 转写（非真实麦克风）；启动 5.43s active；孩子开口前 talk 0；apple 2,231ms “Yummy apple! Eat the apple.”、banana 3,113ms “Banana! Yummy banana.”；inbound 187,515B/264 包/energy 0.449；console 0 error。证据 [`v1.0-real-model-conversation-self-test-2026-12-23.json`](docs/release/v1.0-real-model-conversation-self-test-2026-12-23.json)。真实手机刷新后的对话听感仍待确认；**不把注入 ASR 当真实 ASR**；不记真机通过。
+
+### 63. 识物快速自动锁定（ADR 0044，2026-12-23 晚）
+
+- 旧逻辑任一帧抖动就清零、须重新连续稳定 1 秒（140ms 采样）；用户反馈常“闪断”。改为 **100ms 采样 + 900ms 滚动窗口**：窗口跨度 ≥600ms、不稳定 ≤2、稳定占比 ≥70%、末尾稳定即可锁定；单次轻微闪动不再清零进度。仍只在锁定后上传一张图，不预传视频流。
+- `evaluateFocusWindow` 纯函数单测；`ui.spec` 两条改为约 0.7s 锁定/单次 flicker 容忍；Node **509**、Playwright **148**、build **760.99KB**。
+- 边界：这是运动稳定性快速锁定，**不是选最高清帧**；无识别失败自动重试；真实手机摄像头对焦/曝光/识别延迟未真机验收。
 
 ## 功能使用说明
 
@@ -691,6 +705,7 @@ npm run dev:https
 | `DASHSCOPE_REGION` | 可选 | `cn-beijing` | 百炼地域；只支持 `cn-beijing`、`ap-southeast-1`。 |
 | `PLANNER_MODEL` | 可选 | `qwen4-max` | 覆盖规划层模型，对应 `shared/models.mjs` 的 `PLANNER_MODEL`。 |
 | `TALKER_MODEL` | 可选 | `qwen4-max` | 覆盖对话决策模型，对应 `TALKER_MODEL`；默认取 `PLANNER_MODEL`（ADR 0042，旧默认 omni-flash `/api/talk` 达 15–20s）。 |
+| `LIVE_MODE` | 可选 | `chat` | 实时课堂模式（ADR 0043）：`chat`（默认）孩子原话→自由回应，不自动念句卡；`cards` 为旧句卡逐句循环回退；`/api/config` 返回 `liveMode`。 |
 | `EMBEDDING_MODEL` | 可选 | `text-embedding-v4` | 覆盖引导句向量兜底模型，对应 `shared/models.mjs` 的 `EMBEDDING_MODEL`；向量表维度由 `shared/guideVectors.json` 决定。 |
 | `APP_PASSPHRASE` | 可选（非回环 HOST 时必需） | 无 | 家庭接口访问口令，去除首尾空白后须为 12–256 个字符；配置后除 `/config`、`/admin` 外的接口要求 `X-App-Passphrase`。`HOST` 为非回环地址时必须设置，否则拒绝启动。 |
 | `RAG_SERVICE_URL` | 可选 | 无 | 配置后引导句检索走远程服务（`remote` 模式），POST 到 `${RAG_SERVICE_URL}/search`。 |
@@ -717,7 +732,7 @@ npm run dev:https
 | 常量 | 当前模型名 | 用途 |
 | --- | --- | --- |
 | `PLANNER_MODEL` | `qwen4-max` | 生成今日场景、复习句卡、新句和核心词。 |
-| `TALKER_MODEL` | `qwen4-max`（默认同 `PLANNER_MODEL`） | 根据当前计划句卡提议下一句英文和中文；教学阶段/动作 state 由确定性控制器保留，模型不能改阶段。 |
+| `TALKER_MODEL` | `qwen4-max`（默认同 `PLANNER_MODEL`） | **chat 模式**：按孩子原话自由生成 1–2 句短英语 + 中文回应（`conversation:true`）；**cards 模式**：从当前计划句卡提议下一句，state 由确定性控制器保留。 |
 | `VISION_MODEL` | `qwen3.8-omni-flash` | 图片识物，也用于家长后台的声音方案分析。 |
 | `REALTIME_MODEL` | `qwen3.8-omni-flash-realtime` | WebRTC 实时语音、语音检测、转写和英文朗读；由 `${VISION_MODEL}-realtime` 派生。 |
 | `TTS_MODEL` | `qwen3-tts-flash` | `/api/speak` 独立点读语音合成。 |

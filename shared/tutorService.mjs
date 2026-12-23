@@ -1,9 +1,12 @@
 import {
+  buildChatRequest,
   buildPlanRequest,
   buildTalkGuideAsync,
   buildTalkRequest,
   extractDialogueContent,
+  fallbackChat,
   fallbackTalk,
+  normalizeChatReply,
   normalizePlan,
   normalizeTalk,
 } from './dialogue.mjs';
@@ -78,6 +81,25 @@ export async function runTalkTurn(input, options) {
     return { status: 200, body: normalizeTalk(extractDialogueContent(data), prepared) };
   } catch {
     return { status: 200, body: fallbackTalk(prepared.plan, prepared.history) };
+  }
+}
+
+// 对话模式（ADR 0043）：根据孩子原话自由生成简短回应，不再要求 en/zh 必须来自今日句卡。
+// 实时模型仍只负责朗读；本函数只生成文本，超时/异常回退为不机械的通用邀请，不虚构孩子说过的话。
+export async function runChatTurn(input, options) {
+  const { config, fetchImpl } = options;
+  try {
+    const response = await fetchImpl(chatUrl(config), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(buildChatRequest(input)),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!response.ok) throw new Error('chat upstream failed');
+    const data = await response.json();
+    return { status: 200, body: normalizeChatReply(extractDialogueContent(data)) };
+  } catch {
+    return { status: 200, body: fallbackChat() };
   }
 }
 

@@ -163,7 +163,17 @@ export function validateTalkInput(body) {
   const objectLabel = shortText(body?.objectLabel, 60);
   if (/[\u0000-\u001f]/.test(objectLabel)) throw new Error('物体标签不正确。');
   const scaffold = body?.scaffold === undefined || body?.scaffold === null ? null : normalizeScaffoldInput(body.scaffold);
-  return { plan, history, childUtterance, state, objectLabel, ageMonths, scaffold, ...(courseContext ? { courseContext } : {}) };
+  return {
+    plan,
+    history,
+    childUtterance,
+    state,
+    objectLabel,
+    ageMonths,
+    scaffold,
+    ...(courseContext ? { courseContext } : {}),
+    ...(body?.conversation === true ? { conversation: true } : {}),
+  };
 }
 
 // 候选由服务端自己检索，不接受前端传来的候选文本。
@@ -239,4 +249,53 @@ export function fallbackTalk(plan, history = []) {
     : -1;
   const sentence = plan.sentences[(currentIndex + 1) % plan.sentences.length];
   return { en: sentence.en, zh: sentence.zh, state: 'next' };
+}
+
+// ---- 对话模式（LIVE_MODE=chat，ADR 0043）----
+// 与 buildTalkRequest 的“只能从句卡里选一句”不同：这里根据孩子刚说的内容生成自然回应；
+// 今日句卡只作为主题/词汇参考，不再逐句自动朗读。实时模型仍只负责转写和朗读，不直接自由生成。
+export function buildChatRequest(input) {
+  const ageMonths = input.ageMonths ?? AGE_MONTHS;
+  const policy = teachingPolicyForAge(ageMonths);
+  const targets = (input.plan?.sentences || []).slice(0, 5)
+    .map((sentence) => `${sentence.en}（${sentence.zh}）`).join('；');
+  const history = (input.history || []).slice(-8);
+  return {
+    model: TALKER_MODEL,
+    messages: [
+      {
+        role: 'system',
+        content: `你是“芽芽”，一个面向 23–36 个月幼儿的温柔、简短的中英双语聊天伙伴。孩子刚说了一句话（可能是中文、英语或含糊的语音转写），请直接回应孩子这句话的意思，像自然聊天一样继续对话，不要机械背诵今日句卡、不要逐条播报单词表、不要复述孩子没说过的话。${agePromptRulesForAge(ageMonths)}\n回复要求：en 是 1–2 句非常短的英语，每句不超过 9 个英文单词，尽量用孩子听得懂的日常词；zh 是自然简短的中文回应/解释（不超过 60 个汉字）。英语为主，中文帮助理解。可以温柔地邀请孩子再说一次、指一指周围物品，或问一个简单问题；不要一次问很多问题。不要说“今日句卡”“状态机”“系统提示”等内部词；不要承诺做物理动作；不要输出危险、成人或医疗建议；不要编造孩子未说过的内容。今日主题：${input.plan?.scenario || '日常'}'；今日句卡仅作参考，可自然融入，不必使用：${targets || '（无）'}。孩子月龄：${ageMonths} 个月。只输出 JSON：{"en":"...","zh":"..."}。`,
+      },
+      { role: 'user', content: JSON.stringify({ childUtterance: input.childUtterance || '', history, objectLabel: input.objectLabel || '' }) },
+    ],
+    modalities: ['text'],
+    response_format: { type: 'json_object' },
+    temperature: 0.5,
+    max_tokens: 220,
+  };
+}
+
+export function normalizeChatReply(content) {
+  const value = parseJson(content, '对话模型返回格式异常。');
+  // 先对原始字符串做硬校验，不能用 shortText 截断后再判断长度（否则超长会被静默接受）。
+  const en = typeof value?.en === 'string' ? value.en.trim() : '';
+  const zh = typeof value?.zh === 'string' ? value.zh.trim() : '';
+  if (!en || en.length > 160 || /[\r\n]/.test(en) || !/^[A-Za-z0-9][A-Za-z0-9'’ ,.!?-]*$/.test(en)) {
+    throw new Error('对话模型没有返回合规的英文回应。');
+  }
+  const words = en.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || [];
+  if (words.length < 1 || words.length > 18) throw new Error('对话模型返回的英文回应太长或为空。');
+  const sentences = Array.from(en.matchAll(/[^.!?]+[.!?]*/g), (match) => match[0].trim()).filter(Boolean);
+  if (sentences.length < 1 || sentences.length > 2) throw new Error('对话模型返回的英文回应句数不合规。');
+  for (const sentence of sentences) {
+    const sentenceWords = sentence.match(/[A-Za-z]+(?:['’][A-Za-z]+)?/g) || [];
+    if (sentenceWords.length < 1 || sentenceWords.length > 9) throw new Error('对话模型返回的英文回应单句过长。');
+  }
+  if (!zh || zh.length > 60 || /[\u0000-\u001f]/.test(zh)) throw new Error('对话模型没有返回合规的中文回应。');
+  return { en, zh, state: 'model' };
+}
+
+export function fallbackChat() {
+  return { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' };
 }

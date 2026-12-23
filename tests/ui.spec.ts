@@ -278,15 +278,15 @@ test('manual identification falls back to the short base answer when the server 
   await completeResponse(page, 'no-guide-apple-teaching', ['这是苹果，apple。']);
 });
 
-test('a point focus waits for one stable second and identifies only once', async ({ page }) => {
+test('a point focus auto-locks under a second and identifies only once', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-04T08:00:00.000Z') });
   const { identifyRequests } = await installRealtimeHarness(page);
   await startRealtime(page);
   await page.locator('.learning-stage').click({ position: { x: 180, y: 160 } });
   await expect(page.getByRole('status', { name: '点选取景框' })).toBeVisible();
-  await page.clock.runFor(900);
+  await page.clock.runFor(600);
   expect(identifyRequests).toHaveLength(0);
-  await page.clock.runFor(350);
+  await page.clock.runFor(200);
   await expect.poll(() => identifyRequests.length).toBe(1);
   expect(identifyRequests[0]).toMatchObject({ captureSeq: 1 });
   expect((identifyRequests[0] as unknown as { point?: { x: number; y: number } }).point).not.toBeNull();
@@ -297,7 +297,7 @@ test('a point focus waits for one stable second and identifies only once', async
   expect(identifyRequests).toHaveLength(1);
 });
 
-test('focus movement restarts stability and closing the camera prevents capture', async ({ page }) => {
+test('a single brief focus flicker still auto-locks quickly; closing the camera prevents capture', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-12-04T09:00:00.000Z') });
   await page.addInitScript(() => {
     const state = window as unknown as { focusPixel: number };
@@ -316,12 +316,10 @@ test('focus movement restarts stability and closing the camera prevents capture'
   const { identifyRequests } = await installRealtimeHarness(page);
   await startRealtime(page);
   await page.locator('.learning-stage').click({ position: { x: 180, y: 160 } });
-  await page.clock.runFor(500);
+  await page.clock.runFor(400);
   await page.evaluate(() => { (window as unknown as { focusPixel: number }).focusPixel = 255; });
-  await page.clock.runFor(200);
-  await page.clock.runFor(700);
-  expect(identifyRequests).toHaveLength(0);
-  await page.clock.runFor(350);
+  // 单次轻微闪动不再把“稳定 1 秒”清零；滚动窗口在约 0.7s 内锁定。
+  await page.clock.runFor(500);
   await expect.poll(() => identifyRequests.length).toBe(1);
   await expect(page.getByRole('region', { name: '当前单词 apple' })).toBeVisible();
   await completeResponse(page, 'movement-apple-teaching', ['这是苹果，apple。']);
