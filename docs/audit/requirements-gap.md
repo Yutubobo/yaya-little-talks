@@ -144,7 +144,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（2026-12-23，ADR 0037）**：新增 `analystAgents.ts`：`runAssessmentAnalyst`（assessment/build_assessment_result）与 `runLearningAnalyst`（assessment→learning_analyst/build_learning_report），`executeRuleAgentTaskSync`（预算/校验/规则回退/内存日志；无模型/无持久化/只读）；输出与 `buildAssessmentResult`/`buildLearningReport` 完全一致；App 报告 memo 改用 `.report`；设置诊断/`AGENT_ROLES` 更新为 4 个规则模块已接入；`analystAgents.test` 4（Node 503）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；报告任务日志在 useMemo 渲染期记录（可能重复；最近 8 条可能被后续任务挤出）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `d9656ad` / CI run 83 success。
 
-**E 输入边界：本机导入大小上限（2026-12-23，ADR 0039）**：课程包 2MB（`file.size` + `parseCoursePackage`）、备份 16MB（`isBackupImportTooLarge`，确认前拒绝）；超限只 toast 不改状态；`coursePackage.spec`/`.test` 断言、`backup.test` helper 新 1 项（Node 503）；全量 UI 147、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；仍非上传安全，PDF 压缩炸弹/深层 JSON 未防护；待复核/提交/CI。
+**E 输入边界：本机导入大小上限（2026-12-23，ADR 0039）**：课程包 2MB（`file.size` + `parseCoursePackage`）、备份 16MB（`isBackupImportTooLarge`，确认前拒绝）；超限只 toast 不改状态；`coursePackage.spec`/`.test` 断言、`backup.test` helper 新 1 项（Node 503）；全量 UI 147、build **760.12KB**（`index-C5ydspi4.js` 760,116B）；仍非上传安全，PDF 压缩炸弹/深层 JSON 未防护；verifier35 终核可提交；代码 `e35e7fb` / CI run 87 success。
 
 - 当前本地结果：`npm test` **503** 通过；`npm run test:ui` **147** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **760.12KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 

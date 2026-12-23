@@ -23,8 +23,8 @@ V1.0 已知限制里明确记着“课程包 JSON 无大小上限/PDF 无压缩�
 - `tests/coursePackage.test.mjs`（既有 parse 测试内断言）：`'x'.repeat(2MB+1)` → `/文件过大/`。
 - `tests/coursePackage.spec.ts`（既有导入流程测试内断言）：上传 2MB+1 文件 → toast `导入失败`/`课程包文件过大`，当前教材仍 `yaya-starter-23-36`；随后坏许可/好包流程照旧。
 - `tests/backup.test.mjs` 新增 1 项：常量 16MB；边界值不拒，`+1` 拒；`Infinity`/`NaN` 按超限 fail-closed（Node **503**，+1）。
-- 定向：`coursePackage.spec` pass；全量 Playwright **147 pass**（待回填）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；Node **503**。
-- 独立复核/提交/CI 待记。
+- 定向：`coursePackage.spec` pass；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；Node **503**。
+- 独立复核：verifier35 首轮阻断旧“无大小上限/无效备份必先结束活动”口径、非有限值语义、parse 未接 App 路径与计数；已修（`isBackupImportTooLarge` 非有限值 fail-closed；文档限定 UI file.size vs 库级 json.length 且 App 未调用；构建 hash 更新）。终核“可提交（无阻断）”；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success（全量 147 pass）。
 
 ## 边界（不夸大）
 

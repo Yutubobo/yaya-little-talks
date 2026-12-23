@@ -564,7 +564,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 56. 本机导入大小上限：课程包 2MB / 备份 16MB（ADR 0039，2026-12-23）
 
 - ADR [`0039-v1-import-size-limits.md`](docs/adr/0039-v1-import-size-limits.md)：`COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`、`BACKUP_IMPORT_MAX_BYTES=16MB`；课程包在 `file.text()`/`JSON.parse` 前检查 `file.size`，`parseCoursePackage` 也拒绝超限字符串；备份在确认框/读文件/停止课堂前检查大小（`isBackupImportTooLarge`），超限只 toast 并保持当前状态；备份确认/导入语义不变。
-- 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **503**）；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）。
+- 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **503**）；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success。
 - 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全/病毒扫描；**UI 主路径以 `file.size` 字节为准，`parseCoursePackage` 是库级 API 守卫且 App 未调用；它用 `json.length`（UTF-16 码元）近似上限，多字节字符下不等于字节数**；2MB 内深层 JSON、PDF 压缩炸弹/CPU 防护未做（PDF 仍仅 8MB/80 页/加密标记检查）；备份上限未加超大文件 UI E2E；`isBackupImportTooLarge` 非有限值 fail-closed 按超限；无服务端/存储/接口变化；真实设备/真实模型/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明
