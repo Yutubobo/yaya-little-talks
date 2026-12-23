@@ -8,6 +8,7 @@ import {
 import type { SessionRecord } from './sessions.ts';
 import { GUIDED_LESSON_STORAGE_KEY, migrateGuidedLessonProgress, type GuidedLessonProgress } from './guidedLesson.ts';
 import { COURSE_LIBRARY_STORAGE_KEY, migrateCourseLibrary, validateCoursePackage, type CourseLibrary } from './coursePackage.ts';
+import { JSON_MAX_NESTING_DEPTH, jsonDepthWithinLimit } from './jsonDepth.ts';
 import { CLASSROOM_STORAGE_KEY, migrateClassroomStore, type ClassroomStore } from './classroom.ts';
 import { EVIDENCE_STORAGE_KEY, MAX_TOTAL_EVIDENCE_EVENTS, migrateEvidenceLedger, type EvidenceLedger } from './evidence.ts';
 import { SAFETY_STORAGE_KEY, migrateSafetyLog, type SafetyLog } from './safety.ts';
@@ -631,6 +632,9 @@ function serialized(value: unknown): string {
 export function importAll(json: string | unknown, storage: StorageLike): Backup {
   let value: unknown = json;
   if (typeof json === 'string') {
+    if (!jsonDepthWithinLimit(json, JSON_MAX_NESTING_DEPTH)) {
+      throw new Error(`备份 JSON 嵌套过深（最多 ${JSON_MAX_NESTING_DEPTH} 层），导入已取消。`);
+    }
     try {
       value = JSON.parse(json) as unknown;
     } catch {

@@ -18,7 +18,7 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 509）、`npm run build`（tsc + Vite；主 JS 761.40KB）、`npm run test:ui`（Playwright 149，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **验证命令**：`npm test`（Node 511）、`npm run build`（tsc + Vite；主 JS 761.83KB）、`npm run test:ui`（Playwright 149，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
 - **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（§58）；但真实麦克风/扬声器/摄像头/手机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包导入上限 2MB、备份导入上限 16MB（ADR 0039）；PDF 仅 8MB/80 页上限，仍无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
@@ -565,7 +565,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - ADR [`0039-v1-import-size-limits.md`](docs/adr/0039-v1-import-size-limits.md)：`COURSE_PACKAGE_IMPORT_MAX_BYTES=2MB`、`BACKUP_IMPORT_MAX_BYTES=16MB`；课程包在 `file.text()`/`JSON.parse` 前检查 `file.size`，`parseCoursePackage` 也拒绝超限字符串；备份在确认框/读文件/停止课堂前检查大小（`isBackupImportTooLarge`），超限只 toast 并保持当前状态；备份确认/导入语义不变。
 - 测试：`coursePackage.spec` 既有导入流程内断言上传 2MB+1 被拒且当前教材不变；`coursePackage.test` 断言超限字符串被 `parseCoursePackage` 拒绝；`backup.test` 新增 1 项 helper 边界（Node **503**）；全量 Playwright **147 pass**（5.3m）；build **760.12KB**（`index-C5ydspi4.js` 760,116B）；verifier35 终核可提交；代码 `e35e7fb`，CI [run 87](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51341088777) success。
-- 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全/病毒扫描；**UI 主路径以 `file.size` 字节为准，`parseCoursePackage` 是库级 API 守卫且 App 未调用；它用 `json.length`（UTF-16 码元）近似上限，多字节字符下不等于字节数**；2MB 内深层 JSON、PDF 压缩炸弹/CPU 防护未做（PDF 仍仅 8MB/80 页/加密标记检查）；备份上限未加超大文件 UI E2E；`isBackupImportTooLarge` 非有限值 fail-closed 按超限；无服务端/存储/接口变化；真实设备/真实模型/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
+- 边界：`File.size` 是浏览器可绕过的本机大小边界，不是上传安全/病毒扫描；**UI 主路径以 `file.size` 字节为准；App.importCourseFile 在 `file.size` 后、`JSON.parse` 前调用 `jsonDepthWithinLimit`（64 层）；`parseCoursePackage` 是库级 API 守卫（App 不调用它；它用 `json.length` 近似 2MB 上限）**；深层 JSON 由 App 实际导入路径与库级入口共同覆盖（ADR 0045；UI 测试上传 50000 层 JSON 被拒、当前教材不变）；PDF 压缩炸弹/CPU 防护仍未做（PDF 仍仅 8MB/80 页/加密标记检查）；备份上限未加超大文件 UI E2E；`isBackupImportTooLarge` 非有限值 fail-closed 按超限；无服务端/存储/接口变化；真实设备/真实模型/HTTPS 仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ### 57. 依赖与供应链只读审计（2026-12-23）
 
@@ -597,7 +597,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 用户手机截图：孩子话语已被真实 ASR 转写（“宝贝：…”），但助手停在“让我想一想…”，无回答/声音。查清：实时回合是 `ASR → /api/talk 规划回答 → realtime.speakText`；旧默认 `qwen3.8-omni-flash` 的 `/api/talk` 实测 **15–20s**（贴 20s 超时），并非“百炼没连上”。
 - 修复：`shared/models.mjs` 的 `TALKER_MODEL` 默认改为 `PLANNER_MODEL`（`qwen4-max`）；仍可用 `TALKER_MODEL` 覆盖；接口/提示词/Schema/超时不变；`tests/models.test.mjs`、`tests/dialogue.test.mjs` 同步。实测 `/api/talk`：**3.38s/3.71s**（临时 5181）、**3.32s**（手机服务 5174）、实时循环 **1.47/2.69/3.82/5.44s**（旧 20.0s）。
-- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **509**，build 不变 **761.40KB**。
+- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **511**，build 不变 **761.83KB**。
 - 边界：**不把 fake media 当真实设备通过**；真实手机刷新后能否听到朗读、平板没声音（音量/静音/iOS 路由/自动播放）仍需一次用户确认；`/api/talk` 1.5–5.4s 仍非瞬时；一次运行；真实设备/HTTPS/平台限流/法务仍 Gate 未验收。记录 [`ADR 0042`](docs/adr/0042-v1-talker-model-latency.md)。
 
 ### 62. 默认改为真对话模式（`LIVE_MODE=chat`，ADR 0043，2026-12-23 晚）
@@ -605,15 +605,20 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - 用户反馈“现在机械式读单词”。旧实时课堂是句卡循环：启动自动念今日句卡、孩子说话后仍从句卡选下一句、realtime 模型只朗读。**不是真正的对话**。
 - 默认 `LIVE_MODE=chat`：启动**不自动念句卡**、不自动 recast/next；孩子原话 ASR 转写 → `/api/talk` 带 `conversation:true` → qwen4-max 自由生成简短回应（1–2 句 ≤9 词英语 + 中文）→ realtime 朗读。今日句卡保留为参考/目标，不再强制逐字对齐；旧句卡循环用 `LIVE_MODE=cards` 保留。`/api/config` 新增 `liveMode`；无该字段的旧 mock 视为 cards，既有 147 项测试语义不变。
 - `session.update.turn_detection.create_response=false`：禁止实时模型在孩子语音/噪音后自发回答，所有朗读只由 App `speakText`（pending）发起；真实 Qwen 接受；默认假麦噪音 12s 无自发 talk/文本；静音+注入转写仍正常回答。
-- 自动测试：`v1ConversationMode.spec.ts`（启动 1.2s 无 talk/无 response.create；孩子 apple/banana 两轮 `conversation:true`、历史含上一轮、4.5s 后不自动 talk）；`dialogue.test` +3（自由回答/非法 fallback/超长拒绝）；Node **509**、Playwright **149**（5.5m）、build **761.40KB**（`index-1iWZawu6.js`）。
+- 自动测试：`v1ConversationMode.spec.ts`（启动 1.2s 无 talk/无 response.create；孩子 apple/banana 两轮 `conversation:true`、历史含上一轮、4.5s 后不自动 talk）；`dialogue.test` +3（自由回答/非法 fallback/超长拒绝）；Node **509**、Playwright **148**（5.5m）、build **760.99KB**（`index-COeKPsO7.js`）。
 - 真实模型自测：静音 fake mic + 注入两条 ASR 转写（非真实麦克风）；启动 5.43s active；孩子开口前 talk 0；apple 2,231ms “Yummy apple! Eat the apple.”、banana 3,113ms “Banana! Yummy banana.”；inbound 187,515B/264 包/energy 0.449；console 0 error。证据 [`v1.0-real-model-conversation-self-test-2026-12-23.json`](docs/release/v1.0-real-model-conversation-self-test-2026-12-23.json)。真实手机刷新后的对话听感仍待确认；**不把注入 ASR 当真实 ASR**；不记真机通过。
 
 ### 63. 识物快速自动锁定（ADR 0044，2026-12-23 晚）
 
 - 旧逻辑任一帧抖动就清零、须重新连续稳定 1 秒（140ms 采样）；用户反馈常“闪断”。改为 **100ms 采样 + 900ms 滚动窗口**：窗口跨度 ≥600ms、不稳定 ≤2、稳定占比 ≥70%、末尾稳定即可锁定；单次轻微闪动不再清零进度。仍只在锁定后上传一张图，不预传视频流。
 - 识别失败/unclear 后**自动重试一次**（`identifying` 结束且 point 仍在 → 等 900ms 重新采样 → 约 0.7s 再次锁定并识别）；第二次仍失败不无限重试，需再点一下。成功路径不重试。
-- `evaluateFocusWindow` 纯函数单测；`ui.spec` 三条（约 0.7s 锁定、单次 flicker 容忍、unclear 自动重试一次）；Node **509**、Playwright **149**、build **761.40KB**。
+- `evaluateFocusWindow` 纯函数单测；`ui.spec` 三条（约 0.7s 锁定、单次 flicker 容忍、unclear 自动重试一次）；Node **509**、Playwright **149**、build **761.40KB**（`index-1iWZawu6.js`）。
 - 边界：这是运动稳定性快速锁定，**不是选最高清帧**；失败/unclear 自动重试一次（非无限）；真实手机摄像头对焦/曝光/识别延迟未真机验收。
+
+### 64. 深层 JSON 嵌套前置防护（ADR 0045，2026-12-23 晚）
+
+- 新增 `src/lib/jsonDepth.ts`：`JSON_MAX_NESTING_DEPTH=64`，`jsonDepthWithinLimit` 线性扫描结构括号（字符串/转义中的括号不计）；**App.importCourseFile 的 UI 课程包路径**在 `JSON.parse` 前检查（toast 嵌套过深、当前教材不变）；库级 `parseCoursePackage` 与备份 `importAll` 也在 `JSON.parse`/递归校验前拒绝（课程包返回错误、备份抛错且不写 storage）。
+- 测试：`coursePackage.test` +1（50000 层/70 层拒绝、字符串括号不误拒）；`backup.test` +1（50000 层拒绝且 storage 快照不变）；`coursePackage.spec` 现有导入流程加 50000 层 UI 上传断言（toast 嵌套过深、当前教材不变）；Node **511**；build **761.83KB**（`index-BYMVwC_U.js`）；Playwright 149 为上一轮、CI 将跑全量。**仍无 PDF 压缩炸弹/CPU 防护**（仅 8MB/80 页/128k 等）；非恶意文件红队、非上传安全边界。记录 [`ADR 0045`](docs/adr/0045-v1-deep-json-guard.md)。
 
 ## 功能使用说明
 

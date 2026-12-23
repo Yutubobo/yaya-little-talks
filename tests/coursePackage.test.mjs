@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { UNITS } from '../src/lib/curriculum.ts';
 import { createBuiltinCoursePackage } from '../src/lib/builtinCourse.ts';
 import { loadBookManifest } from '../src/lib/books.ts';
+import { jsonDepthWithinLimit } from '../src/lib/jsonDepth.ts';
 import {
   BUILTIN_COURSE_ID,
   COURSE_PACKAGE_IMPORT_MAX_BYTES,
@@ -96,6 +97,16 @@ test('许可、署名、来源、结构和资源引用都有明确校验错误',
   assert.match(installCoursePackage(emptyCourseLibrary(), occupiedId).errors.join('\n'), /内置课程 ID 已被占用/);
   assert.match(parseCoursePackage('{broken').errors[0], /不是有效的 JSON/);
   assert.match(parseCoursePackage('x'.repeat(COURSE_PACKAGE_IMPORT_MAX_BYTES + 1)).errors[0], /文件过大/);
+});
+
+test('课程包解析在递归校验前拒绝超过 64 层的深层 JSON，字符串中的括号不算嵌套', () => {
+  const deeplyNested = parseCoursePackage(`${'['.repeat(50000)}${']'.repeat(50000)}`);
+  assert.equal(deeplyNested.package, null);
+  assert.match(deeplyNested.errors.join(' '), /嵌套过深/);
+  const stringBraces = JSON.stringify({ note: '{'.repeat(200) });
+  assert.equal(jsonDepthWithinLimit(stringBraces), true);
+  const littleDeeper = parseCoursePackage(`${'['.repeat(70)}${']'.repeat(70)}`);
+  assert.match(littleDeeper.errors.join(' '), /嵌套过深/);
 });
 
 test('课程库只激活已安装课程，保存后重启仍可恢复，并回退损坏数据', () => {

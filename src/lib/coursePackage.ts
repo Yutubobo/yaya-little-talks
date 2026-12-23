@@ -1,6 +1,7 @@
 import { countEnglishWords } from './ageProfile.ts';
 import { loadBookManifest, type BookEntry } from './books.ts';
 import { POINT_GAME_POOL } from './pointGame.ts';
+import { JSON_MAX_NESTING_DEPTH, jsonDepthWithinLimit } from './jsonDepth.ts';
 
 export const COURSE_PACKAGE_FORMAT = 'yaya-course-package' as const;
 export const COURSE_PACKAGE_VERSION = 1 as const;
@@ -585,6 +586,9 @@ export function validateCoursePackage(raw: unknown, books: readonly BookEntry[] 
 export function parseCoursePackage(json: string, books: readonly BookEntry[] = loadBookManifest().books): CoursePackageValidation {
   if (json.length > COURSE_PACKAGE_IMPORT_MAX_BYTES) {
     return { package: null, errors: ['课程包文件过大：最多 2 MB。'], warnings: [] };
+  }
+  if (!jsonDepthWithinLimit(json, JSON_MAX_NESTING_DEPTH)) {
+    return { package: null, errors: [`课程包 JSON 嵌套过深（最多 ${JSON_MAX_NESTING_DEPTH} 层）。`], warnings: [] };
   }
   try {
     return validateCoursePackage(JSON.parse(json) as unknown, books);

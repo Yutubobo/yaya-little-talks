@@ -141,6 +141,7 @@ import { canRepeatLiveSentence } from './lib/liveRepeat';
 import { loadDailyPlan, recentDailyPlanSentences, type DailyPlan } from './lib/dailyPlan';
 import { appendSession, loadSessions } from './lib/sessions';
 import { BACKUP_IMPORT_MAX_BYTES, exportAll, importAll, isBackupImportTooLarge } from './lib/backup';
+import { JSON_MAX_NESTING_DEPTH, jsonDepthWithinLimit } from './lib/jsonDepth';
 import { clearAllAppStorage, clearLearningRecordStorage, deleteArchiveOutboxDatabase } from './lib/localData';
 import { VisionTaskManager } from './lib/visionTasks';
 import type { AppConfig, BoundingBox, ChatMessage, DialogueScaffoldState, Identification, IdentificationToolResult, IdentificationTrigger, LearningProfile, Point, SessionMinutes, SpeechSpeed, TutorSettings, VoiceId, VisionTaskIdentity, WordCard } from './lib/types';
@@ -1982,6 +1983,10 @@ export default function App() {
         return;
       }
       const json = await file.text();
+      if (!jsonDepthWithinLimit(json, JSON_MAX_NESTING_DEPTH)) {
+        showToast(`导入失败：课程包 JSON 嵌套过深（最多 ${JSON_MAX_NESTING_DEPTH} 层）。`);
+        return;
+      }
       let raw: unknown;
       try {
         raw = JSON.parse(json) as unknown;

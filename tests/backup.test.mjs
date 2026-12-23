@@ -20,6 +20,7 @@ import { LESSON_PLAN_HISTORY_STORAGE_KEY, appendLessonPlanRecord, emptyLessonPla
 import { LESSON_PLAN_RUN_STORAGE_KEY, applyLessonPlanOutcome, emptyLessonPlanRunStore, startLessonPlanStep } from '../src/lib/lessonPlanRun.ts';
 import { SESSION_REPLAN_USAGE_STORAGE_KEY, emptyReplanUsageStore, recordReplanUsage } from '../src/lib/sessionReplanUsage.ts';
 import { PARENT_GOAL_STORAGE_KEY } from '../src/lib/learningGoal.ts';
+import { jsonDepthWithinLimit } from '../src/lib/jsonDepth.ts';
 
 const KEYS = [
   'yaya-settings-v1',
@@ -557,4 +558,13 @@ test('V1.0 备份导入大小上限：16MB 以上拒绝，非有限值 fail-clos
   assert.equal(isBackupImportTooLarge(BACKUP_IMPORT_MAX_BYTES + 1), true);
   assert.equal(isBackupImportTooLarge(Number.POSITIVE_INFINITY), true);
   assert.equal(isBackupImportTooLarge(Number.NaN), true);
+});
+
+test('V1.0 备份导入在 JSON.parse/递归校验前拒绝超过 64 层的嵌套，且不改 storage', () => {
+  const storage = memoryStorage();
+  const before = storage.snapshot();
+  const deeplyNested = `${'['.repeat(50000)}${']'.repeat(50000)}`;
+  assert.throws(() => importAll(deeplyNested, storage), /嵌套过深/);
+  assert.deepEqual(storage.snapshot(), before);
+  assert.equal(jsonDepthWithinLimit(JSON.stringify({ note: '{'.repeat(500) })), true);
 });

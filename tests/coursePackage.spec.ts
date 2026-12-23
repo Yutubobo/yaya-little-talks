@@ -101,6 +101,14 @@ test('家长能下载模板、导入版本化课程包；错误许可被拒绝�
   await expect(page.locator('.toast')).toContainText('课程包文件过大');
   await expect(courseRegion.getByLabel('当前教材')).toHaveValue('yaya-starter-23-36');
 
+  await courseRegion.getByLabel('导入课程包文件').setInputFiles({
+    name: 'deep.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(`${'['.repeat(50000)}${']'.repeat(50000)}`),
+  });
+  await expect(page.locator('.toast')).toContainText('课程包 JSON 嵌套过深');
+  await expect(courseRegion.getByLabel('当前教材')).toHaveValue('yaya-starter-23-36');
+
   const badLicense = courseFixture();
   badLicense.license.kind = 'cc-by-4.0';
   badLicense.license.url = 'https://example.com/not-a-license';
