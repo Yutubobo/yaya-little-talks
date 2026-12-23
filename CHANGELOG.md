@@ -20,6 +20,7 @@
 - **B4 手动纯语音模式（ADR 0034）**：`TutorSettings.voiceOnlyMode`（默认 false，设置/备份持久化）；设置页新增「实时媒体模式」→「纯语音模式（不启用摄像头）」；开始实时只请求麦克风（不请求/不显示/不发送 video）、`cameraEnabled=false`、`voiceOnlyActive=true`；实时识物/自动抓拍/摄像头开关禁用或 no-op；只能开始/结束会话切换，实时中改动只下次生效；非纯语音的媒体错误提示去设置开启后重试（**不自动切换**）；纯语音错误只提示麦克风权限/设备/占用、画面引导不再提示点物品/“后置摄像头预览”aria 降级。`v1VoiceOnlyMode.spec.ts` **5** 项（audio-only 约束与无视频轨/UI/引导；刷新持久化与关闭后恢复 audio+video；3 次 talk 失败+120s 不自动抓拍；麦克风拒绝不误提摄像头；实时中切换只下次生效+stop 复位）；`realtimeHarness` 记录媒体约束并只按约束生成视频轨；`backup.test` 增 voiceOnlyMode 往返/类型拒绝。
 - **B4 摄像头失败自动降级（ADR 0035）**：默认全媒体 `getUserMedia` 抛媒体 `DOMException`（NotAllowed/Security/NotFound/Overconstrained/NotReadable）时，自动仅麦克风重试一次；成功则本次 `voiceOnlyActive=true`/`cameraEnabled=false`（同手动纯语音 UI，识物/自动抓拍禁用），toast 告知“已自动改用纯语音…”，`voiceOnlyMode` 设置保持 false（不持久化）；若仅麦克风也失败→最终麦克风专用错误文案、性能只记 1 条 error；非 DOMException/安全上下文/预览/plan/网络错误不降级。`v1VoiceOnlyMode.spec.ts` 第 6 项；camera denial/performance 断言随最终麦克风错误更新；verifier35 发现取消竞态→`isCurrentSession()` 双检查/停止旧流，补第 7 项取消测试。
 - **真实百炼模型探针（2026-12-23，用户本机 Key）**：用真实 `DASHSCOPE_API_KEY`（未入库）经应用 handler 真实 prompt/校验/解析 + 标准 DashScope 兼容端点：`plan` 200/4.87s、`talk` 200/15.13s、`choose` 200/1.92s、`identify` 200/1.72s（自绘苹果→apple/苹果）、`speak` 200/0.76s（真实音频 URL）→ 5 链路通过；`DASHSCOPE_WORKSPACE_ID` 缺失，`realtime` 真实 SDP→标准端点 404 未验收。证据 `docs/release/v1.0-real-model-probe-2026-12-23.md` + 2 JSON；D 记录/checklist/matrix 更新为“部分验收（5 链路）+ realtime 未验收”。
+- **B4 引导共读 CTA 全流程 E2E（2026-12-23）**：扩展现有 `v1StartupInteraction` 的 start_now→引导共读用例：从“全部实时/听词点图完成”的下一课计划 CTA 直达 Baby Babble 引导共读，走完整本（朗读/提问/提示/再试/翻页，独立找对 1/3），断言 completed outcome 摘要、引导共读证据、课堂活动 completed、plan/run 完成；关闭“CTA 只到阅读器、无整本读完/outcome 专项 E2E”的 B4 残余。测试数不变（140）；未改生产代码。
 
 ### Changed
 
@@ -51,13 +52,13 @@
 ### Tests & CI
 
 - Node **493 pass / 0 fail**（新增 `securityHardening` 8、`agentRuntime` 5、`learningReport` 3、`learningGoal` 1、`localData` 2、backup parentGoal/rollback、classroom reopen、v1DataSafety/v1Skip 相关等）。
-- Playwright **140 pass**（4.9m；新增 `v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
+- Playwright **140 pass**（5.1m；新增 `v1VoiceOnlyMode` 7、`v1ExitConfirmation` 7、config 超时/重试 3、`v1DataSafety` 6、`v1SkipConsistency` 3、`v1LearningReport` 2、`v1LearningLoop` 1、`v1StartupInteraction` 11；含 B1a playback gate 等）。
 - Build **752.50KB**（`index-BvzkIbXH.js` 752,495B；ADR 0035 后）；CI run 63–73 success；ADR 0035 代码 `953ca17` / CI run 73 success；多轮独立复核阻断修复后提交；D/F 文档复核发现项已修；ADR 0032 复核发现项已修并复验。
 
 ### Known limitations / not done
 
 - **真实模型 5 条标准端点探针通过（2026-12-23）；realtime 与全部真实设备验收未执行/未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
-- B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 未做整本读完/outcome 专项 E2E；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
+- B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 全流程已由 `v1StartupInteraction` 扩展覆盖（不自动连播下一步）；从当前活动直接切另一活动/模式入口未逐一确认；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
 - C 部分：统一 AgentTask/AgentResult 只接 Knowledge Analyst/Voice Script；Planner/Teaching 模型服务/Assessment·LearningReport 纯函数未统一迁移；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放。
 - E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包 JSON 读取前无大小上限、PDF 无压缩炸弹专项防护；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。

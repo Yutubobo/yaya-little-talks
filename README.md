@@ -499,7 +499,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - ADR [`0033-v1-b4-config-timeout-retry.md`](docs/adr/0033-v1-b4-config-timeout-retry.md)：每次 `GET /api/config` 4 秒硬超时（`AbortController`），初次失败 500ms 后自动重试一次（总 2 次尝试）；手动“重新检查”同样最多 2 次；`configured:false` 合法结果不重试；新请求/卸载会 abort 旧请求 + 序号防过期回写。
 - 失败原因区分：`configFailureReason='timeout'` 时 `role=alert` 横幅“配置检查超时 / 4 秒内没有响应（已自动重试一次）”，其余失败为“无法连接本机服务（已自动重试一次）”；两种都保留演示/内置课程与“重新检查”，不显示“百炼已就绪”/实时入口。
 - 测试：`v1StartupInteraction.spec.ts` 新增 3 项（首次失败自动重试成功；第一次超时中止后重试成功；两次超时显示超时提示且演示可用；StrictMode 首次挂载取消的请求计入 mock 次数）+ 未配置不重试断言；启动测试 11 项全通过；全量 **133 pass**（4.7m）；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）。
-- 边界：固定 4s/1 次重试/500ms 间隔，不可配置；无指数退避/后台轮询/熔断；只覆盖 `/api/config`；若真实服务 >4s 才响应会先报超时（可手动重查）；无真实弱网/半开连接真机验收；guided_reading 整本 E2E、直接切换活动确认等 B4 残余仍在；**纯语音由 ADR 0034 补手动模式（见 §49）、ADR 0035 补媒体失败自动仅麦克风一次（见 §50）**。
+- 边界：固定 4s/1 次重试/500ms 间隔，不可配置；无指数退避/后台轮询/熔断；只覆盖 `/api/config`；若真实服务 >4s 才响应会先报超时（可手动重查）；无真实弱网/半开连接真机验收；guided_reading CTA 已由 `v1StartupInteraction` 扩展覆盖“直接读完→completed outcome/课堂进度”，但仍不自动连播下一步；直接切换活动确认等 B4 残余仍在；**纯语音由 ADR 0034 补手动模式（见 §49）、ADR 0035 补媒体失败自动仅麦克风一次（见 §50）**。
 
 ### 49. V1.0 B4 残余：手动纯语音模式（不启用摄像头，2026-12-23）
 
@@ -513,7 +513,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - ADR [`0035-v1-b4-auto-media-fallback.md`](docs/adr/0035-v1-b4-auto-media-fallback.md)：默认 camera+audio 的 `getUserMedia` 若抛媒体 `DOMException`（`NotAllowedError/SecurityError/NotFoundError/OverconstrainedError/NotReadableError`），自动**仅麦克风重试一次**；成功则本次会话 `voiceOnlyActive=true`、`cameraEnabled=false`，进入与手动纯语音相同的 UI（纯语音状态/AI 正在听、隐藏摄像头开关、点选识物禁用、自动抓拍不触发），toast「摄像头不可用，已自动改用纯语音继续本次实时对话（不启用摄像头）…」；`voiceOnlyMode` 设置保持 false（不持久化，下次仍先尝试 camera+audio）。
 - 若仅麦克风重试也失败：最终错误为麦克风专用文案（“请允许使用麦克风”等）；性能只记录最终结果一次（失败仍恰好 1 条 media error）；非 `DOMException`/非媒体错误/`assertSecureMediaContext` 失败不降级；`video.play()` 预览失败、`/api/plan`、offer/SDP/网络/鉴权错误不降级。
-- 测试：`v1VoiceOnlyMode.spec.ts` 第 6 项（mock 第 1 次含 video 抛 `NotFoundError`、第 2 次 audio-only 成功；calls=2、第 2 次无 video、纯语音 UI、toast、设置不持久化）+ 第 7 项（待权限期间结束学习→首次请求才拒绝：只调用 1 次 `getUserMedia`、无降级 toast/纯语音 UI、无遗留轨）；既有 camera denial/performance 断言改为最终麦克风错误并仍只 1 条 error；全量 **140 pass**（4.9m）；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）。
+- 测试：`v1VoiceOnlyMode.spec.ts` 第 6 项（mock 第 1 次含 video 抛 `NotFoundError`、第 2 次 audio-only 成功；calls=2、第 2 次无 video、纯语音 UI、toast、设置不持久化）+ 第 7 项（待权限期间结束学习→首次请求才拒绝：只调用 1 次 `getUserMedia`、无降级 toast/纯语音 UI、无遗留轨）；既有 camera denial/performance 断言改为最终麦克风错误并仍只 1 条 error；全量 **140 pass**（5.1m）；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）。
 - 边界：只降级媒体获取一次；首次失败后/audio-only 返回后均校验会话是否仍有效，已取消不再重试且停旧流（ADR 0035 复核修复）；浏览器可能先弹 camera+mic 再弹 mic 权限；无法区分摄像头/麦克风拒绝，两次失败提示麦克风；不改变默认偏好/手动模式；无会话中途打开摄像头；真实设备/D 验收仍未做。
 
 ### 51. 真实百炼模型探针（2026-12-23，用户本机 Key；见 `v1.0-real-model-probe-2026-12-23.md`）

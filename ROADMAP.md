@@ -346,7 +346,7 @@
 
 - ADR 0029：`configStatus=loading|ready|unconfigured|unreachable` + `refreshConfig` 序号防过期；`/api/config` 失败不再假 configured:false；页头状态诚实；新增“启动与配置检查”横幅（不可达/未配置区分 + 重新检查 + 演示仍可用）；`startLive` wrapper/`liveStartSeqRef` 防双击，可被结束/跳过/切模式/打开其它活动/清空/导入取消并立即释放锁（修曾致两个重复启动 ui 用例失败）；`nextLessonPlan` 首个 `start_now` 增加“开始下一步”CTA（live/guided_words/guided_reading）；活跃课堂/导学/绘本/点图/启动中注册 `beforeunload`。
 - 测试：`v1StartupInteraction.spec.ts` 8（含复核阻断回归：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；全量 Node 480、UI **123**、build **736.37KB（index-DfrZaoTC.js，736,373B）**；CI run 59 success（`1b08e67`）。
-- **B4 部分完成**：按钮级退出确认当时未做（后续由 ADR 0032 关闭）；实时 camera+audio 无纯语音降级（后续 ADR 0034 补手动、ADR 0035 补自动仅麦克风）；配置不自动重试（后续由 ADR 0033 关闭）；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
+- **B4 部分完成**：按钮级退出确认当时未做（后续由 ADR 0032 关闭）；实时 camera+audio 无纯语音降级（后续 ADR 0034 补手动、ADR 0035 补自动仅麦克风）；配置不自动重试（后续由 ADR 0033 关闭）；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E（后续由 `v1StartupInteraction` 扩展关闭）；真实设备未验收。C/E/D/F 仍待。
 
 ### AQ. V1.0 C：轻量 Agent 职责登记、统一任务/结果协议与规则运行时（2026-12-23，部分完成）
 
@@ -379,7 +379,7 @@
 - `GET /api/config` 每次 4 秒 `AbortController` 硬超时；首次失败 500ms 后自动重试一次（总 2 次）；`configured:false` 不重试；手动“重新检查”同策略；新请求/卸载 abort 旧请求 + seq 防过期回写。
 - 失败区分 `timeout`/`unreachable`：横幅显示“配置检查超时 / 4 秒内没有响应（已自动重试一次）”或“无法连接本机服务（已自动重试一次）”；演示/内置课程仍可用、不显“百炼已就绪”/实时入口。
 - 测试：`v1StartupInteraction.spec.ts` 新增 3（自动重试成功、超时后重试成功、两次超时提示+演示可用）+ 未配置不重试断言，启动 11 项全通过；全量 **133**（4.7m）；Node 493；build **748.46KB**（`index-CvJreNCU.js` 748,460B）；ADR 0033 代码 `75c6ffe` / CI run 69 success。
-- **残余**：固定 4s/1 次重试/500ms，不可配置；无退避/轮询；只覆盖 `/api/config`；真实弱网/半开连接未验收；纯语音手动（0034）+自动仅麦克风（0035，媒体获取一次）已补、guided_reading 整本 E2E、直接切换活动确认等仍在；**仍是未通过发布门禁的 RC**。
+- **残余**：固定 4s/1 次重试/500ms，不可配置；无退避/轮询；只覆盖 `/api/config`；真实弱网/半开连接未验收；纯语音手动（0034）+自动仅麦克风（0035，媒体获取一次）已补、guided_reading 整本 CTA E2E 已补、直接切换活动确认等仍在；**仍是未通过发布门禁的 RC**。
 
 ### AV. V1.0 B4 残余关闭：手动纯语音模式（不启用摄像头，ADR 0034，2026-12-23）
 
@@ -387,12 +387,12 @@
 - 实时开始只请求 audio（无 video 约束、无视频轨/画面）；`cameraEnabled=false`、`voiceOnlyActive=true`；显示“纯语音模式（未启用摄像头）”“AI 正在听”；隐藏摄像头开关、禁用点选识物；自动识物因 cameraEnabled=false 不触发；其它活动/演示不受影响；音频仍走既有 WebRTC。
 - 实时中改动只保存、下一次生效；`stop()` 复位；关闭后下一次恢复 camera+audio；非纯语音媒体错误提示“可在家长设置开启纯语音模式后重试”；**自动 camera→audio 由 ADR 0035 补上（仅媒体获取失败一次）**。
 - 测试：`v1VoiceOnlyMode.spec.ts` **5**（audio-only 约束/无视频轨/UI/引导/识物禁用；刷新持久化+关闭恢复 audio+video；talk 3 次失败+120s 不自动抓拍；麦克风拒绝仅提示麦克风；实时中切换下次生效+stop 复位）；`realtimeHarness` 记录媒体约束；`backup.test` 增往返/类型拒绝；全量 **138**（4.9m）；Node 493；build **751.90KB**（`index-BKkn1yTx.js` 751,904B）；ADR 0034 代码 `7c1af52` / CI run 71 success。
-- **残余**：自动摄像头失败降级由 ADR 0035 补（仅媒体获取一次，不覆盖 preview/plan/网络）；纯语音手动设置仅下次会话生效；真实设备/真实 realtime/HTTPS/平台限流/法务、C 模型服务迁移、guided_reading 整本 E2E、直接切换确认等仍在；**仍是未通过发布门禁的 RC**。
+- **残余**：自动摄像头失败降级由 ADR 0035 补（仅媒体获取一次，不覆盖 preview/plan/网络）；纯语音手动设置仅下次会话生效；真实设备/真实 realtime/HTTPS/平台限流/法务、C 模型服务迁移、直接切换确认等仍在；**仍是未通过发布门禁的 RC**。
 
 ### AW. V1.0 B4 残余关闭：摄像头/全媒体失败自动仅用麦克风继续（ADR 0035，2026-12-23）
 
 - 默认 camera+audio 的 `getUserMedia` 抛媒体 `DOMException`（NotAllowed/Security/NotFound/Overconstrained/NotReadable）时自动仅麦克风重试一次；成功则本次 `voiceOnlyActive=true`/`cameraEnabled=false`（同手动纯语音 UI；识物/自动抓拍禁用；toast 告知），`voiceOnlyMode` 设置保持 false（不持久化）；仅麦克风也失败→最终麦克风专用错误、性能 1 条 error；非 DOMException/安全上下文/video.play/plan/网络错误不降级。
-- 测试：`v1VoiceOnlyMode.spec.ts` 第 6 项（第 1 次含 video 抛 NotFound、第 2 次 audio-only 成功；calls=2/无 video/纯语音 UI/toast/设置不持久化）+ 第 7 项（待权限期间结束学习后不再重试/不弹成功 toast/无遗留轨）；camera denial/performance 断言更新为最终麦克风错误；定向 7 与全量 **140**（4.9m）通过；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）；ADR 0035 代码 `953ca17` / CI run 73 success。
+- 测试：`v1VoiceOnlyMode.spec.ts` 第 6 项（第 1 次含 video 抛 NotFound、第 2 次 audio-only 成功；calls=2/无 video/纯语音 UI/toast/设置不持久化）+ 第 7 项（待权限期间结束学习后不再重试/不弹成功 toast/无遗留轨）；camera denial/performance 断言更新为最终麦克风错误；定向 7 与全量 **140**（5.1m）通过；Node 493；build **752.50KB**（`index-BvzkIbXH.js` 752,495B）；ADR 0035 代码 `953ca17` / CI run 73 success。
 - **边界**：只降级媒体获取一次；浏览器可能先弹 camera+mic 再弹 mic；不区分摄像头/麦克风拒绝（两次失败提示麦克风）；不改变默认偏好/手动模式；取消/停止时不再二次请求（ADR 0035 复核修复）；真实设备/D 验收仍未做；仍是未通过发布门禁的 RC。
 
 ### AX. 真实百炼模型探针（2026-12-23，用户本机 Key）
@@ -400,6 +400,11 @@
 - 用户本机 `DASHSCOPE_API_KEY` 可用（未入库）；`DASHSCOPE_WORKSPACE_ID` 缺失；197 个模型，默认 `qwen4-max`/`qwen3.8-omni-flash`/`qwen3.8-omni-flash-realtime`/`qwen3-tts-flash` 在列。
 - 经应用 handler（真实 prompt/校验/解析）与标准兼容端点真实调用：`plan` 200/4.87s、`talk` 200/15.13s（接近 20s 超时）、`choose` 200/1.92s、`identify` 200/1.72s（苹果识别正确）、`speak` 200/0.76s（真实音频 URL）——5 链路探针通过；`realtime` 真实 SDP→标准端点 404（缺 workspace）未验收。
 - 详见 `docs/release/v1.0-real-model-probe-2026-12-23.md`（+ 2 JSON）。**请用户提供 `DASHSCOPE_WORKSPACE_ID`** 后补 realtime 与 exact 工作空间域名；真机/HTTPS/平台限流/法务仍未验收；仍是未通过发布门禁的 RC。
+
+### AZ. B4 残余关闭：start_now → 引导共读整本/outcome 全流程 E2E（2026-12-23）
+
+- 扩展现有 `v1StartupInteraction` 的“全部实时/听词点图完成后 start_now 是引导共读”用例：从下一课计划 CTA 直达 Baby Babble 引导共读 → 朗读/提问/提示/再试/翻页 → “All done!” → 断言 `completed` outcome 摘要（共读任务全部走完 3 个/独立找对 1/3/活动完成不等于独立掌握）、引导共读证据、课堂活动 `completed`、plan/run 完成；测试数不变（140），未改生产代码。
+- 关闭“guided_reading CTA 只验证到阅读器、无整本读完/outcome 专项 E2E”残余；**仍不自动连播下一步、直接切换活动确认未逐一做、真机未验收；仍是未通过发布门禁的 RC**。
 
 ## 3. 仍然必须诚实说明的边界
 

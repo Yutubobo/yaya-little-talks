@@ -179,7 +179,7 @@ test('V1.0 B4 下一步 CTA：实时对话步骤需要配置并启动实时会�
   await expect(page.getByRole('button', { name: '结束学习' })).toBeVisible();
 });
 
-test('V1.0 B4 下一步 CTA：全部实时/听词点图完成后 start_now 是引导共读，可直达绘本阅读器', async ({ page }) => {
+test('V1.0 B4 下一步 CTA：全部实时/听词点图完成后 start_now 是引导共读，直达阅读器并走完整本、回写 completed outcome 与课堂进度', async ({ page }) => {
   const pkg = createBuiltinCoursePackage();
   let progress = createClassroomProgress(pkg);
   for (const ref of flattenCourseActivities(pkg)) {
@@ -201,7 +201,49 @@ test('V1.0 B4 下一步 CTA：全部实时/听词点图完成后 start_now 是�
   const first = plan.locator('ol > li').first();
   await expect(first).toContainText('引导共读：Baby Babble');
   await first.getByRole('button', { name: '开始下一步：引导共读：Baby Babble' }).click();
-  await expect(page.getByRole('region', { name: '绘本引导共读' })).toBeVisible();
+  const reader = page.getByRole('region', { name: '绘本引导共读' });
+  await expect(reader).toBeVisible();
+
+  // 从 start_now CTA 进入后，走完整本引导共读（朗读/提问/提示/再试/翻页），核对 outcome 与课堂进度。
+  const choice = (name: string) => reader.getByRole('button', { name, exact: true });
+  await expect(reader).toContainText('Find the peas!');
+  await choice('milk').click();
+  await expect(reader).toContainText('Look! Milk. Find the peas!');
+  await choice('peas').click();
+  await expect(reader).toContainText('Teddy bear!');
+  await choice('teddy bear').click();
+  await expect(reader).toContainText('Time to wash.');
+  await choice('milk').click();
+  await expect(choice('bath')).toBeEnabled();
+  await choice('apple').click();
+  await expect(reader).toContainText('All done!');
+  await expect(reader).toContainText('自己找到 1 / 3 个任务');
+  await expect.poll(async () => page.evaluate(() => {
+    const log = JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}');
+    return log.entries?.at(-1)?.outcome?.status;
+  })).toBe('completed');
+  const state = await page.evaluate(() => {
+    const log = JSON.parse(localStorage.getItem('yaya-teaching-decisions-v1') || '{}');
+    const classroom = JSON.parse(localStorage.getItem('yaya-classroom-v1') || '{}');
+    const progress = classroom.progresses?.find((item: { packageId: string }) => item.packageId === 'yaya-starter-23-36');
+    const latest = log.entries?.at(-1) || null;
+    const evidence = JSON.parse(localStorage.getItem('yaya-evidence-v1') || '{}').events || [];
+    const latestRun = JSON.parse(localStorage.getItem('yaya-lesson-plan-runs-v1') || '{}').runs?.at(-1) || null;
+    return {
+      latest,
+      activityStatus: progress?.activities?.['book-baby-babble::read-baby-babble::read-baby-babble-pages']?.status,
+      guidedEvidenceIds: evidence.filter((event: { context: string }) => event.context === 'guided_reading').map((event: { id: string }) => event.id),
+      latestRunStatus: latestRun?.status,
+      latestStepStatus: latestRun?.steps?.find((step: { decisionId: string | null }) => step.decisionId === latest?.id)?.status,
+    };
+  });
+  expect(state.latest?.outcome?.resultSummary).toContain('共读任务全部走完（3 个）');
+  expect(state.latest?.outcome?.resultSummary).toContain('活动完成不等于全部独立掌握');
+  expect(state.activityStatus).toBe('completed');
+  expect(state.latest?.outcome?.evidenceIds?.length).toBeGreaterThan(0);
+  expect(state.latest?.outcome?.evidenceIds.every((id: string) => state.guidedEvidenceIds.includes(id))).toBe(true);
+  expect(state.latestStepStatus).toBe('completed');
+  expect(state.latestRunStatus).toBe('completed');
 });
 
 test('V1.0 B4 退出保护：进行中的导学在刷新/离开前触发 beforeunload 确认', async ({ page }) => {
