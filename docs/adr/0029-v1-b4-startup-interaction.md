@@ -77,7 +77,7 @@
   6. 导学中经设置清空全部 → 只出现 `confirm`、无 `beforeunload`；reload 后旧导学与 classroom/evidence 不复活（verifier34 阻断回归）。
   7. CTA 的 live 分支（harness）→ 点击后产生 1 次实时 offer 并进入可结束的 live。
   8. 全部 live/听词点图完成后 `start_now` 为引导共读 → CTA 直接打开“绘本引导共读”阅读器。
-- 既有全量回归：Node **480**、Playwright **123**、build 主 JS **736,373 B（736.37KB，index-DfrZaoTC.js）**。旧配置/启动/实时/导学/跳过/备份/报告回归包含在 123 全量中；曾因 pending 锁不释放失败的两个既有重复启动 ui 用例已通过取消锁修复并单独 2/2 通过。
+- 既有全量回归：Node **480**、Playwright **123**、build 主 JS **736,373 B（736.37KB，index-DfrZaoTC.js）**；CI [run 59](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51207846790) success（`1b08e67`）。旧配置/启动/实时/导学/跳过/备份/报告回归包含在 123 全量中；曾因 pending 锁不释放失败的两个既有重复启动 ui 用例已通过取消锁修复并单独 2/2 通过。
 - 无新 Node 测试（本轮为 UI 交互/配置状态；纯配置状态机无独立模块）。
 
 ## 边界/残余

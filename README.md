@@ -444,7 +444,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 - **下一步 CTA**：`下一课计划` 首个 `start_now` 步骤显示“开始下一步：{活动名}”：实时对话（需已配置，切 live 并启动）、听词点图（按该 activityKey 打开导学）、引导共读（打开对应绘本 guided）；活动缺失/未配置给出 toast；有活动进行中/打开中时禁用。不做自动连续开始。
 - **退出保护**：`starting || realtime.active || 导学/绘本/点图打开` 时注册 `beforeunload`，刷新/关闭页面触发浏览器原生确认；无活动时移除。
 - **全清与 beforeunload 的竞态（复核阻断已修）**：导学中经设置点“清除全部本机数据”时，应用自身 reload 通过 `suppressBeforeUnloadRef` 抑制额外离开确认，并在确认后退出导学/绘本/点图/旧计划状态；用户不会在清空确认后再被问“确定离开”，也不会因选“留下”让旧内存把已清数据写回。清空/导入的取消启动移到确认之后（取消确认不误伤启动中的 live）。
-- 测试：`tests/v1StartupInteraction.spec.ts` 8（不可达→重新检查成功；未配置诚实区分；同步双点仅 1 次 offer；start_now CTA 直达听词点图；导学中 reload 触发 beforeunload；**导学中清空全部不额外弹 beforeunload 且旧状态不复活**；live CTA；引导共读 CTA）；全量回归 Node **480**、UI **123**、build **736.37KB**（`index-DfrZaoTC.js` 736,373B）。
+- 测试：`tests/v1StartupInteraction.spec.ts` 8（不可达→重新检查成功；未配置诚实区分；同步双点仅 1 次 offer；start_now CTA 直达听词点图；导学中 reload 触发 beforeunload；**导学中清空全部不额外弹 beforeunload 且旧状态不复活**；live CTA；引导共读 CTA）；全量回归 Node **480**、UI **123**、build **736.37KB**（`index-DfrZaoTC.js` 736,373B）；CI [run 59](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51207846790) success（`1b08e67`）。
 - **边界/残余（B4 未完全完成）**：**结束学习/跳过/退出导学/退出绘本/退出点图的按钮级二次确认未做**（仍一键收尾并写 outcome；仅页面离开有 beforeunload）；**实时仍默认请求 camera+audio，未做纯语音降级**；配置不自动重试；CTA 只覆盖第一个 `start_now`；真实设备权限/音频未验收；C/E/D/F 仍待。
 
 ## 功能使用说明

@@ -345,7 +345,7 @@
 ### AP. V1.0 B4：启动就绪检查、启动防双击、下一步 CTA 与退出保护（2026-12-23，部分完成）
 
 - ADR 0029：`configStatus=loading|ready|unconfigured|unreachable` + `refreshConfig` 序号防过期；`/api/config` 失败不再假 configured:false；页头状态诚实；新增“启动与配置检查”横幅（不可达/未配置区分 + 重新检查 + 演示仍可用）；`startLive` wrapper/`liveStartSeqRef` 防双击，可被结束/跳过/切模式/打开其它活动/清空/导入取消并立即释放锁（修曾致两个重复启动 ui 用例失败）；`nextLessonPlan` 首个 `start_now` 增加“开始下一步”CTA（live/guided_words/guided_reading）；活跃课堂/导学/绘本/点图/启动中注册 `beforeunload`。
-- 测试：`v1StartupInteraction.spec.ts` 8（含复核阻断回归：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；全量 Node 480、UI **123**、build **736.37KB（index-DfrZaoTC.js，736,373B）**。
+- 测试：`v1StartupInteraction.spec.ts` 8（含复核阻断回归：导学中清空全部不额外弹 beforeunload、旧导学/classroom/evidence 不复活；live/guided_reading CTA）；全量 Node 480、UI **123**、build **736.37KB（index-DfrZaoTC.js，736,373B）**；CI run 59 success（`1b08e67`）。
 - **B4 部分完成**：按钮级退出二次确认未做（仅 beforeunload），实时 camera+audio 无纯语音降级；配置不自动重试；guided_reading CTA 已到阅读器但未做整本读完/outcome 专项 E2E；真实设备未验收。C/E/D/F 仍待。
 
 ## 3. 仍然必须诚实说明的边界
