@@ -37,7 +37,7 @@ ADR 0030 之后，统一 `AgentTask`/`AgentResult` 只接了 Knowledge Analyst �
   2. Learning Analyst：report 与 `buildLearningReport` `deepEqual`、assessment 一致、账本只读；`taskResults` 角色顺序 `assessment → learning_analyst`，均 ok/rule/attempts1/validation ok；日志摘要无报告全文/`Apple`/output；`validateLearningReport` 通过/拒绝坏 schema。
   3. 空账本仍走统一任务并保持既有空态；重复调用结果一致、日志依次追加四条。
 - 既有 `agentRuntime.test`（六职责/A级协议）、`knowledgeAgents.test`、`learningReport.test`、`v1LearningReport.spec`、`v1LearningLoop.spec`、`knowledgeAnalysis.spec` 全部通过；**Node 497**（493+4）、Playwright **147**、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）。
-- 独立复核：verifier35 发现不传 `now` 时 assessment 与 report.assessment 可能相差数毫秒、当前文档仍有“评估迁移未完成”旧口径；已修（report input 固定同一 now、补第 4 项 no-now 测试；清理口径）；待复核确认后提交/CI。Node 计数更新为 **497**（`analystAgents.test` 4）。
+- 独立复核：verifier35 发现不传 `now` 时 assessment 与 report.assessment 可能相差数毫秒、当前文档仍有“评估迁移未完成”旧口径；已修（report input 固定同一 now、补第 4 项 no-now 测试；清理口径）；终核“可提交（无阻断）”；代码 `d9656ad` / CI [run 83](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51322751489) success。Node 计数 **497**（`analystAgents.test` 4）。
 
 ## 边界（不夸大）
 

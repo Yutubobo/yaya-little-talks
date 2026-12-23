@@ -422,7 +422,7 @@
 
 - 新增 `src/lib/analystAgents.ts`：`runAssessmentAnalyst`（`assessment` / `build_assessment_result`）与 `runLearningAnalyst`（assessment → `learning_analyst` / `build_learning_report`），走 `executeRuleAgentTaskSync`（预算、校验、规则回退、内存日志；无模型/无网络/无持久化/只读）；输出分别与 `buildAssessmentResult` / `buildLearningReport` 完全一致。
 - App `learningReport` memo 改走 `runLearningAnalyst(...).report`；设置诊断/`AGENT_ROLES` 更新为 4 个规则模块/服务已接入；报告任务摘要进入 80 条环形日志（最近 8 条可见，可能被后续任务挤出）。
-- 测试：`tests/analystAgents.test.mjs` 4（Node 497）；Playwright 147；build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；useMemo 渲染期记日志可能重复；待复核/提交/CI。
+- 测试：`tests/analystAgents.test.mjs` 4（Node 497）；Playwright 147；build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；**未迁移** `/api/teaching/choose`、Teaching Tutor 实时模型；不是 LLM 评估；useMemo 渲染期记日志可能重复；verifier35 终核可提交；代码 `d9656ad` / CI run 83 success。
 
 ## 3. 仍然必须诚实说明的边界
 

@@ -547,6 +547,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
   - 都走 `executeRuleAgentTaskSync`（预算/校验/规则回退/内存日志），无模型、无网络、无持久化、不写证据/掌握。
 - App 的 `learningReport` memo 改走 `runLearningAnalyst(...).report`；报告任务摘要进入 Settings 诊断环形日志（最近 8 条展示；知识解析等后续任务多时会把它们挤出最近 8 条，但仍在 80 条日志内）；诊断文案/`AGENT_ROLES` 模块与实现说明同步。
 - 测试：`tests/analystAgents.test.mjs` **4**（结果与纯函数一致且账本只读；角色/校验/日志无原文/无 output；空账本与重复调用；不传 now 时 assessment 与 report.assessment 共享同一次生成时间）；Node **497**（+4）、Playwright 147、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）。
+- 验证/CI：Node **497**、Playwright **147**（5.3m）、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；代码 `d9656ad`，CI [run 83](https://github.com/Yutubobo/yaya-little-talks/actions/runs/51322751489) success。
 - 边界：规则评估/报告，不是 LLM 评估；**Learning Planner `/api/teaching/choose` 与 Teaching Tutor 实时模型仍未迁移为 AgentTask**；useMemo 在渲染期追加日志（StrictMode/重渲染可能重复；仅内存、≤80）；旧 AgentRun 仍只给 Knowledge/Voice；`sourceRefKeys` 为通用来源标签；无跨会话日志/回放；真机/真实百炼/HTTPS 等仍未验收；V1.0 仍为未通过发布门禁的 RC。
 
 ## 功能使用说明

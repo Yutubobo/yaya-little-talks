@@ -137,7 +137,7 @@ npm run test:ui
 
 - Phase B4 直接切换确认（2026-12-23，ADR 0036）：`App.tsx` `confirmLeaveActiveActivity(nextLabel)` + 6 入口 guard（openPointGame/openGuidedLesson/openBook/selectDemoObject/startLive/changeMode）；`v1ExitConfirmation` 新增 6 项 native（共 13，含绘本→演示、引导→自由）；verifier35 复核修 `changeMode` 未关绘本/CTA setMode 早于确认；全量 **147** UI（5.3m）、Node 493、build **753.08KB**（`index-Df4CLb_o.js` 753,075B）；自由→引导无 active decision 不弹；verifier35 终核可提交；代码 `674deff` / CI run 81 success。
 
-- Phase C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（2026-12-23，ADR 0037）：新增 `src/lib/analystAgents.ts`（`runAssessmentAnalyst`/`runLearningAnalyst`，`executeRuleAgentTaskSync` 预算/校验/规则回退/内存日志，无模型/只读）；App 报告 memo 改用 `.report`；Settings 诊断/`AGENT_ROLES` 同步；`tests/analystAgents.test.mjs` 4；Node **497**、Playwright 147、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；未迁移 `/api/teaching/choose`/Teaching Tutor；useMemo 渲染期日志可能重复；待复核/提交/CI。
+- Phase C 残余：Assessment / Learning Analyst 接入统一 AgentTask/AgentResult（2026-12-23，ADR 0037）：新增 `src/lib/analystAgents.ts`（`runAssessmentAnalyst`/`runLearningAnalyst`，`executeRuleAgentTaskSync` 预算/校验/规则回退/内存日志，无模型/只读）；App 报告 memo 改用 `.report`；Settings 诊断/`AGENT_ROLES` 同步；`tests/analystAgents.test.mjs` 4；Node **497**、Playwright 147、build **756.22KB**（`index-DHw4GDnO.js` 756,219B）；未迁移 `/api/teaching/choose`/Teaching Tutor；useMemo 渲染期日志可能重复；verifier35 终核可提交；代码 `d9656ad` / CI run 83 success。
 
 ## 仍是后续阶段（不假装完成）
 
