@@ -146,7 +146,7 @@ npm run test:ui
 - Phase V1.0 真机“没声音/让我想一想”（2026-12-23 晚，ADR 0042）：真实手机 ASR 已转写但回答走 `/api/talk` 旧 talker 15–20s；默认切 qwen4-max，实测 3.32s（5174）/1.47–5.44s（循环）；Chromium fake media 回合 inbound 99,675B/144 包/energy 0.207、audio 播放；Node 505；build 不变 760.12KB；真实手机刷新/平板声音待确认；verifier35 终核可提交；代码 `a05fe9d` / CI run 95 success（当时 Node 505 / UI 147）。
 - Phase V1.0 默认真对话模式 + 识物快速自动锁定（2026-12-23 晚，ADR 0043/0044）：`LIVE_MODE=chat` 不自动念句卡、孩子原话→qwen4-max 自由回应→realtime 朗读；`LIVE_MODE=cards` 保留。自动 Node 509/UI 148；真实模型（静音 fake mic+注入 ASR）两轮 2,231/3,113ms、inbound 187,515B/energy 0.449。识物 900ms 滚动窗口/0.7s 锁定/容忍单次闪动；后续 +失败/unclear 自动重试一次 `06032fc` / CI run 98 success（全量 149）。build 760.99KB（`index-COeKPsO7.js`）；真实手机对话听感/摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）。
 
-- Phase V1.0 Teaching Tutor chat 回合 AgentTask（2026-12-24 上午，ADR 0048）：`tutorAgent.ts`（25s/1 次/校验/安全回退/内存日志）；实时传输/cards 未迁移；`tutorAgent.test` +3，Node **516**；build **766.47KB**（`index-BDuuT1BY.js`）；待复核/提交/CI。
+- Phase V1.0 Teaching Tutor chat 回合 AgentTask（2026-12-24 上午，ADR 0048）：`tutorAgent.ts`（25s/1 次/校验/安全回退/内存日志）；实时传输/cards 未迁移；`tutorAgent.test` +3，Node **516**；build **766.47KB**（`index-BDuuT1BY.js`）；verifier35 终核 429 修复后确认；代码 `b3494ac`/`22550e7`/`71cac67` / CI run 114 success（全量 149）；111–113 因诊断文案/启动 5s 超时失败已修复。
 
 - Phase V1.0 PDF 提取资源预算（2026-12-24 早上，ADR 0047）：30s 提取预算/每页 ≤20,000 文本项/总字符 >128k 早停；`pdfTextImport.test` **+2**（含注入假文档真实提取路径），Node **513**；build **763.40KB**（`index-Ci_bmHG5.js`）；仍非完整 PDF 解压炸弹防护；verifier35 终核可提交；代码 `d07eac9`/`732a536` / CI run 106/107 success（全量 149）。
 

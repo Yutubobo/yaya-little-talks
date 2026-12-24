@@ -636,7 +636,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 默认 `LIVE_MODE=chat` 的一次 `/api/talk` 自由对话文本回合现在走 `runTutorTalkAgentTask`（`src/lib/tutorAgent.ts`）：`teaching_tutor` / `chat_turn`、`allowModel=true`、hybrid、25s 预算、默认 1 次尝试、validator（en/zh 非空、state 合法）、通用安全回退 `Tell me more!`/“再多说一点吧！”、内存任务日志（摘要固定 `free_chat_turn`，不含孩子原话/音频）；429 等待/重试在任务预算之外（默认 60s 可等完；最多重试 1 次；二次 429 或取消不无限重试）。
 - **不是全部 Teaching Tutor 已迁移**：实时 WebRTC 传输/播放、interrupt、课堂状态机、ASR/视觉识别与 `LIVE_MODE=cards` 的 `/api/talk`/句卡循环仍是既有服务路径；不宣称六类全统一。
-- 测试：`tutorAgent.test` **+3**（成功/无效/超时→fallback、日志无孩子原话、validator；**429**：25ms 预算下等 30ms 仍成功重试一次、二次 429 不无限、已取消不等待）；Node **516**、Playwright **149**、build **766.47KB**（`index-BDuuT1BY.js`）；`v1ConversationMode.spec` 复跑通过；CI 将全量。
+- 测试：`tutorAgent.test` **+3**（成功/无效/超时→fallback、日志无孩子原话、validator；**429**：25ms 预算下等 30ms 仍成功重试一次、二次 429 不无限、已取消不等待）；Node **516**、Playwright **149**、build **766.47KB**（`index-BDuuT1BY.js`）；`v1ConversationMode.spec` 复跑通过；**CI run 114 success**（全量 149；111–113 因诊断文案/启动 5s 超时失败已修复 71cac67）。
 - 边界：任务日志仍内存、刷新即失；无真实 LLM 评估/儿童校准；真实手机新对话听感/摄像头/HTTPS 仍未验收；V1.0 正式发布门禁未通过。记录 [`ADR 0048`](docs/adr/0048-v1-tutor-chat-agent-task.md)。
 
 ## 功能使用说明

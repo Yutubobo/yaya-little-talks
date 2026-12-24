@@ -34,6 +34,8 @@ MD Phase C 要求把 Teaching Tutor 纳入统一 AgentTask/AgentResult；此前�
 - 不改变“曝光≠掌握”、不新增真实 LLM 评估/儿童校准；真实手机新对话听感/摄像头/HTTPS/平台限流/法务仍未验收；V1.0 正式发布门禁仍未通过。
 - 不涉及 V2.0 多设备/Worker/自主协作；不新增依赖/存储迁移。
 
+- 验证收尾：独立复核发现 429 等待被 25s 预算提前中止（P1）与诊断文案/计数残留；已把 429 等待移到 AgentTask 外、补 3 项 429 测试、更新 SettingsSheet 诊断（callableModule=true 显示可独立调用：是）与 knowledgeAnalysis 断言，并放宽启动重试用例 5s→15s 以消除全量偶发超时。Node **516**、全量 UI **149**、CI **run 114 success**；代码 `b3494ac`/`22550e7`/`71cac67`。
+
 ## 回滚
 
 移除 `tutorAgent.ts` 与 hook 中 `conversationMode` 的 AgentTask 分支（恢复原 `requestTalk` 循环），将 `teaching_tutor.callableModule` 恢复 false 与测试列表即可；无接口/数据迁移。
