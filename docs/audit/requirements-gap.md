@@ -67,7 +67,7 @@
 
 缺口：
 
-- PDF 文本仅 C-1 本机 MVP：`PdfImportJob` 只在 React 内存，刷新丢失；无服务端 ImportJob API/私有对象存储/上传/删除/队列/限流；非隔离服务 Worker（PDF.js 自带 worker 在浏览器解析，编排在主线程）；没有 MIME 双检/压缩炸弹防护。
+- PDF 文本仅 C-1 本机 MVP：`PdfImportJob` 只在 React 内存，刷新丢失；无服务端 ImportJob API/私有对象存储/上传/删除/队列/限流；非隔离服务 Worker（PDF.js 自带 worker 在浏览器解析，编排在主线程）；已加 ADR0047 30s/20k项/早停提取预算，仍非完整 MIME 双检/压缩炸弹/恶意文件防护。
 - 活动级来源已持久化，但粒度仍是**页级 chunk**（同页活动共享）；没有段落/字符级精确活动区间、多栏/页眉页脚过滤或 OCR；扫描页只 warning，整份无文本拒绝。来源记录仅本机元数据，不保存 PDF 原件/正文；没有 `ContentAsset`/`ReviewApproval` 统一模型。
 - EPUB、DOCX、OCR 尚未开始；家长审核仍沿用 TXT 的元数据/权利确认/预览，不是逐项教材修订界面；没有教材检索索引或 Tutor 按教材来源检索/删除。
 - TXT/Markdown 是第二批格式的早期 MVP，不能当作“任意教材导入”已完成。

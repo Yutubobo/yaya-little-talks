@@ -75,7 +75,7 @@
 - **真实模型 5 条标准端点探针通过（2026-12-23）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（晚复测）；真实麦克风/扬声器/摄像头/手机/HTTPS 与真实音频未验收**；发布门禁未通过；不能对外宣称“V1.0 已发布/真实验收通过”。
 - B4/E 残余：默认仍 camera+audio；手动纯语音模式（0034）与摄像头失败自动仅麦克风一次（0035）已补；guided_reading CTA 全流程已由 `v1StartupInteraction` 扩展覆盖（不自动连播下一步）；直接切换主要入口确认已由 ADR 0036 补上（引导→自由已补、自由→引导无 active decision 不弹）；按钮级退出确认（0032）、config 超时/重试（0033）已关闭；自动降级不覆盖 video.play/网络/计划错误，真实设备未验收。
 - C 部分：统一 AgentTask/AgentResult 已接 Knowledge Analyst / Voice Script / Assessment / Learning Analyst（均规则、无模型；ADR 0030/0037），以及 Learning Planner `/api/teaching/choose` 受限模型候选选择（hybrid 任务；ADR 0038）；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成/语音脚本；无跨会话 Agent 日志/回放；报告任务日志在 useMemo 渲染期记录，StrictMode 可能重复、最近 8 条可能被后续任务挤出。
-- E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包导入已加 2MB、备份导入 16MB 上限（ADR 0039）；PDF 无压缩炸弹专项防护仍缺（仅 8MB/80 页/加密标记）；无 CSRF token/除 voice 外无全局上传预算。
+- E 残余：真实 Cloudflare/Netlify/HTTPS/平台限流/代理头/法务/渗透未验收；admin voice 独立限流仅 Node；无强认证/OIDC；APP_PASSPHRASE 非强认证；课程包导入已加 2MB、备份导入 16MB 上限（ADR 0039）；PDF 已加 ADR0047 30s/20k项/早停提取预算，仍非完整压缩炸弹专项防护（8MB/80 页/加密标记）；无 CSRF token/除 voice 外无全局上传预算。
 - **`/admin` 声音实验（声音设计/授权音频复刻/10–20 秒上传/合成）仍是可达实验能力**：上传发百炼、可生成远端音色、当前无删除/撤销远端音色接口；未真实验收/未做法务/声纹授权；勿对真实儿童复刻（D 第 11 项）。
 - 自动化 E2E 是 `v1LearningLoop` **十步片段**；新增 `v1BackupRoundTrip` 覆盖同一流程“导学→报告→导出→全新 browser context 导入恢复→刷新保留”；仍非单一 11 步真实模型/真机全流程；真机仍未验收；真实模型 5 条标准端点探针 + exact 域名/realtime 连接复测通过（fake media）。
 - 备份明文/无跨设备同步；清除不是安全擦除；无真实儿童校准/学习效果研究；导入仅 TXT/MD/文本 PDF + JSON 课程包；无 OCR/EPUB/DOCX；声音守护/防误判仅启发式。
