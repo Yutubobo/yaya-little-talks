@@ -24,7 +24,7 @@ MD Phase C 要求把 Teaching Tutor 纳入统一 AgentTask/AgentResult；此前�
 - 测试：
   - `tests/tutorAgent.test.mjs` 新增 **3** 项：成功回合（role/action/budget=25s/maxAttempts=1/allowModel/hybrid/内存日志无孩子原话；validator 正反例）；非法输出与 25ms 超时均走校验过的 fallback、`fallbackUsed=true`/`errorCode='timeout'`、记日志；**429 语义**：25ms 任务预算下等待 30ms（模拟 retryAfter 默认 60s 场景）仍成功重试一次，`waits=[60]`/calls=2/日志先 fallback 后 ok；连续 429 只等 1 次、calls=2、最终 fallback；已 abort 信号不再等待、calls=1；
   - `v1ConversationMode.spec.ts` 原有 UI 流程（启动无自动 talk、apple/banana 两轮 conversation:true、历史延续、4.5s 不自动 talk）复跑通过（默认 chat 经 wrapper 仍工作）；
-  - Node **516**（513+2）；Playwright 149 为上一轮/CI 将全量；build **766.42KB**（`index-fDXnWZz6.js` 766,416B）；`npx tsc --noEmit` 通过。
+  - Node **516**（513+2）；Playwright 149 为上一轮/CI 将全量；build **766.47KB**（`index-BDuuT1BY.js` 766,471B）；`npx tsc --noEmit` 通过。
 
 ## 边界（不夸大）
 

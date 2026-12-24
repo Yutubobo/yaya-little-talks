@@ -218,7 +218,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         <section className="settings-section agent-diagnostics-section" aria-label="Agent 职责与任务诊断">
-          <div className="setting-title-row"><div><h3>Agent 职责与任务诊断</h3><p>六类职责如实登记；Knowledge Analyst / Voice Script / Assessment / Learning Analyst 已接入统一任务运行时（规则、无模型）；Learning Planner 受限模型候选选择已接入 hybrid 任务（ADR 0038）；Teaching Tutor 仍是既有实时辅导服务，不虚构自由协作</p></div></div>
+              <div className="setting-title-row"><div><h3>Agent 职责与任务诊断</h3><p>六类职责如实登记；Knowledge Analyst / Voice Script / Assessment / Learning Analyst 已接入统一任务运行时（规则、无模型）；Learning Planner 受限模型候选选择已接入 hybrid 任务（ADR 0038）；Teaching Tutor 的 chat 回合已接入 AgentTask（ADR 0048），实时传输/cards 仍既有服务；不虚构自由协作</p></div></div>
           <details className="agent-role-registry">
             <summary>查看六类职责（{AGENT_ROLES.length}）</summary>
             <ul>

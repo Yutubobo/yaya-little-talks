@@ -70,7 +70,8 @@ test('家长设置的知识点解析：规则模板分析、先备、来源、�
   await diagnostics.locator('.agent-role-registry summary').click();
   await expect(diagnostics).toContainText('学习规划 Agent（逻辑职责）');
   await expect(diagnostics).toContainText('可独立调用：是');
-  await expect(diagnostics).toContainText('可独立调用：否');
+  await expect(diagnostics).toContainText('Teaching Tutor 的 chat 回合已接入 AgentTask');
+  await expect(diagnostics).toContainText('实时传输/cards 仍既有服务');
   await expect(diagnostics).toContainText('不虚构自由协作');
   await diagnostics.locator('.agent-task-log summary').click();
   await expect(diagnostics).toContainText('本会话 Agent 任务');

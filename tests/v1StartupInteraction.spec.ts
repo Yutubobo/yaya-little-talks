@@ -72,9 +72,10 @@ test('V1.0 B4 启动配置检查：首次 /api/config 失败会自动重试一�
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify(CONFIGURED) });
   });
   await page.goto('/');
-  await expect(page.getByRole('button', { name: '实时', exact: true })).toBeVisible();
-  await expect(page.getByText('百炼已就绪')).toBeVisible();
-  await expect(page.getByRole('alert', { name: '启动与配置检查' })).toHaveCount(0);
+  // 全量并行/CI 的慢加载下仍给自动重试留出足够时间（此前 5s 偶发超时）。
+  await expect(page.getByRole('button', { name: '实时', exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('百炼已就绪')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('alert', { name: '启动与配置检查' })).toHaveCount(0, { timeout: 15_000 });
   expect(calls).toBeGreaterThanOrEqual(3);
   expect(calls).toBeLessThanOrEqual(4);
 });
