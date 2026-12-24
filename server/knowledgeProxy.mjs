@@ -186,7 +186,7 @@ export function createKnowledgeSearchService(getEnv, options = {}) {
 }
 
 export function createKnowledgeSearchHandler(getEnv, options = {}) {
-  const service = createKnowledgeSearchService(getEnv, options);
+  const service = options.service || createKnowledgeSearchService(getEnv, options);
   return async function knowledgeSearchHandler(req, res) {
     const result = await service.search(req.body);
     res.status(result.status).json(result.body);

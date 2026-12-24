@@ -20,6 +20,7 @@ import { conceptById, type ConceptGraph, type LearningGoal } from '../lib/concep
 import { runKnowledgeAgents } from '../lib/knowledgeAgents';
 import type { LearningReport } from '../lib/learningReport';
 import { TextbookImportPanel } from './TextbookImportPanel';
+import { ObsidianVaultPanel } from './ObsidianVaultPanel';
 import { AGENT_ROLES, getAgentTaskLog } from '../lib/agentRuntime';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
@@ -338,6 +339,8 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           </div>
           <TextbookImportPanel onImportTextbook={onImportTextbook} />
         </section>
+
+        {config?.v2Features?.obsidian && <ObsidianVaultPanel open={open} />}
 
         <section className="settings-section learning-progress" aria-label="学习进度">
           <div className="setting-title-row"><div><h3>学习进度</h3><p>只记录接触与参与事实，不代表说对或掌握</p></div></div>

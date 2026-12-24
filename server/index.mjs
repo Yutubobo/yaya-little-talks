@@ -16,7 +16,7 @@ import { attachExpressPerformance, recordGuideFallback } from '../functions/perf
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
-import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
+import { V2_FEATURE_FLAGS, isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import {
   validatePlanInput,
   validateTalkInput,
@@ -44,8 +44,18 @@ const configured = Boolean(apiKey && workspaceId);
 const guideProvider = createGuideProvider((name) => process.env[name], { onFallback: recordGuideFallback });
 const guideVectorTable = normalizeVectorTable(loadGuideVectors());
 const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
-const knowledgeSearchHandler = knowledgeEnabled
-  ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchHandler((name) => process.env[name])
+const knowledgeService = knowledgeEnabled
+  ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchService((name) => process.env[name])
+  : null;
+const knowledgeSearchHandler = knowledgeService
+  ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchHandler(
+    (name) => process.env[name],
+    { service: knowledgeService },
+  )
+  : null;
+const obsidianEnabled = isV2FeatureEnabled('obsidian', process.env);
+const obsidianService = obsidianEnabled
+  ? (await import('./obsidianProxy.mjs')).createObsidianService((name) => process.env[name])
   : null;
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
@@ -88,6 +98,8 @@ const realtimeLimiter = aiLimiter(6);
 const identifyLimiter = aiLimiter(12);
 const guideLimiter = aiLimiter(30);
 const knowledgeLimiter = aiLimiter(30);
+const obsidianStatusLimiter = aiLimiter(120);
+const obsidianIndexLimiter = aiLimiter(6);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const teachingChoiceLimiter = aiLimiter(12);
@@ -127,6 +139,10 @@ app.use('/api/teaching/choose', teachingChoiceLimiter);
 app.use('/api/speak', speakLimiter);
 app.use('/api/guides', guideLimiter);
 if (knowledgeEnabled) app.use('/api/knowledge/search', knowledgeLimiter);
+if (obsidianEnabled) {
+  app.use('/api/knowledge/sources/obsidian/status', obsidianStatusLimiter);
+  app.use('/api/knowledge/sources/obsidian/index', obsidianIndexLimiter);
+}
 app.use('/api/course-catalog', guideLimiter);
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin/voice', adminVoiceLimiter);
@@ -166,6 +182,7 @@ app.use('/api/talk', express.json({ limit: '512kb' }));
 app.use('/api/teaching/choose', express.json({ limit: '64kb' }));
 app.use('/api/guides', express.json({ limit: '16kb' }));
 if (knowledgeEnabled) app.use('/api/knowledge/search', express.json({ limit: '32kb' }));
+if (obsidianEnabled) app.use('/api/knowledge/sources/obsidian/index', express.json({ limit: '4kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
@@ -205,6 +222,9 @@ app.get('/api/config', (req, res) => {
     guideMode: guideProvider.mode,
     liveMode: process.env.LIVE_MODE === 'cards' ? 'cards' : 'chat',
     configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
+    v2Features: Object.fromEntries(
+      Object.keys(V2_FEATURE_FLAGS).map((feature) => [feature, isV2FeatureEnabled(feature, process.env)]),
+    ),
   });
 });
 
@@ -213,6 +233,11 @@ app.get('/api/course-catalog', (req, res) => {
 });
 
 if (knowledgeEnabled) app.post('/api/knowledge/search', knowledgeSearchHandler);
+if (obsidianEnabled) {
+  const { createObsidianIndexHandler, createObsidianStatusHandler } = await import('./obsidianProxy.mjs');
+  app.get('/api/knowledge/sources/obsidian/status', createObsidianStatusHandler(obsidianService));
+  app.post('/api/knowledge/sources/obsidian/index', createObsidianIndexHandler(obsidianService));
+}
 
 function requireConfiguration(res) {
   if (configured) return true;

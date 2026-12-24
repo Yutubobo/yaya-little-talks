@@ -607,6 +607,35 @@ svg { flex-shrink: 0; }
 .agent-diagnostics-section summary { cursor: pointer; color: #425e50; font-weight: 700; }
 .agent-diagnostics-section ul { display: grid; gap: 4px; margin: 6px 0 0; padding-left: 16px; }
 .agent-diagnostics-section li small { color: #6e7e73; }
+.obsidian-vault-section { border-top: 1px solid #e9e9df; padding-top: 19px; }
+.obsidian-refresh-button { min-height: 32px; }
+.obsidian-refresh-button:disabled { cursor: wait; opacity: .55; }
+.obsidian-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.obsidian-summary-grid > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 10px; border-radius: 12px; background: #f3f5e9; }
+.obsidian-summary-grid small { color: #89958a; font-size: 9px; }
+.obsidian-summary-grid strong { color: #527046; font-size: 11px; line-height: 1.45; overflow-wrap: anywhere; }
+.obsidian-config-box { display: grid; gap: 4px; margin-top: 9px; padding: 10px 12px; border: 1px solid #e3e7da; border-radius: 13px; background: rgba(255, 253, 248, .72); color: #667369; font-size: 10px; line-height: 1.65; }
+.obsidian-config-box p { margin: 0; overflow-wrap: anywhere; }
+.obsidian-config-box strong { display: inline-block; min-width: 82px; margin-right: 6px; color: #526a57; }
+.obsidian-config-box code, .obsidian-result code { padding: 1px 4px; border-radius: 5px; background: rgba(66, 94, 80, .07); font-size: 9px; overflow-wrap: anywhere; }
+.obsidian-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 11px; }
+.obsidian-actions > span { flex: 1; min-width: 160px; color: #7b897f; font-size: 10px; line-height: 1.5; }
+.obsidian-actions .primary-small-button:disabled { cursor: wait; opacity: .55; }
+.obsidian-muted { margin: 8px 0 0; color: #7b897f; font-size: 10px; line-height: 1.6; }
+.obsidian-notice { display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px; border: 1px solid #e3d9c3; border-radius: 13px; background: #fff9ed; color: #715b40; }
+.obsidian-notice svg { flex-shrink: 0; margin-top: 2px; }
+.obsidian-notice strong { font-size: 11px; }
+.obsidian-notice p { margin: 3px 0; font-size: 10px; line-height: 1.55; }
+.obsidian-notice small { font-size: 9px; line-height: 1.55; }
+.obsidian-error { display: flex; justify-content: space-between; gap: 10px; margin-top: 9px; padding: 9px 11px; border: 1px solid #ead0c5; border-radius: 11px; background: #fff5ef; color: #955f4d; font-size: 10px; line-height: 1.55; }
+.obsidian-error button { flex-shrink: 0; align-self: flex-start; min-height: 27px; padding: 0 8px; border: 1px solid #e0beb1; border-radius: 8px; background: #fff; color: #8e5847; font-size: 9px; }
+.obsidian-error-text { color: #a16957; }
+.obsidian-result { margin-top: 9px; padding: 10px 12px; border: 1px solid #dce7d8; border-radius: 12px; background: #f6faf2; color: #536a5b; font-size: 10px; line-height: 1.6; }
+.obsidian-result strong { display: block; margin-bottom: 2px; color: #425e50; font-size: 11px; }
+.obsidian-result p { margin: 2px 0; }
+.obsidian-result summary { cursor: pointer; color: #526a57; }
+.obsidian-result ul { margin: 5px 0 0; padding-left: 17px; }
+.obsidian-privacy-note { margin: 9px 0 0; color: #8c9b88; font-size: 9px; line-height: 1.55; }
 .agent-diagnostics-section li p { margin: 2px 0 0; color: #5e6c62; }
 .agent-diagnostics-section code { font-size: 9px; }
 .spin { animation: spin 1s linear infinite; }
@@ -709,6 +738,8 @@ svg { flex-shrink: 0; }
   .speed-options small { font-size: 7px; }
   .settings-footer { gap: 8px; }
   .settings-footer > span { max-width: 190px; line-height: 1.4; }
+  .obsidian-summary-grid { grid-template-columns: 1fr; }
+  .obsidian-config-box strong { display: block; }
 }
 
 @media (max-width: 680px) and (max-height: 700px) and (orientation: portrait) {

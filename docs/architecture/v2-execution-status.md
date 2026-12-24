@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-24（Phase 2 后端完成后）
+> 更新：2026-12-25（Phase 2 收尾完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）；Phase 2 后端随后续提交落盘，以 git log 为准。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1 已完成；Phase 2（Obsidian）后端完成，但前端/HTTP 状态与索引 UI 未接入；Phase 3–6 未开始。** 当前 Knowledge API 默认关闭，无前端调用，无长期记忆。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成（含 Obsidian 状态/手动索引 HTTP 与家长设置 UI）；Phase 3–6 未开始。** 所有 V2 开关默认关闭；Knowledge API 尚无业务前端调用，无长期记忆。
 
 ## 已完成
 
@@ -25,19 +25,21 @@ V1.0 教学核心未改动。**Phase 0、Phase 1 已完成；Phase 2（Obsidian�
 - 最新合成 demo test：lexical Recall@5 0.5667、vector 0.7667、hybrid 0.8667、hybrid+Reranker 0.9000；hybrid+Reranker nDCG 0.8994、p95 32.1ms；全部无答案误报 0、引用有效 100%。**工程烟测，不是真实教材/盲评。**
 - 边界：`conceptIds` 非空返回 400；无 learner 权限/多用户；Reranker 无独立 killable worker；无真实教材验收。
 
-### Phase 2 Obsidian 后端（后续提交）
+### Phase 2 Obsidian（后端 commit `a2d7e13` + 收尾）
 
 - `rag_poc/obsidian.py` + CLI `obsidian` / `obsidian-status`：白名单目录、默认排除 `.obsidian/.git/99-Archive`、YAML frontmatter、仅 `status: approved` 且有 `source_license`、标题/语言/年龄/tags/双链/集合；frontmatter 不进入索引正文。
 - schema v3（`sources.kind` 加 markdown/obsidian；`obsidian_vaults`/`obsidian_notes`）；其它 PDF/explanation 来源保留。
 - 增量：未变 chunk 复用向量（`reused_vector_count`）、只对变更调用 embedding；每次生成新 generation 并原子切换；删除/未批准/移出白名单后旧内容不再出现在 active 搜索；全部删完可生成空 active generation。非 watcher。
 - 测试：Python **52/52**；真实 BGE-M3 CLI 烟测 2 篇自编笔记 → 2 chunk，lexical 返回 `source_type: obsidian` 且引用回查。
 - 详细用法/边界：[Obsidian 适配器](v2-obsidian.md)。
-- 未做：前端/HTTP 状态与手动索引 UI（状态数据已在 DB）；真实用户 Vault 验收；主题/标签图谱检索。
+- **Phase 2 收尾**：`server/obsidianProxy.mjs` 在独立 `YAYA_OBSIDIAN_V2_ENABLED` 开关后提供 `GET /api/knowledge/sources/obsidian/status`（只读 SQLite 状态、隐藏绝对路径）与 `POST /api/knowledge/sources/obsidian/index`（单飞、shell-free 调用既有 CLI、返回脱敏摘要；不重做索引算法）。`/api/config` 增只读 `v2Features`；家长设置新增 `ObsidianVaultPanel`（仅 flag 开启时加载）：白名单、上次同步/错误、笔记/片段计数、手动“重新扫描并索引”、轮询完成/失败与跳过原因。状态 120/min、索引 6/min、4KB body、沿用同源/可选口令。
+- 收尾测试：Node `obsidianProxy` **6/6**、Playwright `obsidianUi` **3/3**、`tsc --noEmit` 通过；Node→真实 Python CLI 烟测（1 篇自编笔记，CPU，本机缓存）成功生成 1 chunk 并读回状态；仅本机回环，不暴露公网。
+- 未做：watcher；真实用户 Vault 验收；主题/标签图谱检索；白名单/多 Vault 的 UI 编辑（由服务端环境变量配置）。
 
 ## 最新测试汇总
 
-- Python POC **52/52**（含 Obsidian、API 服务、Reranker、迁移）；
-- Node `knowledgeProxy` **6/6**、V2 契约 **5/5**、PDF 快照 **2/2**；`tsc --noEmit` 通过；V1 全量回归未重跑。
+- Python POC **52/52**（上阶段结果，本次收尾未改 Python；含 Obsidian、API 服务、Reranker、迁移）；
+- Node `obsidianProxy` **6/6**、`knowledgeProxy` 6/6、V2 契约 5/5、PDF 快照 2/2；Playwright `obsidianUi` **3/3**；`tsc --noEmit` 通过；V1 全量回归未重跑。
 
 ## 环境事实
 
@@ -48,10 +50,9 @@ V1.0 教学核心未改动。**Phase 0、Phase 1 已完成；Phase 2（Obsidian�
 
 ## 下一步（按方案顺序）
 
-1. **Phase 2 收尾**：把 Obsidian 状态/索引入口接到 V2 前端（flag 后），可加本地 HTTP 状态；保持已验证后端行为优先。
-2. **Phase 3 Tutor Orchestrator 2.0**：结构化 action、知识检索、ConceptGraph/Evidence、曝光/掌握区分、闲聊不触发 RAG；先影子/受控开关。
-3. **Phase 4 长期记忆 MVP**：四类记忆、候选提取/去重/冲突、召回、来源追溯、查看/编辑/删除/清空、跨会话测试；先自研 SQLite 结构化服务，Mem0 仅隔离对照。
-4. **Phase 5–6**：策略/多模态/歌曲授权、性能与 Token 成本、监控、备份恢复、全量 CI、flag 发布。
+1. **Phase 3 Tutor Orchestrator 2.0**：结构化 action、知识检索、ConceptGraph/Evidence、曝光/掌握区分、闲聊不触发 RAG；先影子/受控开关。
+2. **Phase 4 长期记忆 MVP**：四类记忆、候选提取/去重/冲突、召回、来源追溯、查看/编辑/删除/清空、跨会话测试；先自研 SQLite 结构化服务，Mem0 仅隔离对照。
+3. **Phase 5–6**：策略/多模态/歌曲授权、性能与 Token 成本、监控、备份恢复、全量 CI、flag 发布。
 
 ## 继续实施硬约束
 
@@ -63,4 +64,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1 已完成；Phase 2（Obsidian�
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交。下一步优先 Phase 2 的状态/索引 UI 收尾，再 Phase 3。每个小阶段做测试、记录改动/测试/剩余并更新本文件；不要重做已完成并验证的 RAG、Knowledge API、Obsidian 后端或 Phase 0 契约。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交。下一步从 Phase 3 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件；不要重做已完成并验证的 RAG、Knowledge API、Obsidian 后端/UI 或 Phase 0 契约。

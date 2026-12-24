@@ -198,6 +198,12 @@ export interface AppConfig {
   ttsModel: string;
   guideMode?: 'js' | 'python' | 'remote';
   liveMode?: 'chat' | 'cards';
+  v2Features?: {
+    knowledge: boolean;
+    tutor: boolean;
+    memory: boolean;
+    obsidian: boolean;
+  };
 }
 
 export interface Point {
