@@ -85,6 +85,14 @@ export interface ExtractPdfOptions {
   maxChars?: number;
   maxItemsPerPage?: number;
   maxDurationMs?: number;
+  /** 仅测试/受控嵌入用：注入 pdf.js 兼容的假文档；默认走 pdfjs-dist + worker 动态导入。 */
+  loadDocument?: () => Promise<PdfDocumentLike>;
+}
+
+export interface PdfDocumentLike {
+  numPages: number;
+  getPage(pageNumber: number): Promise<{ getTextContent(): Promise<{ items?: unknown[] }> }>;
+  destroy(): Promise<unknown>;
 }
 
 function fnv1a(text: string): string {
@@ -224,29 +232,35 @@ export async function extractPdfTextbook(
     }
   };
   let loadingTask: { promise: Promise<any>; destroy: () => Promise<unknown> } | null = null;
+  let pdf: PdfDocumentLike | null = null;
   try {
-    const pdfjs = await import('pdfjs-dist');
-    // 用 ?url 只取 worker 资源地址（不把 1MB worker 打进主 chunk）；放在动态分支里让 Node 纯函数测试无需解析 Vite 查询。
-    const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-    pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default;
-    loadingTask = pdfjs.getDocument({
-      data: new Uint8Array(bytes),
-      isEvalSupported: false,
-      disableFontFace: true,
-      useSystemFonts: false,
-    });
-    const pdf = await withDeadline(loadingTask.promise as Promise<any>);
+    if (options.loadDocument) {
+      pdf = await withDeadline(options.loadDocument());
+    } else {
+      const pdfjs = await import('pdfjs-dist');
+      // 用 ?url 只取 worker 资源地址（不把 1MB worker 打进主 chunk）；放在动态分支里让 Node 纯函数测试无需解析 Vite 查询。
+      const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+      pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default;
+      loadingTask = pdfjs.getDocument({
+        data: new Uint8Array(bytes),
+        isEvalSupported: false,
+        disableFontFace: true,
+        useSystemFonts: false,
+      });
+      pdf = await withDeadline(loadingTask.promise as Promise<any>) as PdfDocumentLike;
+    }
+    const doc = pdf;
     try {
-      if (pdf.numPages < 1) return fail('PDF 没有页面。');
-      if (pdf.numPages > maxPages) return fail(`PDF 页数过多（${pdf.numPages} 页），最多支持 ${maxPages} 页。`);
+      if (doc.numPages < 1) return fail('PDF 没有页面。');
+      if (doc.numPages > maxPages) return fail(`PDF 页数过多（${doc.numPages} 页），最多支持 ${maxPages} 页。`);
 
       const pageTexts: string[] = [];
       const pages: PdfExtractedPage[] = [];
       const warnings: string[] = [];
       let totalChars = 0;
-      for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
+      for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber += 1) {
         if (pdfDurationLimitExceeded(maxDurationMs - remainingMs(), maxDurationMs)) return fail(`PDF 提取超时（超过 ${maxDurationMs} 毫秒），请拆分文件或换一份 PDF。`);
-        const page = await withDeadline(pdf.getPage(pageNumber) as Promise<any>);
+        const page = await withDeadline(doc.getPage(pageNumber) as Promise<any>);
         const content = await withDeadline(page.getTextContent() as Promise<any>);
         const items = (content.items || []) as unknown as PdfTextItemLike[];
         if (pdfPageItemLimitExceeded(items.length, maxItemsPerPage)) {
@@ -268,6 +282,10 @@ export async function extractPdfTextbook(
           hasText,
         });
         if (!hasText) warnings.push(`第 ${pageNumber} 页没有可提取文字（可能是图片/扫描页，或字体缺少 Unicode 映射）；OCR/自定义 CMap 暂不支持，已跳过。`);
+      }
+      // 最后一段拼装/chunk 构建同样受预算约束（若最后一页处理后已超时，不再返回成功）。
+      if (pdfDurationLimitExceeded(Date.now() - extractionStartedAt, maxDurationMs)) {
+        return fail(`PDF 提取超时（超过 ${maxDurationMs} 毫秒），请拆分文件或换一份 PDF。`);
       }
 
       // 以\n连接页面；页间留空行避免相邻页标题粘在一起。pageByLine 与 text.split('\n') 一一对应。
@@ -332,7 +350,7 @@ export async function extractPdfTextbook(
       };
       return { job, text, pageByLine, warnings: job.warnings, errors: [] };
     } finally {
-      await pdf.destroy().catch(() => undefined);
+      await doc.destroy().catch(() => undefined);
     }
   } catch (error) {
     if (error instanceof Error && error.message === 'PDF_TIMEOUT') {

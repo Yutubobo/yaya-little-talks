@@ -84,12 +84,75 @@ test('PDF 提取复杂资源边界：每页 2 万文本项、总字符 128k 与 
   assert.equal(pdfPageItemLimitExceeded(PDF_IMPORT_MAX_ITEMS_PER_PAGE), false);
   assert.equal(pdfPageItemLimitExceeded(PDF_IMPORT_MAX_ITEMS_PER_PAGE + 1), true);
   assert.equal(pdfPageItemLimitExceeded(Number.POSITIVE_INFINITY), true);
+  assert.equal(pdfPageItemLimitExceeded(Number.NaN), true);
   assert.equal(pdfCharLimitExceeded(MAX_TEXTBOOK_IMPORT_CHARS), false);
   assert.equal(pdfCharLimitExceeded(MAX_TEXTBOOK_IMPORT_CHARS + 1), true);
+  assert.equal(pdfCharLimitExceeded(Number.POSITIVE_INFINITY), true);
   assert.equal(pdfCharLimitExceeded(Number.NaN), true);
   assert.equal(pdfDurationLimitExceeded(PDF_IMPORT_MAX_DURATION_MS), false);
   assert.equal(pdfDurationLimitExceeded(PDF_IMPORT_MAX_DURATION_MS + 1), true);
+  assert.equal(pdfDurationLimitExceeded(Number.NaN), true);
   assert.equal(pdfDurationLimitExceeded(Number.POSITIVE_INFINITY), true);
+});
+
+test('PDF 提取资源预算在真实提取路径生效：正常提取、字符早停、每页项数上限、超时与 destroy', async () => {
+  function fakeDoc(pages, options = {}) {
+    const state = { destroyed: false, accessed: [] };
+    return {
+      state,
+      doc: {
+        numPages: pages.length,
+        async getPage(pageNumber) {
+          state.accessed.push(pageNumber);
+          return {
+            async getTextContent() {
+              if (options.hangContent) await new Promise(() => {});
+              return { items: pages[pageNumber - 1] || [] };
+            },
+          };
+        },
+        async destroy() { state.destroyed = true; },
+      },
+    };
+  }
+  const input = { fileName: 'fake.pdf', mimeType: 'application/pdf', bytes: Buffer.from('%PDF-1.4\n') };
+  const item = (str) => ({ str, transform: [1, 0, 0, 1, 72, 700] });
+
+  const normal = fakeDoc([[item('Hello')], [item('World')]]);
+  const ok = await extractPdfTextbook(input, { nowMs: NOW_MS, loadDocument: async () => normal.doc });
+  assert.equal(ok.job.status, 'extracted');
+  assert.equal(ok.job.pageCount, 2);
+  assert.equal(ok.text, 'Hello\n\nWorld');
+  assert.deepEqual(normal.state.accessed, [1, 2]);
+  assert.equal(normal.state.destroyed, true);
+
+  const tooLong = fakeDoc([[item('abcdefghij')], [item('never-read')], [item('never-read-2')]]);
+  const long = await extractPdfTextbook(input, { nowMs: NOW_MS, maxChars: 5, loadDocument: async () => tooLong.doc });
+  assert.equal(long.job.status, 'rejected');
+  assert.match(long.errors[0], /文本过长/);
+  assert.deepEqual(tooLong.state.accessed, [1], '字符超限后不得继续提取后续页');
+  assert.equal(tooLong.state.destroyed, true);
+
+  const tooManyItems = fakeDoc([[item('a'), item('b'), item('c')], [item('never-read')]]);
+  const many = await extractPdfTextbook(input, { nowMs: NOW_MS, maxItemsPerPage: 2, loadDocument: async () => tooManyItems.doc });
+  assert.equal(many.job.status, 'rejected');
+  assert.match(many.errors[0], /文本元素过多/);
+  assert.deepEqual(tooManyItems.state.accessed, [1]);
+  assert.equal(tooManyItems.state.destroyed, true);
+
+  const hanging = fakeDoc([[item('never-resolves')]], { hangContent: true });
+  const timeout = await extractPdfTextbook(input, { nowMs: NOW_MS, maxDurationMs: 25, loadDocument: async () => hanging.doc });
+  assert.equal(timeout.job.status, 'rejected');
+  assert.match(timeout.errors[0], /提取超时/);
+  assert.equal(hanging.state.destroyed, true);
+
+  const loadingTimeout = await extractPdfTextbook(input, {
+    nowMs: NOW_MS,
+    maxDurationMs: 25,
+    loadDocument: () => new Promise(() => {}),
+  });
+  assert.equal(loadingTimeout.job.status, 'rejected');
+  assert.match(loadingTimeout.errors[0], /提取超时/);
 });
 
 test('PDF 友好英文小节别名进入原受控解析：Listen/Point 映射为 live_dialogue/guided_words', () => {
