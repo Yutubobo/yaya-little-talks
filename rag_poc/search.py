@@ -347,7 +347,7 @@ def _verify_page_mapping(
     page_start: int | None,
     page_end: int | None,
 ) -> bool:
-    if source_kind == "explanation":
+    if source_kind != "pdf":
         return page_start is None and page_end is None
     if page_by_line_raw is None or page_start is None or page_end is None or page_start != page_end:
         return False
@@ -418,6 +418,8 @@ def _citation_result(
     page_end = row["page_end"]
     if row["kind"] == "pdf" and page_start is not None and page_start == page_end:
         citation_label = f"{row['title']} · 第 {page_start} 页"
+    elif row["kind"] in ("obsidian", "markdown"):
+        citation_label = str(row["title"])
     else:
         citation_label = f"{row['title']} · 知识点解释"
     return {

@@ -37,7 +37,7 @@ Node 服务端环境变量：`YAYA_KNOWLEDGE_V2_ENABLED=1`、`YAYA_KNOWLEDGE_SER
 
 ## 数据与升级
 
-POC schema 已升到 2：新增 `collections`、`source_collections`、`retrieval_events`。打开旧 v1 库会自动迁移并给已有来源补 `default` 集合；迁移不改变 chunk/向量。快照可带 `collection_ids`，PDF 生成器用可重复的 `--collection-id`。每个来源始终属于 `default`。
+POC schema 当前为 3：v2 新增 `collections`、`source_collections`、`retrieval_events`；v3 为 Obsidian 扩展 `sources.kind` 与 vault/note 表（见 [Obsidian](v2-obsidian.md)）。打开旧库会自动迁移并给已有来源补 `default` 集合；迁移不改变 chunk/向量。快照可带 `collection_ids`，PDF 生成器用可重复的 `--collection-id`。每个来源始终属于 `default`。
 
 `retrieval_events` 只记录时间、generation、mode、status、降级标记、耗时、结果数、降级码和 rerank 标记；不记录 query、quote、audio 或儿童数据。`status` 输出事件总数。
 

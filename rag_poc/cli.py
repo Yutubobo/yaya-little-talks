@@ -164,6 +164,24 @@ def _parser() -> argparse.ArgumentParser:
     serve.add_argument("--reranker-max-length", type=int, default=512)
     serve.add_argument("--allow-reranker-download", action="store_true")
 
+    obsidian = subparsers.add_parser("obsidian", help="增量同步一个本地 Obsidian Vault（仅白名单目录/approved 笔记）")
+    _add_db_argument(obsidian)
+    obsidian.add_argument("--vault", type=Path, required=True)
+    obsidian.add_argument("--include-dir", action="append", required=True, help="白名单目录（Vault 内相对路径）；可重复")
+    obsidian.add_argument("--exclude-dir", action="append", default=[], help="额外排除目录；.obsidian/.git/99-Archive 默认排除")
+    obsidian.add_argument("--model", default=DEFAULT_MODEL_ID)
+    obsidian.add_argument("--device", default="auto")
+    obsidian.add_argument("--batch-size", type=int, default=16)
+    obsidian.add_argument("--allow-model-download", action="store_true")
+    obsidian.add_argument("--max-chars", type=int, default=400)
+    obsidian.add_argument("--target-chars", type=int, default=300)
+    obsidian.add_argument("--overlap-chars", type=int, default=60)
+
+    obsidian_status = subparsers.add_parser("obsidian-status", help="查看 Vault 索引状态（不加载模型）")
+    _add_db_argument(obsidian_status)
+    obsidian_status.add_argument("--vault", type=Path)
+    obsidian_status.add_argument("--hide-path", action="store_true", help="输出中隐藏本机绝对 Vault 路径")
+
     delete = subparsers.add_parser("delete", help="按来源删除快照正文、chunks、FTS 和向量（所有 generation）")
     _add_db_argument(delete)
     delete.add_argument("--source-id", required=True)
@@ -525,6 +543,38 @@ def _cmd_serve(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_obsidian(args: argparse.Namespace) -> int:
+    from .obsidian import build_obsidian_config, sync_obsidian
+
+    config = build_obsidian_config(args.vault, args.include_dir, args.exclude_dir)
+    chunking = ChunkingConfig(
+        max_chars=args.max_chars,
+        target_chars=args.target_chars,
+        overlap_chars=args.overlap_chars,
+    )
+    embedder = LocalBgeM3Embedder(
+        args.model,
+        device=args.device,
+        batch_size=args.batch_size,
+        allow_download=args.allow_model_download,
+    )
+    _json_print(sync_obsidian(args.db, config, embedder, chunking))
+    return 0
+
+
+def _cmd_obsidian_status(args: argparse.Namespace) -> int:
+    from .obsidian import obsidian_status
+
+    _json_print(
+        obsidian_status(
+            args.db,
+            vault_path=args.vault,
+            include_absolute_path=not args.hide_path,
+        )
+    )
+    return 0
+
+
 def _cmd_cleanup(args: argparse.Namespace) -> int:
     _json_print(cleanup_old_generations(args.db))
     return 0
@@ -542,6 +592,8 @@ _COMMANDS = {
     "ask": _cmd_ask,
     "eval": _cmd_eval,
     "serve": _cmd_serve,
+    "obsidian": _cmd_obsidian,
+    "obsidian-status": _cmd_obsidian_status,
     "delete": _cmd_delete,
     "cleanup": _cmd_cleanup,
     "wipe": _cmd_wipe,

@@ -18,11 +18,11 @@ SCHEMA_VERSION = 1
 MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024
 MAX_TEXT_CHARS = 128_000
 MAX_AGE_MONTHS = 120
-SUPPORTED_KINDS = ("pdf", "explanation")
+SUPPORTED_KINDS = ("pdf", "explanation", "markdown", "obsidian")
 SUPPORTED_LANGUAGES = ("zh", "en", "mixed", "unknown")
 DEFAULT_COLLECTION_ID = "default"
 
-_SOURCE_ID = re.compile(r"^(pdf|explanation):[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$")
+_SOURCE_ID = re.compile(r"^(pdf|explanation|markdown|obsidian):[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$")
 _SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _PATH_SEPARATOR = re.compile(r"[/\\]")
@@ -87,11 +87,11 @@ def validate_snapshot(raw: Any) -> SourceSnapshot:
 
     kind = raw.get("kind")
     if kind not in SUPPORTED_KINDS:
-        raise SnapshotError("kind 只能是 pdf 或 explanation。")
+        raise SnapshotError("kind 只能是 pdf、explanation、markdown 或 obsidian。")
 
     source_id = raw.get("source_id")
     if not isinstance(source_id, str) or not _SOURCE_ID.fullmatch(source_id):
-        raise SnapshotError("source_id 格式不正确；必须带 pdf: 或 explanation: 前缀。")
+        raise SnapshotError("source_id 格式不正确；必须带与 kind 一致的前缀。")
     if not source_id.startswith(f"{kind}:"):
         raise SnapshotError("source_id 前缀必须与 kind 一致。")
 
@@ -164,10 +164,10 @@ def validate_snapshot(raw: Any) -> SourceSnapshot:
         page_by_line = tuple(raw_lines)
     else:
         if page_count != 0:
-            raise SnapshotError("explanation 快照的 page_count 必须为 0。")
+            raise SnapshotError("非 PDF 快照的 page_count 必须为 0。")
         raw_lines = raw.get("page_by_line")
         if raw_lines not in (None, []):
-            raise SnapshotError("explanation 快照不能提供 page_by_line。")
+            raise SnapshotError("非 PDF 快照不能提供 page_by_line。")
 
     raw_collections = raw.get("collection_ids", [])
     if not isinstance(raw_collections, list) or len(raw_collections) > 20:

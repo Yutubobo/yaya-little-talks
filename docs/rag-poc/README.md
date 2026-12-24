@@ -161,6 +161,10 @@ $env:YAYA_KNOWLEDGE_SERVICE_TOKEN = '与 Python 服务相同的本地随机密�
 
 检索事件只把 mode/status/耗时/结果数/降级码/是否 rerank 写入 `retrieval_events`，不存查询正文或引用原文；`status` 显示事件总数。`collection_ids` 在快照中可选（PDF 生成器用 `--collection-id`），所有来源自动加入 `default` 集合。
 
+## 4.2 Obsidian Vault（后端）
+
+`python -m rag_poc obsidian --vault <dir> --include-dir <相对目录> --db <poc.sqlite3>` 只索引白名单内、`status: approved` 且有 `source_license` 的 Markdown 笔记；frontmatter 去掉，标题/正文进入切块；tags/双链目标保存在本地清单。仅变更 chunk 会重新 embedding，内容没变的 chunk 复用 active 向量；删除笔记或改成未批准会让旧内容不再出现在搜索里，全部删完时会生成空 active generation。`obsidian-status` 查看状态。详见 [Obsidian 适配器](../architecture/v2-obsidian.md)。当前没有文件 watcher 和状态 UI。
+
 ## 5. 删除、清理与全量清除
 
 ```powershell
@@ -188,7 +192,7 @@ $env:YAYA_KNOWLEDGE_SERVICE_TOKEN = '与 Python 服务相同的本地随机密�
 node rag_poc\tests\pdf_snapshot.test.mjs
 ```
 
-Python 单测覆盖快照校验、切块边界、FTS、sqlite-vec、RRF、过滤、引用篡改拒绝、超时降级、删除/清理/全量清除和评测门禁；Node 测试复用仓库最小 PDF 夹具验证 PDF 提取和快照 provenance。真实 BGE-M3 的演示评测和 CLI 烟测结果保存在未提交的 `rag_poc/.data/`。
+Python 单测（当前 **52/52**）覆盖快照校验、切块边界、FTS、sqlite-vec、RRF、过滤、引用篡改拒绝、超时降级、Reranker、Knowledge API 服务、删除/清理/全量清除、评测门禁和 Obsidian 增量/删除同步；Node 测试覆盖 PDF 快照、knowledgeProxy、V2 契约。真实 BGE-M3 的演示评测和 CLI 烟测结果保存在未提交的 `rag_poc/.data/`。SQLite POC schema 当前为 **3**（见 [Knowledge API](v2-knowledge-api.md) 与 [Obsidian](v2-obsidian.md)）。
 
 ## 仍未做
 

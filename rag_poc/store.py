@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import re
 import sqlite3
 import uuid
@@ -17,7 +18,7 @@ from .chunking import CHUNKER_VERSION, ChunkingConfig, TextChunk, chunk_source, 
 from .embedder import EmbeddingInfo
 from .snapshot import DEFAULT_COLLECTION_ID, SourceSnapshot
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 APPLICATION_ID = 0x59415250  # "YARP"
 EMBEDDING_TEXT_VERSION = "title-heading-text-v1"
 _TOKEN_RE = re.compile(r"[a-z0-9]+|[\u3400-\u4dbf\u4e00-\u9fff]+")
@@ -35,6 +36,8 @@ class BuildResult:
     source_count: int
     chunk_count: int
     vector_count: int
+    embedded_chunk_count: int
+    reused_vector_count: int
     embedder_id: str
     embedder_revision: str | None
     embedding_dimension: int
@@ -102,6 +105,10 @@ def embedding_text(title: str, heading_path: tuple[str, ...], text: str) -> str:
     return "\n".join([*context, text])
 
 
+def embedding_text_hash(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
 def _connect(db_path: str | Path) -> sqlite3.Connection:
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -136,6 +143,24 @@ def open_database(db_path: str | Path) -> sqlite3.Connection:
         raise
 
 
+def ensure_database_initialized(db_path: str | Path, info: EmbeddingInfo) -> None:
+    """Create empty POC schema for a new database, or validate an existing one."""
+
+    connection = _connect(db_path)
+    try:
+        _validate_schema(connection)
+        version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        if version == 0:
+            with connection:
+                _initialize_schema(connection, info)
+                _ensure_vector_table(connection, info.dimension)
+        else:
+            _migrate_schema_if_needed(connection)
+            _ensure_embedding_compatible(connection, info)
+    finally:
+        connection.close()
+
+
 def _base_schema(connection: sqlite3.Connection) -> None:
     connection.executescript(
         """
@@ -145,7 +170,7 @@ def _base_schema(connection: sqlite3.Connection) -> None:
         );
         CREATE TABLE IF NOT EXISTS sources (
             source_id TEXT PRIMARY KEY,
-            kind TEXT NOT NULL CHECK (kind IN ('pdf', 'explanation')),
+            kind TEXT NOT NULL CHECK (kind IN ('pdf', 'explanation', 'markdown', 'obsidian')),
             title TEXT NOT NULL,
             language TEXT NOT NULL,
             age_min_months INTEGER,
@@ -190,6 +215,32 @@ def _base_schema(connection: sqlite3.Connection) -> None:
             result_count INTEGER NOT NULL,
             degradation_codes TEXT NOT NULL,
             rerank_used INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS obsidian_vaults (
+            vault_id TEXT PRIMARY KEY,
+            vault_path TEXT NOT NULL,
+            include_dirs TEXT NOT NULL,
+            exclude_dirs TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            last_sync_at TEXT,
+            last_status TEXT NOT NULL,
+            last_error TEXT
+        );
+        CREATE TABLE IF NOT EXISTS obsidian_notes (
+            vault_id TEXT NOT NULL REFERENCES obsidian_vaults(vault_id) ON DELETE CASCADE,
+            relative_path TEXT NOT NULL,
+            source_id TEXT NOT NULL,
+            file_hash TEXT NOT NULL,
+            text_hash TEXT NOT NULL,
+            mtime_ns INTEGER,
+            size INTEGER,
+            title TEXT NOT NULL,
+            tags_json TEXT NOT NULL,
+            links_json TEXT NOT NULL,
+            status TEXT NOT NULL,
+            indexed_at TEXT NOT NULL,
+            PRIMARY KEY (vault_id, relative_path)
         );
         CREATE TABLE IF NOT EXISTS index_generations (
             generation_id TEXT PRIMARY KEY,
@@ -251,7 +302,7 @@ def _validate_schema(connection: sqlite3.Connection) -> None:
     application_id = int(connection.execute("PRAGMA application_id").fetchone()[0])
     if version == 0 and application_id == 0:
         return
-    if version not in (1, SCHEMA_VERSION) or application_id != APPLICATION_ID:
+    if version < 1 or version > SCHEMA_VERSION or application_id != APPLICATION_ID:
         raise StoreError("目标数据库不是当前版本的 Yaya RAG POC 数据库，拒绝写入。")
     meta = _get_meta(connection)
     if meta.get("schema_version") != str(version):
@@ -269,21 +320,66 @@ def _migrate_schema_if_needed(connection: sqlite3.Connection) -> None:
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
     if version == 0 or version == SCHEMA_VERSION:
         return
-    if version != 1:
+    if version not in (1, 2):
         raise StoreError("不支持的 POC 数据库 schema 版本。")
     _base_schema(connection)
-    with connection:
-        _ensure_default_collection(connection)
-        connection.execute(
-            "INSERT OR IGNORE INTO source_collections(source_id, collection_id) "
-            "SELECT source_id, ? FROM sources",
-            (DEFAULT_COLLECTION_ID,),
-        )
-        connection.execute(
-            "UPDATE meta SET value = ? WHERE key = 'schema_version'",
-            (str(SCHEMA_VERSION),),
-        )
-        connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+    if version == 1:
+        with connection:
+            _ensure_default_collection(connection)
+            connection.execute(
+                "INSERT OR IGNORE INTO source_collections(source_id, collection_id) "
+                "SELECT source_id, ? FROM sources",
+                (DEFAULT_COLLECTION_ID,),
+            )
+            connection.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+            connection.execute("PRAGMA user_version = 2")
+        version = 2
+    if version == 2:
+        # SQLite cannot alter the sources.kind CHECK constraint in place.
+        # Rebuild only this small metadata table with foreign keys disabled;
+        # child tables keep their FK definitions pointing at "sources".
+        connection.execute("PRAGMA foreign_keys = OFF")
+        try:
+            with connection:
+                connection.execute(
+                    """
+                    CREATE TABLE sources_v3 (
+                        source_id TEXT PRIMARY KEY,
+                        kind TEXT NOT NULL CHECK (kind IN ('pdf', 'explanation', 'markdown', 'obsidian')),
+                        title TEXT NOT NULL,
+                        language TEXT NOT NULL,
+                        age_min_months INTEGER,
+                        age_max_months INTEGER,
+                        rights_confirmed INTEGER NOT NULL CHECK (rights_confirmed = 1),
+                        rights_note TEXT,
+                        original_file_name TEXT,
+                        source_hash TEXT,
+                        text_hash TEXT NOT NULL,
+                        char_count INTEGER NOT NULL,
+                        page_count INTEGER NOT NULL,
+                        created_at TEXT NOT NULL
+                    )
+                    """
+                )
+                connection.execute(
+                    """
+                    INSERT INTO sources_v3(
+                        source_id, kind, title, language, age_min_months, age_max_months,
+                        rights_confirmed, rights_note, original_file_name, source_hash,
+                        text_hash, char_count, page_count, created_at
+                    )
+                    SELECT source_id, kind, title, language, age_min_months, age_max_months,
+                           rights_confirmed, rights_note, original_file_name, source_hash,
+                           text_hash, char_count, page_count, created_at
+                    FROM sources
+                    """
+                )
+                connection.execute("DROP TABLE sources")
+                connection.execute("ALTER TABLE sources_v3 RENAME TO sources")
+                connection.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
+                connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+        finally:
+            connection.execute("PRAGMA foreign_keys = ON")
 
 
 def _initialize_schema(connection: sqlite3.Connection, info: EmbeddingInfo) -> None:
@@ -446,11 +542,96 @@ def record_retrieval_event(
     )
 
 
+def _load_embedding_cache(connection: sqlite3.Connection, dimension: int) -> dict[str, bytes]:
+    active_id = _get_meta(connection).get("active_generation_id")
+    if not active_id:
+        return {}
+    rows = connection.execute(
+        """
+        SELECT c.text, c.heading_path, s.title, v.embedding
+        FROM chunks c
+        JOIN sources s ON s.source_id = c.source_id
+        JOIN chunk_vectors v ON v.rowid = c.id
+        WHERE c.generation_id = ?
+        """,
+        (active_id,),
+    ).fetchall()
+    cache: dict[str, bytes] = {}
+    for row in rows:
+        try:
+            heading_path = tuple(json.loads(row["heading_path"]))
+        except (TypeError, json.JSONDecodeError):
+            continue
+        text = embedding_text(str(row["title"]), heading_path, str(row["text"]))
+        blob = bytes(row["embedding"]) if row["embedding"] is not None else b""
+        if len(blob) == dimension * 4:
+            cache[embedding_text_hash(text)] = blob
+    return cache
+
+
+def load_active_snapshots(connection: sqlite3.Connection) -> list[SourceSnapshot]:
+    """Reconstruct snapshots for the active generation (used by incremental adapters)."""
+
+    active_id = _get_meta(connection).get("active_generation_id")
+    if not active_id:
+        return []
+    rows = connection.execute(
+        """
+        SELECT DISTINCT s.source_id, s.kind, s.title, s.language,
+               s.age_min_months, s.age_max_months, s.rights_note,
+               s.original_file_name, s.source_hash, s.page_count, s.text_hash,
+               r.text, r.page_by_line
+        FROM sources s
+        JOIN chunks c ON c.source_id = s.source_id
+        JOIN source_revisions r
+          ON r.source_id = c.source_id AND r.text_hash = c.source_text_hash
+        WHERE c.generation_id = ?
+        ORDER BY s.source_id
+        """,
+        (active_id,),
+    ).fetchall()
+    snapshots: list[SourceSnapshot] = []
+    for row in rows:
+        raw_pages = json.loads(row["page_by_line"]) if row["page_by_line"] else None
+        collection_rows = connection.execute(
+            "SELECT collection_id FROM source_collections WHERE source_id = ? ORDER BY collection_id",
+            (row["source_id"],),
+        ).fetchall()
+        collections = tuple(
+            str(collection["collection_id"])
+            for collection in collection_rows
+            if str(collection["collection_id"]) != DEFAULT_COLLECTION_ID
+        )
+        snapshots.append(
+            SourceSnapshot(
+                schema_version=1,
+                kind=str(row["kind"]),
+                source_id=str(row["source_id"]),
+                title=str(row["title"]),
+                language=str(row["language"]),
+                age_min_months=row["age_min_months"],
+                age_max_months=row["age_max_months"],
+                rights_confirmed=True,
+                rights_note=row["rights_note"],
+                original_file_name=row["original_file_name"],
+                source_hash=row["source_hash"],
+                page_count=int(row["page_count"]),
+                page_by_line=tuple(raw_pages) if raw_pages is not None else None,
+                text=str(row["text"]),
+                text_hash=str(row["text_hash"]),
+                collection_ids=collections,
+            )
+        )
+    return snapshots
+
+
 def build_index(
     db_path: str | Path,
     snapshots: Sequence[SourceSnapshot],
     embedder: Any,
     chunking: ChunkingConfig | None = None,
+    *,
+    allow_empty: bool = False,
 ) -> BuildResult:
     """Build one complete generation and atomically make it active.
 
@@ -459,7 +640,7 @@ def build_index(
     """
 
     config = chunking or ChunkingConfig()
-    if not snapshots:
+    if not snapshots and not allow_empty:
         raise StoreError("至少需要一个已确认使用权的来源快照。")
     source_ids = [snapshot.source_id for snapshot in snapshots]
     if len(set(source_ids)) != len(source_ids):
@@ -486,16 +667,28 @@ def build_index(
         _validate_schema(connection)
         _migrate_schema_if_needed(connection)
         _ensure_embedding_compatible(connection, info)
-        vectors = embedder.encode(embedding_texts)
-        try:
-            vector_count = len(vectors)
-        except TypeError as error:
-            raise StoreError("embedding 返回值不支持 len()。") from error
-        if vector_count != chunk_count:
-            raise StoreError("embedding 数量与 chunk 数量不一致。")
-        for vector in vectors:
-            if len(vector) != info.dimension:
-                raise StoreError("embedding 维度与模型声明不一致。")
+        vector_count = chunk_count
+        vector_keys = [embedding_text_hash(text) for text in embedding_texts]
+        cache = _load_embedding_cache(connection, info.dimension)
+        vector_blobs: list[bytes | None] = [cache.get(key) for key in vector_keys]
+        missing = [index for index, blob in enumerate(vector_blobs) if blob is None]
+        if missing:
+            missing_vectors = embedder.encode([embedding_texts[index] for index in missing])
+            try:
+                missing_count = len(missing_vectors)
+            except TypeError as error:
+                raise StoreError("embedding 返回值不支持 len()。") from error
+            if missing_count != len(missing):
+                raise StoreError("embedding 数量与 chunk 数量不一致。")
+            for offset, index in enumerate(missing):
+                vector = missing_vectors[offset]
+                if len(vector) != info.dimension:
+                    raise StoreError("embedding 维度与模型声明不一致。")
+                vector_blobs[index] = sqlite_vec.serialize_float32(
+                    [float(item) for item in vector]
+                )
+        embedded_chunk_count = len(missing)
+        reused_vector_count = chunk_count - embedded_chunk_count
 
         generation_id = "gen-" + uuid.uuid4().hex[:16]
         created_at = _now()
@@ -566,12 +759,7 @@ def build_index(
                     )
                     connection.execute(
                         "INSERT INTO chunk_vectors(rowid, embedding) VALUES (?, ?)",
-                        (
-                            chunk_row_id,
-                            sqlite_vec.serialize_float32(
-                                [float(item) for item in vectors[vector_cursor]]
-                            ),
-                        ),
+                        (chunk_row_id, vector_blobs[vector_cursor]),
                     )
                     vector_cursor += 1
             if old and old != generation_id:
@@ -592,6 +780,8 @@ def build_index(
             source_count=len(prepared),
             chunk_count=chunk_count,
             vector_count=vector_count,
+            embedded_chunk_count=embedded_chunk_count,
+            reused_vector_count=reused_vector_count,
             embedder_id=info.model_id,
             embedder_revision=info.revision,
             embedding_dimension=info.dimension,
