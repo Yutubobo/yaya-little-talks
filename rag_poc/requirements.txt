@@ -1,0 +1,6 @@
+# Python 3.10 POC environment.  PyTorch cu128 is installed from PyTorch's own
+# wheel index; the other packages come from the configured Python index.
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.9.1+cu128
+sentence-transformers==6.3.0
+sqlite-vec==0.1.9

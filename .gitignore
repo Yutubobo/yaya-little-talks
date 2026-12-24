@@ -23,7 +23,9 @@ deploy/backups/
 
 # Python RAG local runtime
 .venv/
+.venv-rag-poc/
 __pycache__/
 *.pyc
 rag/chroma_db/
 .cache/
+rag_poc/.data/
