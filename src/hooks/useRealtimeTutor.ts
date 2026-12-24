@@ -3,7 +3,7 @@ import { apiUrl } from '../lib/api';
 import { getOrCreatePlan, markSentenceUsed, selectNextSentence, type DailyPlan } from '../lib/dailyPlan';
 import { shouldAutoIdentifyAfterLoopFailures } from '../lib/teaching';
 import { retryAfterSeconds, waitForRetry } from '../lib/retry';
-import { runTutorTalkAgentTask } from '../lib/tutorAgent.ts';
+import { runTutorTalkAgentTask, TutorRateLimitError } from '../lib/tutorAgent.ts';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from '../lib/access';
 import {
   createSessionLoopState,
@@ -598,27 +598,22 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           try {
             const taskRun = await runTutorTalkAgentTask({
               budgetMs: 25_000,
+              signal: talkController.signal,
               fallback: { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' },
               request: async (taskSignal) => {
                 const signal = mergeAbortSignals(talkController.signal, taskSignal);
-                let retriedOnce = false;
-                while (true) {
-                  const response = await fetch(apiUrl('/talk'), {
-                    method: 'POST',
-                    headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
-                    body: requestBody,
-                    signal,
-                  });
-                  reportAppPassphraseRejected(response);
-                  const data = await response.json().catch(() => ({})) as TalkResult & { error?: string; retryAfter?: number };
-                  if (response.status === 429 && !retriedOnce) {
-                    retriedOnce = true;
-                    await waitForRetry(retryAfterSeconds(response, data), signal);
-                    continue;
-                  }
-                  if (!response.ok || !isTalkResult(data)) throw new Error(data.error || '对话结果格式不正确。');
-                  return data;
-                }
+                const response = await fetch(apiUrl('/talk'), {
+                  method: 'POST',
+                  headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
+                  body: requestBody,
+                  signal,
+                });
+                reportAppPassphraseRejected(response);
+                const data = await response.json().catch(() => ({})) as TalkResult & { error?: string; retryAfter?: number };
+                // 429 交给 tutorAgent 在 25s 任务预算之外等待并重试一次（默认 60s 也可等完），不占用请求预算。
+                if (response.status === 429) throw new TutorRateLimitError(retryAfterSeconds(response, data));
+                if (!response.ok || !isTalkResult(data)) throw new Error(data.error || '对话结果格式不正确。');
+                return data;
               },
             });
             if (!isCurrentSession() || sequence !== talkSequenceRef.current) return;

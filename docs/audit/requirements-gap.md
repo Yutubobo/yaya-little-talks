@@ -157,7 +157,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **识物快速自动锁定（2026-12-23 晚，ADR 0044）**：100ms 采样+900ms 滚动窗口，约 0.7s 锁定，容忍单次轻微闪动；`evaluateFocusWindow` 单测 + `ui.spec` 更新；Node 509/UI 148；build 760.99KB；无清晰度选帧；真实摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）；后续失败/unclear 自动重试一次已实现待提交/CI。
 
-**Teaching Tutor chat 回合 AgentTask（2026-12-24 上午，ADR 0048）**：默认 chat 的 `/api/talk` 自由对话回合经 `tutorAgent.ts` 接入（25s/1 次/校验/安全回退/内存日志；一次 429 retryAfter）；实时传输/播放/状态机/cards 仍未迁移；`tutorAgent.test` +2；Node 515；build 765.75KB；待复核/提交/CI。
+**Teaching Tutor chat 回合 AgentTask（2026-12-24 上午，ADR 0048）**：默认 chat 的 `/api/talk` 自由对话回合经 `tutorAgent.ts` 接入（25s/1 次/校验/安全回退/内存日志；429 等待在 25s 预算外/最多一次）；实时传输/播放/状态机/cards 仍未迁移；`tutorAgent.test` +3；Node 516；build 766.42KB；待复核/提交/CI。
 
 **PDF 提取资源预算（2026-12-24 早上，ADR 0047）**：30s 提取预算 + 每页 ≤20,000 文本项 + 累计字符 >128k 早停；超时/超限 fail 不写 job；`pdfTextImport.test` **+2**（含注入假文档真实提取路径），Node 513；build 763.40KB；**仍非完整 PDF 解压炸弹/恶意文件防护**；verifier35 终核可提交；代码 `d07eac9`/`732a536` / CI run 106/107 success（全量 149）。
 
@@ -165,7 +165,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **E 深层 JSON 嵌套防护（2026-12-23 晚，ADR 0045）**：`jsonDepth.ts` 64 层扫描，`parseCoursePackage`/`importAll` 在 parse/递归前拒绝（不写 storage）；课程包/备份测试 +2 + coursePackage UI 上传断言，Node 511；build 761.83KB（`index-BYMVwC_U.js`）；PDF 压缩炸弹仍无防护；verifier35 终核可提交；代码 `cef663c` / CI run 99 success（全量 149）。
 
-- 当前本地结果：`npm test` **515** 通过；`npm run test:ui` **149** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **765.75KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
+- 当前本地结果：`npm test` **516** 通过；`npm run test:ui` **149** 通过（含 `v1BackupRoundTrip` 1、`v1VoiceOnlyMode` 7、`v1ExitConfirmation` 13、config 超时/重试 3；ADR 0032/0033/0034/0035/0036/0037/0038）；构建通过（主 JS **766.42KB** + 动态 PDF chunk 397KB/worker 1.08MB，非阻断）。
 
 **C 残余：Learning Planner 受限模型候选选择接入统一 AgentTask/AgentResult（2026-12-23，ADR 0038）**：新增 `plannerAgent.ts` `runPlannerTeachingChoice`（learning_planner/choose_teaching_decision hybrid；allowModel、预算 timeout+500、单次尝试、candidateIds 白名单/decision 一致校验、runtime c1 回退）；`teachingChoice.ts` 加可选 `signal`/导出 `fallbackTeachingChoice`；App `chooseDecisionFor` 与 `replanChoice` 模型分支接入；服务端/prompt/候选/7s/c1 回退语义未改；`plannerAgent.test` 5（Node 509）；定向 teachingOrchestrator+decisionOutcome 16 pass；Playwright 147；build **759.83KB**（`index-3seLqEhr.js` 759,829B）；**Teaching Tutor 实时模型仍未迁移**；成功含内部回退仍 ok/hybrid/fallbackUsed false，仅 runtime 级失败才 fallback/rule；verifier35 终核可提交；代码 `aeaf244` / CI run 85 success。
 - 已覆盖的自动化：课程权威、本机包重验、伪造句卡、受约束教学决策候选/提示注入/超时回退、知识点 FSRS 排期/due、LessonPlan 合法性与侧栏显示、结果回写/计划绑定/调整说明、计划历史与备份往返、策略注册表/重规划优先级与预算、策略使用窗口/幂等/备份、show_visual_example 真实预览与 usage、重规划模型候选/白名单/回退与 selection、家长暂停/网络失败建议、绘本选定活动/计划绑定/引导共读 Run 链、概念图/先修/学习目标/来源归属/干扰项排除/legacy、KnowledgeAnalysis/VoiceScript/AgentRun/规则模板/家长只读界面、实时沉默/talk失败建议及清零、TXT/Markdown 与 PDF 文本导入/空白扫描/伪造 PDF 拒绝、活动 sourceRefs/来源记录/备份往返与坏记录拒绝、云档案角色/事件/本地 Repository 与 PGlite 真实 RLS 隔离（含 A–D 对抗：伪造导出/删除、DELETE 级联、白名单、跨家庭 FK 投毒）、离线 outbox（内存+真实 IndexedDB）/同步幂等/退避/游标/部分坏回执/RemoteRepository flag、导出/删除/撤销/审计（五层恢复/范围隔离/泄漏 fail-closed/follow-up 失败不伪造/审计无 key/删除 target 授权/撤销 oracle 防回归）、备份事务、声音守护、月龄规则、旧数据迁移等。
