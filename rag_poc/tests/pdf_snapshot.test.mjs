@@ -14,6 +14,7 @@ test('buildPdfSnapshot reuses PDF extraction and records provenance', async () =
     ageMaxMonths: 36,
     rightsConfirmed: true,
     rightsNote: '自编测试资料',
+    collectionIds: ['morning', 'morning', 'home'],
   });
   assert.equal(snapshot.schema_version, 1);
   assert.equal(snapshot.kind, 'pdf');
@@ -26,6 +27,7 @@ test('buildPdfSnapshot reuses PDF extraction and records provenance', async () =
   assert.match(snapshot.text, /Breakfast/);
   assert.equal(snapshot.rights_confirmed, true);
   assert.equal(snapshot.extraction_warnings.length, 0);
+  assert.deepEqual(snapshot.collection_ids, ['morning', 'home']);
   assert.equal(JSON.stringify(snapshot).includes('C:\\private'), false);
 });
 

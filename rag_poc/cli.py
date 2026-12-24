@@ -16,6 +16,11 @@ from .embed_worker import EmbeddingClientUnavailable, EmbeddingWorkerClient
 from .embedder import DEFAULT_MODEL_ID, EmbedderUnavailable, LocalBgeM3Embedder
 from .evaluation import evaluate_index, load_evaluation_file
 from .maintenance import cleanup_old_generations, delete_source, wipe_poc_data
+from .reranker import (
+    DEFAULT_RERANKER_MODEL,
+    LocalBgeReranker,
+    RerankerUnavailable,
+)
 from .search import (
     DEFAULT_LEXICAL_LIMIT,
     DEFAULT_MAX_PER_SOURCE,
@@ -66,6 +71,7 @@ def _add_search_arguments(parser: argparse.ArgumentParser, *, include_query: boo
         parser.add_argument("--query", required=True, help="家长主动输入的问题；不接收儿童原始音频/转写")
     parser.add_argument("--mode", choices=("hybrid", "lexical", "vector"), default="hybrid")
     parser.add_argument("--top-k", type=int, default=5)
+    parser.add_argument("--collection-id", action="append", default=[], help="只在该资料集合中查找；可重复")
     parser.add_argument("--source-id", action="append", default=[], help="只在该来源中查找；可重复")
     parser.add_argument("--language", choices=("zh", "en", "mixed", "unknown"))
     parser.add_argument("--age-months", type=int)
@@ -80,6 +86,13 @@ def _add_search_arguments(parser: argparse.ArgumentParser, *, include_query: boo
     parser.add_argument("--device", default="auto", help="auto、cpu 或 cuda[:编号]，默认 auto")
     parser.add_argument("--batch-size", type=int, default=16)
     parser.add_argument("--startup-timeout-ms", type=int, default=120_000, help="embedding worker 冷启动预算，不计入单次查询预算")
+    parser.add_argument("--rerank", action="store_true", help="对混合检索候选按需使用本地 BGE reranker")
+    parser.add_argument("--rerank-top-n", type=int, default=20)
+    parser.add_argument("--reranker-model", default=DEFAULT_RERANKER_MODEL)
+    parser.add_argument("--reranker-device", default="auto")
+    parser.add_argument("--reranker-batch-size", type=int, default=8)
+    parser.add_argument("--reranker-max-length", type=int, default=512)
+    parser.add_argument("--allow-reranker-download", action="store_true")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -128,6 +141,28 @@ def _parser() -> argparse.ArgumentParser:
     evaluate.add_argument("--min-vector-similarity", type=float, default=DEFAULT_MIN_VECTOR_SIMILARITY)
     evaluate.add_argument("--min-lexical-matches", type=int, default=DEFAULT_MIN_LEXICAL_MATCHES)
     evaluate.add_argument("--max-per-source", type=int, default=DEFAULT_MAX_PER_SOURCE)
+    evaluate.add_argument("--rerank", action="store_true", help="额外运行 hybrid+Reranker 对照")
+    evaluate.add_argument("--rerank-top-n", type=int, default=20)
+    evaluate.add_argument("--reranker-model", default=DEFAULT_RERANKER_MODEL)
+    evaluate.add_argument("--reranker-device", default="auto")
+    evaluate.add_argument("--reranker-batch-size", type=int, default=8)
+    evaluate.add_argument("--reranker-max-length", type=int, default=512)
+    evaluate.add_argument("--allow-reranker-download", action="store_true")
+
+    serve = subparsers.add_parser("serve", help="启动仅回环的本地 Knowledge Search HTTP 适配层")
+    _add_db_argument(serve)
+    serve.add_argument("--port", type=int, default=8765)
+    serve.add_argument("--token", help="服务密钥；也可用环境变量 YAYA_KNOWLEDGE_SERVICE_TOKEN，避免出现在命令行")
+    serve.add_argument("--model", default=DEFAULT_MODEL_ID, help="必须与数据库绑定的本地 embedding 一致")
+    serve.add_argument("--device", default="auto", help="auto、cpu 或 cuda[:编号]，默认 auto")
+    serve.add_argument("--batch-size", type=int, default=16)
+    serve.add_argument("--startup-timeout-ms", type=int, default=120_000)
+    serve.add_argument("--enable-rerank", action="store_true")
+    serve.add_argument("--reranker-model", default=DEFAULT_RERANKER_MODEL)
+    serve.add_argument("--reranker-device", default="auto")
+    serve.add_argument("--reranker-batch-size", type=int, default=8)
+    serve.add_argument("--reranker-max-length", type=int, default=512)
+    serve.add_argument("--allow-reranker-download", action="store_true")
 
     delete = subparsers.add_parser("delete", help="按来源删除快照正文、chunks、FTS 和向量（所有 generation）")
     _add_db_argument(delete)
@@ -151,6 +186,7 @@ def _search_options_from_args(args: argparse.Namespace) -> SearchOptions:
     return SearchOptions(
         mode=args.mode,
         top_k=args.top_k,
+        collection_ids=tuple(args.collection_id),
         lexical_limit=args.lexical_limit,
         vector_limit=args.vector_limit,
         total_timeout_ms=args.total_timeout_ms,
@@ -161,6 +197,8 @@ def _search_options_from_args(args: argparse.Namespace) -> SearchOptions:
         source_ids=tuple(args.source_id),
         language=args.language,
         age_months=args.age_months,
+        rerank=args.rerank,
+        rerank_top_n=args.rerank_top_n,
     )
 
 
@@ -199,6 +237,40 @@ def _start_embedding_worker(
     )
 
 
+def _start_reranker(args: argparse.Namespace) -> tuple[LocalBgeReranker | None, dict[str, Any], str | None]:
+    startup_started = time.perf_counter()
+    try:
+        reranker = LocalBgeReranker(
+            args.reranker_model,
+            device=args.reranker_device,
+            max_length=args.reranker_max_length,
+            batch_size=args.reranker_batch_size,
+            allow_download=args.allow_reranker_download,
+        )
+    except (RerankerUnavailable, ValueError) as error:
+        return (
+            None,
+            {
+                "started": False,
+                "startup_ms": round((time.perf_counter() - startup_started) * 1000.0, 1),
+                "error": str(error),
+            },
+            "rerank_unavailable",
+        )
+    return (
+        reranker,
+        {
+            "started": True,
+            "startup_ms": round((time.perf_counter() - startup_started) * 1000.0, 1),
+            "model_id": reranker.info.model_id,
+            "revision": reranker.info.revision,
+            "device": reranker.info.device,
+            "max_length": reranker.info.max_length,
+        },
+        None,
+    )
+
+
 def _cmd_build(args: argparse.Namespace) -> int:
     config = ChunkingConfig(
         max_chars=args.max_chars,
@@ -228,6 +300,11 @@ def _cmd_search(args: argparse.Namespace) -> int:
     if not query or len(query) > 300 or any(ord(char) < 32 or ord(char) == 127 for char in query):
         raise ValueError("query 不能为空、不能超过 300 字符且不能含控制字符。")
 
+    reranker = None
+    reranker_runtime: dict[str, Any] | None = None
+    reranker_reason: str | None = None
+    if options.rerank:
+        reranker, reranker_runtime, reranker_reason = _start_reranker(args)
     client: EmbeddingWorkerClient | None = None
     runtime_info: dict[str, Any] | None = None
     unavailable_reason: str | None = None
@@ -240,12 +317,16 @@ def _cmd_search(args: argparse.Namespace) -> int:
             options=options,
             embedder=client,
             embedder_unavailable_reason=unavailable_reason,
+            reranker=reranker,
+            reranker_unavailable_reason=reranker_reason,
         )
     finally:
         if client is not None:
             client.close()
     if runtime_info is not None:
         outcome["embedding_runtime"] = runtime_info
+    if reranker_runtime is not None:
+        outcome["reranker_runtime"] = reranker_runtime
     _json_print(outcome)
     return 0
 
@@ -275,6 +356,8 @@ def _print_ask_outcome(outcome: dict[str, Any]) -> None:
             details.append(f"关键词第 {result['lexical_rank']} 名")
         if result["vector_similarity"] is not None:
             details.append(f"向量相似度 {result['vector_similarity']:.3f}")
+        if result.get("rerank_score") is not None:
+            details.append(f"Reranker {result['rerank_score']:.3f}")
         if details:
             print("   （" + "；".join(details) + "）")
     print()
@@ -282,6 +365,20 @@ def _print_ask_outcome(outcome: dict[str, Any]) -> None:
 
 def _cmd_ask(args: argparse.Namespace) -> int:
     options = _search_options_from_args(args)
+    # Load the optional reranker before spawning the CUDA embedding worker.
+    # On Windows, initializing torch/CUDA in the parent after the worker starts
+    # can make the daemon worker exit cleanly.
+    reranker = None
+    reranker_reason: str | None = None
+    if options.rerank:
+        reranker, reranker_runtime, reranker_reason = _start_reranker(args)
+        if reranker_runtime.get("started"):
+            print(
+                f"reranker 已预热：{reranker_runtime['device']}，启动 {reranker_runtime['startup_ms']} ms",
+                file=sys.stderr,
+            )
+        else:
+            print(f"reranker 不可用：{reranker_runtime.get('error', '未知错误')}", file=sys.stderr)
     client: EmbeddingWorkerClient | None = None
     unavailable_reason: str | None = None
     if options.mode != "lexical":
@@ -309,6 +406,8 @@ def _cmd_ask(args: argparse.Namespace) -> int:
                     options=options,
                     embedder=client,
                     embedder_unavailable_reason=unavailable_reason,
+                    reranker=reranker,
+                    reranker_unavailable_reason=reranker_reason,
                 )
             except (StoreError, ValueError, sqlite3.Error, OSError) as error:
                 print(f"错误：{error}", file=sys.stderr)
@@ -330,6 +429,11 @@ def _cmd_eval(args: argparse.Namespace) -> int:
     evaluation, digest = load_evaluation_file(args.eval_file)
     client: EmbeddingWorkerClient | None = None
     runtime_info: dict[str, Any] | None = None
+    reranker = None
+    reranker_runtime: dict[str, Any] | None = None
+    reranker_reason: str | None = None
+    if args.rerank:
+        reranker, reranker_runtime, reranker_reason = _start_reranker(args)
     client, runtime_info, _unavailable = _start_embedding_worker(args)
     try:
         report = evaluate_index(
@@ -342,11 +446,17 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             min_vector_similarity=args.min_vector_similarity,
             min_lexical_matches=args.min_lexical_matches,
             max_per_source=args.max_per_source,
+            reranker=reranker,
+            reranker_unavailable_reason=reranker_reason,
+            include_rerank=args.rerank,
+            rerank_top_n=args.rerank_top_n,
         )
     finally:
         if client is not None:
             client.close()
     report["embedding_runtime"] = runtime_info
+    if reranker_runtime is not None:
+        report["reranker_runtime"] = reranker_runtime
     if args.output is not None:
         output_path = args.output.expanduser().resolve()
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -360,10 +470,58 @@ def _cmd_eval(args: argparse.Namespace) -> int:
                 "evaluation": report["evaluation"],
                 "gate": report["gate"],
                 "embedding_runtime": runtime_info,
+                "reranker_runtime": reranker_runtime,
             }
         )
     else:
         _json_print(report)
+    return 0
+
+
+def _cmd_serve(args: argparse.Namespace) -> int:
+    from .service import KnowledgeBackend, create_server, serve_forever
+
+    token = (args.token or os.environ.get("YAYA_KNOWLEDGE_SERVICE_TOKEN", "")).strip()
+    if not token:
+        raise ValueError("serve 必须通过 --token 或 YAYA_KNOWLEDGE_SERVICE_TOKEN 提供服务密钥。")
+    if not 1 <= args.port <= 65535:
+        raise ValueError("port 必须在 1–65535 之间。")
+    describe_database(args.db)
+    reranker = None
+    reranker_runtime: dict[str, Any] | None = None
+    reranker_reason: str | None = None
+    if args.enable_rerank:
+        reranker, reranker_runtime, reranker_reason = _start_reranker(args)
+    client, runtime_info, unavailable_reason = _start_embedding_worker(args)
+    try:
+        backend = KnowledgeBackend(
+            args.db,
+            embedder=client,
+            embedder_unavailable_reason=unavailable_reason,
+            reranker=reranker,
+            reranker_unavailable_reason=reranker_reason,
+        )
+        server = create_server("127.0.0.1", args.port, token, backend)
+    except Exception:
+        if client is not None:
+            client.close()
+        raise
+    _json_print(
+        {
+            "status": "listening",
+            "url": f"http://127.0.0.1:{server.server_address[1]}",
+            "embedding_runtime": runtime_info,
+            "reranker_runtime": reranker_runtime,
+        }
+    )
+    sys.stdout.flush()
+    try:
+        serve_forever(server)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if client is not None:
+            client.close()
     return 0
 
 
@@ -383,6 +541,7 @@ _COMMANDS = {
     "search": _cmd_search,
     "ask": _cmd_ask,
     "eval": _cmd_eval,
+    "serve": _cmd_serve,
     "delete": _cmd_delete,
     "cleanup": _cmd_cleanup,
     "wipe": _cmd_wipe,

@@ -91,6 +91,8 @@ test('knowledge request/citation validators enforce the API contract', () => {
   assert.equal(validateKnowledgeSearchRequest({ query: '' }).ok, false);
   assert.equal(validateKnowledgeSearchRequest({ query: 'apple', topK: 11 }).ok, false);
   assert.equal(validateKnowledgeSearchRequest({ query: 'apple', collectionIds: 'bad' }).ok, false);
+  assert.equal(validateKnowledgeSearchRequest({ query: 'apple', collectionIds: ['food'] }).ok, true);
+  assert.equal(validateKnowledgeSearchRequest({ query: 'apple', collectionIds: ['bad id'] }).ok, false);
   assert.equal(validateKnowledgeSearchRequest({ query: 'apple', ageMonths: 23 }).ok, true);
   // "explanation" is the one compatibility extension for existing POC fixtures.
   assert.equal(validateSourceCitation(citation).ok, true);

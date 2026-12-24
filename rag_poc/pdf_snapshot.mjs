@@ -52,6 +52,7 @@ export async function buildPdfSnapshot({
   rightsConfirmed,
   rightsNote = null,
   sourceId = null,
+  collectionIds = [],
 }) {
   if (rightsConfirmed !== true) {
     throw new Error('必须确认拥有该资料的使用权（--rights-confirmed）。');
@@ -100,6 +101,13 @@ export async function buildPdfSnapshot({
   if (!SOURCE_ID_PATTERN.test(candidateSourceId)) {
     throw new Error('source_id 格式不正确；必须以 pdf: 开头，只含字母数字 . _ : -。');
   }
+  if (
+    !Array.isArray(collectionIds)
+    || collectionIds.length > 20
+    || collectionIds.some((id) => typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(id))
+  ) {
+    throw new Error('collectionIds 最多 20 项，每项只含字母数字 . _ -。');
+  }
 
   return {
     schema_version: POC_SNAPSHOT_SCHEMA_VERSION,
@@ -118,6 +126,7 @@ export async function buildPdfSnapshot({
     text,
     text_hash: sha256Text(text),
     extraction_warnings: extraction.job.warnings,
+    collection_ids: [...new Set(collectionIds)],
   };
 }
 
@@ -135,6 +144,7 @@ function printHelp() {
     '  --age-min <months> / --age-max <months>',
     '  --source-id <pdf:...>     可选；默认由 PDF 内容 hash 生成',
     '  --rights-note <text>      可选使用权备注',
+    '  --collection-id <id>      可选资料集合，可重复；默认同时归入 default 集合',
   ].join('\n'));
 }
 
@@ -154,6 +164,7 @@ async function main() {
         'age-max': { type: 'string' },
         'source-id': { type: 'string' },
         'rights-note': { type: 'string' },
+        'collection-id': { type: 'string', multiple: true },
         'rights-confirmed': { type: 'boolean', default: false },
         help: { type: 'boolean', default: false },
       },
@@ -189,6 +200,7 @@ async function main() {
     rightsConfirmed: true,
     rightsNote: values['rights-note'] ?? null,
     sourceId: values['source-id'] ?? null,
+    collectionIds: values['collection-id'] ?? [],
   });
   await mkdir(dirname(outputPath), { recursive: true });
   await writeFile(outputPath, `${JSON.stringify(snapshot, null, 2)}\n`, {

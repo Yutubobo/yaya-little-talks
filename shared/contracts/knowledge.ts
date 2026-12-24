@@ -6,7 +6,7 @@
 // "explanation" is retained for the existing local RAG POC fixture sources.
 export const KNOWLEDGE_SOURCE_TYPES = ['pdf', 'markdown', 'obsidian', 'curriculum', 'web', 'explanation'] as const;
 export type KnowledgeSourceType = (typeof KNOWLEDGE_SOURCE_TYPES)[number];
-export type KnowledgeFallbackMode = 'fts_only' | 'vector_only' | 'none';
+export type KnowledgeFallbackMode = 'fts_only' | 'vector_only' | 'rerank_fallback' | 'none';
 export type KnowledgeMatchedBy = 'vector' | 'fts';
 
 export interface SourceCitation {
@@ -45,6 +45,7 @@ export interface KnowledgeSearchResponse {
   generationId: string;
   latencyMs: number;
   fallbackMode?: KnowledgeFallbackMode;
+  rerankApplied?: boolean;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -69,6 +70,10 @@ export function validateKnowledgeSearchRequest(input: unknown): { ok: boolean; e
   if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 300) errors.push('query_invalid');
   if (!optionalString(input.learnerId, 80)) errors.push('learnerId_invalid');
   if (!optionalStringArray(input.collectionIds, 20)) errors.push('collectionIds_invalid');
+  else if (
+    Array.isArray(input.collectionIds)
+    && input.collectionIds.some((item) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(String(item)))
+  ) errors.push('collectionIds_invalid');
   if (!optionalStringArray(input.conceptIds, 20)) errors.push('conceptIds_invalid');
   if (input.language !== undefined && !['zh', 'en', 'mixed', 'unknown'].includes(String(input.language))) errors.push('language_invalid');
   if (input.ageMonths !== undefined && (!Number.isInteger(input.ageMonths) || (input.ageMonths as number) < 0 || (input.ageMonths as number) > 120)) errors.push('ageMonths_invalid');

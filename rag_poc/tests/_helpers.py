@@ -18,6 +18,7 @@ def make_snapshot_dict(
     page_count: int | None = None,
     page_by_line: list[int] | None = None,
     language: str = "mixed",
+    collection_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     if kind == "pdf":
         if pages is None:
@@ -43,7 +44,7 @@ def make_snapshot_dict(
         page_count = 0
         if source_id is None:
             source_id = "explanation:test-basic"
-    return {
+    snapshot = {
         "schema_version": 1,
         "kind": kind,
         "source_id": source_id,
@@ -60,6 +61,9 @@ def make_snapshot_dict(
         "text": text,
         "text_hash": sha256_text(text),
     }
+    if collection_ids is not None:
+        snapshot["collection_ids"] = collection_ids
+    return snapshot
 
 
 def make_snapshot(**kwargs: Any):

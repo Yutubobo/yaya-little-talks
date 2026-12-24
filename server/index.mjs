@@ -16,6 +16,7 @@ import { attachExpressPerformance, recordGuideFallback } from '../functions/perf
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
+import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import {
   validatePlanInput,
   validateTalkInput,
@@ -42,6 +43,10 @@ if (workspaceId && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(workspaceId)) {
 const configured = Boolean(apiKey && workspaceId);
 const guideProvider = createGuideProvider((name) => process.env[name], { onFallback: recordGuideFallback });
 const guideVectorTable = normalizeVectorTable(loadGuideVectors());
+const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
+const knowledgeSearchHandler = knowledgeEnabled
+  ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchHandler((name) => process.env[name])
+  : null;
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 const useHttps = process.argv.includes('--https') || Boolean(process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE);
@@ -82,6 +87,7 @@ function aiLimiter(limit) {
 const realtimeLimiter = aiLimiter(6);
 const identifyLimiter = aiLimiter(12);
 const guideLimiter = aiLimiter(30);
+const knowledgeLimiter = aiLimiter(30);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const teachingChoiceLimiter = aiLimiter(12);
@@ -120,6 +126,7 @@ app.use('/api/talk', talkLimiter);
 app.use('/api/teaching/choose', teachingChoiceLimiter);
 app.use('/api/speak', speakLimiter);
 app.use('/api/guides', guideLimiter);
+if (knowledgeEnabled) app.use('/api/knowledge/search', knowledgeLimiter);
 app.use('/api/course-catalog', guideLimiter);
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin/voice', adminVoiceLimiter);
@@ -158,6 +165,7 @@ app.use('/api/plan', express.json({ limit: '256kb' }));
 app.use('/api/talk', express.json({ limit: '512kb' }));
 app.use('/api/teaching/choose', express.json({ limit: '64kb' }));
 app.use('/api/guides', express.json({ limit: '16kb' }));
+if (knowledgeEnabled) app.use('/api/knowledge/search', express.json({ limit: '32kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
@@ -203,6 +211,8 @@ app.get('/api/config', (req, res) => {
 app.get('/api/course-catalog', (req, res) => {
   res.json(builtinCourseDescriptor());
 });
+
+if (knowledgeEnabled) app.post('/api/knowledge/search', knowledgeSearchHandler);
 
 function requireConfiguration(res) {
   if (configured) return true;

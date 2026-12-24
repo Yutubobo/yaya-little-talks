@@ -10,7 +10,7 @@ import sqlite_vec
 
 from rag_poc.chunking import ChunkingConfig
 from rag_poc.embedder import EmbeddingInfo
-from rag_poc.store import StoreError, build_index, describe_database, embedding_text, lexical_text
+from rag_poc.store import StoreError, build_index, describe_database, embedding_text, lexical_text, open_database
 from rag_poc.tests._helpers import FakeEmbedder, make_snapshot
 
 
@@ -148,6 +148,39 @@ class StoreBuildTest(unittest.TestCase):
         with self.assertRaisesRegex(StoreError, "没有可索引"):
             build_index(self.db_path, [empty], embedder, self.config)
         self.assertEqual(embedder.calls, 0)
+
+    def test_v1_database_migrates_to_collections_and_retrieval_events(self) -> None:
+        build_index(self.db_path, [self.pdf, self.explanation], FakeEmbedder(), self.config)
+        raw = sqlite3.connect(self.db_path)
+        raw.executescript(
+            """
+            DROP TABLE source_collections;
+            DROP TABLE collections;
+            DROP TABLE retrieval_events;
+            UPDATE meta SET value = '1' WHERE key = 'schema_version';
+            PRAGMA user_version = 1;
+            """
+        )
+        raw.close()
+        connection = open_database(self.db_path)
+        try:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 2)
+            self.assertEqual(
+                connection.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0],
+                "2",
+            )
+            self.assertEqual(
+                connection.execute("SELECT collection_id FROM collections").fetchall()[0][0],
+                "default",
+            )
+            self.assertEqual(
+                connection.execute("SELECT count(*) FROM source_collections").fetchone()[0], 2
+            )
+            self.assertEqual(
+                connection.execute("SELECT count(*) FROM retrieval_events").fetchone()[0], 0
+            )
+        finally:
+            connection.close()
 
     def test_cjk_and_latin_lexical_tokens(self) -> None:
         tokens = lexical_text("小狗 likes Milk 2026.")

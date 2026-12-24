@@ -14,7 +14,7 @@ import sqlite_vec
 
 from .embed_worker import EmbeddingClientUnavailable, EmbeddingTimeout
 from .snapshot import sha256_text
-from .store import StoreError, open_database, query_tokens
+from .store import StoreError, open_database, query_tokens, record_retrieval_event
 
 DEFAULT_TOP_K = 5
 DEFAULT_LEXICAL_LIMIT = 20
@@ -55,6 +55,12 @@ class QueryEmbedder(Protocol):
     def encode_query(self, text: str, timeout_ms: int) -> list[float]: ...
 
 
+class QueryReranker(Protocol):
+    info: Any
+
+    def rerank(self, query: str, documents: list[str]) -> list[float]: ...
+
+
 @dataclass(frozen=True)
 class SearchOptions:
     top_k: int = DEFAULT_TOP_K
@@ -66,10 +72,13 @@ class SearchOptions:
     min_vector_similarity: float = DEFAULT_MIN_VECTOR_SIMILARITY
     min_lexical_matches: int = DEFAULT_MIN_LEXICAL_MATCHES
     max_per_source: int = DEFAULT_MAX_PER_SOURCE
+    collection_ids: tuple[str, ...] = ()
     source_ids: tuple[str, ...] = ()
     language: str | None = None
     age_months: int | None = None
     mode: Literal["hybrid", "lexical", "vector"] = "hybrid"
+    rerank: bool = False
+    rerank_top_n: int = 20
 
     def __post_init__(self) -> None:
         if self.mode not in ("hybrid", "lexical", "vector"):
@@ -83,6 +92,7 @@ class SearchOptions:
             ("rrf_k", self.rrf_k, 1, 1000),
             ("min_lexical_matches", self.min_lexical_matches, 1, 100),
             ("max_per_source", self.max_per_source, 1, 20),
+            ("rerank_top_n", self.rerank_top_n, 1, 30),
         ):
             if not isinstance(value, int) or isinstance(value, bool) or not minimum <= value <= maximum:
                 raise ValueError(f"{name} 必须在 {minimum}–{maximum} 之间。")
@@ -98,17 +108,27 @@ class SearchOptions:
             or not 0 <= self.age_months <= 120
         ):
             raise ValueError("age_months 必须是 0–120 的整数或 null。")
+        if len(self.collection_ids) > 20 or any(
+            not isinstance(item, str) or not item or len(item) > 80
+            for item in self.collection_ids
+        ):
+            raise ValueError("collection_ids 必须是最多 20 个非空字符串。")
+        if not isinstance(self.rerank, bool):
+            raise ValueError("rerank 必须是布尔值。")
 
     def to_public_dict(self) -> dict[str, Any]:
         return {
             "mode": self.mode,
             "top_k": self.top_k,
+            "collection_ids": list(self.collection_ids),
             "source_ids": list(self.source_ids),
             "language": self.language,
             "age_months": self.age_months,
             "min_vector_similarity": self.min_vector_similarity,
             "min_lexical_matches": self.min_lexical_matches,
             "max_per_source": self.max_per_source,
+            "rerank": self.rerank,
+            "rerank_top_n": self.rerank_top_n,
         }
 
 
@@ -165,6 +185,13 @@ def _filter_sql(options: SearchOptions, generation_id: str) -> tuple[str, list[A
         placeholders = ", ".join("?" for _ in options.source_ids)
         clauses.append(f"c.source_id IN ({placeholders})")
         parameters.extend(options.source_ids)
+    if options.collection_ids:
+        placeholders = ", ".join("?" for _ in options.collection_ids)
+        clauses.append(
+            "c.source_id IN (SELECT source_id FROM source_collections "
+            f"WHERE collection_id IN ({placeholders}))"
+        )
+        parameters.extend(options.collection_ids)
     if options.language is not None:
         clauses.append("s.language = ?")
         parameters.append(options.language)
@@ -397,6 +424,7 @@ def _citation_result(
         "rank": rank,
         "chunk_id": str(row["chunk_uid"]),
         "source_id": str(row["source_id"]),
+        "source_type": str(row["kind"]),
         "title": str(row["title"]),
         "page_start": page_start,
         "page_end": page_end,
@@ -414,6 +442,11 @@ def _citation_result(
             "verified": True,
         },
         "rrf_score": round(float(merged["rrf"]), 6),
+        "rerank_score": (
+            round(float(merged["rerank_score"]), 6)
+            if merged.get("rerank_score") is not None
+            else None
+        ),
         "vector_similarity": (
             round(float(merged["vector_similarity"]), 6)
             if merged["vector_similarity"] is not None
@@ -427,6 +460,44 @@ def _citation_result(
     }
 
 
+def _rerank_candidates(
+    connection: sqlite3.Connection,
+    generation_id: str,
+    query: str,
+    merged: list[dict[str, Any]],
+    options: SearchOptions,
+    reranker: QueryReranker,
+) -> list[dict[str, Any]]:
+    pool = merged[: options.rerank_top_n]
+    if not pool:
+        return merged
+    placeholders = ", ".join("?" for _ in pool)
+    rows = connection.execute(
+        f"""
+        SELECT c.id, c.text, s.title
+        FROM chunks c JOIN sources s ON s.source_id = c.source_id
+        WHERE c.generation_id = ? AND c.id IN ({placeholders})
+        """,
+        [generation_id, *[item["id"] for item in pool]],
+    ).fetchall()
+    by_id = {int(row["id"]): row for row in rows}
+    documents: list[str] = []
+    for item in pool:
+        row = by_id.get(item["id"])
+        if row is None:
+            raise ValueError("reranker 候选缺少正文。")
+        documents.append(f"{row['title']}\n{row['text']}")
+    scores = reranker.rerank(query, documents)
+    if len(scores) != len(pool) or any(not math.isfinite(score) for score in scores):
+        raise ValueError("reranker 返回了无效分数。")
+    reranked = [
+        {**item, "rerank_score": float(scores[index])}
+        for index, item in enumerate(pool)
+    ]
+    reranked.sort(key=lambda item: (-item["rerank_score"], -item["rrf"], item["id"]))
+    return reranked + merged[len(pool):]
+
+
 def search_index(
     db_path: str | Path,
     query: str,
@@ -434,6 +505,8 @@ def search_index(
     options: SearchOptions | None = None,
     embedder: QueryEmbedder | None = None,
     embedder_unavailable_reason: str | None = None,
+    reranker: QueryReranker | None = None,
+    reranker_unavailable_reason: str | None = None,
 ) -> dict[str, Any]:
     """Search the active generation; never generate an answer from a model."""
 
@@ -451,6 +524,7 @@ def search_index(
         "lexical_ms": None,
         "embedding_ms": None,
         "vector_sql_ms": None,
+        "rerank_ms": None,
         "total_ms": None,
     }
     reasons: list[str] = []
@@ -523,6 +597,32 @@ def search_index(
             vector if vector_ok else [],
             options.rrf_k,
         ) if ok_to_answer else []
+        rerank_applied = False
+        if options.rerank and merged:
+            if reranker_unavailable_reason:
+                reasons.append(reranker_unavailable_reason)
+            elif reranker is None:
+                reasons.append("rerank_unavailable")
+            elif time.perf_counter() >= deadline:
+                reasons.append("total_budget_exhausted")
+            else:
+                rerank_started = time.perf_counter()
+                try:
+                    merged = _rerank_candidates(
+                        connection,
+                        generation.generation_id,
+                        normalized,
+                        merged,
+                        options,
+                        reranker,
+                    )
+                    rerank_applied = True
+                except Exception:
+                    reasons.append("rerank_unavailable")
+                finally:
+                    timings["rerank_ms"] = _elapsed_ms(rerank_started)
+                if rerank_applied and time.perf_counter() > deadline:
+                    reasons.append("rerank_budget_exhausted")
         results: list[dict[str, Any]] = []
         dropped_unverified = 0
         skipped_for_source_cap = 0
@@ -551,12 +651,28 @@ def search_index(
         else:
             status = "degraded" if reasons else "ok"
         timings["total_ms"] = _elapsed_ms(started)
+        degraded_out = bool(reasons) and ok_to_answer
+        try:
+            with connection:
+                record_retrieval_event(
+                    connection,
+                    generation_id=generation.generation_id,
+                    mode=options.mode,
+                    status=status,
+                    degraded=degraded_out,
+                    latency_ms=timings["total_ms"],
+                    result_count=len(results),
+                    degradation_codes=list(dict.fromkeys(reasons)),
+                    rerank_used=rerank_applied,
+                )
+        except sqlite3.Error:
+            pass
         return {
             "query": normalized,
             "generation_id": generation.generation_id,
             "mode": options.mode,
             "status": status,
-            "degraded": bool(reasons) and ok_to_answer,
+            "degraded": degraded_out,
             "degradation_reasons": list(dict.fromkeys(reasons)),
             "options": options.to_public_dict(),
             "budget_ms": {
@@ -564,6 +680,7 @@ def search_index(
                 "vector": options.vector_timeout_ms,
             },
             "results": results,
+            "rerank_applied": rerank_applied,
             "dropped_unverified": dropped_unverified,
             "skipped_for_source_cap": skipped_for_source_cap,
             "timing_ms": timings,

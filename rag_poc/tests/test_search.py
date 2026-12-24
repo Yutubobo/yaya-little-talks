@@ -4,6 +4,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from rag_poc.chunking import ChunkingConfig
 from rag_poc.embed_worker import EmbeddingTimeout
@@ -39,6 +40,18 @@ class MapQueryEmbedder:
         raise AssertionError(f"unexpected query: {text}")
 
 
+class FakeReranker:
+    def __init__(self, preferred: str, *, fail: bool = False) -> None:
+        self.preferred = preferred
+        self.fail = fail
+        self.info = SimpleNamespace(model_id="fake-reranker", revision="fixture")
+
+    def rerank(self, query: str, documents: list[str]) -> list[float]:
+        if self.fail:
+            raise RuntimeError("reranker down")
+        return [1.0 if self.preferred in document else 0.1 for document in documents]
+
+
 class SearchTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -58,6 +71,7 @@ class SearchTest(unittest.TestCase):
             source_id="explanation:dog-basic",
             title="小狗知识点",
             language="zh",
+            collection_ids=["dogs"],
             text="知识点：小狗是一种常见的宠物。和孩子一起观察小狗的耳朵和尾巴。",
         )
         self.embedder = FakeEmbedder()
@@ -99,6 +113,16 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(outcome["status"], "ok")
         self.assertFalse(outcome["degraded"])
         self.assertTrue(outcome["results"])
+        connection = open_database(self.db_path)
+        try:
+            events = connection.execute("SELECT * FROM retrieval_events").fetchall()
+            self.assertEqual(len(events), 1)
+            self.assertEqual(events[0]["mode"], "lexical")
+            self.assertEqual(events[0]["status"], "ok")
+            self.assertEqual(events[0]["result_count"], len(outcome["results"]))
+            self.assertNotIn("query", events[0].keys())
+        finally:
+            connection.close()
         hit = outcome["results"][0]
         self.assertEqual(hit["source_id"], self.pdf.source_id)
         self.assertEqual(hit["page_start"], 2)
@@ -236,6 +260,30 @@ class SearchTest(unittest.TestCase):
         )
         self.assertEqual(wrong_language["status"], "no_evidence")
 
+    def test_collection_filter_uses_source_memberships(self) -> None:
+        only_dogs = search_index(
+            self.db_path,
+            "小狗",
+            options=SearchOptions(mode="lexical", collection_ids=("dogs",)),
+        )
+        self.assertEqual(only_dogs["status"], "ok")
+        self.assertTrue(only_dogs["results"])
+        self.assertTrue(all(hit["source_id"] == self.explanation.source_id for hit in only_dogs["results"]))
+        default_only = search_index(
+            self.db_path,
+            "小狗",
+            options=SearchOptions(mode="lexical", collection_ids=("default",)),
+        )
+        self.assertTrue(default_only["results"])
+        self.assertTrue(any(hit["source_id"] == self.explanation.source_id for hit in default_only["results"]))
+        self.assertTrue(any(hit["source_id"] == self.pdf.source_id for hit in default_only["results"]))
+        missing = search_index(
+            self.db_path,
+            "小狗",
+            options=SearchOptions(mode="lexical", collection_ids=("missing",)),
+        )
+        self.assertEqual(missing["status"], "no_evidence")
+
     def test_unmatched_query_is_no_evidence(self) -> None:
         outcome = search_index(
             self.db_path,
@@ -244,6 +292,43 @@ class SearchTest(unittest.TestCase):
         )
         self.assertEqual(outcome["status"], "no_evidence")
         self.assertEqual(outcome["results"], [])
+
+    def test_reranker_reorders_and_records_score(self) -> None:
+        _, vector = self._target_vector(self.pdf.source_id, "奔跑")
+        provider = MapQueryEmbedder(self.embedder.info, default=vector)
+        outcome = search_index(
+            self.db_path,
+            "小狗",
+            options=SearchOptions(mode="hybrid", top_k=2, min_vector_similarity=0.0, rerank=True),
+            embedder=provider,
+            reranker=FakeReranker("骨头"),
+        )
+        self.assertEqual(outcome["status"], "ok")
+        self.assertTrue(outcome["rerank_applied"])
+        self.assertIn("骨头", outcome["results"][0]["quote"])
+        self.assertIsNotNone(outcome["results"][0]["rerank_score"])
+        self.assertEqual(outcome["results"][0]["rerank_score"], 1.0)
+        self.assertIsNotNone(outcome["timing_ms"]["rerank_ms"])
+
+    def test_reranker_failure_falls_back_to_rrf(self) -> None:
+        outcome = search_index(
+            self.db_path,
+            "小狗",
+            options=SearchOptions(mode="lexical", rerank=True),
+            reranker=FakeReranker("骨头", fail=True),
+        )
+        self.assertEqual(outcome["status"], "degraded")
+        self.assertFalse(outcome["rerank_applied"])
+        self.assertIn("rerank_unavailable", outcome["degradation_reasons"])
+        self.assertTrue(outcome["results"])
+
+        no_reranker = search_index(
+            self.db_path,
+            "小狗",
+            options=SearchOptions(mode="lexical", rerank=True),
+        )
+        self.assertEqual(no_reranker["status"], "degraded")
+        self.assertIn("rerank_unavailable", no_reranker["degradation_reasons"])
 
     def test_tampered_citation_is_never_returned(self) -> None:
         connection = sqlite3.connect(self.db_path)

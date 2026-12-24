@@ -26,6 +26,13 @@ class MappingQueryEmbedder:
         return self.mapping.get(text, self.default)
 
 
+class PassthroughReranker:
+    info = object()
+
+    def rerank(self, query, documents):
+        return [1.0 - index * 0.01 for index, _document in enumerate(documents)]
+
+
 class EvaluationTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
@@ -145,6 +152,28 @@ class EvaluationTest(unittest.TestCase):
         self.assertEqual(
             report["metrics"]["vector"]["test"]["status_counts"].get("unavailable"), 3
         )
+
+    def test_rerank_comparison_is_included_only_when_requested(self) -> None:
+        report = evaluate_index(
+            self.db_path,
+            self.evaluation,
+            embedder=self.provider,
+            min_vector_similarity=0.999,
+            reranker=PassthroughReranker(),
+            include_rerank=True,
+        )
+        self.assertIn("hybrid_rerank", report["metrics"])
+        self.assertEqual(report["metrics"]["hybrid_rerank"]["test"]["recall_at_5"], 1.0)
+        self.assertTrue(all(
+            record["status"] in ("ok", "no_evidence") and not record["degradation_reasons"]
+            for record in report["details"]["hybrid_rerank"]
+        ))
+        self.assertNotIn("hybrid_rerank", evaluate_index(
+            self.db_path,
+            self.evaluation,
+            embedder=self.provider,
+            min_vector_similarity=0.999,
+        )["metrics"])
 
     def test_unknown_quote_is_rejected_before_metrics(self) -> None:
         broken = parse_evaluation(

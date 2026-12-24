@@ -30,6 +30,7 @@ EVAL_SCHEMA_VERSION = 1
 EVAL_TYPES = ("direct", "paraphrase", "cross_lingual", "multi_chunk", "unanswerable")
 SPLITS = ("dev", "test")
 SEARCH_MODES = ("lexical", "vector", "hybrid")
+RERANK_MODE = "hybrid_rerank"
 SEMANTIC_TYPES = ("paraphrase", "cross_lingual")
 
 THRESHOLDS = {
@@ -276,15 +277,18 @@ def _mode_options(
     min_vector_similarity: float,
     min_lexical_matches: int,
     max_per_source: int,
+    rerank_top_n: int = 20,
 ) -> SearchOptions:
     return SearchOptions(
-        mode=mode,
+        mode="hybrid" if mode == RERANK_MODE else mode,
         top_k=5,
         total_timeout_ms=total_timeout_ms,
         vector_timeout_ms=vector_timeout_ms,
         min_vector_similarity=min_vector_similarity,
         min_lexical_matches=min_lexical_matches,
         max_per_source=max_per_source,
+        rerank=mode == RERANK_MODE,
+        rerank_top_n=rerank_top_n,
     )
 
 
@@ -299,6 +303,10 @@ def evaluate_index(
     min_vector_similarity: float = DEFAULT_MIN_VECTOR_SIMILARITY,
     min_lexical_matches: int = DEFAULT_MIN_LEXICAL_MATCHES,
     max_per_source: int = DEFAULT_MAX_PER_SOURCE,
+    reranker: Any = None,
+    reranker_unavailable_reason: str | None = None,
+    include_rerank: bool = False,
+    rerank_top_n: int = 20,
 ) -> dict[str, Any]:
     parsed = evaluation
     if not isinstance(parsed, dict) or "queries" not in parsed or not isinstance(parsed["queries"], list):
@@ -316,8 +324,9 @@ def evaluate_index(
             raise EvaluationError("POC 数据库还没有活动索引。")
         generation_id = str(active_row["value"])
         gold = _chunk_gold_map(connection, generation_id, queries)
-        details_by_mode: dict[str, list[dict[str, Any]]] = {mode: [] for mode in SEARCH_MODES}
-        for mode in SEARCH_MODES:
+        modes = list(SEARCH_MODES) + ([RERANK_MODE] if include_rerank else [])
+        details_by_mode: dict[str, list[dict[str, Any]]] = {mode: [] for mode in modes}
+        for mode in modes:
             options = _mode_options(
                 mode,
                 total_timeout_ms=total_timeout_ms,
@@ -325,6 +334,7 @@ def evaluate_index(
                 min_vector_similarity=min_vector_similarity,
                 min_lexical_matches=min_lexical_matches,
                 max_per_source=max_per_source,
+                rerank_top_n=rerank_top_n,
             )
             for query in queries:
                 outcome = search_index(
@@ -332,6 +342,10 @@ def evaluate_index(
                     query.query,
                     options=options,
                     embedder=embedder if mode != "lexical" else None,
+                    reranker=reranker if mode == RERANK_MODE else None,
+                    reranker_unavailable_reason=(
+                        reranker_unavailable_reason if mode == RERANK_MODE else None
+                    ),
                 )
                 returned_ids = [str(result["chunk_id"]) for result in outcome["results"][:5]]
                 relevant_ids = gold[query.query_id]
@@ -393,7 +407,7 @@ def evaluate_index(
 
     metrics: dict[str, dict[str, dict[str, Any]]] = {}
     overall_metrics: dict[str, dict[str, Any]] = {}
-    for mode in SEARCH_MODES:
+    for mode in modes:
         overall_metrics[mode] = _summarize(details_by_mode[mode])
         metrics[mode] = {}
         for split in SPLITS:
@@ -463,7 +477,7 @@ def evaluate_index(
             "test_count": len([q for q in queries if q.split == "test"]),
         },
         "generation_id": generation_id,
-        "metrics": {mode: metrics[mode] for mode in SEARCH_MODES},
+        "metrics": {mode: metrics[mode] for mode in modes},
         "overall": overall_metrics,
         "gate": gate,
         "details": details_by_mode,

@@ -122,26 +122,44 @@ $env:HF_HOME = (Join-Path (Get-Location) '.cache\rag-poc-hf')
 .\.venv-rag-poc\Scripts\python.exe -m rag_poc eval `
   --db rag_poc/.data/demo-v1.sqlite3 `
   --eval-file rag_poc/fixtures/demo_v1/eval.json `
-  --output rag_poc/.data/demo-v1-eval-report.json --device cuda
+  --output rag_poc/.data/demo-v1-eval-report-rerank.json --device cuda `
+  --rerank --allow-reranker-download --reranker-device cuda
 ```
 
 2026-12-24 本机 BGE-M3 / CUDA 的 test 集结果（每类 15 条有答案、5 条无答案；这是工程烟测，不是真实教材质量结论）：
 
 | 方式 | Recall@5 | nDCG@5 | MRR@5 | 无答案误报率 | 引用有效 | 热查询 p95 |
 |---|---:|---:|---:|---:|---:|---:|
-| lexical | 0.5667 | 0.5591 | 0.5667 | 0 | 100% | 1.0ms |
-| vector | 0.7667 | 0.6964 | 0.6889 | 0 | 100% | 13.2ms |
-| hybrid | **0.8667** | **0.7793** | **0.7889** | **0** | **100%** | **14.5ms** |
+| lexical | 0.5667 | 0.5591 | 0.5667 | 0 | 100% | 0.9ms |
+| vector | 0.7667 | 0.6964 | 0.6889 | 0 | 100% | 16.6ms |
+| hybrid | 0.8667 | 0.7793 | 0.7889 | 0 | 100% | 14.2ms |
+| hybrid + Reranker | **0.9000** | **0.8994** | **0.9333** | **0** | **100%** | **32.1ms** |
 
-hybrid 在改写/跨语言 test 题上命中 7 条，lexical 命中 4 条（多 3 条），满足预设相对增益门槛；hybrid 的 `hit@5` 为 0.9333。唯一未命中的是 `t13`（中文问「用手指在空中画什么形状」，相关英文句在 Colors and Shapes 资料中），仍原样保留，没有为凑满分改语料或标注。
+hybrid 在改写/跨语言 test 题上命中 7 条，lexical 命中 4 条（多 3 条），满足预设相对增益门槛；hybrid 与 hybrid+Reranker 的 `hit@5` 均为 0.9333。唯一未命中的是 `t13`（中文问「用手指在空中画什么形状」，相关英文句在 Colors and Shapes 资料中），仍原样保留，没有为凑满分改语料或标注。Reranker 使用 `BAAI/bge-reranker-v2-m3` revision `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e`，CUDA fp16，首次预热约 22–26 秒；默认 hybrid 不启用它。
 
 **这不是锁定的真实语料验收，也不证明真实儿童教学效果。** 这是一套自编夹具和工程门禁的自测；演示 test 在首次跑通后加过一次来源多样性上限，所以不能把它当作未被开发过程看过的盲测。真实评测需要家长提供自己的 PDF，先建库，再在确认 quote/page 后写新的评测文件并冻结一次跑完。
 
-评测命令每次同时跑 lexical、vector、hybrid 三种方式，并给出：
+评测命令默认跑 lexical、vector、hybrid 三种方式；加 `--rerank` 后额外跑 hybrid + Reranker 对照，并给出：
 
 - `metrics[<mode>]["dev"|"test"]` 和 `overall`；
 - `gate`：test 集上的 Recall@5 ≥0.80、nDCG@5 ≥0.65、相对 BM25 至少多 2 条改写/跨语言命中且整体 Recall 不下降、无答案误报率 ≤0.10、引用有效 100%、p95 ≤300ms、无超出 825ms 容差的总预算；
 - `details`：每个问题、每种方式的返回 chunk ID、命中情况、耗时与降级原因。
+
+## 4.1 正式本地 Knowledge API（V2，默认关闭）
+
+`python -m rag_poc serve` 启动仅绑定 `127.0.0.1` 的本地 HTTP 适配层；它不是公共 API。它要求 `YAYA_KNOWLEDGE_SERVICE_TOKEN`（或命令行令牌），不注册 CORS，不记录查询正文。启用 `--enable-rerank` 后会在启动时预热 reranker；reranker 必须先于 CUDA embedding worker 加载（当前 Windows 机器实测顺序会影响 worker 生命周期）。
+
+Node 侧新增 `server/knowledgeProxy.mjs` 和 `POST /api/knowledge/search`，必须同时设置：
+
+```powershell
+$env:YAYA_KNOWLEDGE_V2_ENABLED = '1'
+$env:YAYA_KNOWLEDGE_SERVICE_URL = 'http://127.0.0.1:8765'
+$env:YAYA_KNOWLEDGE_SERVICE_TOKEN = '与 Python 服务相同的本地随机密钥'
+```
+
+开关关闭时路由保持 404，V1 原有路径不变。启用时使用现有 `/api` 同源、访问口令（若配置）和独立限流（30/min）；请求体最多 32KB，代理超时默认 1500ms。`collectionIds`、`language`、`ageMonths` 生效；`conceptIds` 当前返回 400 `unsupported_filter`，不静默忽略；`rerank:true` 需要 Python 服务启用 reranker，否则返回 RRF 结果并标记 `fallbackMode: "rerank_fallback"`。详见 [Knowledge API 说明](../architecture/v2-knowledge-api.md)。
+
+检索事件只把 mode/status/耗时/结果数/降级码/是否 rerank 写入 `retrieval_events`，不存查询正文或引用原文；`status` 显示事件总数。`collection_ids` 在快照中可选（PDF 生成器用 `--collection-id`），所有来源自动加入 `default` 集合。
 
 ## 5. 删除、清理与全量清除
 
@@ -174,6 +192,6 @@ Python 单测覆盖快照校验、切块边界、FTS、sqlite-vec、RRF、过滤
 
 ## 仍未做
 
-- 不接入 V1 的教学／语音路径，不提供界面、HTTP 服务或自动导入 PDF 按钮；真实 PDF 的测试仍由家长显式生成快照和建库。
+- 不接入 V1 的教学／语音路径，不提供界面或自动导入 PDF 按钮；本地 Knowledge API 只有显式 feature flag 才注册，尚无前端调用。真实 PDF 的测试仍由家长显式生成快照和建库。
 - 没有真实资料的盲评，不宣称生产检索质量；没有生成式回答文案、儿童安全审核或学习效果评估。
 - 长期记忆是独立后续层，不能用这份资料索引代替；需要另行设计会话记忆、学习证据、退出与删除边界。

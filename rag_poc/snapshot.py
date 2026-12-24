@@ -20,11 +20,13 @@ MAX_TEXT_CHARS = 128_000
 MAX_AGE_MONTHS = 120
 SUPPORTED_KINDS = ("pdf", "explanation")
 SUPPORTED_LANGUAGES = ("zh", "en", "mixed", "unknown")
+DEFAULT_COLLECTION_ID = "default"
 
 _SOURCE_ID = re.compile(r"^(pdf|explanation):[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$")
 _SHA256 = re.compile(r"^sha256:[0-9a-f]{64}$")
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _PATH_SEPARATOR = re.compile(r"[/\\]")
+_COLLECTION_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 
 
 class SnapshotError(ValueError):
@@ -56,6 +58,7 @@ class SourceSnapshot:
     page_by_line: tuple[int, ...] | None
     text: str
     text_hash: str
+    collection_ids: tuple[str, ...] = ()
 
     @property
     def char_count(self) -> int:
@@ -166,6 +169,16 @@ def validate_snapshot(raw: Any) -> SourceSnapshot:
         if raw_lines not in (None, []):
             raise SnapshotError("explanation 快照不能提供 page_by_line。")
 
+    raw_collections = raw.get("collection_ids", [])
+    if not isinstance(raw_collections, list) or len(raw_collections) > 20:
+        raise SnapshotError("collection_ids 必须是最多 20 项的字符串列表。")
+    collection_ids: list[str] = []
+    for value in raw_collections:
+        if not isinstance(value, str) or not _COLLECTION_ID.fullmatch(value):
+            raise SnapshotError("collection_ids 含有无效标识。")
+        if value not in collection_ids:
+            collection_ids.append(value)
+
     return SourceSnapshot(
         schema_version=SCHEMA_VERSION,
         kind=kind,
@@ -182,6 +195,7 @@ def validate_snapshot(raw: Any) -> SourceSnapshot:
         page_by_line=page_by_line,
         text=text,
         text_hash=text_hash,
+        collection_ids=tuple(collection_ids),
     )
 
 

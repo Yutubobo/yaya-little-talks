@@ -15,9 +15,9 @@ import sqlite_vec
 
 from .chunking import CHUNKER_VERSION, ChunkingConfig, TextChunk, chunk_source, heading_path_json
 from .embedder import EmbeddingInfo
-from .snapshot import SourceSnapshot
+from .snapshot import DEFAULT_COLLECTION_ID, SourceSnapshot
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 APPLICATION_ID = 0x59415250  # "YARP"
 EMBEDDING_TEXT_VERSION = "title-heading-text-v1"
 _TOKEN_RE = re.compile(r"[a-z0-9]+|[\u3400-\u4dbf\u4e00-\u9fff]+")
@@ -126,6 +126,7 @@ def open_database(db_path: str | Path) -> sqlite3.Connection:
     connection = _connect(db_path)
     try:
         _validate_schema(connection)
+        _migrate_schema_if_needed(connection)
         meta = _get_meta(connection)
         if meta.get("schema_version") != str(SCHEMA_VERSION):
             raise StoreError("目标数据库不是当前版本的 Yaya RAG POC 数据库。")
@@ -165,6 +166,30 @@ def _base_schema(connection: sqlite3.Connection) -> None:
             page_by_line TEXT,
             created_at TEXT NOT NULL,
             PRIMARY KEY (source_id, text_hash)
+        );
+        CREATE TABLE IF NOT EXISTS collections (
+            collection_id TEXT PRIMARY KEY,
+            title TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS source_collections (
+            source_id TEXT NOT NULL REFERENCES sources(source_id) ON DELETE CASCADE,
+            collection_id TEXT NOT NULL REFERENCES collections(collection_id) ON DELETE RESTRICT,
+            PRIMARY KEY (source_id, collection_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_source_collections_collection
+            ON source_collections (collection_id, source_id);
+        CREATE TABLE IF NOT EXISTS retrieval_events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            created_at TEXT NOT NULL,
+            generation_id TEXT NOT NULL,
+            mode TEXT NOT NULL,
+            status TEXT NOT NULL,
+            degraded INTEGER NOT NULL,
+            latency_ms REAL,
+            result_count INTEGER NOT NULL,
+            degradation_codes TEXT NOT NULL,
+            rerank_used INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS index_generations (
             generation_id TEXT PRIMARY KEY,
@@ -226,17 +251,46 @@ def _validate_schema(connection: sqlite3.Connection) -> None:
     application_id = int(connection.execute("PRAGMA application_id").fetchone()[0])
     if version == 0 and application_id == 0:
         return
-    if version != SCHEMA_VERSION or application_id != APPLICATION_ID:
+    if version not in (1, SCHEMA_VERSION) or application_id != APPLICATION_ID:
         raise StoreError("目标数据库不是当前版本的 Yaya RAG POC 数据库，拒绝写入。")
     meta = _get_meta(connection)
-    if meta.get("schema_version") != str(SCHEMA_VERSION):
+    if meta.get("schema_version") != str(version):
         raise StoreError("POC 数据库 schema 元数据缺失或版本不一致。")
+
+
+def _ensure_default_collection(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        "INSERT OR IGNORE INTO collections(collection_id, title, created_at) VALUES (?, ?, ?)",
+        (DEFAULT_COLLECTION_ID, "默认资料集", _now()),
+    )
+
+
+def _migrate_schema_if_needed(connection: sqlite3.Connection) -> None:
+    version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    if version == 0 or version == SCHEMA_VERSION:
+        return
+    if version != 1:
+        raise StoreError("不支持的 POC 数据库 schema 版本。")
+    _base_schema(connection)
+    with connection:
+        _ensure_default_collection(connection)
+        connection.execute(
+            "INSERT OR IGNORE INTO source_collections(source_id, collection_id) "
+            "SELECT source_id, ? FROM sources",
+            (DEFAULT_COLLECTION_ID,),
+        )
+        connection.execute(
+            "UPDATE meta SET value = ? WHERE key = 'schema_version'",
+            (str(SCHEMA_VERSION),),
+        )
+        connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
 
 
 def _initialize_schema(connection: sqlite3.Connection, info: EmbeddingInfo) -> None:
     _base_schema(connection)
     connection.execute("PRAGMA application_id = %d" % APPLICATION_ID)
     connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+    _ensure_default_collection(connection)
     initial = {
         "schema_version": str(SCHEMA_VERSION),
         "embedding_model": info.model_id,
@@ -330,16 +384,64 @@ def _prepare_source(
     if existing is not None:
         if existing["text"] != snapshot.text:
             raise StoreError("同一 source_id/text_hash 对应了不同正文，拒绝覆盖。")
-        return
+    else:
+        connection.execute(
+            "INSERT INTO source_revisions(source_id, text_hash, text, page_by_line, created_at) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (
+                snapshot.source_id,
+                snapshot.text_hash,
+                snapshot.text,
+                json.dumps(snapshot.page_by_line) if snapshot.page_by_line is not None else None,
+                _now(),
+            ),
+        )
     connection.execute(
-        "INSERT INTO source_revisions(source_id, text_hash, text, page_by_line, created_at) "
-        "VALUES (?, ?, ?, ?, ?)",
+        "DELETE FROM source_collections WHERE source_id = ?", (snapshot.source_id,)
+    )
+    collection_ids = list(dict.fromkeys([DEFAULT_COLLECTION_ID, *snapshot.collection_ids]))
+    for collection_id in collection_ids:
+        connection.execute(
+            "INSERT OR IGNORE INTO collections(collection_id, title, created_at) VALUES (?, ?, ?)",
+            (collection_id, collection_id, _now()),
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO source_collections(source_id, collection_id) VALUES (?, ?)",
+            (snapshot.source_id, collection_id),
+        )
+
+
+def record_retrieval_event(
+    connection: sqlite3.Connection,
+    *,
+    generation_id: str,
+    mode: str,
+    status: str,
+    degraded: bool,
+    latency_ms: float | None,
+    result_count: int,
+    degradation_codes: Sequence[str],
+    rerank_used: bool = False,
+) -> None:
+    """Persist only non-sensitive retrieval metadata; never the query or quotes."""
+
+    connection.execute(
+        """
+        INSERT INTO retrieval_events(
+            created_at, generation_id, mode, status, degraded, latency_ms,
+            result_count, degradation_codes, rerank_used
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
         (
-            snapshot.source_id,
-            snapshot.text_hash,
-            snapshot.text,
-            json.dumps(snapshot.page_by_line) if snapshot.page_by_line is not None else None,
             _now(),
+            generation_id,
+            mode,
+            status,
+            1 if degraded else 0,
+            latency_ms,
+            result_count,
+            json.dumps(list(degradation_codes), ensure_ascii=False, separators=(",", ":")),
+            1 if rerank_used else 0,
         ),
     )
 
@@ -382,6 +484,7 @@ def build_index(
     connection = _connect(path)
     try:
         _validate_schema(connection)
+        _migrate_schema_if_needed(connection)
         _ensure_embedding_compatible(connection, info)
         vectors = embedder.encode(embedding_texts)
         try:
@@ -540,6 +643,9 @@ def describe_database(db_path: str | Path) -> dict[str, Any]:
         total_generations = int(
             connection.execute("SELECT COUNT(*) FROM index_generations").fetchone()[0]
         )
+        retrieval_events = int(
+            connection.execute("SELECT COUNT(*) FROM retrieval_events").fetchone()[0]
+        )
         return {
             "db_path": str(path.resolve()),
             "database_bytes": path.stat().st_size,
@@ -561,6 +667,7 @@ def describe_database(db_path: str | Path) -> dict[str, Any]:
             "active_chunk_count": total_chunks,
             "vector_rows_all_generations": vector_rows,
             "generation_count": total_generations,
+            "retrieval_events_count": retrieval_events,
         }
     finally:
         connection.close()
