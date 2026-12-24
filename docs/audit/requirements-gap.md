@@ -157,7 +157,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **识物快速自动锁定（2026-12-23 晚，ADR 0044）**：100ms 采样+900ms 滚动窗口，约 0.7s 锁定，容忍单次轻微闪动；`evaluateFocusWindow` 单测 + `ui.spec` 更新；Node 509/UI 148；build 760.99KB；无清晰度选帧；真实摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）；后续失败/unclear 自动重试一次已实现待提交/CI。
 
-**PDF 提取资源预算（2026-12-24 早上，ADR 0047）**：30s 提取预算 + 每页 ≤20,000 文本项 + 累计字符 >128k 早停；超时/超限 fail 不写 job；`pdfTextImport.test` **+2**（含注入假文档真实提取路径），Node 513；build 763.40KB；**仍非完整 PDF 解压炸弹/恶意文件防护**；待复核/提交/CI。
+**PDF 提取资源预算（2026-12-24 早上，ADR 0047）**：30s 提取预算 + 每页 ≤20,000 文本项 + 累计字符 >128k 早停；超时/超限 fail 不写 job；`pdfTextImport.test` **+2**（含注入假文档真实提取路径），Node 513；build 763.40KB；**仍非完整 PDF 解压炸弹/恶意文件防护**；verifier35 终核可提交；代码 `d07eac9`/`732a536` / CI run 106/107 success（全量 149）。
 
 **实时课堂重播声音按钮（2026-12-24 凌晨，ADR 0046）**：`realtime.replayAudio()` + active “没声音？点此重播”（aria-label 重播声音）；成功 onplaying 解除 blocked，失败保留 toast；不重连/不重发/不重复 exposure。定向 playback gate+布局通过；Node 511/UI149/build 762.20KB；未证明平板没声音已修；verifier35 终核可提交；代码 `48bc1a8` / CI run 102 success（全量 149）。
 

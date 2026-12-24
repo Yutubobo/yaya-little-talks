@@ -629,7 +629,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 66. PDF 提取资源预算（ADR 0047，2026-12-24 早上）
 
 - 在 8MB/80 页/128k 字符基础上，PDF 文本提取新增：**30s 提取预算**（`getDocument.promise`/`getPage`/`getTextContent` 用剩余预算 `Promise.race`，超时 fail 并尝试 destroy）、**每页 ≤20,000 文本项**、**每页累计总字符 >128k 立即停**（不再等全部页提取完）。仍不上传 PDF 原件，不改页级来源/字符上限既有语义。
-- 测试：`pdfTextImport.test` **+2**（常量/NaN/Infinity 边界 + 注入假文档真实提取路径：正常、字符早停不看后续页、每页 items 超限不 join、内容悬挂超时+destroy、loader 悬挂超时）；Node **513**、Playwright **149**、build **763.40KB**（`index-Ci_bmHG5.js`）；`pdfImport.spec` 2 个浏览器样例通过；全量 UI CI 将跑。
+- 测试：`pdfTextImport.test` **+2**（常量/NaN/Infinity 边界 + 注入假文档真实提取路径：正常、字符早停不看后续页、每页 items 超限不 join、内容悬挂超时+destroy、loader 悬挂超时）；Node **513**、Playwright **149**、build **763.40KB**（`index-Ci_bmHG5.js`）；`pdfImport.spec` 2 个浏览器样例通过；CI run 106/107 success（全量 149）；`d07eac9`/`732a536`。
 - **仍非完整 PDF 解压炸弹/恶意文件防护**：PDF.js worker 内解压资源未全面隔离；无服务端上传/隔离 Worker；30s 预算覆盖 getDocument/getPage/getTextContent 与循环后检查，但动态 import/`destroy`/chunk 构建不保证严格截止、`destroy` 不保证立即回收全部内存；`20,000` 是启发式阈值；真实设备 PDF 体验未验收。记录 [`ADR 0047`](docs/adr/0047-v1-pdf-extraction-budget.md)。
 
 ## 功能使用说明
