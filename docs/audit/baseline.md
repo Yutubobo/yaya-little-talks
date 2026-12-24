@@ -21,8 +21,8 @@ npm run test:ui
 
 2026-12-22 本轮完成后的最近结果：
 
-- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0047 后主 JS **763.40KB**，`index-Ci_bmHG5.js` 763,399B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
-- Node 测试：513 个通过，0 失败（新增 `analystAgents` 4、`plannerAgent` 5；另有 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
+- TypeScript 严格检查 + Vite 生产构建：通过（ADR 0048 后主 JS **765.75KB**，`index-Dd70Opj8.js` 765,750B；另动态 PDF chunk ~397KB、worker ~1.08MB；Vite 给出 >500KB 非阻断提示）。
+- Node 测试：515 个通过，0 失败（新增 `analystAgents` 4、`plannerAgent` 5；另有 LessonPlanRun/StepRun 40 项、outcome evidenceIds 7 项、策略/重规划 6 项、策略使用预算 5 项、重规划模型选择 3 项、绘本选定活动/复习例外/计划绑定 3 项、绘本完成语义 1 项、概念图 6 项、知识/语音 Agent 3 项、PDF 文本/别名 3 项、来源绑定/导入记录/备份 5 项、云档案契约/Repository/PGlite RLS 6 项、同步/outbox/RemoteRepository 3 项、导出/删除/撤销/审计 4 项、删除目标归属解析 1 项、SQL 归属列/解析器 2 项、归属写入加固 2 项、SQL 审计/job store 2 项、Worker 请求重新授权 2 项、Worker claim/lease 2 项、Worker 重试/退避 2 项、Worker claim 后复核 4 项、Worker tick 4 项（D-4h 2 + D-4k 2）、live repeat 资格守卫 1 项，以及既有结果/计划/FSRS/备份回归）。
 - Playwright：**149** 个通过，0 失败（新增 `v1ExitConfirmation` 6 项直接切换确认，共 13，含绘本→演示、引导→自由；含 `v1BackupRoundTrip` 同流程导出→全新 browser context 导入恢复、自动降级 2、纯语音 5、config 超时/重试 3 与既有导学完成、提前退出、实时结束、家长跳过实时活动/导学/绘本引导共读 parent_skip、实时课 repeat_same_prompt 按钮真实重说、历史 live 误报防护、刷新中断、再练升级、计划调整说明、实时沉默不误归因导学、show_visual_example 真实执行、重规划模型 c2 选择、网络失败/重连与启动失败建议、绘本引导共读执行链、家长知识解析/试听只读与实时中禁用、PDF 提取/审核导入/空白与伪造拒绝、IndexedDB outbox 持久化等）。
 - 真实模型 5 条标准端点探针已通过；用户配置 workspace 后 exact 域名 5 链路 200 + Chromium fake media realtime 建立（晚复测）；真实麦克风/扬声器/摄像头、手机/HTTPS、线上托管与 iOS 真机未验收；自动化模型测试均用 mock 上游。
 
@@ -145,6 +145,8 @@ npm run test:ui
 
 - Phase V1.0 真机“没声音/让我想一想”（2026-12-23 晚，ADR 0042）：真实手机 ASR 已转写但回答走 `/api/talk` 旧 talker 15–20s；默认切 qwen4-max，实测 3.32s（5174）/1.47–5.44s（循环）；Chromium fake media 回合 inbound 99,675B/144 包/energy 0.207、audio 播放；Node 505；build 不变 760.12KB；真实手机刷新/平板声音待确认；verifier35 终核可提交；代码 `a05fe9d` / CI run 95 success（当时 Node 505 / UI 147）。
 - Phase V1.0 默认真对话模式 + 识物快速自动锁定（2026-12-23 晚，ADR 0043/0044）：`LIVE_MODE=chat` 不自动念句卡、孩子原话→qwen4-max 自由回应→realtime 朗读；`LIVE_MODE=cards` 保留。自动 Node 509/UI 148；真实模型（静音 fake mic+注入 ASR）两轮 2,231/3,113ms、inbound 187,515B/energy 0.449。识物 900ms 滚动窗口/0.7s 锁定/容忍单次闪动；后续 +失败/unclear 自动重试一次 `06032fc` / CI run 98 success（全量 149）。build 760.99KB（`index-COeKPsO7.js`）；真实手机对话听感/摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）。
+
+- Phase V1.0 Teaching Tutor chat 回合 AgentTask（2026-12-24 上午，ADR 0048）：`tutorAgent.ts`（25s/1 次/校验/安全回退/内存日志）；实时传输/cards 未迁移；`tutorAgent.test` +2，Node **515**；build **765.75KB**（`index-Dd70Opj8.js`）；待复核/提交/CI。
 
 - Phase V1.0 PDF 提取资源预算（2026-12-24 早上，ADR 0047）：30s 提取预算/每页 ≤20,000 文本项/总字符 >128k 早停；`pdfTextImport.test` **+2**（含注入假文档真实提取路径），Node **513**；build **763.40KB**（`index-Ci_bmHG5.js`）；仍非完整 PDF 解压炸弹防护；verifier35 终核可提交；代码 `d07eac9`/`732a536` / CI run 106/107 success（全量 149）。
 

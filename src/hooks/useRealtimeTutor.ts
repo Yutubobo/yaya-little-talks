@@ -3,6 +3,7 @@ import { apiUrl } from '../lib/api';
 import { getOrCreatePlan, markSentenceUsed, selectNextSentence, type DailyPlan } from '../lib/dailyPlan';
 import { shouldAutoIdentifyAfterLoopFailures } from '../lib/teaching';
 import { retryAfterSeconds, waitForRetry } from '../lib/retry';
+import { runTutorTalkAgentTask } from '../lib/tutorAgent.ts';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from '../lib/access';
 import {
   createSessionLoopState,
@@ -125,6 +126,20 @@ function normalizedEnglish(text: string) {
 
 function isTalkResult(value: TalkResult): boolean {
   return Boolean(value && typeof value.en === 'string' && value.en.trim() && typeof value.zh === 'string' && ['model', 'wait', 'recast', 'next'].includes(value.state));
+}
+
+function mergeAbortSignals(first: AbortSignal, second: AbortSignal): AbortSignal {
+  const anyFn = (AbortSignal as unknown as { any?: (signals: AbortSignal[]) => AbortSignal }).any;
+  if (typeof anyFn === 'function') return anyFn([first, second]);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (first.aborted || second.aborted) {
+    controller.abort();
+    return controller.signal;
+  }
+  first.addEventListener('abort', abort, { once: true });
+  second.addEventListener('abort', abort, { once: true });
+  return controller.signal;
 }
 
 export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: () => TalkContext) {
@@ -577,6 +592,58 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         updatePhase('thinking');
         let result: TalkResult;
         let sentenceId: string | null = null;
+        if (conversationMode) {
+          // 默认真对话：一次 /api/talk 回合走统一 teaching_tutor AgentTask（25s 预算/校验/回退/内存日志）。
+          // cards 模式与实时 WebRTC 传输/播放仍是既有服务路径；任务摘要不写孩子原话。
+          try {
+            const taskRun = await runTutorTalkAgentTask({
+              budgetMs: 25_000,
+              fallback: { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' },
+              request: async (taskSignal) => {
+                const signal = mergeAbortSignals(talkController.signal, taskSignal);
+                let retriedOnce = false;
+                while (true) {
+                  const response = await fetch(apiUrl('/talk'), {
+                    method: 'POST',
+                    headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
+                    body: requestBody,
+                    signal,
+                  });
+                  reportAppPassphraseRejected(response);
+                  const data = await response.json().catch(() => ({})) as TalkResult & { error?: string; retryAfter?: number };
+                  if (response.status === 429 && !retriedOnce) {
+                    retriedOnce = true;
+                    await waitForRetry(retryAfterSeconds(response, data), signal);
+                    continue;
+                  }
+                  if (!response.ok || !isTalkResult(data)) throw new Error(data.error || '对话结果格式不正确。');
+                  return data;
+                }
+              },
+            });
+            if (!isCurrentSession() || sequence !== talkSequenceRef.current) return;
+            if (taskRun.taskResult.status !== 'ok') {
+              dispatchLoop({ type: 'talkFailed', now: Date.now() });
+              callbacksRef.current.onTalkFailure?.(sessionLoopRef.current?.talkFailures ?? 0);
+              if (endingSessionRef.current) return;
+            } else {
+              dispatchLoop({ type: 'talkSucceeded', now: Date.now() });
+              callbacksRef.current.onTalkSuccess?.();
+              if (endingSessionRef.current) return;
+            }
+            result = taskRun.result;
+            sentenceId = null;
+          } catch {
+            if (!isCurrentSession() || sequence !== talkSequenceRef.current) return;
+            dispatchLoop({ type: 'talkFailed', now: Date.now() });
+            callbacksRef.current.onTalkFailure?.(sessionLoopRef.current?.talkFailures ?? 0);
+            if (endingSessionRef.current) return;
+            result = { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' };
+            sentenceId = null;
+          } finally {
+            if (talkAbortRef.current === talkController) talkAbortRef.current = null;
+          }
+        } else {
         try {
           while (true) {
             const timeoutId = window.setTimeout(() => talkController.abort(new DOMException('对话决策超时。', 'TimeoutError')), 25_000);
@@ -637,6 +704,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           }
         } finally {
           if (talkAbortRef.current === talkController) talkAbortRef.current = null;
+        }
         }
         if (!isCurrentSession() || sequence !== talkSequenceRef.current || !activeRef.current || mutedRef.current || endingSessionRef.current) return;
         const childHistory: TalkHistoryItem[] = childTurn ? [{ role: 'child', text: childUtterance }] : [];

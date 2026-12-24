@@ -30,7 +30,7 @@ test('V1.0 C Agent 职责登记：六类逻辑职责如实区分可调用模块�
     assert.ok(role.modules.length > 0);
   }
   assert.deepEqual(AGENT_ROLES.filter((role) => role.producesAgentRun).map((role) => role.role), ['knowledge_analyst', 'voice_script']);
-  assert.deepEqual(AGENT_ROLES.filter((role) => role.callableModule).map((role) => role.role), ['learning_planner', 'knowledge_analyst', 'assessment', 'learning_analyst', 'voice_script']);
+  assert.deepEqual(AGENT_ROLES.filter((role) => role.callableModule).map((role) => role.role), ['learning_planner', 'knowledge_analyst', 'teaching_tutor', 'assessment', 'learning_analyst', 'voice_script']);
   assert.equal(getAgentRole('knowledge_analyst')?.usesModel, 'none');
   assert.equal(getAgentRole('learning_planner')?.usesModel, 'constrained_choice');
   assert.equal(getAgentRole('teaching_tutor')?.usesModel, 'realtime_model');

@@ -113,7 +113,7 @@ interface AgentResult<TOutput = unknown> {
 
 ### 5.2 异步/模型任务（`executeAgentTask`）
 
-适用：模型输出或受控异步任务；当前 **Learning Planner 的受限模型候选选择**已通过 `executeAgentTask`（`plannerAgent.ts`，ADR 0038）接入；**Teaching Tutor 实时模型仍未迁移**（见职责清单边界）。
+适用：模型输出或受控异步任务；当前 **Learning Planner 的受限模型候选选择**已通过 `executeAgentTask`（`plannerAgent.ts`，ADR 0038）接入；**Teaching Tutor 的 chat 自由对话回合已由 ADR 0048 的 `tutorAgent.ts` 接入**（角色 `teaching_tutor`，action `chat_turn`，25s/1 次/校验/fallback/内存日志）；实时 WebRTC 传输/播放、课堂状态机与 cards 模式仍未迁移（见职责清单边界）。
 
 - 输入 `{task,input,execute(input,{attempt,signal}),validate,validatorName,fallback?,validateFallback?,mode?,recordLog?}`；
 - 总预算 `task.budgetMs`：每次尝试的剩余预算作为硬超时；`Promise.race` + `AbortController.abort()`；超时错误码 `timeout`；
@@ -193,7 +193,7 @@ interface AgentTaskLogEntry {
 ## 10. 非目标/残余
 
 - 不是通用工作流引擎；没有持久化队列/重试 daemon/分布式追踪。
-- Learning Planner 的 `/api/teaching/choose` 已由 ADR 0038 包装为 `executeAgentTask` 的 hybrid 任务（保留 7s 超时/候选白名单/服务端重验/c1 回退）；**没有把 Teaching Tutor 实时模型包进 `executeAgentTask`**，实时通道仍保留既有超时/回退/校验。
+- Learning Planner 的 `/api/teaching/choose` 已由 ADR 0038 包装为 `executeAgentTask` 的 hybrid 任务（保留 7s 超时/候选白名单/服务端重验/c1 回退）；**Teaching Tutor 的 chat 自由对话回合已包进 `executeAgentTask`**（ADR 0048：`teaching_tutor`/`chat_turn`、25s、1 次、校验、通用安全回退、内存日志）；**实时 WebRTC 传输/播放、课堂状态机与 cards 模式没有包进**，仍保留既有超时/回退/校验。
 - 没有 `AgentRun` 的 `taskId/attempts/fallback/usage` 回填；新字段只在 `AgentTask/AgentResult`；两套记录并存是刻意的兼容策略。
 - 没有模型评估、发音评分、prompt 注入自动红队；没有真实 LLM 生成的知识分析/语音脚本。
 - 内存日志不跨刷新；`/api/plan` 等纯规则派生不产生 AgentTask（不是 Agent 调用）。
