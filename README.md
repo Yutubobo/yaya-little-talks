@@ -18,7 +18,7 @@
 - **家长使用**：先在「家长设置」核对出生日期/课程包/使用时长/声音/授权；主界面可“开始和芽芽对话”（实时）、“跟芽芽上课”（听词点图导学）、“听词点图”、绘本共读；下一课计划首个 `start_now` 可直接“开始下一步”。家长设置内可看**学习报告**（规则评估/薄弱点/复习建议/下一步/证据）、选择本阶段学习目标、查看时间线与 Agent 诊断。
 - **本机数据与备份/恢复**：学习记录仅存在当前浏览器 localStorage；设置 →「本机数据备份」可导出**明文 JSON**（含出生日期/设置/教材来源/学习记录；不含口令/家长授权/原始媒体，请妥善保管）。导入会**替换**受管本机数据并结束当前活动；坏备份校验失败回滚；“清空学习记忆”保留设置/课程/授权/口令，“清除全部本机数据”删除全部 `yaya-*`（含口令/授权）并 reload。清除不是安全擦除；换设备/清缓存需靠导出备份恢复。备份/导入细节见「家长设置」「已知限制」及 B1b 说明。
 - **隐私要点**：识物图片、实时音频、TTS 文字、实时课堂/规划中的教材句卡、`/admin` 声音实验上传的授权音频会发送阿里云百炼处理；自动抓拍=开启摄像头、未静音、仍在聆听阶段、连续 3 次对话失败后从第三次失败起约 2 分钟无新语音（可关摄像头、抓拍前无单独确认弹窗）；导入/解析仅在本机、不上传公共教材库；备份明文；更多见「已知限制」。
-- **验证命令**：`npm test`（Node 511）、`npm run build`（tsc + Vite；主 JS 762.20KB）、`npm run test:ui`（Playwright 149，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
+- **验证命令**：`npm test`（Node 512）、`npm run build`（tsc + Vite；主 JS 763.23KB）、`npm run test:ui`（Playwright 149，Chromium + mock 媒体/接口，**不证明真实模型/真机**）。
 - **已知未完成（发布前需读）**：默认仍 camera+audio；提供**手动纯语音模式**（ADR 0034）且**全媒体获取失败会自动仅用麦克风继续本次会话一次**（ADR 0035；不持久化设置，不覆盖 preview/网络失败）；**真实百炼模型 5 条标准端点探针已通过（§51）；业务空间配置后 exact 域名 5 链路 200、Chromium fake media realtime offer 200 并约 4.95s 进入“实时对话中”（§58）；但真实麦克风/扬声器/摄像头/手机/HTTPS/公网平台限流/法务未验收**；`/admin` 声音设计/授权音频复刻仍可达但未验收、无远端音色删除、勿对真实儿童复刻；C 已把 Knowledge Analyst / Voice Script / Assessment / Learning Analyst 四个规则模块（ADR 0030/0037）以及 Learning Planner 的受限模型候选选择（ADR 0038）接入统一 AgentTask/AgentResult；**Teaching Tutor 实时模型仍未统一迁移**；无真实 LLM 评估/知识生成；`v1LearningLoop` 是十步片段（另补同流程导出→全新环境导入恢复 `v1BackupRoundTrip`）；课程包导入上限 2MB、备份导入上限 16MB（ADR 0039）；PDF 仅 8MB/80 页上限，仍无压缩炸弹防护；完整清单见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)。**按钮级结束/跳过/退出二次确认（ADR 0032）、config 超时/重试（ADR 0033）、手动纯语音模式（ADR 0034）、媒体失败自动降级（ADR 0035）、直接切换确认（ADR 0036）已补；真实设备/realtime/公网仍未验收，只有补齐并勾完发布清单，才可对外宣称 V1.0 正式发布。**
 
 ## 当前架构
@@ -597,7 +597,7 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 
 - 用户手机截图：孩子话语已被真实 ASR 转写（“宝贝：…”），但助手停在“让我想一想…”，无回答/声音。查清：实时回合是 `ASR → /api/talk 规划回答 → realtime.speakText`；旧默认 `qwen3.8-omni-flash` 的 `/api/talk` 实测 **15–20s**（贴 20s 超时），并非“百炼没连上”。
 - 修复：`shared/models.mjs` 的 `TALKER_MODEL` 默认改为 `PLANNER_MODEL`（`qwen4-max`）；仍可用 `TALKER_MODEL` 覆盖；接口/提示词/Schema/超时不变；`tests/models.test.mjs`、`tests/dialogue.test.mjs` 同步。实测 `/api/talk`：**3.38s/3.71s**（临时 5181）、**3.32s**（手机服务 5174）、实时循环 **1.47/2.69/3.82/5.44s**（旧 20.0s）。
-- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **511**，build 不变 **762.20KB**。
+- 自动真实回合（Chromium fake media + 模拟麦克风 WAV）：`实时对话中` 约 5.46s；助手消息出现；音频元素 `paused:false`、remote track live；WebRTC 18s **inbound 99,675 字节/144 包/energy 0.207**、outbound 30,822 字节；无 console error。证据 [`v1.0-real-model-realtime-self-test-2026-12-23.json`](docs/release/v1.0-real-model-realtime-self-test-2026-12-23.json)；Node **505**，build 不变 **760.12KB**。
 - 边界：**不把 fake media 当真实设备通过**；真实手机刷新后能否听到朗读、平板没声音（音量/静音/iOS 路由/自动播放）仍需一次用户确认；`/api/talk` 1.5–5.4s 仍非瞬时；一次运行；真实设备/HTTPS/平台限流/法务仍 Gate 未验收。记录 [`ADR 0042`](docs/adr/0042-v1-talker-model-latency.md)。
 
 ### 62. 默认改为真对话模式（`LIVE_MODE=chat`，ADR 0043，2026-12-23 晚）
@@ -623,8 +623,14 @@ RAG_SERVICE_TOKEN=长随机串 .venv/Scripts/python.exe -m uvicorn rag.service:a
 ### 65. 实时课堂“没声音？点此重播”按钮（ADR 0046，2026-12-24 凌晨）
 
 - 用户反馈手机有声音、平板没声音；原有 blocked toast 叫用户点“听一听”，但实时课堂没有该按钮。新增 `realtime.replayAudio()` 与实时 active 时显示的 **“没声音？点此重播”**（aria-label 重播声音）：对已绑定 remote stream 的 audio 重新 `play()`，成功由 onplaying 解除播放门控；失败保留 blocked/toast。不重连 WebRTC、不重发 response、不重复记 exposure。
-- 测试：`v1PlaybackGate` 扩展——首次被拒后点“重播声音”仍被拒（保持 blocked、无额外 talk/response.create、exposure 0）；随后 `play` 成功并触发 onplaying（发生在 response.done 之后）：只解除后续门控、不回溯本次 exposure；下一次 response.done 正常记 1 条；无重复 exposure；iPad/iPhone 布局无横向溢出通过；Node **511**、UI **149**（全量上一轮/CI 将跑）、build **762.20KB**（`index-DfaPuPoG.js`）。
+- 测试：`v1PlaybackGate` 扩展——首次被拒后点“重播声音”仍被拒（保持 blocked、无额外 talk/response.create、exposure 0）；随后 `play` 成功并触发 onplaying（发生在 response.done 之后）：只解除后续门控、不回溯本次 exposure；下一次 response.done 正常记 1 条；无重复 exposure；iPad/iPhone 布局无横向溢出通过；Node **511**、UI **149**、build **762.20KB**（`index-DfaPuPoG.js`）；CI run 102 success。
 - 边界：**不证明平板没声音已修**；真实原因仍可能是静音/音量/蓝牙/音频路由/证书/自动播放；按钮只是用户手势重试入口。真实音频/摄像头/HTTPS 未验收。记录 [`ADR 0046`](docs/adr/0046-v1-replay-audio-button.md)。
+
+### 66. PDF 提取资源预算（ADR 0047，2026-12-24 早上）
+
+- 在 8MB/80 页/128k 字符基础上，PDF 文本提取新增：**30s 提取预算**（`getDocument.promise`/`getPage`/`getTextContent` 用剩余预算 `Promise.race`，超时 fail 并尝试 destroy）、**每页 ≤20,000 文本项**、**每页累计总字符 >128k 立即停**（不再等全部页提取完）。仍不上传 PDF 原件，不改页级来源/字符上限既有语义。
+- 测试：`pdfTextImport.test` +1（三组边界/NaN/Infinity fail-closed）；Node **512**、Playwright **149**、build **763.23KB**（`index-rLEI2iX6.js`）；`pdfImport.spec` 2 个浏览器样例通过；全量 UI CI 将跑。
+- **仍非完整 PDF 解压炸弹/恶意文件防护**：PDF.js worker 内解压资源未全面隔离；无服务端上传/隔离 Worker；30s 是体验预算、`destroy` 不保证立即回收全部内存；`20,000` 是启发式阈值；真实设备 PDF 体验未验收。记录 [`ADR 0047`](docs/adr/0047-v1-pdf-extraction-budget.md)。
 
 ## 功能使用说明
 

@@ -2,13 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   PDF_IMPORT_MAX_BYTES,
+  PDF_IMPORT_MAX_DURATION_MS,
+  PDF_IMPORT_MAX_ITEMS_PER_PAGE,
   extractPdfTextbook,
   hasPdfEncryptMarker,
   isPdfBytes,
   linesFromPdfTextItems,
+  pdfCharLimitExceeded,
+  pdfDurationLimitExceeded,
+  pdfPageItemLimitExceeded,
   summarizePdfImportJob,
 } from '../src/lib/pdfTextImport.ts';
-import { DEFAULT_TEXTBOOK_IMPORT_METADATA, parseTextbookImport } from '../src/lib/textbookImport.ts';
+import { DEFAULT_TEXTBOOK_IMPORT_METADATA, MAX_TEXTBOOK_IMPORT_CHARS, parseTextbookImport } from '../src/lib/textbookImport.ts';
 import { buildTextPdf, PDF_TEXTBOOK_SAMPLE_PAGES } from './pdfFixture.ts';
 
 const NOW_MS = Date.parse('2026-12-21T15:00:00.000Z');
@@ -71,6 +76,20 @@ test('PDF 文件前置校验：只接受真实 PDF、拒绝空/伪造/过大/错
   assert.match(summary.contentHash, /^sha256:/);
   assert.equal(summary.errors[0], fake.errors[0]);
   assert.equal(PDF_IMPORT_MAX_BYTES, 8 * 1024 * 1024);
+});
+
+test('PDF 提取复杂资源边界：每页 2 万文本项、总字符 128k 与 30 秒预算 fail-closed', () => {
+  assert.equal(PDF_IMPORT_MAX_ITEMS_PER_PAGE, 20_000);
+  assert.equal(PDF_IMPORT_MAX_DURATION_MS, 30_000);
+  assert.equal(pdfPageItemLimitExceeded(PDF_IMPORT_MAX_ITEMS_PER_PAGE), false);
+  assert.equal(pdfPageItemLimitExceeded(PDF_IMPORT_MAX_ITEMS_PER_PAGE + 1), true);
+  assert.equal(pdfPageItemLimitExceeded(Number.POSITIVE_INFINITY), true);
+  assert.equal(pdfCharLimitExceeded(MAX_TEXTBOOK_IMPORT_CHARS), false);
+  assert.equal(pdfCharLimitExceeded(MAX_TEXTBOOK_IMPORT_CHARS + 1), true);
+  assert.equal(pdfCharLimitExceeded(Number.NaN), true);
+  assert.equal(pdfDurationLimitExceeded(PDF_IMPORT_MAX_DURATION_MS), false);
+  assert.equal(pdfDurationLimitExceeded(PDF_IMPORT_MAX_DURATION_MS + 1), true);
+  assert.equal(pdfDurationLimitExceeded(Number.POSITIVE_INFINITY), true);
 });
 
 test('PDF 友好英文小节别名进入原受控解析：Listen/Point 映射为 live_dialogue/guided_words', () => {

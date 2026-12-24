@@ -2,8 +2,22 @@ import { MAX_TEXTBOOK_IMPORT_CHARS } from './textbookImport.ts';
 
 export const PDF_IMPORT_MAX_BYTES = 8 * 1024 * 1024;
 export const PDF_IMPORT_MAX_PAGES = 80;
+export const PDF_IMPORT_MAX_DURATION_MS = 30_000;
+export const PDF_IMPORT_MAX_ITEMS_PER_PAGE = 20_000;
 export const PDF_IMPORT_EXTENSIONS = ['.pdf'] as const;
 export const PDF_IMPORT_MIME = 'application/pdf' as const;
+
+export function pdfPageItemLimitExceeded(count: number, max = PDF_IMPORT_MAX_ITEMS_PER_PAGE): boolean {
+  return !Number.isFinite(count) || count > max;
+}
+
+export function pdfCharLimitExceeded(totalChars: number, max = MAX_TEXTBOOK_IMPORT_CHARS): boolean {
+  return !Number.isFinite(totalChars) || totalChars > max;
+}
+
+export function pdfDurationLimitExceeded(elapsedMs: number, max = PDF_IMPORT_MAX_DURATION_MS): boolean {
+  return !Number.isFinite(elapsedMs) || elapsedMs > max;
+}
 
 export interface PdfTextItemLike {
   str?: unknown;
@@ -68,6 +82,9 @@ export interface ExtractPdfOptions {
   nowMs?: number;
   maxBytes?: number;
   maxPages?: number;
+  maxChars?: number;
+  maxItemsPerPage?: number;
+  maxDurationMs?: number;
 }
 
 function fnv1a(text: string): string {
@@ -172,6 +189,9 @@ export async function extractPdfTextbook(
   const mimeType = (input.mimeType || '').slice(0, 80);
   const maxBytes = options.maxBytes ?? PDF_IMPORT_MAX_BYTES;
   const maxPages = options.maxPages ?? PDF_IMPORT_MAX_PAGES;
+  const maxChars = options.maxChars ?? MAX_TEXTBOOK_IMPORT_CHARS;
+  const maxItemsPerPage = options.maxItemsPerPage ?? PDF_IMPORT_MAX_ITEMS_PER_PAGE;
+  const maxDurationMs = options.maxDurationMs ?? PDF_IMPORT_MAX_DURATION_MS;
   const contentHash = await sha256Hex(bytes);
   const base = { fileName, fileSize: bytes.byteLength, mimeType, contentHash, createdAt };
 
@@ -186,18 +206,36 @@ export async function extractPdfTextbook(
   if (!isPdfBytes(bytes)) return fail('文件不是有效的 PDF（缺少 %PDF- 文件头）。');
   if (hasPdfEncryptMarker(bytes)) return fail('PDF 已加密（含权限加密）；当前不支持加密 PDF，请先移除加密后重试。');
 
+  const extractionStartedAt = Date.now();
+  const remainingMs = () => maxDurationMs - (Date.now() - extractionStartedAt);
+  const withDeadline = async <T>(promise: Promise<T>): Promise<T> => {
+    const budget = remainingMs();
+    if (budget <= 0) throw new Error('PDF_TIMEOUT');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('PDF_TIMEOUT')), budget);
+        }),
+      ]);
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  };
+  let loadingTask: { promise: Promise<any>; destroy: () => Promise<unknown> } | null = null;
   try {
     const pdfjs = await import('pdfjs-dist');
     // 用 ?url 只取 worker 资源地址（不把 1MB worker 打进主 chunk）；放在动态分支里让 Node 纯函数测试无需解析 Vite 查询。
     const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
     pdfjs.GlobalWorkerOptions.workerSrc = workerModule.default;
-    const loadingTask = pdfjs.getDocument({
+    loadingTask = pdfjs.getDocument({
       data: new Uint8Array(bytes),
       isEvalSupported: false,
       disableFontFace: true,
       useSystemFonts: false,
     });
-    const pdf = await loadingTask.promise;
+    const pdf = await withDeadline(loadingTask.promise as Promise<any>);
     try {
       if (pdf.numPages < 1) return fail('PDF 没有页面。');
       if (pdf.numPages > maxPages) return fail(`PDF 页数过多（${pdf.numPages} 页），最多支持 ${maxPages} 页。`);
@@ -205,11 +243,21 @@ export async function extractPdfTextbook(
       const pageTexts: string[] = [];
       const pages: PdfExtractedPage[] = [];
       const warnings: string[] = [];
+      let totalChars = 0;
       for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber += 1) {
-        const page = await pdf.getPage(pageNumber);
-        const content = await page.getTextContent();
-        const lines = linesFromPdfTextItems((content.items || []) as unknown as PdfTextItemLike[]);
+        if (pdfDurationLimitExceeded(maxDurationMs - remainingMs(), maxDurationMs)) return fail(`PDF 提取超时（超过 ${maxDurationMs} 毫秒），请拆分文件或换一份 PDF。`);
+        const page = await withDeadline(pdf.getPage(pageNumber) as Promise<any>);
+        const content = await withDeadline(page.getTextContent() as Promise<any>);
+        const items = (content.items || []) as unknown as PdfTextItemLike[];
+        if (pdfPageItemLimitExceeded(items.length, maxItemsPerPage)) {
+          return fail(`第 ${pageNumber} 页文本元素过多（${items.length}），超过 ${maxItemsPerPage} 上限；请拆分或简化 PDF。`);
+        }
+        const lines = linesFromPdfTextItems(items);
         const pageText = lines.join('\n').trim();
+        totalChars += pageText.length;
+        if (pdfCharLimitExceeded(totalChars, maxChars)) {
+          return fail(`PDF 提取文本过长（已超过 ${maxChars} 字符上限），请拆分文件。`);
+        }
         pageTexts.push(pageText);
         const hasText = pageText.length > 0;
         pages.push({
@@ -239,8 +287,8 @@ export async function extractPdfTextbook(
       });
       const text = textLines.join('\n');
       if (!text.trim()) return fail('PDF 中没有可提取的文本（可能是扫描图片，或字体缺少 Unicode 映射）；当前不支持 OCR/自定义 CMap。');
-      if (text.length > MAX_TEXTBOOK_IMPORT_CHARS) {
-        return fail(`PDF 提取文本过长（${text.length} 字符），超过 ${MAX_TEXTBOOK_IMPORT_CHARS} 字符上限；请拆分文件。`);
+      if (pdfCharLimitExceeded(text.length, maxChars)) {
+        return fail(`PDF 提取文本过长（${text.length} 字符），超过 ${maxChars} 字符上限；请拆分文件。`);
       }
 
       const lineOffsets: number[] = [];
@@ -287,6 +335,10 @@ export async function extractPdfTextbook(
       await pdf.destroy().catch(() => undefined);
     }
   } catch (error) {
+    if (error instanceof Error && error.message === 'PDF_TIMEOUT') {
+      if (loadingTask) await loadingTask.destroy().catch(() => undefined);
+      return fail(`PDF 提取超时（超过 ${maxDurationMs} 毫秒），请拆分文件或换一份 PDF。`);
+    }
     const name = error && typeof error === 'object' && 'name' in error ? String((error as { name?: unknown }).name) : '';
     if (name === 'PasswordException') return fail('PDF 已加密或需要密码；当前不支持加密 PDF，请先移除密码后重试。');
     return fail('PDF 解析失败：文件可能损坏、加密或包含不支持的内部结构。');
