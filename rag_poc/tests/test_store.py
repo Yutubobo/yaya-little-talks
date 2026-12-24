@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import hashlib
 import json
-import math
 import sqlite3
 import tempfile
 import unittest
@@ -13,29 +11,7 @@ import sqlite_vec
 from rag_poc.chunking import ChunkingConfig
 from rag_poc.embedder import EmbeddingInfo
 from rag_poc.store import StoreError, build_index, describe_database, embedding_text, lexical_text
-from rag_poc.tests._helpers import make_snapshot
-
-
-class FakeEmbedder:
-    def __init__(self, info: EmbeddingInfo | None = None) -> None:
-        self.info = info or EmbeddingInfo(
-            model_id="fake-embedder",
-            revision="fixture-rev1",
-            dimension=8,
-            normalized=True,
-            device="cpu",
-        )
-        self.calls = 0
-
-    def encode(self, texts):
-        self.calls += 1
-        rows = []
-        for text in texts:
-            digest = hashlib.sha256(text.encode("utf-8")).digest()
-            values = [((digest[index] / 255.0) * 2.0) - 1.0 for index in range(self.info.dimension)]
-            norm = math.sqrt(sum(value * value for value in values))
-            rows.append([value / norm for value in values])
-        return rows
+from rag_poc.tests._helpers import FakeEmbedder, make_snapshot
 
 
 def _open_readonly_for_test(path: Path) -> sqlite3.Connection:

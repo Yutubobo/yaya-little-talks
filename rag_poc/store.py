@@ -75,6 +75,28 @@ def lexical_text(text: str) -> str:
     return " ".join(iterative_tokens(text))
 
 
+def query_tokens(text: str) -> list[str]:
+    """Tokenize a query for the FTS5 index built by lexical_text().
+
+    Indexed CJK runs contain unigrams and bigrams.  Queries use bigrams for
+    multi-character runs (and a unigram only for a single-character run) so a
+    long question does not become a pile of single-character OR terms.
+    """
+
+    normalized = text.casefold()
+    tokens: list[str] = []
+    for match in _TOKEN_RE.finditer(normalized):
+        token = match.group(0)
+        if any("\u3400" <= char <= "\u9fff" for char in token):
+            if len(token) == 1:
+                tokens.append(token)
+            else:
+                tokens.extend(token[index : index + 2] for index in range(len(token) - 1))
+        else:
+            tokens.append(token)
+    return list(dict.fromkeys(tokens))
+
+
 def embedding_text(title: str, heading_path: tuple[str, ...], text: str) -> str:
     context = [title, *heading_path]
     return "\n".join([*context, text])
@@ -96,6 +118,21 @@ def _connect(db_path: str | Path) -> sqlite3.Connection:
         connection.close()
         raise
     return connection
+
+
+def open_database(db_path: str | Path) -> sqlite3.Connection:
+    """Open a POC database with sqlite-vec loaded and verify its schema."""
+
+    connection = _connect(db_path)
+    try:
+        _validate_schema(connection)
+        meta = _get_meta(connection)
+        if meta.get("schema_version") != str(SCHEMA_VERSION):
+            raise StoreError("目标数据库不是当前版本的 Yaya RAG POC 数据库。")
+        return connection
+    except Exception:
+        connection.close()
+        raise
 
 
 def _base_schema(connection: sqlite3.Connection) -> None:

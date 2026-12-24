@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "explanation",
+  "source_id": "explanation:english-play",
+  "title": "English Play Routines (POC fixture)",
+  "language": "en",
+  "age_min_months": 23,
+  "age_max_months": 36,
+  "rights_confirmed": true,
+  "rights_note": "自编合成 POC 评测夹具（非产品课程，非权威教学资料）",
+  "original_file_name": null,
+  "source_hash": null,
+  "page_count": 0,
+  "page_by_line": [],
+  "text": "At arrival, say hello and wave. Ask how the other person feels and listen to the answer. If you want to join a game, ask politely. Use a quiet voice inside the room. Walking feet help everyone stay safe.\n\nDuring play, take turns. Say my turn and your turn while sharing a toy. When you ask for something, say please. After you receive it, say thank you. Look at the person who is speaking. Wait until they finish before you answer.\n\nIf you do not understand, ask the person to say it again. It is fine to ask for help. When it is clean-up time, sing a short song and put the toys back in the box. Wash your hands before snack time. Wipe the table with a cloth after you finish.",
+  "text_hash": "sha256:3ae015cb1e18c9ba8ce187875c55156ec01c7ac71152da80e8500c594df8e0f3"
+}

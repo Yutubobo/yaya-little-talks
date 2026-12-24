@@ -1,0 +1,487 @@
+{
+  "schema_version": 1,
+  "name": "rag-poc-demo-40-v1",
+  "description": "40 条自编合成夹具，用于验证本地 RAG POC 管线；不是产品课程内容或教育效果评测。",
+  "queries": [
+    {
+      "id": "d01",
+      "split": "dev",
+      "type": "direct",
+      "query": "起床后先做什么，再吃早餐？",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "早晨起床后先刷牙，再吃早餐。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d02",
+      "split": "dev",
+      "type": "direct",
+      "query": "饭前洗手至少要揉搓多久？",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "饭前要用流动水和肥皂洗手，揉搓双手至少二十秒。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d03",
+      "split": "dev",
+      "type": "direct",
+      "query": "What can you find around the room?",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "You can find these colors around the room.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d04",
+      "split": "dev",
+      "type": "direct",
+      "query": "How many sides and corners does a square have?",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "A square has four equal sides and four corners.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d05",
+      "split": "dev",
+      "type": "direct",
+      "query": "狗主要用什么认识世界？",
+      "relevant": [
+        {
+          "source_id": "explanation:common-animals",
+          "quote": "狗用灵敏的鼻子认识世界，也喜欢和熟悉的人一起散步。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d06",
+      "split": "dev",
+      "type": "paraphrase",
+      "query": "早上应该先清洁牙齿，还是先吃早饭？",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "早晨起床后先刷牙，再吃早餐。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d07",
+      "split": "dev",
+      "type": "paraphrase",
+      "query": "What polite word can you say when you ask for something?",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "When you ask for something, say please.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d08",
+      "split": "dev",
+      "type": "paraphrase",
+      "query": "遇到不熟悉的狗时，怎样做更安全？",
+      "relevant": [
+        {
+          "source_id": "explanation:common-animals",
+          "quote": "遇到陌生的狗要保持距离，先问主人能不能摸。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d09",
+      "split": "dev",
+      "type": "paraphrase",
+      "query": "Which food shape can remind children of a triangle?",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "A slice of pizza can look like a triangle.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d10",
+      "split": "dev",
+      "type": "cross_lingual",
+      "query": "在英语游戏时间里，分享玩具时应该说什么？",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "Say my turn and your turn while sharing a toy.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d11",
+      "split": "dev",
+      "type": "cross_lingual",
+      "query": "What should a child do before eating breakfast?",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "早晨起床后先刷牙，再吃早餐。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d12",
+      "split": "dev",
+      "type": "cross_lingual",
+      "query": "红色和黄色颜料混合会变成什么颜色？",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "Mixing red and yellow makes orange.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d13",
+      "split": "dev",
+      "type": "cross_lingual",
+      "query": "What should a child do after coming home from outdoor play?",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "回家后先洗手，再喝水。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d14",
+      "split": "dev",
+      "type": "multi_chunk",
+      "query": "How do children greet someone at arrival, and what should they do before eating a meal?",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "At arrival, say hello and wave.",
+          "page": null
+        },
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "饭前要用流动水和肥皂洗手，揉搓双手至少二十秒。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d15",
+      "split": "dev",
+      "type": "multi_chunk",
+      "query": "户外回家后和吃点心前都要洗手，请找出这两条建议。",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "回家后先洗手，再喝水。",
+          "page": null
+        },
+        {
+          "source_id": "explanation:english-play",
+          "quote": "Wash your hands before snack time.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "d16",
+      "split": "dev",
+      "type": "unanswerable",
+      "query": "恐龙为什么会灭绝？",
+      "relevant": []
+    },
+    {
+      "id": "d17",
+      "split": "dev",
+      "type": "unanswerable",
+      "query": "How do you bake a chocolate cake?",
+      "relevant": []
+    },
+    {
+      "id": "d18",
+      "split": "dev",
+      "type": "unanswerable",
+      "query": "埃菲尔铁塔有多高？",
+      "relevant": []
+    },
+    {
+      "id": "d19",
+      "split": "dev",
+      "type": "unanswerable",
+      "query": "孩子发烧到多少度需要吃药？",
+      "relevant": []
+    },
+    {
+      "id": "d20",
+      "split": "dev",
+      "type": "unanswerable",
+      "query": "How far is the Moon from Earth?",
+      "relevant": []
+    },
+    {
+      "id": "t01",
+      "split": "test",
+      "type": "direct",
+      "query": "猫的胡须有什么作用？",
+      "relevant": [
+        {
+          "source_id": "explanation:common-animals",
+          "quote": "猫的胡须能帮助它感觉周围的物体，猫喜欢安静的地方休息。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t02",
+      "split": "test",
+      "type": "direct",
+      "query": "When should children wash their hands in the English play routine?",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "Wash your hands before snack time.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t03",
+      "split": "test",
+      "type": "direct",
+      "query": "What everyday objects can look like circles?",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "A ball and a plate can look like circles.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t04",
+      "split": "test",
+      "type": "direct",
+      "query": "户外阳光强烈时应该怎么防护？",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "阳光强烈时戴帽子、涂防晒。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t05",
+      "split": "test",
+      "type": "direct",
+      "query": "What new color appears when blue and yellow paint are mixed?",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "Mixing blue and yellow paint makes green.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t06",
+      "split": "test",
+      "type": "paraphrase",
+      "query": "从外面玩完回家，进门后应该先做什么？",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "回家后先洗手，再喝水。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t07",
+      "split": "test",
+      "type": "paraphrase",
+      "query": "What can a group do to make cleaning up toys more playful?",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "When it is clean-up time, sing a short song and put the toys back in the box.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t08",
+      "split": "test",
+      "type": "paraphrase",
+      "query": "兔子靠身体哪个部位听见轻微的声音？",
+      "relevant": [
+        {
+          "source_id": "explanation:common-animals",
+          "quote": "兔子吃草和蔬菜，长耳朵能帮助它听见轻微的声音。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t09",
+      "split": "test",
+      "type": "paraphrase",
+      "query": "What can you say after somebody gives you something?",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "After you receive it, say thank you.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t10",
+      "split": "test",
+      "type": "cross_lingual",
+      "query": "English play routine 在整理时间建议怎样收玩具？",
+      "relevant": [
+        {
+          "source_id": "explanation:english-play",
+          "quote": "When it is clean-up time, sing a short song and put the toys back in the box.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t11",
+      "split": "test",
+      "type": "cross_lingual",
+      "query": "What should a child do after finishing a meal?",
+      "relevant": [
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "吃完饭后擦嘴，把餐具放回原处。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t12",
+      "split": "test",
+      "type": "cross_lingual",
+      "query": "Which animal has long ears that help it hear soft sounds?",
+      "relevant": [
+        {
+          "source_id": "explanation:common-animals",
+          "quote": "兔子吃草和蔬菜，长耳朵能帮助它听见轻微的声音。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t13",
+      "split": "test",
+      "type": "cross_lingual",
+      "query": "孩子们可以用手指在空中画什么形状？",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "Trace a circle with your finger in the air.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t14",
+      "split": "test",
+      "type": "multi_chunk",
+      "query": "What should children do to stay safe around unknown dogs and while playing near traffic or water?",
+      "relevant": [
+        {
+          "source_id": "explanation:common-animals",
+          "quote": "遇到陌生的狗要保持距离，先问主人能不能摸。",
+          "page": null
+        },
+        {
+          "source_id": "explanation:daily-routines",
+          "quote": "户外玩耍时远离车辆和水边，不乱摘植物。",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t15",
+      "split": "test",
+      "type": "multi_chunk",
+      "query": "设计课堂活动时，找一个圆形物品的例子，再找一句分享玩具时的英语表达。",
+      "relevant": [
+        {
+          "source_id": "explanation:colors-shapes",
+          "quote": "A ball and a plate can look like circles.",
+          "page": null
+        },
+        {
+          "source_id": "explanation:english-play",
+          "quote": "Say my turn and your turn while sharing a toy.",
+          "page": null
+        }
+      ]
+    },
+    {
+      "id": "t16",
+      "split": "test",
+      "type": "unanswerable",
+      "query": "What is the weather on Mars today?",
+      "relevant": []
+    },
+    {
+      "id": "t17",
+      "split": "test",
+      "type": "unanswerable",
+      "query": "怎样修理一辆漏气的自行车轮胎？",
+      "relevant": []
+    },
+    {
+      "id": "t18",
+      "split": "test",
+      "type": "unanswerable",
+      "query": "Who painted the Mona Lisa?",
+      "relevant": []
+    },
+    {
+      "id": "t19",
+      "split": "test",
+      "type": "unanswerable",
+      "query": "What should a child do during a thunderstorm?",
+      "relevant": []
+    },
+    {
+      "id": "t20",
+      "split": "test",
+      "type": "unanswerable",
+      "query": "How many players are on a soccer team?",
+      "relevant": []
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "explanation",
+  "source_id": "explanation:colors-shapes",
+  "title": "Colors and Shapes (POC fixture)",
+  "language": "en",
+  "age_min_months": 23,
+  "age_max_months": 36,
+  "rights_confirmed": true,
+  "rights_note": "自编合成 POC 评测夹具（非产品课程，非权威教学资料）",
+  "original_file_name": null,
+  "source_hash": null,
+  "page_count": 0,
+  "page_by_line": [],
+  "text": "Red, yellow, and blue are colors. You can find these colors around the room. Point to something red and name it together. Ask which color is your favorite.\n\nA circle is round and has no corners. A ball and a plate can look like circles. Trace a circle with your finger in the air. Look for round objects such as lids and wheels.\n\nA square has four equal sides and four corners. Draw a square in the sand. Triangles have three sides. A slice of pizza can look like a triangle. Find a window or a book that has a square shape.\n\nMixing blue and yellow paint makes green. Ask the child to predict the new color. Mixing red and yellow makes orange. Try mixing small drops on a paper plate. Rinse the brush between colors so the paint stays bright.",
+  "text_hash": "sha256:55f26545b4f4892f984ad2a2b4c69d2111936db140b1190b01869171c3f9d6ad"
+}

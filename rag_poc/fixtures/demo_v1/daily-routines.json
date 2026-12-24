@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "kind": "explanation",
+  "source_id": "explanation:daily-routines",
+  "title": "日常作息小知识（POC 合成）",
+  "language": "zh",
+  "age_min_months": 23,
+  "age_max_months": 36,
+  "rights_confirmed": true,
+  "rights_note": "自编合成 POC 评测夹具（非产品课程，非权威教学资料）",
+  "original_file_name": null,
+  "source_hash": null,
+  "page_count": 0,
+  "page_by_line": [],
+  "text": "早晨起床后先刷牙，再吃早餐。刷牙时可以使用豌豆大小的牙膏，每次大约刷两分钟。早餐可以有牛奶、鸡蛋和水果，也可以吃一小碗燕麦粥。吃完早餐后检查书包，带上水杯和纸巾。出门前跟家人道别。\n\n饭前要用流动水和肥皂洗手，揉搓双手至少二十秒。吃完饭后擦嘴，把餐具放回原处。吃饭时坐端正，细嚼慢咽，不边吃边跑。不认识的食材可以先闻一闻、尝一小口。午饭后可以安静休息一会儿，晚上要按时睡觉，睡前不要看太久屏幕。\n\n每天到户外活动一会儿，阳光强烈时戴帽子、涂防晒。回家后先洗手，再喝水。运动出汗后及时擦干并换衣服，天气冷时注意保暖。户外玩耍时远离车辆和水边，不乱摘植物。回家后如果发现擦伤，要先告诉大人。",
+  "text_hash": "sha256:75439113610e673292fd346cc01c5de3f55db554c62938927af87c631c50e2bd"
+}
