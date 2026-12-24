@@ -7,6 +7,7 @@
 ## V1.0 使用说明（先读）
 
 > **状态：V1.0 单设备收尾候选版（RC），不是已通过真实验收的正式发布版。** 2026-12-23 用户本机 Key 的**真实模型 5 条标准端点探针已通过**；用户配置业务空间后 **exact 域名 5 链路均 200；Chromium(fake media)+授权后 realtime offer 200、约 4.95s 出现“实时对话中”（active）**（见 §58）；2026-12-23 晚–24 凌晨用户**两次口头确认有声音**（2026-12-23/24，未细分设备、无录音/延迟数据）、真实手机 ASR 已转写孩子话语；默认改为 **真对话模式**（`LIVE_MODE=chat`，ADR 0043）、识物约 0.7s 滚动锁定 + 失败自动重试一次（ADR 0044）、深层 JSON 64 层防护（ADR 0045）、实时 blocked 显式“没声音？点此重播”（ADR 0046）已实现并经自动/模拟自测；**平板没声音、真实手机摄像头与真实音频质量、新对话真实听感仍未确认，真实麦克风/扬声器/摄像头、手机/HTTPS、平台限流、法务/渗透未验收**；正式发布门禁见 [`docs/release/v1.0-release-checklist.md`](docs/release/v1.0-release-checklist.md)，未验收项与执行步骤见 [`v1.0-real-acceptance-record.md`](docs/release/v1.0-real-acceptance-record.md)，已知限制见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
+> **2026-12-24 收尾报告（先读）**：[`docs/release/v1.0-closeout-2026-12-24.md`](docs/release/v1.0-closeout-2026-12-24.md) — 开发/自动化交付、真实设备确认与未验收项、正式发布门禁状态。
 
 - **环境**：Node ≥ 22.12、npm；Chrome/Edge 等支持 WebRTC/Web Media 的现代浏览器。手机/平板摄像头与麦克风需要受信任 HTTPS（`localhost` 例外）。
 - **安装与配置**：
