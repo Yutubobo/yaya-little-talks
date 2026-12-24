@@ -157,7 +157,7 @@ B1b 已完成（ADR 0027）：`localData.ts` 支持“清空学习记录”（12
 
 **识物快速自动锁定（2026-12-23 晚，ADR 0044）**：100ms 采样+900ms 滚动窗口，约 0.7s 锁定，容忍单次轻微闪动；`evaluateFocusWindow` 单测 + `ui.spec` 更新；Node 509/UI 148；build 760.99KB；无清晰度选帧；真实摄像头未验收；verifier35 终核可提交；代码 `de2331c` / CI run 96 success（全量 148）；后续失败/unclear 自动重试一次已实现待提交/CI。
 
-**实时课堂重播声音按钮（2026-12-24 凌晨，ADR 0046）**：`realtime.replayAudio()` + active “没声音？点此重播”（aria-label 重播声音）；成功 onplaying 解除 blocked，失败保留 toast；不重连/不重发/不重复 exposure。定向 playback gate+布局通过；Node 511/UI149/build 762.20KB；未证明平板没声音已修；待复核/提交/CI。
+**实时课堂重播声音按钮（2026-12-24 凌晨，ADR 0046）**：`realtime.replayAudio()` + active “没声音？点此重播”（aria-label 重播声音）；成功 onplaying 解除 blocked，失败保留 toast；不重连/不重发/不重复 exposure。定向 playback gate+布局通过；Node 511/UI149/build 762.20KB；未证明平板没声音已修；verifier35 终核可提交；代码 `48bc1a8` / CI run 102 success（全量 149）。
 
 **E 深层 JSON 嵌套防护（2026-12-23 晚，ADR 0045）**：`jsonDepth.ts` 64 层扫描，`parseCoursePackage`/`importAll` 在 parse/递归前拒绝（不写 storage）；课程包/备份测试 +2 + coursePackage UI 上传断言，Node 511；build 761.83KB（`index-BYMVwC_U.js`）；PDF 压缩炸弹仍无防护；verifier35 终核可提交；代码 `cef663c` / CI run 99 success（全量 149）。
 

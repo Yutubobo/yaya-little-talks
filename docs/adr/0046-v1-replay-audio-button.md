@@ -16,7 +16,7 @@
 - `useRealtimeTutor` 新增 `replayAudio()`（在 hook 返回值暴露）：直接对已绑定 remote stream 的 `audioRef` 调用 `audio.play()`；成功由既有 `onplaying` → `onPlaybackStarted` 解除门控；失败保留 blocked 并调用 `onPlaybackBlocked` toast。不重建 WebRTC、不重发 response、不重复记 exposure。
 - App 实时 active 时在“跳过/结束”旁显示 **“没声音？点此重播”** 按钮（aria-label“重播声音”，Volume2 图标）；只在 `realtime.active` 显示。
 - blocked toast 改为“声音未播放，本次不会记为已听。请点‘没声音？点此重播’或检查设备静音开关。”
-- 测试：`v1PlaybackGate` 扩展为实际点击“重播声音”：① 首次被拒后点击、`play` 仍被拒 → blocked 保持、无额外 `/api/talk`/`response.create`、exposure 0；② 将 `play` 改为成功并触发 onplaying（发生在 `response.done` 之后）→ 只解除后续门控，不回溯记本次 exposure；下一次 `response.done` 正常记 1 条、无重复。`ui.spec` 的 iPad/iPhone 多尺寸布局无横向溢出通过；定向（playback gate + 布局）通过；Node 511；UI 149 为上一轮全量（CI 将全量）；build **762.20KB**（`index-DfaPuPoG.js` 762,204B）。
+- 测试：`v1PlaybackGate` 扩展为实际点击“重播声音”：① 首次被拒后点击、`play` 仍被拒 → blocked 保持、无额外 `/api/talk`/`response.create`、exposure 0；② 将 `play` 改为成功并触发 onplaying（发生在 `response.done` 之后）→ 只解除后续门控，不回溯记本次 exposure；下一次 `response.done` 正常记 1 条、无重复。`ui.spec` 的 iPad/iPhone 多尺寸布局无横向溢出通过；定向（playback gate + 布局）通过；Node 511；UI 149 全量已由 CI run 102 success 验证；build **762.20KB**（`index-DfaPuPoG.js` 762,204B）；代码 `48bc1a8`。
 
 ## 边界（不夸大）
 
