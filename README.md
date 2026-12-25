@@ -4,6 +4,14 @@
 
 > 未配置百炼时，实时 AI 只开放明确标注的内置演示，不代表真实模型已可用；听词点图、规则导学和绘本共读仍可用点读服务或设备语音。
 
+## V2.0 开发进度（与 V1.0 发布结论分开）
+
+> 最新实施检查点见 [`docs/architecture/v2-execution-status.md`](docs/architecture/v2-execution-status.md)。**V1.0 的发布/真实验收结论不因 V2 自动化测试而改变。**
+
+- Phase 0–3 已完成：V2 契约与默认关闭的独立开关、本地 Knowledge/RAG、Obsidian 增量索引与状态/手动索引 UI、Tutor Orchestrator 2.0 规则核心与影子/受控接入。V1 `/api/talk`、Realtime 实际回复、`guideProvider`、ConceptGraph、LearningEvidence/FSRS 与 V1 本机备份仍是原有边界。
+- Phase 4 长期记忆 MVP：`YAYA_MEMORY_V2_ENABLED` 独立且默认关闭。自研 SQLite Memory Service 管理 Profile/Episodic/Semantic/Procedural 四类结构化记忆，支持规则候选、去重/冲突/版本/来源追溯、家长确认后才参与的有界本地召回，以及家长设置中的查看/添加/编辑/删除/清空/关闭某类记忆。**不保存儿童原话、转写、音视频，不写入或替代 Mastery；不调用额外生成模型。** 详见 [`docs/architecture/v2-memory.md`](docs/architecture/v2-memory.md) 与 [ADR 0052](docs/adr/0052-v2-sqlite-learner-memory.md)。
+- 未完成/边界：长期记忆的 Mem0 OSS 隔离对照、导出与备份恢复、多设备/多用户权限、真实家庭长期教学验收；Phase 5–6 的教学策略/多模态活动、Token 与 GPU 运营监控、发布回滚尚未开始。所有 V2 能力默认关闭，V2 尚未成为实时回复主路径。
+
 ## V1.0 使用说明（先读）
 
 > **状态：V1.0 单设备收尾候选版（RC），不是已通过真实验收的正式发布版。** 2026-12-23 用户本机 Key 的**真实模型 5 条标准端点探针已通过**；用户配置业务空间后 **exact 域名 5 链路均 200；Chromium(fake media)+授权后 realtime offer 200、约 4.95s 出现“实时对话中”（active）**（见 §58）；2026-12-23 晚–24 凌晨用户**两次口头确认有声音**（2026-12-23/24，未细分设备、无录音/延迟数据）、真实手机 ASR 已转写孩子话语；默认改为 **真对话模式**（`LIVE_MODE=chat`，ADR 0043）、识物约 0.7s 滚动锁定 + 失败自动重试一次（ADR 0044）、深层 JSON 64 层防护（ADR 0045）、实时 blocked 显式“没声音？点此重播”（ADR 0046）已实现并经自动/模拟自测；**平板没声音、真实手机摄像头与真实音频质量、新对话真实听感仍未确认，真实麦克风/扬声器/摄像头、手机/HTTPS、平台限流、法务/渗透未验收**；正式发布门禁见 [`docs/release/v1.0-release-checklist.md`](docs/release/v1.0-release-checklist.md)，未验收项与执行步骤见 [`v1.0-real-acceptance-record.md`](docs/release/v1.0-real-acceptance-record.md)，已知限制见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)，变更见 [`CHANGELOG.md`](CHANGELOG.md)。

@@ -3,6 +3,11 @@
 // child utterances are evaluated per request and never persisted or logged.
 import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import { runTutorV2Turn, validateTutorV2Request } from '../shared/tutorV2.ts';
+import {
+  MEMORY_V2_DEFAULT_MAX_CHARS,
+  MEMORY_V2_DEFAULT_RECALL_LIMIT,
+  extractTutorMemoryCandidates,
+} from '../shared/memoryV2.ts';
 
 const MAX_SESSIONS = 200;
 
@@ -21,6 +26,7 @@ function sessionKey(learnerId, sessionId) {
 export function createTutorV2Service(getEnv, options = {}) {
   const now = options.now || (() => new Date());
   const knowledgeService = options.knowledgeService || null;
+  const memoryService = options.memoryService || null;
   const sessions = new Map();
 
   function enabled() {
@@ -34,6 +40,91 @@ export function createTutorV2Service(getEnv, options = {}) {
     });
   }
 
+  function attachMemory(checkedInput, result) {
+    const allowed = checkedInput.context?.memory?.enabled !== false;
+    const recallInfo = {
+      requested: allowed,
+      used: false,
+      reason: allowed ? 'no_match' : 'disabled_by_context',
+      resultCount: 0,
+      estimatedPromptTokens: 0,
+      maxChars: MEMORY_V2_DEFAULT_MAX_CHARS,
+      items: [],
+    };
+    const extractionInfo = {
+      requested: allowed,
+      attempted: false,
+      reason: allowed ? 'no_evidence' : 'disabled_by_context',
+      accepted: 0,
+      merged: 0,
+      duplicate: 0,
+      conflict: 0,
+      skipped: 0,
+      memoryIds: [],
+    };
+    const info = { recall: recallInfo, extraction: extractionInfo, providerCalls: 0, shadowOnly: true };
+    if (!allowed) {
+      result.state.memoryIds = [];
+      return info;
+    }
+
+    const limit = checkedInput.context?.memory?.limit ?? MEMORY_V2_DEFAULT_RECALL_LIMIT;
+    const query = `${checkedInput.input.text} ${result.response.targetConceptIds.join(' ')}`
+      .replace(/\s+/g, ' ').trim().slice(0, 500);
+    try {
+      const recalled = memoryService.recall({
+        learnerId: checkedInput.learnerId,
+        sessionId: checkedInput.sessionId,
+        query,
+        limit,
+      });
+      if (recalled.status === 200 && recalled.body && Array.isArray(recalled.body.items)) {
+        recallInfo.used = recalled.body.items.length > 0;
+        recallInfo.reason = recalled.body.reason || (recallInfo.used ? 'ok' : 'no_match');
+        recallInfo.resultCount = recalled.body.items.length;
+        recallInfo.estimatedPromptTokens = recalled.body.estimatedPromptTokens || 0;
+        recallInfo.maxChars = recalled.body.maxChars || MEMORY_V2_DEFAULT_MAX_CHARS;
+        recallInfo.items = recalled.body.items;
+      } else {
+        recallInfo.reason = recalled.body?.error?.code === 'memory_disabled' ? 'memory_disabled' : 'upstream_error';
+      }
+    } catch {
+      recallInfo.reason = 'upstream_error';
+    }
+    result.state.memoryIds = recallInfo.items.map((item) => item.id).slice(0, 5);
+
+    const seeds = extractTutorMemoryCandidates({
+      sessionId: checkedInput.sessionId,
+      evidenceProposal: result.response.evidenceProposal,
+    });
+    if (!seeds.length) return info;
+    extractionInfo.attempted = true;
+    try {
+      const submitted = memoryService.submitCandidates({
+        learnerId: checkedInput.learnerId,
+        sessionId: checkedInput.sessionId,
+        candidates: seeds,
+      }, { origin: 'tutor_v2_rule', turnId: result.response.turnId });
+      if (submitted.status === 200 && submitted.body && Array.isArray(submitted.body.outcomes)) {
+        const counts = submitted.body.counts || {};
+        extractionInfo.reason = 'ok';
+        extractionInfo.accepted = counts.created || 0;
+        extractionInfo.merged = counts.merged || 0;
+        extractionInfo.duplicate = counts.duplicate || 0;
+        extractionInfo.conflict = counts.conflict || 0;
+        extractionInfo.skipped = (counts.type_disabled || 0) + (counts.skipped_expired || 0);
+        extractionInfo.memoryIds = [...new Set(
+          submitted.body.outcomes.map((outcome) => outcome.memoryId).filter(Boolean),
+        )].slice(0, 5);
+      } else {
+        extractionInfo.reason = submitted.body?.error?.code === 'memory_disabled' ? 'memory_disabled' : 'upstream_error';
+      }
+    } catch {
+      extractionInfo.reason = 'upstream_error';
+    }
+    return info;
+  }
+
   async function turn(input, { signal } = {}) {
     if (!enabled()) return response(503, errorBody('tutor_disabled', 'Tutor Orchestrator 2.0 尚未开启。'));
     const checked = validateTutorV2Request(input);
@@ -43,6 +134,7 @@ export function createTutorV2Service(getEnv, options = {}) {
     const checkedInput = checked.value;
     const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
     const previous = sessions.get(key) || null;
+    const turnNow = now();
     const retrieve = async (payload, retrieveOptions = {}) => {
       if (!knowledgeService) {
         return response(503, errorBody('knowledge_disabled', '知识检索尚未开启。'));
@@ -56,11 +148,41 @@ export function createTutorV2Service(getEnv, options = {}) {
         previous,
         retrieve,
         knowledgeEnabled: knowledgeEnabled(),
-        now: now(),
+        now: turnNow,
         signal,
       });
     } catch {
       return response(500, errorBody('tutor_turn_failed', '教学回合暂时无法处理；没有写入任何新的学习证据。'));
+    }
+    if (memoryService) {
+      try {
+        result.response.memoryV2 = attachMemory(checkedInput, result);
+      } catch {
+        result.response.memoryV2 = {
+          recall: {
+            requested: checkedInput.context?.memory?.enabled !== false,
+            used: false,
+            reason: checkedInput.context?.memory?.enabled === false ? 'disabled_by_context' : 'upstream_error',
+            resultCount: 0,
+            estimatedPromptTokens: 0,
+            maxChars: MEMORY_V2_DEFAULT_MAX_CHARS,
+            items: [],
+          },
+          extraction: {
+            requested: checkedInput.context?.memory?.enabled !== false,
+            attempted: false,
+            reason: checkedInput.context?.memory?.enabled === false ? 'disabled_by_context' : 'upstream_error',
+            accepted: 0,
+            merged: 0,
+            duplicate: 0,
+            conflict: 0,
+            skipped: 0,
+            memoryIds: [],
+          },
+          providerCalls: 0,
+          shadowOnly: true,
+        };
+      }
     }
     if (sessions.has(key)) sessions.delete(key);
     while (sessions.size >= MAX_SESSIONS) {

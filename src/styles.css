@@ -666,6 +666,75 @@ svg { flex-shrink: 0; }
 .tutor-v2-form button:disabled { cursor: wait; opacity: .55; }
 .tutor-v2-note { display: flex; align-items: flex-start; gap: 5px; margin: 9px 0 0; color: #8c9b88; font-size: 9px; line-height: 1.55; }
 .tutor-v2-note svg { flex-shrink: 0; margin-top: 1px; }
+.tutor-v2-memory { margin-top: 8px; padding-top: 7px; border-top: 1px dashed #dce7d8; color: #526a57; font-size: 10px; line-height: 1.6; }
+.tutor-v2-memory strong { display: block; color: #425e50; }
+.tutor-v2-memory p { margin: 3px 0; overflow-wrap: anywhere; }
+.tutor-v2-memory ul { display: grid; gap: 4px; margin: 4px 0; padding-left: 17px; }
+.tutor-v2-memory li small { display: block; color: #849286; font-size: 9px; }
+.tutor-v2-memory > small { display: block; color: #8c9b88; font-size: 9px; }
+.memory-v2-section { border-top: 1px solid #e9e9df; padding-top: 19px; }
+.memory-v2-section h3 { display: flex; align-items: center; gap: 6px; }
+.memory-v2-section h3 svg { flex-shrink: 0; }
+.memory-v2-refresh { min-height: 32px; flex-shrink: 0; }
+.memory-v2-refresh:disabled { cursor: wait; opacity: .55; }
+.memory-v2-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.memory-v2-summary > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 9px 10px; border-radius: 12px; background: #f3f5e9; }
+.memory-v2-summary small { color: #89958a; font-size: 9px; line-height: 1.35; }
+.memory-v2-summary strong { color: #527046; font-size: 16px; line-height: 1.25; }
+.memory-v2-type-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.memory-v2-type-toggle { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border: 1px solid #e3e7da; border-radius: 11px; background: rgba(255, 253, 248, .72); }
+.memory-v2-type-toggle label { display: flex; align-items: center; gap: 6px; color: #526a57; font-size: 10px; font-weight: 700; cursor: pointer; }
+.memory-v2-type-toggle input { accent-color: #829a75; width: 14px; height: 14px; }
+.memory-v2-type-toggle small { color: #8b998d; font-size: 9px; line-height: 1.45; }
+.memory-v2-muted, .memory-v2-empty { margin: 8px 0 0; color: #7b897f; font-size: 10px; line-height: 1.6; }
+.memory-v2-note { margin: 10px 0 0; color: #8c9b88; font-size: 9px; line-height: 1.55; }
+.memory-v2-notice { margin-top: 9px; padding: 9px 11px; border: 1px solid #cfe0c8; border-radius: 11px; background: #f4faf0; color: #46624f; font-size: 10px; line-height: 1.55; }
+.memory-v2-error { display: flex; justify-content: space-between; gap: 10px; margin-top: 9px; padding: 9px 11px; border: 1px solid #ead0c5; border-radius: 11px; background: #fff5ef; color: #955f4d; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.memory-v2-error button { flex-shrink: 0; align-self: flex-start; min-height: 27px; padding: 0 8px; border: 1px solid #e0beb1; border-radius: 8px; background: #fff; color: #8e5847; font-size: 9px; }
+.memory-v2-add, .memory-v2-recall { margin-top: 11px; padding: 10px 12px; border: 1px solid #e3e7da; border-radius: 13px; background: rgba(255, 253, 248, .72); }
+.memory-v2-add > strong, .memory-v2-recall > strong { color: #526a57; font-size: 11px; }
+.memory-v2-add > p, .memory-v2-recall > p { margin: 3px 0 7px; color: #849286; font-size: 9px; line-height: 1.55; }
+.memory-v2-add-row { display: grid; grid-template-columns: minmax(0, 1fr) 82px 82px; gap: 6px; margin-bottom: 6px; }
+.memory-v2-add label, .memory-v2-edit label, .memory-v2-filters label { display: flex; flex-direction: column; gap: 3px; color: #667369; font-size: 9px; }
+.memory-v2-section select, .memory-v2-section input, .memory-v2-section textarea { border: 1px solid #dfe3d4; border-radius: 9px; background: #fff; color: #425e50; font: inherit; font-size: 10px; }
+.memory-v2-section select, .memory-v2-section input { min-height: 30px; padding: 4px 7px; }
+.memory-v2-section textarea { width: 100%; box-sizing: border-box; padding: 6px 8px; line-height: 1.5; resize: vertical; }
+.memory-v2-section input:focus, .memory-v2-section select:focus, .memory-v2-section textarea:focus { outline: 2px solid rgba(130, 154, 117, .35); outline-offset: 1px; }
+.memory-v2-form-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.memory-v2-form-actions small { flex: 1; min-width: 150px; color: #8b998d; font-size: 9px; line-height: 1.5; }
+.memory-v2-form-actions button:disabled, .memory-v2-item-actions button:disabled, .memory-v2-recall button:disabled { cursor: wait; opacity: .55; }
+.memory-v2-filters { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.memory-v2-filters > span { flex: 1; min-width: 85px; color: #7b897f; font-size: 9px; text-align: right; }
+.memory-v2-list { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }
+.memory-v2-item { padding: 10px 12px; border: 1px solid #e3e7da; border-radius: 12px; background: rgba(255, 253, 248, .78); color: #526a57; font-size: 10px; line-height: 1.55; }
+.memory-v2-item[data-status="candidate"] { border-color: #e4d7b4; background: #fffaf0; }
+.memory-v2-item[data-status="superseded"] { opacity: .8; background: #f5f5f0; }
+.memory-v2-item-head { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 7px; }
+.memory-v2-item-head small { margin-left: auto; color: #8b998d; font-size: 9px; }
+.memory-v2-badge { padding: 2px 6px; border-radius: 6px; background: #eaf0e3; color: #527046; font-size: 9px; font-weight: 700; }
+.memory-v2-status { padding: 2px 6px; border-radius: 6px; background: #f0ece1; color: #7b6b4e; font-size: 9px; }
+.memory-v2-status-confirmed { background: #e8f1e4; color: #446647; }
+.memory-v2-status-superseded { background: #ecece6; color: #757c72; }
+.memory-v2-item-content { margin: 6px 0; color: #3d5146; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
+.memory-v2-source { display: grid; gap: 2px; color: #849286; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.memory-v2-structured { margin-top: 5px; color: #7a8a7f; font-size: 9px; }
+.memory-v2-structured summary { cursor: pointer; }
+.memory-v2-structured code { display: block; margin-top: 3px; padding: 5px 7px; border-radius: 7px; background: #eff2e8; color: #526a57; white-space: pre-wrap; overflow-wrap: anywhere; }
+.memory-v2-item-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.memory-v2-item-actions button { min-height: 28px; padding: 0 9px; font-size: 9px; }
+.memory-v2-edit { display: grid; gap: 6px; }
+.memory-v2-edit-numbers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.memory-v2-recall > div { display: flex; gap: 7px; }
+.memory-v2-recall input { flex: 1; min-width: 0; min-height: 34px; }
+.memory-v2-recall button { flex-shrink: 0; min-height: 34px; }
+.memory-v2-recall-result { margin-top: 7px; padding: 8px 9px; border-radius: 9px; background: #f3f6ec; color: #526a57; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.memory-v2-recall-result ul { display: grid; gap: 4px; margin: 5px 0 0; padding-left: 17px; }
+.memory-v2-recall-result li small { display: block; color: #849286; font-size: 9px; }
+.memory-v2-danger { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 11px; padding: 9px 11px; border: 1px solid #ebd7cd; border-radius: 12px; background: #fff9f4; color: #7f6658; font-size: 9px; line-height: 1.5; }
+.memory-v2-danger > div { flex: 1; min-width: 170px; }
+.memory-v2-danger strong { display: block; font-size: 10px; }
+.memory-v2-danger p { margin: 2px 0 0; }
+.memory-v2-clear { min-height: 30px; }
 .agent-diagnostics-section li p { margin: 2px 0 0; color: #5e6c62; }
 .agent-diagnostics-section code { font-size: 9px; }
 .spin { animation: spin 1s linear infinite; }
@@ -770,6 +839,11 @@ svg { flex-shrink: 0; }
   .settings-footer > span { max-width: 190px; line-height: 1.4; }
   .obsidian-summary-grid { grid-template-columns: 1fr; }
   .obsidian-config-box strong { display: block; }
+  .memory-v2-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .memory-v2-type-grid { grid-template-columns: 1fr; }
+  .memory-v2-add-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .memory-v2-add-row label:first-child { grid-column: 1 / -1; }
+  .memory-v2-filters > span { flex: 1 0 100%; text-align: left; }
 }
 
 @media (max-width: 680px) and (max-height: 700px) and (orientation: portrait) {

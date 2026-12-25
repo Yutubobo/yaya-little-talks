@@ -57,11 +57,15 @@ const obsidianEnabled = isV2FeatureEnabled('obsidian', process.env);
 const obsidianService = obsidianEnabled
   ? (await import('./obsidianProxy.mjs')).createObsidianService((name) => process.env[name])
   : null;
+const memoryEnabled = isV2FeatureEnabled('memory', process.env);
+const memoryService = memoryEnabled
+  ? (await import('./memoryService.mjs')).createMemoryService((name) => process.env[name])
+  : null;
 const tutorEnabled = isV2FeatureEnabled('tutor', process.env);
 const tutorService = tutorEnabled
   ? (await import('./tutorV2Service.mjs')).createTutorV2Service(
     (name) => process.env[name],
-    { knowledgeService },
+    { knowledgeService, memoryService },
   )
   : null;
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
@@ -108,6 +112,7 @@ const knowledgeLimiter = aiLimiter(30);
 const obsidianStatusLimiter = aiLimiter(120);
 const obsidianIndexLimiter = aiLimiter(6);
 const teachingV2Limiter = aiLimiter(30);
+const memoryLimiter = aiLimiter(60);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const teachingChoiceLimiter = aiLimiter(12);
@@ -152,6 +157,7 @@ if (obsidianEnabled) {
   app.use('/api/knowledge/sources/obsidian/index', obsidianIndexLimiter);
 }
 if (tutorEnabled) app.use('/api/teaching/turn', teachingV2Limiter);
+if (memoryEnabled) app.use('/api/memory', memoryLimiter);
 app.use('/api/course-catalog', guideLimiter);
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin/voice', adminVoiceLimiter);
@@ -193,6 +199,12 @@ app.use('/api/guides', express.json({ limit: '16kb' }));
 if (knowledgeEnabled) app.use('/api/knowledge/search', express.json({ limit: '32kb' }));
 if (obsidianEnabled) app.use('/api/knowledge/sources/obsidian/index', express.json({ limit: '4kb' }));
 if (tutorEnabled) app.use('/api/teaching/turn', express.json({ limit: '64kb' }));
+if (memoryEnabled) {
+  app.use('/api/memory/candidates', express.json({ limit: '32kb' }));
+  app.use('/api/memory/recall', express.json({ limit: '8kb' }));
+  app.use('/api/memory/items/:id', express.json({ limit: '8kb' }));
+  app.use('/api/memory/learners/:learnerId/settings', express.json({ limit: '4kb' }));
+}
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
@@ -251,6 +263,19 @@ if (obsidianEnabled) {
 if (tutorEnabled) {
   const { createTutorV2Handler } = await import('./tutorV2Service.mjs');
   app.post('/api/teaching/turn', createTutorV2Handler(tutorService));
+}
+if (memoryEnabled) {
+  const { createMemoryHandlers } = await import('./memoryService.mjs');
+  const handlers = createMemoryHandlers(memoryService);
+  app.get('/api/memory/summary', handlers.summary);
+  app.get('/api/memory/items', handlers.list);
+  app.get('/api/memory/items/:id', handlers.get);
+  app.post('/api/memory/candidates', handlers.submitCandidates);
+  app.post('/api/memory/recall', handlers.recall);
+  app.patch('/api/memory/items/:id', handlers.update);
+  app.delete('/api/memory/items/:id', handlers.remove);
+  app.delete('/api/memory/learners/:learnerId', handlers.clearLearner);
+  app.put('/api/memory/learners/:learnerId/settings', handlers.setSettings);
 }
 
 function requireConfiguration(res) {

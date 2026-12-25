@@ -8,6 +8,7 @@
  */
 import type { SourceCitation } from './contracts/knowledge.ts';
 import { validateSourceCitation } from './contracts/knowledge.ts';
+import type { TutorV2MemoryInfo } from './memoryV2.ts';
 import type {
   ExpectedEvidence,
   TeachingPhase,
@@ -55,6 +56,7 @@ export interface TutorV2Context {
   knowledgeStates?: TutorV2KnowledgeState[];
   collectionIds?: string[];
   retrieval?: { enabled?: boolean; topK?: number; rerank?: boolean };
+  memory?: { enabled?: boolean; limit?: number };
 }
 
 export interface TutorV2Request {
@@ -130,6 +132,7 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   decision: TutorV2Decision;
   evidenceProposal?: TutorV2EvidenceProposal;
   masteryBefore?: { conceptId: string; status: TutorV2KnowledgeStatus; masteryEstimate: number; evidenceCount: number };
+  memoryV2?: TutorV2MemoryInfo;
   state: TutorV2SessionState;
   shadow: true;
 }
@@ -225,6 +228,13 @@ export function validateTutorV2Request(input: unknown):
           if (rawContext.retrieval.topK !== undefined && (!Number.isInteger(rawContext.retrieval.topK) || (rawContext.retrieval.topK as number) < 1 || (rawContext.retrieval.topK as number) > 5)) errors.push('context.retrieval.topK_invalid');
         }
       }
+      if (rawContext.memory !== undefined) {
+        if (!isRecord(rawContext.memory)) errors.push('context.memory_invalid');
+        else {
+          if (rawContext.memory.enabled !== undefined && typeof rawContext.memory.enabled !== 'boolean') errors.push('context.memory.enabled_invalid');
+          if (rawContext.memory.limit !== undefined && (!Number.isInteger(rawContext.memory.limit) || (rawContext.memory.limit as number) < 1 || (rawContext.memory.limit as number) > 5)) errors.push('context.memory.limit_invalid');
+        }
+      }
       if (rawContext.concepts !== undefined) {
         if (!Array.isArray(rawContext.concepts) || rawContext.concepts.length > TUTOR_V2_MAX_CONTEXT_CONCEPTS) errors.push('context.concepts_invalid');
         else {
@@ -272,6 +282,7 @@ export function validateTutorV2Request(input: unknown):
     ...(rawCheckedContext.language !== undefined ? { language: rawCheckedContext.language as TutorV2Context['language'] } : {}),
     ...(rawCheckedContext.collectionIds !== undefined ? { collectionIds: [...(rawCheckedContext.collectionIds as string[])] } : {}),
     ...(rawCheckedContext.retrieval !== undefined ? { retrieval: { ...(rawCheckedContext.retrieval as Record<string, unknown>) } } : {}),
+    ...(rawCheckedContext.memory !== undefined ? { memory: { ...(rawCheckedContext.memory as Record<string, unknown>) } } : {}),
     ...(rawCheckedContext.concepts !== undefined ? {
       concepts: (rawCheckedContext.concepts as Array<Record<string, unknown>>).map((item) => ({
         conceptId: item.conceptId as string,

@@ -43,6 +43,16 @@ function evidenceLabel(turn: TutorV2TurnResponse): string {
   return `尝试 · ${proposal.outcome} · 置信 ${proposal.confidence.toFixed(2)} · ${proposal.countsAsCorrectEvidence ? (proposal.independent ? '独立正确证据' : '提示后支持证据') : '不计正确证据'}`;
 }
 
+const MEMORY_REASON_LABEL: Record<string, string> = {
+  ok: '已按相关度召回',
+  no_match: '没有相关记忆，不注入',
+  memory_disabled: '长期记忆未开启',
+  disabled_by_context: '本轮显式关闭',
+  all_types_disabled: '所有记忆类型已关闭',
+  no_evidence: '本轮没有学习证据提案',
+  upstream_error: '长期记忆暂不可用，已降级',
+};
+
 export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSession }: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
@@ -88,6 +98,24 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSe
             <strong>为什么选择这一步</strong>
             <ul>{turn.decision.why.map((line) => <li key={line}>{line}</li>)}</ul>
           </div>
+          {turn.memoryV2 && (
+            <div className="tutor-v2-memory" data-testid="tutor-v2-memory">
+              <strong>长期记忆（受控影子，不写成绩）</strong>
+              <p>
+                召回：{MEMORY_REASON_LABEL[turn.memoryV2.recall.reason] || turn.memoryV2.recall.reason}
+                {turn.memoryV2.recall.used ? ` · ${turn.memoryV2.recall.resultCount} 条 · 约 ${turn.memoryV2.recall.estimatedPromptTokens} 个估算 tokens` : ''}
+                {' · '}候选提取：{MEMORY_REASON_LABEL[turn.memoryV2.extraction.reason] || turn.memoryV2.extraction.reason}
+                {turn.memoryV2.extraction.attempted ? `（新增 ${turn.memoryV2.extraction.accepted}，合并 ${turn.memoryV2.extraction.merged}，冲突 ${turn.memoryV2.extraction.conflict}，跳过 ${turn.memoryV2.extraction.skipped}）` : ''}
+                {' · '}provider 调用 {turn.memoryV2.providerCalls}
+              </p>
+              {turn.memoryV2.recall.items.length > 0 && (
+                <ul>
+                  {turn.memoryV2.recall.items.map((item) => <li key={item.id}>{item.content}<small>相关度 {item.score.toFixed(2)} · {item.type} · 仅已确认记忆</small></li>)}
+                </ul>
+              )}
+              <small>只保存结构化候选与会话/证据 ID，不保存孩子原话；候选需在“长期记忆 2.0”中由家长确认后才参与下次相关召回。</small>
+            </div>
+          )}
           {turn.sourceRefs.length > 0 && (
             <div className="tutor-v2-sources">
               <strong>可回查来源</strong>

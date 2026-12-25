@@ -29,3 +29,4 @@ __pycache__/
 rag/chroma_db/
 .cache/
 rag_poc/.data/
+memory/.data/

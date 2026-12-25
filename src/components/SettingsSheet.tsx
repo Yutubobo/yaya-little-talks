@@ -21,6 +21,7 @@ import { runKnowledgeAgents } from '../lib/knowledgeAgents';
 import type { LearningReport } from '../lib/learningReport';
 import { TextbookImportPanel } from './TextbookImportPanel';
 import { ObsidianVaultPanel } from './ObsidianVaultPanel';
+import { MemoryV2Panel } from './MemoryV2Panel';
 import { TutorV2Panel, type TutorV2PanelProps } from './TutorV2Panel';
 import { AGENT_ROLES, getAgentTaskLog } from '../lib/agentRuntime';
 
@@ -345,6 +346,7 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
         </section>
 
         {config?.v2Features?.obsidian && <ObsidianVaultPanel open={open} />}
+        {config?.v2Features?.memory && <MemoryV2Panel open={open} />}
 
         <section className="settings-section learning-progress" aria-label="学习进度">
           <div className="setting-title-row"><div><h3>学习进度</h3><p>只记录接触与参与事实，不代表说对或掌握</p></div></div>
