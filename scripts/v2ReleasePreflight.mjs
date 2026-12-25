@@ -14,6 +14,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-tutor-strategy.md',
   'docs/architecture/v2-tutor-adaptive.md',
   'docs/architecture/v2-visual-activity.md',
+  'docs/architecture/v2-narrative-activity.md',
   'docs/architecture/v2-provider-usage.md',
   'docs/architecture/v2-song-library.md',
   'docs/releases/v2-release-rollback.md',
@@ -25,6 +26,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0058-phase6-release-preflight-and-rollback.md',
   'docs/adr/0059-phase5-tutor-strategy-execution.md',
   'docs/adr/0060-phase5-visual-choice-activity.md',
+  'docs/adr/0061-phase5-story-roleplay-narrative.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

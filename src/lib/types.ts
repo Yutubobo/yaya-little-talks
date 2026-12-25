@@ -204,6 +204,7 @@ export interface AppConfig {
     memory: boolean;
     obsidian: boolean;
     activity?: boolean;
+    narrative?: boolean;
     strategy?: boolean;
     strategyExecution?: boolean;
     songs?: boolean;

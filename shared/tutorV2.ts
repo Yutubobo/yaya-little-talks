@@ -15,6 +15,13 @@ import { planTutorStrategyExecutionV2 } from './tutorStrategyExecutionV2.ts';
 import type { TutorStrategyExecutionV2Info } from './tutorStrategyExecutionV2.ts';
 import { buildVisualActivityV2 } from './visualActivityV2.ts';
 import type { VisualActivityV2Info } from './visualActivityV2.ts';
+import {
+  advanceNarrativeV2,
+  detectNarrativeKind,
+  getNarrativeV2,
+  startNarrativeV2,
+} from './narrativeV2.ts';
+import type { NarrativeV2Info, NarrativeV2State } from './narrativeV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type {
   ExpectedEvidence,
@@ -34,7 +41,7 @@ export const TUTOR_V2_MAX_TEXT = 1000;
 export const TUTOR_V2_MAX_CONTEXT_CONCEPTS = 80;
 
 export type TutorV2Intent = 'chat' | 'teach' | 'practice' | 'review' | 'clarify' | 'answer';
-export type TutorV2InputType = 'text' | 'voice_transcript' | 'activity_choice';
+export type TutorV2InputType = 'text' | 'voice_transcript' | 'activity_choice' | 'narrative_choice';
 export type TutorV2RequestMode = 'interactive' | 'chat' | 'practice' | 'review';
 export type TutorV2ConceptKind = 'word' | 'sentence' | 'reading' | 'knowledge';
 export type TutorV2KnowledgeStatus = 'unknown' | 'introduced' | 'developing' | 'likely_mastered' | 'needs_review';
@@ -94,6 +101,8 @@ export interface TutorV2SessionState extends TeachingSessionState {
   lastRationale: string;
   lastDifficulty: TutorDifficulty;
   updatedAt: string;
+  /** Optional active original story/roleplay pointer; contains IDs only, never child text. */
+  narrative?: NarrativeV2State;
 }
 
 export interface TutorV2EvidenceProposal {
@@ -148,6 +157,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   strategyExecution?: TutorStrategyExecutionV2Info;
   /** Phase 5 visual (emoji + text) choice activity; present only when its separate flag is enabled. */
   activityV2?: VisualActivityV2Info;
+  /** Phase 5 original story/roleplay branch step; present only when its separate flag is enabled. */
+  narrativeV2?: NarrativeV2Info;
   /** Approved original-song metadata only; never includes lyrics/audio or playback. */
   songSuggestion?: SongSuggestionV2;
   state: TutorV2SessionState;
@@ -185,6 +196,8 @@ export interface RunTutorV2Options {
   strategyExecution?: boolean;
   /** Requires YAYA_ACTIVITY_V2_ENABLED; never changes core evidence semantics. */
   visualActivity?: boolean;
+  /** Requires YAYA_NARRATIVE_V2_ENABLED; original scripts only, no model call or mastery. */
+  narrative?: boolean;
   songSuggestion?: SongSuggestionV2 | null;
 }
 
@@ -194,7 +207,7 @@ export interface TutorV2RunResult {
 }
 
 const INTENTS: readonly TutorV2Intent[] = ['chat', 'teach', 'practice', 'review', 'clarify', 'answer'];
-const INPUT_TYPES: readonly TutorV2InputType[] = ['text', 'voice_transcript', 'activity_choice'];
+const INPUT_TYPES: readonly TutorV2InputType[] = ['text', 'voice_transcript', 'activity_choice', 'narrative_choice'];
 const REQUEST_MODES: readonly TutorV2RequestMode[] = ['interactive', 'chat', 'practice', 'review'];
 const KINDS: readonly TutorV2ConceptKind[] = ['word', 'sentence', 'reading', 'knowledge'];
 const STATUSES: readonly TutorV2KnowledgeStatus[] = ['unknown', 'introduced', 'developing', 'likely_mastered', 'needs_review'];
@@ -629,18 +642,31 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
   const stateMap = new Map((context.knowledgeStates ?? []).map((state) => [state.conceptId, state]));
   const matches = rankConceptMatches(text, concepts);
   const pending = previous?.pending ?? null;
+  const baseState = previous ?? emptyState(request, now);
   const mode = request.mode ?? 'interactive';
   const isActivityChoice = request.input.type === 'activity_choice';
-  const intent = isActivityChoice && !pending
-    ? 'clarify'
-    : classifyIntent({ text, mode, pending, conceptMatched: matches.length > 0 });
-  const baseState = previous ?? emptyState(request, now);
+  const isNarrativeChoice = request.input.type === 'narrative_choice';
+  const narrativeAllowed = options.narrative === true;
+  const narrativeState = baseState.narrative ?? null;
+  const narrativeStartKind = narrativeAllowed && !isNarrativeChoice ? detectNarrativeKind(text) : null;
+  let intent: TutorV2Intent;
+  if (isNarrativeChoice) {
+    intent = narrativeAllowed && narrativeState ? 'chat' : 'clarify';
+  } else if (narrativeStartKind) {
+    intent = 'chat';
+  } else if (isActivityChoice && !pending) {
+    intent = 'clarify';
+  } else {
+    intent = classifyIntent({ text, mode, pending, conceptMatched: matches.length > 0 });
+  }
   const turnNo = baseState.turnCount + 1;
   const turnId = options.turnId || `turn-v2-${now.getTime().toString(36)}-${turnNo.toString(36)}`;
   const phaseTrace: TeachingPhase[] = ['observe'];
   let finalPhase: TeachingPhase = 'teach';
   let targetConceptId: string | null = null;
   let pendingNext: TutorV2Pending | null = pending ? { ...pending, acceptedTerms: [...pending.acceptedTerms] } : null;
+  let narrativeNext: NarrativeV2State | null = null;
+  let narrativeV2: NarrativeV2Info | undefined;
   let action: TutorAction = 'clarify';
   let strategyId = 'clarify-unknown-intent';
   let responseText = '';
@@ -654,7 +680,65 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
   let newChunkIds: string[] = [];
   const why: string[] = [];
 
-  if (intent === 'answer' && pending) {
+  if (isNarrativeChoice && narrativeAllowed && narrativeState) {
+    pendingNext = null;
+    phaseTrace.push('plan', 'teach');
+    const advanced = advanceNarrativeV2(narrativeState, text);
+    if (advanced) {
+      action = advanced.info.kind === 'story' ? 'story' : 'roleplay';
+      strategyId = 'narrative-v2-choice';
+      responseText = advanced.info.text;
+      translation = advanced.info.translation;
+      nextStep = advanced.info.completed ? undefined : action;
+      narrativeNext = advanced.state;
+      narrativeV2 = advanced.info;
+      if (advanced.info.completed) {
+        finalPhase = 'complete';
+        phaseTrace.push('complete');
+      }
+      why.push('按内置原创分支剧本推进：仅保存叙事 ID/步骤，不把故事选择当成掌握证据，不写 LearningEvidence/Mastery，不调用模型。');
+    } else {
+      const current = getNarrativeV2(narrativeState);
+      if (current) {
+        action = current.kind === 'story' ? 'story' : 'roleplay';
+        strategyId = 'narrative-v2-reprompt';
+        responseText = 'Pick one of the choices to keep going.';
+        translation = '选一个选项，我们继续吧。';
+        nextStep = action;
+        narrativeNext = narrativeState;
+        narrativeV2 = current;
+        why.push('收到无效的叙事选项：不推进、不猜测，保留当前剧本步骤并请从已有选项中选择；不记录原始输入。');
+      } else {
+        intent = 'clarify';
+        action = 'clarify';
+        strategyId = 'narrative-v2-state-invalid';
+        responseText = 'Let us pick a story or practice a word together. Which would you like?';
+        translation = '我们一起听个故事，或者练一个单词吧。你想选哪个？';
+        why.push('叙事状态无效：安全回退到澄清，不继续剧本、不调用模型、不写学习记录。');
+      }
+    }
+  } else if (narrativeStartKind) {
+    const started = startNarrativeV2(narrativeStartKind);
+    pendingNext = null;
+    if (started) {
+      action = narrativeStartKind === 'story' ? 'story' : 'roleplay';
+      strategyId = `narrative-v2-start-${narrativeStartKind}`;
+      responseText = started.info.text;
+      translation = started.info.translation;
+      nextStep = action;
+      narrativeNext = started.state;
+      narrativeV2 = started.info;
+      phaseTrace.push('plan', 'teach');
+      why.push('以项目自编原创短剧本开始情景故事/角色扮演；只提供结构化分支选择，不检索教材、不调用模型、不写 LearningEvidence/Mastery。');
+    } else {
+      intent = 'clarify';
+      action = 'clarify';
+      strategyId = 'narrative-v2-unavailable';
+      responseText = 'Let us pick a word or a small story together. What would you like?';
+      translation = '我们一起选一个单词或小故事吧。你想做什么呢？';
+      why.push('没有可用的内置原创剧本：安全澄清，不编造故事、不调用模型。');
+    }
+  } else if (intent === 'answer' && pending) {
     targetConceptId = pending.conceptId;
     const concept = conceptMap.get(targetConceptId);
     const title = conceptLabel(targetConceptId, concept);
@@ -981,6 +1065,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     lastRationale: rationale,
     lastDifficulty: difficulty,
     updatedAt: now.toISOString(),
+    ...(narrativeNext ? { narrative: narrativeNext } : {}),
   };
   const masteryBefore = targetConceptId ? stateMap.get(targetConceptId) : undefined;
   const response: TutorV2TurnResponse = {
@@ -1017,6 +1102,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     ...(strategyV2 ? { strategyV2 } : {}),
     ...(strategyExecution ? { strategyExecution } : {}),
     ...(activityV2 ? { activityV2 } : {}),
+    ...(narrativeV2 ? { narrativeV2 } : {}),
     shadow: true,
   };
   if (options.songSuggestion && action === 'sing') {

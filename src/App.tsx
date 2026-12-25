@@ -2614,6 +2614,7 @@ export default function App() {
           error: tutorV2.error,
           onSendText: (text) => { void tutorV2.sendTurn({ type: 'text', text }); },
           onSendActivityChoice: (text) => { void tutorV2.sendTurn({ type: 'activity_choice', text }); },
+          onSendNarrativeChoice: (choiceId) => { void tutorV2.sendTurn({ type: 'narrative_choice', text: choiceId }); },
           onNewSession: tutorV2.startNewSession,
         } : null}
       />

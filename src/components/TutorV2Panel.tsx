@@ -9,6 +9,7 @@ export interface TutorV2PanelProps {
   error: string;
   onSendText: (text: string) => void | Promise<void>;
   onSendActivityChoice?: (text: string) => void | Promise<void>;
+  onSendNarrativeChoice?: (choiceId: string) => void | Promise<void>;
   onNewSession: () => void;
 }
 
@@ -88,7 +89,16 @@ const STRATEGY_EXECUTION_CHANGE_LABEL: Record<string, string> = {
   supported_retry: '安排支持性重试',
 };
 
-export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onSendActivityChoice, onNewSession }: TutorV2PanelProps) {
+export function TutorV2Panel({
+  sessionId,
+  turn,
+  busy,
+  error,
+  onSendText,
+  onSendActivityChoice,
+  onSendNarrativeChoice,
+  onNewSession,
+}: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -110,7 +120,7 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onSendA
       <div className="tutor-v2-session-row">
         <span>当前 V2 会话</span>
         <code data-testid="tutor-v2-session">{sessionId}</code>
-        {turn && <small>第 {turn.state.turnCount} 轮 · 最近输入 {turn.inputType === 'voice_transcript' ? '语音转写' : turn.inputType === 'activity_choice' ? '视觉选择' : '文字'}</small>}
+        {turn && <small>第 {turn.state.turnCount} 轮 · 最近输入 {turn.inputType === 'voice_transcript' ? '语音转写' : turn.inputType === 'activity_choice' ? '视觉选择' : turn.inputType === 'narrative_choice' ? '叙事选择' : '文字'}</small>}
       </div>
 
       {error && <div className="obsidian-error" role="alert">{error}</div>}
@@ -142,6 +152,34 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onSendA
                 ))}
               </div>
               <small>点选只作为 choice 尝试提案，不按独立口语重复计，不写 LearningEvidence/Mastery；无音频、无模型调用（provider 调用 {turn.activityV2.providerCalls}）。</small>
+            </div>
+          )}
+          {turn.narrativeV2 && (
+            <div className="tutor-v2-narrative" data-testid="tutor-v2-narrative">
+              <strong>{turn.narrativeV2.kind === 'story' ? '原创故事' : '情景角色扮演'} · {turn.narrativeV2.title}</strong>
+              <small>第 {turn.narrativeV2.stepNumber}/{turn.narrativeV2.totalSteps} 步 · 内置原创分支剧本</small>
+              {turn.narrativeV2.choices.length > 0 ? (
+                <div className="tutor-v2-activity-options" role="group" aria-label="故事选择">
+                  {turn.narrativeV2.choices.map((choice) => (
+                    <button
+                      key={choice.choiceId}
+                      type="button"
+                      className="preview-button"
+                      data-testid={`tutor-v2-narrative-choice-${choice.choiceId}`}
+                      disabled={busy}
+                      onClick={() => {
+                        if (onSendNarrativeChoice) void onSendNarrativeChoice(choice.choiceId);
+                        else void onSendText(choice.label);
+                      }}
+                    >
+                      <span>{choice.label}</span> <small>{choice.translation}</small>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="tutor-v2-narrative-end">这个情景结束啦，可以重新说“讲故事”或“角色扮演”再体验。</p>
+              )}
+              <small>点选只推进同一 V2 叙事状态：不调用模型、不保存儿童原话/音视频、不写 LearningEvidence/Mastery（provider 调用 {turn.narrativeV2.providerCalls}）。</small>
             </div>
           )}
           <dl className="tutor-v2-facts">

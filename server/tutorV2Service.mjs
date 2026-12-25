@@ -53,6 +53,12 @@ export function createTutorV2Service(getEnv, options = {}) {
     });
   }
 
+  function narrativeEnabled() {
+    return isV2FeatureEnabled('narrative', {
+      YAYA_NARRATIVE_V2_ENABLED: getEnv('YAYA_NARRATIVE_V2_ENABLED'),
+    });
+  }
+
   function strategyExecutionEnabled() {
     return isV2FeatureEnabled('strategyExecution', {
       YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED: getEnv('YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED'),
@@ -179,6 +185,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         strategyV2: strategyOn,
         strategyExecution: strategyOn && strategyExecutionEnabled(),
         visualActivity: activityEnabled(),
+        narrative: narrativeEnabled(),
         songSuggestion,
       });
     } catch {

@@ -259,3 +259,67 @@ test('Tutor V2 visual-choice activity sends a distinct choice input and keeps ev
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('提示后支持证据');
   await expect(panel.getByTestId('tutor-v2-activity')).toHaveCount(0);
 });
+
+test('Tutor V2 original story uses narrativeV2 choices in the same session without claiming mastery', async ({ page }) => {
+  await enableTutorV2Config(page, { narrative: true });
+  const bodies: Array<Record<string, any>> = [];
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    bodies.push(body);
+    const turn = mockTurn(body, bodies.length - 1);
+    if (body.input.type === 'narrative_choice') {
+      turn.action = 'story';
+      turn.intent = 'chat';
+      turn.inputType = 'narrative_choice';
+      turn.responseText = 'The seed stretched and grew a little green leaf.';
+      turn.translation = '小种子伸了个懒腰，长出了一片嫩绿的小叶子。';
+      turn.narrativeV2 = {
+        policyVersion: 'yaya-tutor-narrative-v2-rules-v1',
+        narrativeId: 'story:little-seed', kind: 'story', title: 'The Little Seed',
+        stepId: 'sprout', stepNumber: 2, totalSteps: 3,
+        text: turn.responseText, translation: turn.translation,
+        choices: [
+          { choiceId: 'smile', label: 'Smile at it', translation: '对它微笑' },
+          { choiceId: 'wave', label: 'Wave hello', translation: '挥挥手问好' },
+        ],
+        completed: false, audioAsset: null, providerCalls: 0, notMastery: true,
+      };
+    } else {
+      turn.action = 'story';
+      turn.intent = 'chat';
+      turn.inputType = 'text';
+      turn.responseText = 'Once upon a time, a little seed woke up in the warm sun.';
+      turn.translation = '很久以前，一颗小种子在暖暖的阳光下醒来了。';
+      turn.narrativeV2 = {
+        policyVersion: 'yaya-tutor-narrative-v2-rules-v1',
+        narrativeId: 'story:little-seed', kind: 'story', title: 'The Little Seed',
+        stepId: 'wake', stepNumber: 1, totalSteps: 3,
+        text: turn.responseText, translation: turn.translation,
+        choices: [
+          { choiceId: 'water', label: 'Give it water', translation: '给它浇水' },
+          { choiceId: 'sing', label: 'Sing to it', translation: '给它唱首歌' },
+        ],
+        completed: false, audioAsset: null, providerCalls: 0, notMastery: true,
+      };
+    }
+    await route.fulfill({ status: 200, json: turn });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await panel.getByTestId('tutor-v2-input').fill('给我讲个故事');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  const narrative = panel.getByTestId('tutor-v2-narrative');
+  await expect(narrative).toContainText('原创故事 · The Little Seed');
+  await expect(narrative).toContainText('第 1/3 步');
+  await expect(narrative).toContainText('不写 LearningEvidence/Mastery');
+  await narrative.getByTestId('tutor-v2-narrative-choice-water').click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1].input).toEqual({ type: 'narrative_choice', text: 'water' });
+  expect(bodies[1].sessionId).toBe(bodies[0].sessionId);
+  await expect(panel).toContainText('最近输入 叙事选择');
+  await expect(panel.getByTestId('tutor-v2-narrative')).toContainText('第 2/3 步');
+  await expect(panel.getByTestId('tutor-v2-narrative')).toContainText('Smile at it');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('a little green leaf');
+});
