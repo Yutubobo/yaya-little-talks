@@ -62,11 +62,15 @@ const memoryEnabled = isV2FeatureEnabled('memory', process.env);
 const memoryService = memoryEnabled
   ? (await import('./memoryService.mjs')).createMemoryService((name) => process.env[name])
   : null;
+const songsEnabled = isV2FeatureEnabled('songs', process.env);
+const songLibraryService = songsEnabled
+  ? (await import('./songLibraryService.mjs')).createSongLibraryService((name) => process.env[name])
+  : null;
 const tutorEnabled = isV2FeatureEnabled('tutor', process.env);
 const tutorService = tutorEnabled
   ? (await import('./tutorV2Service.mjs')).createTutorV2Service(
     (name) => process.env[name],
-    { knowledgeService, memoryService },
+    { knowledgeService, memoryService, songLibrary: songLibraryService },
   )
   : null;
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
@@ -121,6 +125,7 @@ const obsidianStatusLimiter = aiLimiter(120);
 const obsidianIndexLimiter = aiLimiter(6);
 const teachingV2Limiter = aiLimiter(30);
 const memoryLimiter = aiLimiter(60);
+const songLimiter = aiLimiter(60);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const teachingChoiceLimiter = aiLimiter(12);
@@ -166,6 +171,7 @@ if (obsidianEnabled) {
 }
 if (tutorEnabled) app.use('/api/teaching/turn', teachingV2Limiter);
 if (memoryEnabled) app.use('/api/memory', memoryLimiter);
+if (songsEnabled) app.use('/api/songs', songLimiter);
 app.use('/api/course-catalog', guideLimiter);
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin/voice', adminVoiceLimiter);
@@ -287,6 +293,10 @@ if (memoryEnabled) {
   app.put('/api/memory/learners/:learnerId/settings', handlers.setSettings);
   app.get('/api/memory/export', handlers.exportBackup);
   app.post('/api/memory/import', handlers.importBackup);
+}
+if (songsEnabled && songLibraryService) {
+  const { createSongLibraryHandler } = await import('./songLibraryService.mjs');
+  app.get('/api/songs', createSongLibraryHandler(songLibraryService));
 }
 
 function requireConfiguration(res) {

@@ -204,6 +204,7 @@ export interface AppConfig {
     memory: boolean;
     obsidian: boolean;
     strategy?: boolean;
+    songs?: boolean;
   };
 }
 

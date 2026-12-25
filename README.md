@@ -14,7 +14,8 @@
 - Phase 4 备份/清理收尾（2026-12-25）：仍需 `YAYA_MEMORY_V2_ENABLED` 才启用；家长面板和 `/api/memory/export`、`/api/memory/import` 支持按 learner 明文 JSON 备份与确认后整体替换恢复（坏凭证/跨 learner/原话字段 fail-closed）；单条删除/learner 清空/导入替换启用 SQLite `secure_delete`、WAL checkpoint，后两者再 `VACUUM`，合成标记在实时主库/WAL/SHM 原始字节中清除。**不是抗取证安全擦除，也不是加密备份；不能清除已导出副本、SSD/系统快照。** 见 [备份与清理](docs/architecture/v2-memory-backup-privacy.md) 与 [ADR 0054](docs/adr/0054-memory-backup-restore-and-privacy-compaction.md)。
 - Phase 5 首个只读策略切片（2026-12-25）：`YAYA_TUTOR_STRATEGY_V2_ENABLED` 独立默认关闭且须同时开 `YAYA_TUTOR_V2_ENABLED`；在 Tutor V2 响应里按结构化证据建议错误类型、下一策略与保守建议难度（`strategyV2`，零模型调用），家长面板只读展示。**不改变本轮 action/responseText/difficulty/证据账本，不自动升难度/写掌握**；不是策略执行，也不是 Phase 5 完成。见 [教学策略切片](docs/architecture/v2-tutor-strategy.md) 与 [ADR 0055](docs/adr/0055-phase5-advisory-tutor-strategy.md)。
 - Phase 6 真实 Provider Usage 计量切片（2026-12-25）：四个 Node 本地文本模型路由的成功响应从上游实际 `usage` 提取 token 计数，记入默认 400 样本的有界内存账本（`source:"provider_usage"`、`estimated:false`、不存 prompt/原话/ID），并在需管理员登录的 `/api/admin/overview` 暴露 total/byRoute；不改回复、不发额外模型调用。**仅 Node 本地四路由，未覆盖 serverless/vision/TTS/Realtime，未做真实计费对账或 Phase 6 发布回滚**；见 [Provider Usage](docs/architecture/v2-provider-usage.md) 与 [ADR 0056](docs/adr/0056-phase6-provider-usage-accounting.md)。
-- 未完成/边界：备份加密/取证级擦除、多设备/多用户权限、真实家庭长期教学验收；Phase 5 的其余策略执行/多模态活动/合法歌曲库授权/故事角色扮演/跟读反馈/家长报告，以及 Phase 6 GPU 调度/显存、跨入口用量/真实账单、延迟监控、发布回滚尚未完成。所有 V2 能力默认关闭，V2 尚未成为实时回复主路径。
+- Phase 5 歌曲授权元数据切片（2026-12-25）：`YAYA_SONGS_V2_ENABLED` 独立默认关闭；开启时提供只读 `GET /api/songs`，Tutor V2 `sing` 回合可附加已批准原创歌曲的 `songSuggestion` 元数据。当前库仅含两条项目自编原创短歌词和授权台账，**无录音/伴奏/音频 URL，`audioPlayback:false`，不改模板/证据/模型调用**；不把普通 TTS 当唱歌，授权登记不是法律审查。见 [歌曲库与授权](docs/architecture/v2-song-library.md) 与 [ADR 0057](docs/adr/0057-song-library-license-ledger.md)。
+- 未完成/边界：备份加密/取证级擦除、多设备/多用户权限、真实家庭长期教学验收；Phase 5 的其余策略执行/多模态活动/歌曲音频播放与跟唱/故事角色扮演/跟读反馈/家长报告，以及 Phase 6 GPU 调度/显存、跨入口用量/真实账单、延迟监控、发布回滚尚未完成。所有 V2 能力默认关闭，V2 尚未成为实时回复主路径。
 
 ## V1.0 使用说明（先读）
 

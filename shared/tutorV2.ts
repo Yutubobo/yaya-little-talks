@@ -11,6 +11,7 @@ import { validateSourceCitation } from './contracts/knowledge.ts';
 import type { TutorV2MemoryInfo } from './memoryV2.ts';
 import { deriveTutorStrategyV2 } from './tutorStrategyV2.ts';
 import type { TutorStrategyV2Info } from './tutorStrategyV2.ts';
+import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type {
   ExpectedEvidence,
   TeachingPhase,
@@ -137,6 +138,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   memoryV2?: TutorV2MemoryInfo;
   /** Phase 5 advisory shadow only; present only when its separate flag is enabled. */
   strategyV2?: TutorStrategyV2Info;
+  /** Approved original-song metadata only; never includes lyrics/audio or playback. */
+  songSuggestion?: SongSuggestionV2;
   state: TutorV2SessionState;
   shadow: true;
 }
@@ -168,6 +171,7 @@ export interface RunTutorV2Options {
   signal?: AbortSignal;
   /** Separate YAYA_TUTOR_STRATEGY_V2_ENABLED opt-in; never changes the core turn. */
   strategyV2?: boolean;
+  songSuggestion?: SongSuggestionV2 | null;
 }
 
 export interface TutorV2RunResult {
@@ -936,6 +940,9 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       attemptNumber: intent === 'answer' && pending ? pending.attempts + 1 : undefined,
       noResponse,
     });
+  }
+  if (options.songSuggestion && action === 'sing') {
+    response.songSuggestion = options.songSuggestion;
   }
   return { state, response };
 }

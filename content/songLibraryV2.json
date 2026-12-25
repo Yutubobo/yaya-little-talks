@@ -1,0 +1,48 @@
+{
+  "libraryVersion": "yaya-songs-v1",
+  "policyVersion": "yaya-song-license-v1",
+  "licenses": [
+    {
+      "id": "license:yaya-original-2026-001",
+      "type": "project-owned-original",
+      "rightsHolder": "Yaya Little Talks project",
+      "sourceRef": "docs/architecture/v2-song-library.md#原创歌曲授权记录",
+      "clearedForAudioPlayback": false,
+      "reviewedAt": "2026-12-25",
+      "reviewNote": "项目内原创工程歌词，仅元数据；无录音/伴奏，未做外部法律审查，不用于商业歌词或歌手模仿。"
+    }
+  ],
+  "songs": [
+    {
+      "id": "song:hello-little-hands",
+      "title": "Hello, Little Hands",
+      "language": "en",
+      "minAgeMonths": 23,
+      "maxAgeMonths": 36,
+      "theme": "greeting",
+      "status": "approved",
+      "licenseId": "license:yaya-original-2026-001",
+      "lyrics": [
+        "Hello, little hands, clap, clap, clap.",
+        "Hello, little feet, tap, tap, tap.",
+        "Hello, little friend, smile with me."
+      ],
+      "audioAsset": null
+    },
+    {
+      "id": "song:goodnight-little-window",
+      "title": "Goodnight, Little Window",
+      "language": "en",
+      "minAgeMonths": 23,
+      "maxAgeMonths": 36,
+      "theme": "bedtime",
+      "status": "approved",
+      "licenseId": "license:yaya-original-2026-001",
+      "lyrics": [
+        "Goodnight, little window, soft and blue.",
+        "Tomorrow we will smile and say hello to you."
+      ],
+      "audioAsset": null
+    }
+  ]
+}

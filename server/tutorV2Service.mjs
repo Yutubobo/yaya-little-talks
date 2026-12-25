@@ -27,6 +27,7 @@ export function createTutorV2Service(getEnv, options = {}) {
   const now = options.now || (() => new Date());
   const knowledgeService = options.knowledgeService || null;
   const memoryService = options.memoryService || null;
+  const songLibrary = options.songLibrary || null;
   const sessions = new Map();
 
   function enabled() {
@@ -149,6 +150,12 @@ export function createTutorV2Service(getEnv, options = {}) {
     };
     let result;
     try {
+      const songSuggestion = songLibrary
+        ? songLibrary.suggestionFor({
+          ageMonths: checkedInput.context?.ageMonths,
+          text: checkedInput.input.text,
+        })
+        : null;
       result = await runTutorV2Turn({
         request: checkedInput,
         previous,
@@ -157,6 +164,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         now: turnNow,
         signal,
         strategyV2: strategyEnabled(),
+        songSuggestion,
       });
     } catch {
       return response(500, errorBody('tutor_turn_failed', '教学回合暂时无法处理；没有写入任何新的学习证据。'));
