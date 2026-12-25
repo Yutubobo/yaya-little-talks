@@ -40,6 +40,12 @@ export function createTutorV2Service(getEnv, options = {}) {
     });
   }
 
+  function strategyEnabled() {
+    return isV2FeatureEnabled('strategy', {
+      YAYA_TUTOR_STRATEGY_V2_ENABLED: getEnv('YAYA_TUTOR_STRATEGY_V2_ENABLED'),
+    });
+  }
+
   function attachMemory(checkedInput, result) {
     const allowed = checkedInput.context?.memory?.enabled !== false;
     const recallInfo = {
@@ -150,6 +156,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         knowledgeEnabled: knowledgeEnabled(),
         now: turnNow,
         signal,
+        strategyV2: strategyEnabled(),
       });
     } catch {
       return response(500, errorBody('tutor_turn_failed', '教学回合暂时无法处理；没有写入任何新的学习证据。'));

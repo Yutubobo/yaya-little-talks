@@ -6,6 +6,7 @@ export const V2_FEATURE_FLAGS = Object.freeze({
   tutor: 'YAYA_TUTOR_V2_ENABLED',
   memory: 'YAYA_MEMORY_V2_ENABLED',
   obsidian: 'YAYA_OBSIDIAN_V2_ENABLED',
+  strategy: 'YAYA_TUTOR_STRATEGY_V2_ENABLED',
 });
 
 function environment(env) {

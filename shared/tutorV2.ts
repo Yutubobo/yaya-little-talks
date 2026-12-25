@@ -9,6 +9,8 @@
 import type { SourceCitation } from './contracts/knowledge.ts';
 import { validateSourceCitation } from './contracts/knowledge.ts';
 import type { TutorV2MemoryInfo } from './memoryV2.ts';
+import { deriveTutorStrategyV2 } from './tutorStrategyV2.ts';
+import type { TutorStrategyV2Info } from './tutorStrategyV2.ts';
 import type {
   ExpectedEvidence,
   TeachingPhase,
@@ -133,6 +135,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   evidenceProposal?: TutorV2EvidenceProposal;
   masteryBefore?: { conceptId: string; status: TutorV2KnowledgeStatus; masteryEstimate: number; evidenceCount: number };
   memoryV2?: TutorV2MemoryInfo;
+  /** Phase 5 advisory shadow only; present only when its separate flag is enabled. */
+  strategyV2?: TutorStrategyV2Info;
   state: TutorV2SessionState;
   shadow: true;
 }
@@ -162,6 +166,8 @@ export interface RunTutorV2Options {
   now?: Date;
   turnId?: string;
   signal?: AbortSignal;
+  /** Separate YAYA_TUTOR_STRATEGY_V2_ENABLED opt-in; never changes the core turn. */
+  strategyV2?: boolean;
 }
 
 export interface TutorV2RunResult {
@@ -910,6 +916,27 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     } : {}),
     shadow: true,
   };
+  if (options.strategyV2 === true) {
+    const noResponse = pending !== null && intent === 'answer'
+      && evidenceProposal?.kind === 'attempt'
+      && evidenceProposal.outcome === 'incorrect'
+      && NO_ANSWER_CUE.test(text)
+      && !pending.acceptedTerms.some((term) => termHit(text, term));
+    response.strategyV2 = deriveTutorStrategyV2({
+      intent,
+      action,
+      baseDifficulty: difficulty,
+      ageMonths: context.ageMonths,
+      evidence: evidenceProposal ? {
+        kind: evidenceProposal.kind,
+        outcome: evidenceProposal.outcome,
+        independent: evidenceProposal.independent,
+        supported: evidenceProposal.supported,
+      } : null,
+      attemptNumber: intent === 'answer' && pending ? pending.attempts + 1 : undefined,
+      noResponse,
+    });
+  }
   return { state, response };
 }
 

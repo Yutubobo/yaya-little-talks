@@ -28,6 +28,18 @@ function mockTurn(body: Record<string, any>, index: number) {
       token: { providerCalls: 0, estimatedPromptTokens: 30, sourceExcerptChars: isVoice ? 0 : 22, remainingBudget: 2370 },
     },
     ...(isVoice ? {
+      strategyV2: {
+        policyVersion: 'yaya-tutor-strategy-v2-rules-v1',
+        mode: 'advisory_shadow',
+        baseDifficulty: 'easy',
+        recommendedDifficulty: 'easy',
+        difficultyAdjusted: false,
+        errorType: 'exposure_only',
+        nextStrategy: 'exposure_continue',
+        rationale: ['只有讲解/示范曝光，不算答对，也不提升建议难度。'],
+        providerCalls: 0,
+        notMastery: true,
+      },
       evidenceProposal: {
         id: 'mock-turn-1:word:cat:exposure', conceptId: 'word:cat', kind: 'exposure', evidenceType: 'explanation',
         outcome: 'exposed', countsAsCorrectEvidence: false, independent: false, supported: false, confidence: 0.9,
@@ -57,7 +69,7 @@ async function enableTutorV2Config(page: Page) {
     body: JSON.stringify({
       configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime',
       visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash',
-      v2Features: { knowledge: false, tutor: true, memory: false, obsidian: false },
+      v2Features: { knowledge: false, tutor: true, memory: false, obsidian: false, strategy: true },
     }),
   }));
 }
@@ -106,6 +118,9 @@ test('voice transcript shadow and text exercise share the same V2 session from t
   await page.getByRole('button', { name: '家长设置' }).click();
   const panel = page.getByTestId('tutor-v2-panel');
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('This is "cat".');
+  await expect(panel.getByTestId('tutor-v2-strategy')).toContainText('Phase 5 教学策略建议（只读影子）');
+  await expect(panel.getByTestId('tutor-v2-strategy')).toContainText('只有讲解/示范曝光');
+  await expect(panel.getByTestId('tutor-v2-strategy')).toContainText('不写 LearningEvidence/Mastery');
   const sessionId = (await panel.getByTestId('tutor-v2-session').textContent())?.trim();
   expect(sessionId).toBeTruthy();
   expect(bodies[0].sessionId).toBe(sessionId);

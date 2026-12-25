@@ -203,6 +203,7 @@ export interface AppConfig {
     tutor: boolean;
     memory: boolean;
     obsidian: boolean;
+    strategy?: boolean;
   };
 }
 

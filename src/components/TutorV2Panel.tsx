@@ -53,6 +53,33 @@ const MEMORY_REASON_LABEL: Record<string, string> = {
   upstream_error: '长期记忆暂不可用，已降级',
 };
 
+const DIFFICULTY_LABEL: Record<string, string> = {
+  easy: '简单',
+  normal: '适中',
+  challenge: '挑战',
+};
+
+const STRATEGY_ERROR_LABEL: Record<string, string> = {
+  not_an_answer: '本轮没有可评估回答',
+  exposure_only: '只有讲解/示范曝光',
+  correct_independent: '独立正确（仍只是证据提案）',
+  correct_supported: '提示后正确（非独立）',
+  partial_response: '回答部分匹配',
+  incorrect_response: '回答未匹配目标',
+  no_response: '没有可评估的回应',
+  repeated_incorrect: '连续两轮未正确',
+};
+
+const STRATEGY_NEXT_LABEL: Record<string, string> = {
+  maintain: '保持现有支架',
+  exposure_continue: '继续示范/曝光，不升级难度',
+  scaffold_down: '建议降一级支架',
+  supported_retry: '支架后稍后重试，不视为独立掌握',
+  no_answer_wait: '缩短要求并温和等待',
+  gentle_pause: '温和收束并保留尝试记录',
+  independent_extension: '可待后续规则再评估拓展，不自动升难度',
+};
+
 export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSession }: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
@@ -94,6 +121,19 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSe
             <div><dt>检索</dt><dd>{!turn.decision.retrieval.requested ? '未请求（闲聊/规则不检索）' : `${turn.decision.retrieval.attempted ? `已尝试 ${turn.decision.retrieval.resultCount} 条` : '未发起'} · ${turn.decision.retrieval.reason}`}</dd></div>
             <div><dt>链路 / 成本</dt><dd>{turn.phaseTrace.join(' → ')} · provider 调用 {turn.decision.token.providerCalls} · 估算剩余预算 {turn.decision.token.remainingBudget}</dd></div>
           </dl>
+          {turn.strategyV2 && (
+            <div className="tutor-v2-strategy" data-testid="tutor-v2-strategy">
+              <strong>Phase 5 教学策略建议（只读影子）</strong>
+              <p>
+                错误类型：{STRATEGY_ERROR_LABEL[turn.strategyV2.errorType] || turn.strategyV2.errorType}
+                {' · '}建议难度：{DIFFICULTY_LABEL[turn.strategyV2.recommendedDifficulty] || turn.strategyV2.recommendedDifficulty}
+                （本轮基础：{DIFFICULTY_LABEL[turn.strategyV2.baseDifficulty] || turn.strategyV2.baseDifficulty}）
+                {' · '}下一步：{STRATEGY_NEXT_LABEL[turn.strategyV2.nextStrategy] || turn.strategyV2.nextStrategy}
+              </p>
+              <ul>{turn.strategyV2.rationale.map((line) => <li key={line}>{line}</li>)}</ul>
+              <small>仅规则建议：不改变本轮动作、难度或台词，不写 LearningEvidence/Mastery，不调用模型（provider 调用 {turn.strategyV2.providerCalls}）。</small>
+            </div>
+          )}
           <div className="tutor-v2-why">
             <strong>为什么选择这一步</strong>
             <ul>{turn.decision.why.map((line) => <li key={line}>{line}</li>)}</ul>

@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-25（Phase 4 收尾：Mem0 对照 + 备份恢复/删除清理完成后）
+> 更新：2026-12-25（Phase 4 收尾 + Phase 5 首个只读策略切片完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：备份加密/抗取证擦除、多用户强权限与 Phase 5–6。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 首个默认关闭的只读教学策略建议切片已落地。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 策略执行/多模态/歌曲授权/跟读反馈等，以及 Phase 6、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -78,12 +78,22 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - 家长 `MemoryV2Panel` 增加“导出长期记忆备份”/“从备份恢复”（≤1MB JSON、可见确认、恢复替换计数、类型开关刷新）；删除/清空提示会区分 WAL/VACUUM 是否完成。详细格式、实测与限制：[备份与清理](v2-memory-backup-privacy.md)、[ADR 0054](../adr/0054-memory-backup-restore-and-privacy-compaction.md)。
 - 新增 `tests/memoryV2BackupPrivacy.test.mjs` **5/5**、`tests/memoryV2Ui.spec.ts` 新增 1 例共 **4/4**；既有 `memoryV2` **9/9** 回归。详细验证见下面汇总与专题文档。
 
-## 最新测试汇总（Phase 4 本轮实际执行）
+### Phase 5 切片 A：错误类型与自适应难度建议层（只读影子）
+
+- 新增独立默认关闭开关 `YAYA_TUTOR_STRATEGY_V2_ENABLED`（`V2_FEATURE_FLAGS.strategy`，`/api/config.v2Features.strategy`），还必须 `YAYA_TUTOR_V2_ENABLED` 同时开启；只开 strategy 仍 `503 tutor_disabled`。V1 `/api/talk`、Realtime、知识库与所有记忆开关边界不变。
+- `shared/tutorStrategyV2.ts` 纯规则 `deriveTutorStrategyV2`：消费既有结构化 `evidenceProposal`/`difficulty`/尝试次数/可选月龄，输出 `errorType`（曝光、独立/提示后正确、部分、错误、无回应、连续两轮未正确等）、`nextStrategy`（保持、继续曝光、降支架、支架后重试、温和等待/收束、后续评估拓展）、`recommendedDifficulty` 与中文理由；`providerCalls:0`、`notMastery:true`、`mode:'advisory_shadow'`。不读原始音频/转写，不写 LearningEvidence/Mastery。
+- 保守内建：曝光/示范不算答对；错/部分/无回应建议降到 `easy` 支架；连续两轮未正确建议温和收束；提示后正确不升难度；单次独立正确也不自动升难度。按既有 23–25/25–30/30–36 月阶段边界限制建议难度上限（产品启发式上限，不是能力诊断）。
+- `runTutorV2Turn` 仅在开关开启时附加可选 `response.strategyV2`；**不改变**核心 `action/responseText/translation/difficulty/evidenceProposal/decision/state/why`，`turn.difficulty` 仍是原规则难度。未开启时响应形状与之前一致；零新增模型调用/持久化。
+- `TutorV2Panel` 在收到 `strategyV2` 时展示只读“Phase 5 教学策略建议（只读影子）”：错误类型、建议难度对比本轮基础、下一步建议、理由与 `providerCalls=0`；明确标注不改本轮动作/难度/台词、不写掌握。详见 [教学策略切片](v2-tutor-strategy.md)、[ADR 0055](../adr/0055-phase5-advisory-tutor-strategy.md)。
+- **未完成（不得写成 Phase 5 完成）**：本轮只是建议层，尚未执行策略变更（不改动作/难度/台词/提示模板），没有多模态活动、合法歌曲库/授权记录/原创歌曲音频、故事/角色扮演、跟读发音反馈、新家长报告、真实教材/用户效果校准。这些是后续切片。
+- 新增 `tests/tutorStrategyV2.test.mjs` **5/5**；既有 `tutorV2` **13/13**、`tutorV2Evidence` **4/4**、`v2Contracts` 与 `tutorV2Ui` 回归；具体全量结果见下。
+
+## 最新测试汇总（本轮实际执行）
 
 - **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript 前端，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 564/564 通过**（新增 `memoryV2BackupPrivacy` **5/5**；既有 `memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 564/564；无代码失败。
-- **Playwright 完整 159/159 通过（6.0 分钟）**，含 `memoryV2Ui` **4/4**、`obsidianUi` **3/3**、`tutorV2Ui` **3/3** 及既有 V1 回归。
-- `tsc --noEmit` 通过；生产构建通过（Vite **1686 modules**；index JS **808.57KB / gzip 255.03KB**，CSS 100.51KB；较上轮 804.83KB/gzip 253.93KB 增加约 3.74KB/gzip 1.10KB，来自备份/恢复面板与客户端；仍有 >500KB chunk 警告）。
+- **全量 Node `node --test tests/*.test.mjs` 569/569 通过**（新增 `tutorStrategyV2` **5/5**；`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 569/569；无代码失败。
+- **Playwright 全量首轮 158/159 通过（6.1 分钟）**：本切片相关的 `tutorV2Ui` **3/3**（含策略建议面板断言）、`memoryV2Ui` **4/4**、`obsidianUi` **3/3** 及现有 V1 流程通过。唯一失败是既有 `v1StartupInteraction` 的 `/api/config` 超时自动重试用例在启动后 12 秒内找不到“实时”按钮（与之前 158/158 记录中同一已知时序偶发项；未改其断言/代码），按基线单独复跑 **1/1 通过**；本轮未再获得第二次全量全绿结果，不把首轮写成 159/159。
+- `tsc --noEmit` 通过；生产构建通过（Vite **1686 modules**；index JS **810.20KB / gzip 255.62KB**，CSS 100.94KB；较上轮 808.57KB/gzip 255.03KB 增加约 1.63KB/gzip 0.59KB，来自策略建议面板；仍有 >500KB chunk 警告）。
 - 真实 HTTP smoke（本机临时端口/DB）：见 Phase 4 段；跨站 403，Memory API 中文召回/确认/清空和 Tutor V2 影子候选/召回均验证；**未改 V1 `/api/talk`/Realtime 回复主路径，未新增生成模型调用**。记忆召回在 V2 影子响应里最多注入 5 条/600 字符（估算约 150 tokens），属于有界上下文预算而非 Provider Usage。
 
 ## 环境事实
@@ -96,7 +106,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 ## 下一步（按方案顺序）
 
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
-2. **Phase 5**：下一步从默认关闭、规则优先的教学策略/自适应难度/错误类型最小切片开始，再做多模态活动、合法歌曲库与授权记录、故事/角色扮演、跟读反馈/家长报告；不能假定普通 TTS 可唱歌或使用未授权歌词/录音。
+2. **Phase 5 后续**：首选策略建议已落地但仍为只读；下一步推进可验证的策略执行/自适应难度、多模态活动、合法歌曲库与授权记录、故事/角色扮演、跟读反馈/家长报告；不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议层写成已执行策略。
 3. **Phase 6**：随后推进性能/Token 成本实测（Provider Usage 而非估算）、GPU 调度/显存、全量 CI 与发布回滚；是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
@@ -109,4 +119,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 Mem0 对照 `3825c24` 与备份隐私收尾的提交）。Phase 4 已收尾并验证：不要重做 RAG、Knowledge API、Obsidian、Phase 0 契约、Phase 3 规则核心、自研 SQLite Memory MVP、Mem0 隔离对照或备份/清理；下一步从 **Phase 5 最小切片**开始，再进入 Phase 6。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应在备份隐私提交 `0b88eef` 或其后的 Phase 5 切片提交）。Phase 4 已收尾、Phase 5 已有一个只读策略切片：不要重做 RAG、Knowledge API、Obsidian、Phase 0 契约、Phase 3 规则核心、自研 SQLite Memory MVP、Mem0 对照、备份清理或只读策略建议；下一步从其余 Phase 5 切片/Phase 6 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
