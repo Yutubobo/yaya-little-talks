@@ -3,7 +3,7 @@
 > 更新：2026-12-25（Phase 3 规则核心/影子接入完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
-> 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）；Phase 3 随后续提交落盘，以 git log 为准。远端：`Yutubobo/yaya-little-talks`
+> 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
