@@ -10,6 +10,8 @@ import type {
   MemorySettingsRequest,
   MemoryV2ClearResponse,
   MemoryV2DeleteResponse,
+  MemoryV2ExportEnvelope,
+  MemoryV2ImportResponse,
   MemoryV2ListResponse,
   MemoryV2SettingsResponse,
   MemoryV2Summary,
@@ -128,6 +130,28 @@ export async function clearLearnerMemory(learnerId = MEMORY_V2_LOCAL_LEARNER_ID)
     headers: appPassphraseHeaders(),
   });
   return await readResponse<MemoryV2ClearResponse>(response);
+}
+
+export async function exportMemoryBackup(
+  learnerId = MEMORY_V2_LOCAL_LEARNER_ID,
+): Promise<MemoryV2ExportEnvelope> {
+  const response = await fetch(apiUrl(`/memory/export?${learnerQuery(learnerId)}`), {
+    headers: appPassphraseHeaders(),
+    cache: 'no-store',
+  });
+  return await readResponse<MemoryV2ExportEnvelope>(response);
+}
+
+export async function importMemoryBackup(
+  backup: MemoryV2ExportEnvelope,
+  learnerId = MEMORY_V2_LOCAL_LEARNER_ID,
+): Promise<MemoryV2ImportResponse> {
+  const response = await fetch(apiUrl('/memory/import'), {
+    method: 'POST',
+    headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ learnerId, mode: 'replace', backup }),
+  });
+  return await readResponse<MemoryV2ImportResponse>(response);
 }
 
 export async function setMemoryDisabledTypes(

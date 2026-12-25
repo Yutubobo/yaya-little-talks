@@ -202,6 +202,7 @@ if (tutorEnabled) app.use('/api/teaching/turn', express.json({ limit: '64kb' }))
 if (memoryEnabled) {
   app.use('/api/memory/candidates', express.json({ limit: '32kb' }));
   app.use('/api/memory/recall', express.json({ limit: '8kb' }));
+  app.use('/api/memory/import', express.json({ limit: '2mb' }));
   app.use('/api/memory/items/:id', express.json({ limit: '8kb' }));
   app.use('/api/memory/learners/:learnerId/settings', express.json({ limit: '4kb' }));
 }
@@ -276,6 +277,8 @@ if (memoryEnabled) {
   app.delete('/api/memory/items/:id', handlers.remove);
   app.delete('/api/memory/learners/:learnerId', handlers.clearLearner);
   app.put('/api/memory/learners/:learnerId/settings', handlers.setSettings);
+  app.get('/api/memory/export', handlers.exportBackup);
+  app.post('/api/memory/import', handlers.importBackup);
 }
 
 function requireConfiguration(res) {

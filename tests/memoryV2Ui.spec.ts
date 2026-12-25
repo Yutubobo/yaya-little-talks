@@ -221,6 +221,108 @@ async function installMemoryMock(page: Page, state: MockState) {
       });
       return;
     }
+    if (path === '/api/memory/export' && method === 'GET') {
+      const backup = {
+        format: 'yaya-memory-export',
+        formatVersion: 1,
+        exportedAt: '2026-12-25T05:00:00.000Z',
+        schemaVersion: '1',
+        policyVersion: 'yaya-memory-v2-rules-v1',
+        data: {
+          learnerId: 'local-learner',
+          settings: { disabledTypes: state.disabledTypes, updatedAt: BASE_TIME },
+          memories: state.items.map((item) => ({
+            id: item.id,
+            type: item.type,
+            content: item.content,
+            normalizedContent: item.content,
+            structuredData: item.structuredData || {},
+            sourceSessionId: item.sourceSessionId ?? null,
+            sourceEvidenceIds: item.sourceEvidenceIds ?? [],
+            sourceKind: item.sourceKind,
+            topicKey: null,
+            dedupeKey: `mock:${item.id}`,
+            confidence: item.confidence,
+            importance: item.importance,
+            status: item.status,
+            version: item.version,
+            createdAt: item.createdAt,
+            updatedAt: item.updatedAt,
+            lastAccessedAt: null,
+            expiresAt: null,
+          })),
+          versions: state.items.map((item) => ({
+            memoryId: item.id,
+            version: item.version,
+            snapshot: {
+              version: item.version,
+              content: item.content,
+              type: item.type,
+              status: item.status,
+              confidence: item.confidence,
+              importance: item.importance,
+              changeReason: 'mock_export',
+              createdAt: item.updatedAt,
+            },
+            changeReason: 'mock_export',
+            createdAt: item.updatedAt,
+          })),
+          links: [],
+          accessEvents: [],
+        },
+        integrity: { algorithm: 'sha256', digest: '0'.repeat(64) },
+        counts: {
+          memories: state.items.length,
+          versions: state.items.length,
+          links: 0,
+          accessEvents: 0,
+        },
+      };
+      await route.fulfill({ json: backup });
+      return;
+    }
+    if (path === '/api/memory/import' && method === 'POST') {
+      const backup = body?.backup;
+      if (body?.mode !== 'replace' || backup?.format !== 'yaya-memory-export'
+        || backup?.data?.learnerId !== 'local-learner' || !Array.isArray(backup?.data?.memories)) {
+        await route.fulfill({ status: 400, json: { error: { code: 'backup_invalid', message: '备份内容不正确，未导入。' } } });
+        return;
+      }
+      state.items = backup.data.memories.map((memory: Record<string, any>) => makeItem({
+        id: memory.id,
+        learnerId: 'local-learner',
+        type: memory.type,
+        content: memory.content,
+        structuredData: memory.structuredData || {},
+        sourceSessionId: memory.sourceSessionId ?? undefined,
+        sourceEvidenceIds: memory.sourceEvidenceIds ?? undefined,
+        sourceKind: memory.sourceKind || 'parent',
+        version: memory.version,
+        confidence: memory.confidence,
+        importance: memory.importance,
+        createdAt: memory.createdAt,
+        updatedAt: memory.updatedAt,
+        status: memory.status,
+      }));
+      state.disabledTypes = backup.data.settings?.disabledTypes || [];
+      state.unresolvedConflictIds = [];
+      await route.fulfill({
+        json: {
+          learnerId: 'local-learner',
+          imported: true,
+          mode: 'replace',
+          importedAt: '2026-12-25T05:01:00.000Z',
+          counts: {
+            memories: state.items.length,
+            versions: backup.data.versions?.length || 0,
+            links: backup.data.links?.length || 0,
+            accessEvents: backup.data.accessEvents?.length || 0,
+            settingsRestored: true,
+          },
+        },
+      });
+      return;
+    }
     const settingsMatch = path.match(/^\/api\/memory\/learners\/([^/]+)\/settings$/);
     if (settingsMatch && method === 'PUT') {
       state.disabledTypes = Array.isArray(body?.disabledTypes) ? body.disabledTypes : [];
@@ -406,4 +508,54 @@ test('Memory V2 conflict confirmation requires an explicit replace action and ol
   await expect(oldCard).toHaveAttribute('data-status', 'superseded');
   await expect(oldCard).toContainText('已被新版本取代，不参与召回');
   await expect(oldCard.getByRole('button', { name: '编辑', exact: true })).toHaveCount(0);
+});
+
+test('Memory V2 panel exports a portable backup and restores it only after explicit confirmation', async ({ page }) => {
+  test.setTimeout(60_000);
+  await mockConfig(page, true);
+  const state: MockState = {
+    items: [
+      makeItem({
+        id: 'mem_00000000-0000-4000-8000-000000000021',
+        content: '导出恢复测试：喜欢短时学习。',
+        status: 'confirmed',
+      }),
+      makeItem({
+        id: 'mem_00000000-0000-4000-8000-000000000022',
+        type: 'episodic',
+        content: '导出恢复测试：待确认的学习事件。',
+        status: 'candidate',
+      }),
+    ],
+    disabledTypes: ['procedural'],
+    unresolvedConflictIds: [],
+  };
+  const calls = await installMemoryMock(page, state);
+  page.on('dialog', (dialog) => { void dialog.accept(); });
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('memory-v2-panel');
+  await expect(panel.getByTestId('memory-v2-item')).toHaveCount(2);
+
+  const downloadPromise = page.waitForEvent('download');
+  await panel.getByTestId('memory-v2-export').click();
+  const download = await downloadPromise;
+  const backupPath = await download.path();
+  expect(download.suggestedFilename()).toContain('yaya-memory-local-learner-2026-12-25.json');
+  expect(backupPath).toBeTruthy();
+  await expect(panel.getByTestId('memory-v2-notice')).toContainText('已导出 2 条记忆');
+  expect(calls.some((call) => call.method === 'GET' && call.path === '/api/memory/export')).toBe(true);
+
+  await panel.getByTestId('memory-v2-clear').click();
+  await expect(panel.getByTestId('memory-v2-item')).toHaveCount(0);
+  await panel.getByTestId('memory-v2-import-file').setInputFiles(backupPath!);
+  await expect(panel.getByTestId('memory-v2-notice')).toContainText('已从长期记忆备份恢复');
+  await expect(panel.getByTestId('memory-v2-item')).toHaveCount(2);
+  await expect(panel.getByTestId('memory-v2-item').filter({ hasText: '导出恢复测试：喜欢短时学习。' })).toHaveCount(1);
+  await expect(panel.getByTestId('memory-v2-disable-procedural')).toBeChecked();
+  const importCall = calls.find((call) => call.method === 'POST' && call.path === '/api/memory/import');
+  expect(importCall?.body?.mode).toBe('replace');
+  expect(importCall?.body?.learnerId).toBe('local-learner');
+  expect(importCall?.body?.backup?.format).toBe('yaya-memory-export');
+  expect(importCall?.body?.backup?.data?.memories).toHaveLength(2);
 });

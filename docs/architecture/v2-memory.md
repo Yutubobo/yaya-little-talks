@@ -8,7 +8,7 @@
 - **不保存儿童原始材料**：服务端不为记忆接收原始音频/视频/图片或每句转写；Tutor 规则提取的输入只有结构化的 `evidenceProposal` 与会话/轮次 ID。`structuredData` 限深度、键名、字符串长度与总大小，并拒绝 `transcript/utterance/audio/video/raw_text/conversation/message` 等字段。家长手动输入的记忆内容属于明确录入，不是后台抓取聊天。
 - **单设备本地优先**：默认数据库为 `memory/.data/memory.sqlite3`（相对于服务启动目录，`memory/.data/` 已忽略，不提交）；也可用 `YAYA_MEMORY_DB_PATH` 配置本地路径。使用 Node 24 内置 `node:sqlite`（同步 `DatabaseSync`），WAL、外键、2 秒 busy timeout。
 - **默认关闭、失败不致教学中断**：开关关闭时路由不存在，`/api/config` 的 `v2Features.memory` 为 `false`，前端不渲染面板且不发任何 Memory 请求；单独调用服务返回 503 `memory_disabled`。启用后 Memory 服务异常只返回 503/降级记录，不改变 V1 `/api/talk`/Realtime 实际回复。
-- **当前不做**：多用户/账号权限隔离（沿用单家庭本机+可选 APP_PASSPHRASE，无 per-learner 强认证）、加密落盘、自动后台提取任务、实时回复注入（只在 V2 影子回复中附带召回）、独立备份恢复（Phase 6）、Mem0 对照（见“仍未做”）。
+- **当前不做**：多用户/账号权限隔离（沿用单家庭本机+可选 APP_PASSPHRASE，无 per-learner 强认证）、加密落盘/加密备份、自动后台提取任务、实时回复注入（只在 V2 影子回复中附带召回）。独立按 learner 明文备份/恢复与 SQLite 在线清理已由 [备份与清理](v2-memory-backup-privacy.md) 收尾；Mem0 OSS 隔离对照已完成且不采用为生产存储（见 [ADR 0053](../adr/0053-mem0-oss-isolated-comparison.md)）。
 
 ## 数据模型（schema v1）
 
@@ -68,6 +68,10 @@
 | `DELETE /api/memory/items/:id?learnerId=` | 硬删除单条 | 级联清理版本/链接/访问事件 |
 | `DELETE /api/memory/learners/:learnerId` | 清空学习者记忆 | 硬删除全部记忆数据并重置类型开关；不影响知识库、Mastery、V1 localStorage 备份 |
 | `PUT /api/memory/learners/:learnerId/settings` | 关闭/重新开启类型 | `{disabledTypes:[...]}`；body ≤4KB |
+| `GET /api/memory/export?learnerId=` | 导出该 learner 的明文 JSON 备份 | 含四类记忆全状态、版本、链接、类型开关、摘要访问事件；≤1,000,000 字节；不含其他 learner/路径 |
+| `POST /api/memory/import` | 校验后替换该 learner 的记忆 | `{learnerId,mode:"replace",backup}`；仅 replace，严格校验完整性/字段/版本/限额，失败不改原数据；body 路由上限 2MB |
+
+单条删除与清空/导入替换会执行 SQLite `secure_delete` 与 WAL checkpoint，后两者再执行 `VACUUM` 并汇报 `privacyCompaction`；这不是抗取证安全擦除，具体范围/残留测试和限制见 [长期记忆导出、恢复与删除清理](v2-memory-backup-privacy.md) 与 [ADR 0054](../adr/0054-memory-backup-restore-and-privacy-compaction.md)。
 
 候选校验（`validateMemoryCandidateSubmitRequest`）沿用 Phase 0 `validateMemoryCandidate` 并补充：内容去控制字符/≤1000、置信度/重要性 0–1、`structuredData` 结构化白名单式限制（序列化 ≤2048 字符、≤20 顶层键、有限深度/数组、拒绝原始材料字段）、`sourceEvidenceIds` 为不透明 ID（≤50 去重）、`topicKey`/`dedupeKey` 长度/字符集、`expiresAt` 合法 ISO。拒绝不持久化请求内容，也不回显原值。
 
@@ -83,18 +87,19 @@
 
 ## 家长面板与验证
 
-`src/components/MemoryV2Panel.tsx` 仅在 `config.v2Features.memory` 为真时挂载；默认关闭时不请求任何 Memory 路由。面板提供：四类计数、总览；按类型/状态筛选；四类“关闭……”复选框；新增候选（类型/内容/置信度/重要性）；候选“确认”/冲突“确认并替代冲突项”；编辑内容/类型/置信度/重要性；单条删除与带二次确认的清空；来源会话、证据 ID、来源类型、版本与结构化数据；召回测试（输入查询查看实际命中的已确认记忆或“未命中/不注入”）。界面明确标注绝不把曝光/记忆当掌握。
+`src/components/MemoryV2Panel.tsx` 仅在 `config.v2Features.memory` 为真时挂载；默认关闭时不请求任何 Memory 路由。面板提供：四类计数、总览；按类型/状态筛选；四类“关闭……”复选框；新增候选（类型/内容/置信度/重要性）；候选“确认”/冲突“确认并替代冲突项”；编辑内容/类型/置信度/重要性；单条删除与带二次确认的清空；来源会话、证据 ID、来源类型、版本与结构化数据；召回测试（输入查询查看实际命中的已确认记忆或“未命中/不注入”）；**导出明文备份/选择 JSON 备份并确认后替换恢复当前 learner**。界面明确标注绝不把曝光/记忆当掌握，并说明备份/删除清理的边界。
 
 验证（本轮实际执行，结果汇总还会写入 [实施检查点](v2-execution-status.md)）：
 
 - `tests/memoryV2.test.mjs` **9/9**：默认关闭/不建库/所有方法 fail-closed；四类候选→确认→跨会话重开召回；去重回绝不膨胀、新来源合并、冲突确认/取代/版本历史、删除赢家不复活旧记忆；编辑/过期/硬删除级联/关闭类型/清空隔离；输入边界/原始转写字段拒绝/访问事件仅摘要；规则提取仅候选且 `notMastery`；Tutor 跨会话召回、候选写入、不存原话、显式关闭与故障降级；Tutor 请求限制；通过真实 Express handlers 的 HTTP 管理面。
 - `tests/memoryV2Ui.spec.ts` **3/3**：关闭默认隐藏且零请求；新增→确认→编辑→召回→关闭某类→删除→清空；冲突确认需显式替代并保留旧版本查看。
 - 本机真实 HTTP smoke（临时端口/临时 DB，已清理）：`/api/config v2Features.memory=true`；候选创建→确认→`POST /api/memory/recall` 中文查询命中；`POST /api/teaching/turn` 教学返回 200/demonstrate 并提取 1 条 episodic 候选（providerCalls=0）；新会话闲聊“我喜欢短时学习”召回已确认记忆并写入 `state.memoryIds`；跨站 Origin 403；清空后计数归零。
-- 明确未验证：真实家庭/儿童长期使用效果、真实教材、Mem0 对照、安全擦除与磁盘加密、备份恢复。
+- 新增 `tests/memoryV2BackupPrivacy.test.mjs` **5/5**：导出/导入默认关闭且不建库；对候选/确认/取代/版本/链接/类型关闭/访问事件做跨实例全状态往返并保留其他 learner；篡改/错误 learner/错误版本/未知/原始转写字段/坏引用/超限等 fail-closed 不改原数据；单条删除/learner 清空/导入替换后的原始数据库/WAL/SHM 标记扫描、checkpoint/VACUUM 状态；真实 Express handlers HTTP 导出→删除→恢复。`tests/memoryV2Ui.spec.ts` **4/4** 新增导出下载→清空→上传备份→确认恢复。
+- 明确未验证/不宣称：真实家庭/儿童长期使用效果、真实教材、备份加密、磁盘/SSD取证级安全擦除、加密落盘。
 
 ## 仍未做（不要把边界写成已完成）
 
-- **Mem0 OSS 对照已完成（2026-12-25，分支合并 `3825c24`）**：在独立分支/依赖环境/数据目录用 `mem0ai==2.2.1` 本地 Qdrant+SQLite 做合成工程对照，零 LLM 调用；发现按学习者删除仍保留历史旧文本、重复 add 增行等问题，**决定不采用为生产存储**。见 [ADR 0053](../adr/0053-mem0-oss-isolated-comparison.md) 与 [隔离对照说明](../../memory/experiments/mem0_oss/README.md)。生产仍只使用自研 SQLite MVP，不新增模型调用。
-- 备份/导出/恢复、隐私删除的 WAL 检查点/VACUUM/安全擦除、数据库版本迁移测试、加密与多用户权限属于 Phase 6/后续；当前 DELETE 清理逻辑行，不保证底层介质的不可恢复擦除，V1 本机备份不包含此数据库。
+- **Mem0 OSS 隔离对照已完成但不采用**：独立分支/依赖环境/数据目录用 `mem0ai==2.2.1` 本地 Qdrant+SQLite 做合成工程对照、零 LLM 调用；发现按学习者删除仍保留历史旧文本、重复 add 增行等问题。见 [ADR 0053](../adr/0053-mem0-oss-isolated-comparison.md) 与 [隔离对照说明](../../memory/experiments/mem0_oss/README.md)。生产仍只使用自研 SQLite MVP，未新增生产依赖/模型调用。
+- 按 learner 明文 JSON 备份/替换恢复与 SQLite 在线清理已实现并测试；**仍未做**：备份加密/口令保护、自动/异地备份、过期/保留策略、跨 schema/policy 版本迁移、恢复为其他 learner 或合并、取证级安全擦除、加密落盘与多用户强隔离。实时库/WAL 清理不能覆盖 SSD 残留、系统快照或已导出副本；`privacyCompaction` busy/failed 时不宣称清理完成。V1 本机备份仍不包含此数据库。
 - 没有真实用户长期跨会话召回率/无关注入率/Token 使用测量；`estimatedPromptTokens` 不是 Provider Usage。没有把 V2 升级为实时回复主路径，也没有给 V1 增加额外模型调用。
-- 规则召回是轻量词面/结构化重合，不是语义检索；中文多义、同义改写可能漏召回或仅召回相关但非最佳记忆。Mem0/embedding 对照和真实标注测试集是后续工作。
+- 规则召回是轻量词面/结构化重合，不是语义检索；中文多义、同义改写可能漏召回或仅召回相关但非最佳记忆。真实标注测试集与语义 embedding 评估是后续工作。

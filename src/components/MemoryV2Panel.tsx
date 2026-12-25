@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Brain, RefreshCw } from 'lucide-react';
 import type {
   LearnerMemory,
@@ -10,16 +10,20 @@ import {
 } from '../../shared/contracts/memory.ts';
 import type {
   MemoryListStatus,
+  MemoryV2ExportEnvelope,
   MemoryRecallResponse,
   MemoryV2Summary,
 } from '../../shared/memoryV2.ts';
+import { MEMORY_V2_MAX_BACKUP_BYTES } from '../../shared/memoryV2.ts';
 import {
   MemoryV2ApiError,
   clearLearnerMemory,
   deleteMemory,
   describeCandidateOutcome,
+  exportMemoryBackup,
   fetchMemoryItems,
   fetchMemorySummary,
+  importMemoryBackup,
   recallMemory,
   setMemoryDisabledTypes,
   submitMemoryCandidates,
@@ -245,11 +249,14 @@ export function MemoryV2Panel({ open }: { open: boolean }) {
     setBusy(true);
     clearTransient();
     try {
-      await deleteMemory(item.id);
+      const result = await deleteMemory(item.id);
       if (editId === item.id) setEditId(null);
       if (conflictForId === item.id) setConflictForId(null);
       setRecallResult(null);
-      setNotice('已永久删除这条记忆及其版本、来源链接和召回访问记录。');
+      const walNote = result.privacyCompaction?.walCheckpointBefore === 'truncated'
+        ? 'SQLite 已截断 WAL；清空学习者时还会执行整库 VACUUM。'
+        : 'SQLite WAL 清理未完成或数据库正忙；重启并停止其他读取后可重试删除。';
+      setNotice(`已永久删除这条记忆及其版本、来源链接和召回访问记录。${walNote}`);
       await refresh(false);
     } catch (error) {
       setActionError(messageOf(error, '无法删除这条记忆。'));
@@ -267,7 +274,10 @@ export function MemoryV2Panel({ open }: { open: boolean }) {
       setEditId(null);
       setConflictForId(null);
       setRecallResult(null);
-      setNotice(`已清空长期记忆：删除 ${result.deletedMemories} 条记忆、${result.deletedVersions} 个版本、${result.deletedAccessEvents} 条访问记录。`);
+      const storageNote = result.privacyCompaction?.vacuumed && result.privacyCompaction.walCheckpointAfter === 'truncated'
+        ? '已截断 SQLite WAL 并执行 VACUUM。'
+        : 'SQLite 空间清理未完全完成（可能正忙）；这不影响逻辑删除，停止其他读取后可重试清空。';
+      setNotice(`已清空长期记忆：删除 ${result.deletedMemories} 条记忆、${result.deletedVersions} 个版本、${result.deletedAccessEvents} 条访问记录。${storageNote}`);
       await refresh(false);
     } catch (error) {
       setActionError(messageOf(error, '无法清空长期记忆。'));
@@ -286,6 +296,63 @@ export function MemoryV2Panel({ open }: { open: boolean }) {
       setRecallResult(await recallMemory(query, { limit: 5 }));
     } catch (error) {
       setActionError(messageOf(error, '无法测试记忆召回。'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportBackup = async () => {
+    setBusy(true);
+    clearTransient();
+    try {
+      const backup = await exportMemoryBackup();
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const date = backup.exportedAt.slice(0, 10) || 'backup';
+      const safeLearnerId = backup.data.learnerId.replace(/[^A-Za-z0-9._-]/g, '_');
+      link.href = url;
+      link.download = `yaya-memory-${safeLearnerId}-${date}.json`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(`已导出 ${backup.counts.memories} 条记忆、${backup.counts.versions} 个版本、${backup.counts.links} 条来源链接和 ${backup.counts.accessEvents} 条访问记录。备份为明文 JSON，请妥善保管。`);
+    } catch (error) {
+      setActionError(messageOf(error, '无法导出长期记忆备份。'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreBackup = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setActionError('');
+    setNotice('');
+    if (file.size > MEMORY_V2_MAX_BACKUP_BYTES) {
+      setActionError('备份文件超过 1MB 上限，未读取也未恢复。');
+      return;
+    }
+    setBusy(true);
+    try {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(await file.text());
+      } catch {
+        setActionError('备份文件不是有效的 JSON，未恢复任何长期记忆。');
+        return;
+      }
+      if (!window.confirm('恢复备份将替换这位学习者的全部长期记忆（候选、已确认、已取代记录、版本、来源链接、类型开关与访问记录），不影响其他学习者、知识库、LearningEvidence/Mastery 或 V1 本机备份。确定继续吗？')) return;
+      const result = await importMemoryBackup(parsed as MemoryV2ExportEnvelope);
+      setEditId(null);
+      setConflictForId(null);
+      setRecallResult(null);
+      setNotice(`已从长期记忆备份恢复：替换为 ${result.counts.memories} 条记忆、${result.counts.versions} 个版本、${result.counts.links} 条来源链接和 ${result.counts.accessEvents} 条访问记录。`);
+      await refresh(false);
+    } catch (error) {
+      setActionError(messageOf(error, '无法从这份长期记忆备份恢复；现有数据未改变。'));
     } finally {
       setBusy(false);
     }
@@ -570,10 +637,37 @@ export function MemoryV2Panel({ open }: { open: boolean }) {
             )}
           </form>
 
+          <div className="memory-v2-backup">
+            <strong>导出与恢复长期记忆备份</strong>
+            <p>导出仅含这位学习者的长期记忆：四类记录（含候选、已确认、已取代）、历史版本、来源链接、类型开关与查询摘要访问记录；不含儿童原话、音视频或掌握数据。备份是明文 JSON，请妥善保管。恢复会先校验后整体替换当前学习者的长期记忆，其他学习者、知识库、Mastery 与 V1 本机备份不受影响。</p>
+            <div className="memory-v2-backup-actions">
+              <button
+                type="button"
+                className="preview-button"
+                onClick={() => { void exportBackup(); }}
+                disabled={busy || !summary}
+                data-testid="memory-v2-export"
+              >
+                导出长期记忆备份
+              </button>
+              <label className="memory-v2-import-label">
+                从备份恢复
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  aria-label="选择长期记忆备份文件"
+                  data-testid="memory-v2-import-file"
+                  onChange={(event) => { void restoreBackup(event); }}
+                  disabled={busy}
+                />
+              </label>
+            </div>
+          </div>
+
           <div className="memory-v2-danger">
             <div>
               <strong>清空这位学习者的长期记忆</strong>
-              <p>会永久删除所有候选、已确认/已取代记忆、版本、来源链接、类型开关与召回访问记录；不影响知识库、LearningEvidence/Mastery 或 V1 本机备份。</p>
+              <p>会永久删除所有候选、已确认/已取代记忆、版本、来源链接、类型开关与召回访问记录；不影响知识库、LearningEvidence/Mastery 或 V1 本机备份。删除使用 SQLite secure_delete 并截断 WAL，清空学习者时再做 VACUUM；仅作用于当前实时数据库/WAL，不能保证 SSD 残留、系统快照或已导出的备份被物理抹除。</p>
             </div>
             <button type="button" className="preview-button memory-v2-clear" onClick={() => { void clearAll(); }} disabled={busy || summary.total === 0} data-testid="memory-v2-clear">
               清空全部长期记忆
@@ -583,7 +677,7 @@ export function MemoryV2Panel({ open }: { open: boolean }) {
       )}
 
       <p className="memory-v2-note">
-        Phase 4 受控 MVP：默认关闭（YAYA_MEMORY_V2_ENABLED）；规则提取只产生待确认候选，确认后只做本地、有界、可追溯召回。四类记忆均不是成绩；Mastery 仍只由既有 LearningEvidence/ConceptGraph/FSRS 管理。
+        Phase 4 受控 MVP：默认关闭（YAYA_MEMORY_V2_ENABLED）；规则提取只产生待确认候选，确认后只做本地、有界、可追溯召回；备份导入同样受本机口令、同源与限流保护。四类记忆均不是成绩；Mastery 仍只由既有 LearningEvidence/ConceptGraph/FSRS 管理。
       </p>
     </section>
   );

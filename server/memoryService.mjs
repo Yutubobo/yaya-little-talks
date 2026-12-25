@@ -9,23 +9,34 @@ import { DatabaseSync } from 'node:sqlite';
 import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import { LEARNER_MEMORY_TYPES } from '../shared/contracts/memory.ts';
 import {
+  MEMORY_V2_BACKUP_FORMAT,
+  MEMORY_V2_BACKUP_FORMAT_VERSION,
   MEMORY_V2_DEFAULT_MAX_CHARS,
   MEMORY_V2_DEFAULT_RECALL_LIMIT,
+  MEMORY_V2_MAX_BACKUP_BYTES,
   MEMORY_V2_POLICY_VERSION,
   MEMORY_V2_SCHEMA_VERSION,
   formatMemoryError,
   scoreMemoryMatch,
+  validateMemoryCandidateSeed,
   validateMemoryCandidateSubmitRequest,
   validateMemoryGetInput,
   validateMemoryListInput,
   validateMemoryPatchRequest,
   validateMemoryRecallRequest,
   validateMemorySettingsRequest,
+  validateMemoryStructuredData,
   validateMemorySummaryInput,
 } from '../shared/memoryV2.ts';
 
 const DEFAULT_DB_PATH = 'memory/.data/memory.sqlite3';
 const MAX_EVIDENCE_IDS = 50;
+const MEMORY_ID_PATTERN = /^mem_[A-Za-z0-9-]{8,80}$/;
+const MAX_BACKUP_MEMORIES = 500;
+const MAX_BACKUP_VERSIONS = 5000;
+const MAX_BACKUP_LINKS = 5000;
+const MAX_BACKUP_ACCESS_EVENTS = 5000;
+const BACKUP_REF_TYPES = new Set(['session', 'evidence', 'turn', 'memory']);
 
 function errorBody(code, message, details) {
   return { error: { code, message, ...(details ? { details } : {}) } };
@@ -58,6 +69,324 @@ function parseJson(value, fallback) {
   } catch {
     return fallback;
   }
+}
+
+function canonicalJson(value) {
+  if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : 'null';
+  if (Array.isArray(value)) return `[${value.map((item) => canonicalJson(item)).join(',')}]`;
+  if (isRecord(value)) {
+    return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  }
+  return 'null';
+}
+
+function backupDigest(data) {
+  return createHash('sha256').update(canonicalJson(data), 'utf8').digest('hex');
+}
+
+function isIsoTimestamp(value) {
+  return typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+}
+
+function isoTimestamp(value) {
+  return new Date(value).toISOString();
+}
+
+function jsonByteLength(value) {
+  try {
+    const serialized = JSON.stringify(value);
+    return serialized === undefined ? Infinity : Buffer.byteLength(serialized, 'utf8');
+  } catch {
+    return Infinity;
+  }
+}
+
+function hasOnlyKeys(value, allowed) {
+  return Object.keys(value).every((key) => allowed.includes(key));
+}
+
+function validateBackupMemory(raw, index) {
+  const at = `memories[${index}]`;
+  if (!isRecord(raw)) return { ok: false, errors: [`${at}_not_object`] };
+  const allowed = [
+    'id', 'type', 'content', 'normalizedContent', 'structuredData', 'sourceSessionId',
+    'sourceEvidenceIds', 'sourceKind', 'topicKey', 'dedupeKey', 'confidence', 'importance',
+    'status', 'version', 'createdAt', 'updatedAt', 'lastAccessedAt', 'expiresAt',
+  ];
+  if (!hasOnlyKeys(raw, allowed)) return { ok: false, errors: [`${at}_field_not_allowed`] };
+  const errors = [];
+  if (typeof raw.id !== 'string' || !MEMORY_ID_PATTERN.test(raw.id)) errors.push(`${at}_id_invalid`);
+  if (!['candidate', 'confirmed', 'superseded'].includes(raw.status)) errors.push(`${at}_status_invalid`);
+  if (!Number.isInteger(raw.version) || raw.version < 1) errors.push(`${at}_version_invalid`);
+  if (!['parent', 'tutor_v2_rule'].includes(raw.sourceKind)) errors.push(`${at}_sourceKind_invalid`);
+  if (!Array.isArray(raw.sourceEvidenceIds)) errors.push(`${at}_sourceEvidenceIds_invalid`);
+  if (typeof raw.dedupeKey !== 'string' || !raw.dedupeKey) errors.push(`${at}_dedupeKey_invalid`);
+  if (!isIsoTimestamp(raw.createdAt)) errors.push(`${at}_createdAt_invalid`);
+  if (!isIsoTimestamp(raw.updatedAt)) errors.push(`${at}_updatedAt_invalid`);
+  if (raw.lastAccessedAt !== null && raw.lastAccessedAt !== undefined && !isIsoTimestamp(raw.lastAccessedAt)) {
+    errors.push(`${at}_lastAccessedAt_invalid`);
+  }
+  if (raw.sourceSessionId !== null && raw.sourceSessionId !== undefined && typeof raw.sourceSessionId !== 'string') {
+    errors.push(`${at}_sourceSessionId_invalid`);
+  }
+  if (raw.topicKey !== null && raw.topicKey !== undefined && typeof raw.topicKey !== 'string') {
+    errors.push(`${at}_topicKey_invalid`);
+  }
+  if (raw.expiresAt !== null && raw.expiresAt !== undefined && !isIsoTimestamp(raw.expiresAt)) {
+    errors.push(`${at}_expiresAt_invalid`);
+  }
+  if (raw.structuredData !== undefined && !isRecord(raw.structuredData)) errors.push(`${at}_structuredData_invalid`);
+  if (errors.length) return { ok: false, errors };
+  const seed = validateMemoryCandidateSeed({
+    type: raw.type,
+    content: raw.content,
+    confidence: raw.confidence,
+    importance: raw.importance,
+    structuredData: raw.structuredData,
+    sourceEvidenceIds: raw.sourceEvidenceIds,
+    ...(typeof raw.sourceSessionId === 'string' ? { sourceSessionId: raw.sourceSessionId } : {}),
+    ...(typeof raw.topicKey === 'string' ? { topicKey: raw.topicKey } : {}),
+    dedupeKey: raw.dedupeKey,
+    ...(typeof raw.expiresAt === 'string' ? { expiresAt: raw.expiresAt } : {}),
+  });
+  if (!seed.ok) return { ok: false, errors: seed.errors.map((error) => `${at}.${error}`) };
+  if (raw.normalizedContent !== seed.value.content) errors.push(`${at}_normalizedContent_invalid`);
+  if (errors.length) return { ok: false, errors: [...new Set(errors)] };
+  return {
+    ok: true,
+    value: {
+      id: raw.id,
+      type: seed.value.type,
+      content: seed.value.content,
+      normalizedContent: seed.value.content,
+      structuredData: seed.value.structuredData || {},
+      sourceSessionId: seed.value.sourceSessionId ?? null,
+      sourceEvidenceIds: seed.value.sourceEvidenceIds || [],
+      sourceKind: raw.sourceKind,
+      topicKey: seed.value.topicKey ?? null,
+      dedupeKey: seed.value.dedupeKey,
+      confidence: seed.value.confidence,
+      importance: seed.value.importance,
+      status: raw.status,
+      version: raw.version,
+      createdAt: isoTimestamp(raw.createdAt),
+      updatedAt: isoTimestamp(raw.updatedAt),
+      lastAccessedAt: raw.lastAccessedAt ? isoTimestamp(raw.lastAccessedAt) : null,
+      expiresAt: seed.value.expiresAt ?? null,
+    },
+  };
+}
+
+function validateBackupVersionSnapshot(raw, expectedVersion) {
+  if (!isRecord(raw)) return { ok: false, errors: ['snapshot_not_object'] };
+  const allowed = [
+    'version', 'content', 'type', 'status', 'confidence', 'importance', 'structuredData',
+    'sourceSessionId', 'sourceEvidenceIds', 'expiresAt', 'changeReason', 'createdAt',
+  ];
+  if (!hasOnlyKeys(raw, allowed)) return { ok: false, errors: ['snapshot_field_not_allowed'] };
+  const errors = [];
+  if (raw.version !== expectedVersion || !Number.isInteger(raw.version) || raw.version < 1) errors.push('version_invalid');
+  if (!['candidate', 'confirmed', 'superseded'].includes(raw.status)) errors.push('status_invalid');
+  if (!isIsoTimestamp(raw.createdAt)) errors.push('createdAt_invalid');
+  if (typeof raw.changeReason !== 'string' || !raw.changeReason.trim() || raw.changeReason.length > 120
+    || /[\u0000-\u001f\u007f]/.test(raw.changeReason)) errors.push('changeReason_invalid');
+  if (errors.length) return { ok: false, errors };
+  const seed = validateMemoryCandidateSeed({
+    type: raw.type,
+    content: raw.content,
+    confidence: raw.confidence,
+    importance: raw.importance,
+    ...(raw.structuredData !== undefined ? { structuredData: raw.structuredData } : {}),
+    ...(raw.sourceEvidenceIds !== undefined ? { sourceEvidenceIds: raw.sourceEvidenceIds } : {}),
+    ...(typeof raw.sourceSessionId === 'string' ? { sourceSessionId: raw.sourceSessionId } : {}),
+    ...(typeof raw.expiresAt === 'string' ? { expiresAt: raw.expiresAt } : {}),
+  });
+  if (!seed.ok) return { ok: false, errors: seed.errors };
+  const normalized = {
+    ...raw,
+    content: seed.value.content,
+    type: seed.value.type,
+    confidence: seed.value.confidence,
+    importance: seed.value.importance,
+    ...(seed.value.structuredData !== undefined ? { structuredData: seed.value.structuredData } : {}),
+    ...(seed.value.sourceEvidenceIds?.length ? { sourceEvidenceIds: seed.value.sourceEvidenceIds } : {}),
+    ...(seed.value.sourceSessionId ? { sourceSessionId: seed.value.sourceSessionId } : {}),
+    ...(seed.value.expiresAt ? { expiresAt: seed.value.expiresAt } : {}),
+    createdAt: isoTimestamp(raw.createdAt),
+  };
+  return { ok: true, value: normalized };
+}
+
+function validateBackupImportRequest(input) {
+  if (!isRecord(input)) return { ok: false, errors: ['request_not_object'] };
+  const learner = validateMemorySummaryInput({ learnerId: input.learnerId });
+  const errors = [];
+  if (!learner.ok) errors.push(...learner.errors);
+  if (input.mode !== 'replace') errors.push('mode_must_be_replace');
+  if (!hasOnlyKeys(input, ['learnerId', 'mode', 'backup'])) errors.push('request_field_not_allowed');
+  const backup = input.backup;
+  if (!isRecord(backup)) return { ok: false, errors: [...errors, 'backup_not_object'] };
+  if (jsonByteLength(backup) > MEMORY_V2_MAX_BACKUP_BYTES) {
+    return { ok: false, tooLarge: true, errors: [...errors, 'backup_too_large'] };
+  }
+  if (!hasOnlyKeys(backup, ['format', 'formatVersion', 'exportedAt', 'schemaVersion', 'policyVersion', 'data', 'integrity', 'counts'])) {
+    errors.push('backup_field_not_allowed');
+  }
+  if (backup.format !== MEMORY_V2_BACKUP_FORMAT) errors.push('format_invalid');
+  if (backup.formatVersion !== MEMORY_V2_BACKUP_FORMAT_VERSION) errors.push('formatVersion_unsupported');
+  if (backup.schemaVersion !== MEMORY_V2_SCHEMA_VERSION) errors.push('schemaVersion_unsupported');
+  if (backup.policyVersion !== MEMORY_V2_POLICY_VERSION) errors.push('policyVersion_unsupported');
+  if (!isIsoTimestamp(backup.exportedAt)) errors.push('exportedAt_invalid');
+  if (!isRecord(backup.integrity) || backup.integrity.algorithm !== 'sha256'
+    || typeof backup.integrity.digest !== 'string' || !/^[a-f0-9]{64}$/.test(backup.integrity.digest)
+    || !hasOnlyKeys(backup.integrity, ['algorithm', 'digest'])) {
+    errors.push('integrity_invalid');
+  }
+  const data = backup.data;
+  if (!isRecord(data)) return { ok: false, errors: [...errors, 'data_not_object'] };
+  if (!hasOnlyKeys(data, ['learnerId', 'settings', 'memories', 'versions', 'links', 'accessEvents'])) {
+    errors.push('data_field_not_allowed');
+  }
+  if (learner.ok && data.learnerId !== learner.value.learnerId) errors.push('learner_mismatch');
+  if (!Array.isArray(data.memories) || data.memories.length > MAX_BACKUP_MEMORIES) errors.push('memories_invalid');
+  if (!Array.isArray(data.versions) || data.versions.length > MAX_BACKUP_VERSIONS) errors.push('versions_invalid');
+  if (!Array.isArray(data.links) || data.links.length > MAX_BACKUP_LINKS) errors.push('links_invalid');
+  if (!Array.isArray(data.accessEvents) || data.accessEvents.length > MAX_BACKUP_ACCESS_EVENTS) errors.push('accessEvents_invalid');
+  if (!isRecord(data.settings) || !hasOnlyKeys(data.settings, ['disabledTypes', 'updatedAt'])
+    || !Array.isArray(data.settings.disabledTypes)
+    || data.settings.disabledTypes.length > LEARNER_MEMORY_TYPES.length
+    || data.settings.disabledTypes.some((type, index, items) => (
+      !LEARNER_MEMORY_TYPES.includes(type) || items.indexOf(type) !== index
+    ))
+    || (data.settings.updatedAt !== null && !isIsoTimestamp(data.settings.updatedAt))) {
+    errors.push('settings_invalid');
+  }
+  if (isRecord(backup.integrity) && backup.integrity.algorithm === 'sha256'
+    && typeof backup.integrity.digest === 'string' && backup.integrity.digest !== backupDigest(data)) {
+    errors.push('backup_checksum_mismatch');
+  }
+  const countFields = ['memories', 'versions', 'links', 'accessEvents'];
+  if (!isRecord(backup.counts) || !hasOnlyKeys(backup.counts, countFields)
+    || countFields.some((field) => backup.counts[field] !== (Array.isArray(data[field]) ? data[field].length : -1))) {
+    errors.push('counts_invalid');
+  }
+  if (!Array.isArray(data.memories) || !Array.isArray(data.versions) || !Array.isArray(data.links)
+    || !Array.isArray(data.accessEvents)) {
+    return { ok: false, errors: [...new Set(errors)] };
+  }
+
+  const memories = [];
+  const ids = new Set();
+  const activeDedupe = new Set();
+  for (const [index, raw] of data.memories.entries()) {
+    const checked = validateBackupMemory(raw, index);
+    if (!checked.ok) {
+      errors.push(...checked.errors);
+      continue;
+    }
+    if (ids.has(checked.value.id)) errors.push(`memories[${index}].id_duplicate`);
+    if (checked.value.status !== 'superseded') {
+      if (activeDedupe.has(checked.value.dedupeKey)) errors.push(`memories[${index}].dedupeKey_duplicate`);
+      activeDedupe.add(checked.value.dedupeKey);
+    }
+    ids.add(checked.value.id);
+    memories.push(checked.value);
+  }
+
+  const versions = [];
+  const versionKeys = new Set();
+  const versionByMemory = new Map();
+  for (const [index, raw] of data.versions.entries()) {
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ['memoryId', 'version', 'snapshot', 'changeReason', 'createdAt'])) {
+      errors.push(`versions[${index}]_invalid`);
+      continue;
+    }
+    if (typeof raw.memoryId !== 'string' || !ids.has(raw.memoryId)) errors.push(`versions[${index}].memoryId_invalid`);
+    if (!Number.isInteger(raw.version) || raw.version < 1) errors.push(`versions[${index}].version_invalid`);
+    if (!isIsoTimestamp(raw.createdAt)) errors.push(`versions[${index}].createdAt_invalid`);
+    if (typeof raw.changeReason !== 'string' || !raw.changeReason.trim() || raw.changeReason.length > 120
+      || /[\u0000-\u001f\u007f]/.test(raw.changeReason)) errors.push(`versions[${index}].changeReason_invalid`);
+    const snapshot = validateBackupVersionSnapshot(raw.snapshot, raw.version);
+    if (!snapshot.ok) errors.push(...snapshot.errors.map((error) => `versions[${index}].snapshot.${error}`));
+    if (errors.length) continue;
+    const key = `${raw.memoryId}:${raw.version}`;
+    if (versionKeys.has(key)) errors.push(`versions[${index}]_duplicate`);
+    versionKeys.add(key);
+    versionByMemory.set(raw.memoryId, Math.max(versionByMemory.get(raw.memoryId) || 0, raw.version));
+    versions.push({
+      memoryId: raw.memoryId,
+      version: raw.version,
+      snapshot: snapshot.value,
+      changeReason: raw.changeReason.trim(),
+      createdAt: isoTimestamp(raw.createdAt),
+    });
+  }
+  for (const memory of memories) {
+    if (versionByMemory.get(memory.id) !== memory.version) errors.push(`memory_version_history_missing:${memory.id}`);
+  }
+
+  const links = [];
+  const linkKeys = new Set();
+  for (const [index, raw] of data.links.entries()) {
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ['memoryId', 'refType', 'refId', 'createdAt'])) {
+      errors.push(`links[${index}]_invalid`);
+      continue;
+    }
+    if (typeof raw.memoryId !== 'string' || !ids.has(raw.memoryId)) errors.push(`links[${index}].memoryId_invalid`);
+    if (typeof raw.refType !== 'string' || !BACKUP_REF_TYPES.has(raw.refType)) errors.push(`links[${index}].refType_invalid`);
+    if (typeof raw.refId !== 'string' || !raw.refId || raw.refId.length > 300 || /[\u0000-\u001f\u007f]/.test(raw.refId)) errors.push(`links[${index}].refId_invalid`);
+    if (raw.refType === 'memory' && (typeof raw.refId !== 'string' || !ids.has(raw.refId))) errors.push(`links[${index}].refId_invalid`);
+    if (!isIsoTimestamp(raw.createdAt)) errors.push(`links[${index}].createdAt_invalid`);
+    if (errors.length) continue;
+    const key = `${raw.memoryId}\u0000${raw.refType}\u0000${raw.refId}`;
+    if (linkKeys.has(key)) errors.push(`links[${index}]_duplicate`);
+    linkKeys.add(key);
+    links.push({
+      memoryId: raw.memoryId,
+      refType: raw.refType,
+      refId: raw.refId,
+      createdAt: isoTimestamp(raw.createdAt),
+    });
+  }
+
+  const accessEvents = [];
+  for (const [index, raw] of data.accessEvents.entries()) {
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ['memoryId', 'sessionId', 'queryDigest', 'rank', 'at'])) {
+      errors.push(`accessEvents[${index}]_invalid`);
+      continue;
+    }
+    if (typeof raw.memoryId !== 'string' || !ids.has(raw.memoryId)) errors.push(`accessEvents[${index}].memoryId_invalid`);
+    if (raw.sessionId !== null && (typeof raw.sessionId !== 'string' || !raw.sessionId.trim()
+      || raw.sessionId.length > 120 || /[\u0000-\u001f\u007f]/.test(raw.sessionId))) errors.push(`accessEvents[${index}].sessionId_invalid`);
+    if (typeof raw.queryDigest !== 'string' || !/^[a-f0-9]{64}$/.test(raw.queryDigest)) errors.push(`accessEvents[${index}].queryDigest_invalid`);
+    if (!Number.isInteger(raw.rank) || raw.rank < 0 || raw.rank > 10000) errors.push(`accessEvents[${index}].rank_invalid`);
+    if (!isIsoTimestamp(raw.at)) errors.push(`accessEvents[${index}].at_invalid`);
+    if (errors.length) continue;
+    accessEvents.push({
+      memoryId: raw.memoryId,
+      sessionId: raw.sessionId,
+      queryDigest: raw.queryDigest,
+      rank: raw.rank,
+      at: isoTimestamp(raw.at),
+    });
+  }
+
+  if (errors.length) return { ok: false, errors: [...new Set(errors)] };
+  return {
+    ok: true,
+    value: {
+      learnerId: learner.value.learnerId,
+      settings: {
+        disabledTypes: [...data.settings.disabledTypes],
+        updatedAt: data.settings.updatedAt ? isoTimestamp(data.settings.updatedAt) : null,
+      },
+      memories,
+      versions,
+      links,
+      accessEvents,
+    },
+  };
 }
 
 function stringArray(value) {
@@ -136,6 +465,7 @@ function initSchema(db) {
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
     PRAGMA busy_timeout = 2000;
+    PRAGMA secure_delete = ON;
     CREATE TABLE IF NOT EXISTS memory_meta (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
@@ -276,6 +606,35 @@ export function createMemoryService(getEnv, options = {}) {
       }
       throw error;
     }
+  }
+
+  function checkpointWal(database) {
+    try {
+      const row = database.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      return Number(row?.busy) === 0 ? 'truncated' : 'busy';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  // Best-effort removal of deleted page images from the live database/WAL files.
+  // VACUUM runs only for whole-learner deletion to avoid rebuilding the DB per row.
+  // This is not a guarantee for filesystem snapshots, backups or SSD remanence.
+  function privacyCompaction(database, { vacuum }) {
+    const walCheckpointBefore = checkpointWal(database);
+    let vacuumed = false;
+    let walCheckpointAfter = 'not_run';
+    if (vacuum) {
+      try {
+        database.exec('VACUUM');
+        vacuumed = true;
+        walCheckpointAfter = checkpointWal(database);
+      } catch {
+        vacuumed = false;
+        walCheckpointAfter = 'not_run';
+      }
+    }
+    return { secureDelete: true, walCheckpointBefore, vacuumed, walCheckpointAfter };
   }
 
   function readSettings(database, learnerId) {
@@ -818,14 +1177,19 @@ export function createMemoryService(getEnv, options = {}) {
   function remove(input) {
     const checked = validateMemoryGetInput(input);
     if (!checked.ok) return response(400, errorBody('invalid_request', '删除记忆请求不正确。', checked.errors));
-    return guarded(() => transaction((database) => {
-      const row = memoryRow(database, checked.value.id);
-      if (!row || row.learner_id !== checked.value.learnerId) {
-        return response(404, errorBody('memory_not_found', '没有找到这条记忆。'));
-      }
-      database.prepare('DELETE FROM learner_memories WHERE id = ?').run(row.id);
-      return response(200, { learnerId: checked.value.learnerId, id: String(row.id), deleted: true });
-    }));
+    return guarded(() => {
+      const result = transaction((database) => {
+        const row = memoryRow(database, checked.value.id);
+        if (!row || row.learner_id !== checked.value.learnerId) {
+          return response(404, errorBody('memory_not_found', '没有找到这条记忆。'));
+        }
+        database.prepare('DELETE FROM learner_memories WHERE id = ?').run(row.id);
+        return response(200, { learnerId: checked.value.learnerId, id: String(row.id), deleted: true });
+      });
+      if (result.status !== 200) return result;
+      result.body.privacyCompaction = privacyCompaction(openDatabase(), { vacuum: false });
+      return result;
+    });
   }
 
   function clearLearner(input) {
@@ -834,34 +1198,241 @@ export function createMemoryService(getEnv, options = {}) {
       return response(400, errorBody('invalid_request', '清空记忆请求不正确。', ['learnerId_invalid']));
     }
     const learnerId = input.learnerId;
-    return guarded(() => transaction((database) => {
-      const count = (table) => Number(database.prepare(
-        `SELECT COUNT(*) AS count FROM ${table} WHERE learner_id = ?`,
-      ).get(learnerId)?.count) || 0;
-      const deletedMemories = Number(database.prepare(
-        'SELECT COUNT(*) AS count FROM learner_memories WHERE learner_id = ?',
-      ).get(learnerId)?.count) || 0;
-      const deletedVersions = Number(database.prepare(`
-        SELECT COUNT(*) AS count FROM memory_versions
-        WHERE memory_id IN (SELECT id FROM learner_memories WHERE learner_id = ?)
-      `).get(learnerId)?.count) || 0;
-      const deletedLinks = Number(database.prepare(`
-        SELECT COUNT(*) AS count FROM memory_links
-        WHERE memory_id IN (SELECT id FROM learner_memories WHERE learner_id = ?)
-      `).get(learnerId)?.count) || 0;
-      const deletedAccessEvents = count('memory_access_events');
-      database.prepare('DELETE FROM learner_memories WHERE learner_id = ?').run(learnerId);
-      const reset = database.prepare('DELETE FROM learner_memory_settings WHERE learner_id = ?').run(learnerId);
-      return response(200, {
-        learnerId,
-        cleared: true,
-        deletedMemories,
-        deletedVersions,
-        deletedLinks,
-        deletedAccessEvents,
-        resetSettings: Number(reset.changes) > 0,
+    return guarded(() => {
+      const result = transaction((database) => {
+        const count = (table) => Number(database.prepare(
+          `SELECT COUNT(*) AS count FROM ${table} WHERE learner_id = ?`,
+        ).get(learnerId)?.count) || 0;
+        const deletedMemories = Number(database.prepare(
+          'SELECT COUNT(*) AS count FROM learner_memories WHERE learner_id = ?',
+        ).get(learnerId)?.count) || 0;
+        const deletedVersions = Number(database.prepare(`
+          SELECT COUNT(*) AS count FROM memory_versions
+          WHERE memory_id IN (SELECT id FROM learner_memories WHERE learner_id = ?)
+        `).get(learnerId)?.count) || 0;
+        const deletedLinks = Number(database.prepare(`
+          SELECT COUNT(*) AS count FROM memory_links
+          WHERE memory_id IN (SELECT id FROM learner_memories WHERE learner_id = ?)
+        `).get(learnerId)?.count) || 0;
+        const deletedAccessEvents = count('memory_access_events');
+        database.prepare('DELETE FROM learner_memories WHERE learner_id = ?').run(learnerId);
+        const reset = database.prepare('DELETE FROM learner_memory_settings WHERE learner_id = ?').run(learnerId);
+        return response(200, {
+          learnerId,
+          cleared: true,
+          deletedMemories,
+          deletedVersions,
+          deletedLinks,
+          deletedAccessEvents,
+          resetSettings: Number(reset.changes) > 0,
+        });
       });
-    }));
+      if (result.status !== 200) return result;
+      result.body.privacyCompaction = privacyCompaction(openDatabase(), { vacuum: true });
+      return result;
+    });
+  }
+
+  function exportBackup(input) {
+    const checked = validateMemorySummaryInput(input);
+    if (!checked.ok) return response(400, errorBody('invalid_request', '导出长期记忆请求不正确。', checked.errors));
+    return guarded(() => {
+      const database = openDatabase();
+      const learnerId = checked.value.learnerId;
+      const settings = readSettings(database, learnerId);
+      const rows = database.prepare(`
+        SELECT * FROM learner_memories WHERE learner_id = ? ORDER BY created_at, id
+      `).all(learnerId);
+      const memories = rows.map((row) => ({
+        id: String(row.id),
+        type: String(row.type),
+        content: String(row.content),
+        normalizedContent: String(row.normalized_content),
+        structuredData: parseJson(row.structured_data_json, {}),
+        sourceSessionId: row.source_session_id ? String(row.source_session_id) : null,
+        sourceEvidenceIds: stringArray(row.source_evidence_ids_json),
+        sourceKind: String(row.source_kind || 'parent'),
+        topicKey: row.topic_key ? String(row.topic_key) : null,
+        dedupeKey: String(row.dedupe_key),
+        confidence: Number(row.confidence),
+        importance: Number(row.importance),
+        status: String(row.status),
+        version: Number(row.version),
+        createdAt: String(row.created_at),
+        updatedAt: String(row.updated_at),
+        lastAccessedAt: row.last_accessed_at ? String(row.last_accessed_at) : null,
+        expiresAt: row.expires_at ? String(row.expires_at) : null,
+      }));
+      const versions = database.prepare(`
+        SELECT v.memory_id, v.version, v.snapshot_json, v.change_reason, v.created_at
+        FROM memory_versions v JOIN learner_memories m ON m.id = v.memory_id
+        WHERE m.learner_id = ? ORDER BY v.memory_id, v.version
+      `).all(learnerId).map((row) => {
+        const snapshot = parseJson(row.snapshot_json, null);
+        if (!isRecord(snapshot)) throw new Error('memory_export_snapshot_corrupt');
+        return {
+          memoryId: String(row.memory_id),
+          version: Number(row.version),
+          snapshot,
+          changeReason: String(row.change_reason),
+          createdAt: String(row.created_at),
+        };
+      });
+      const links = database.prepare(`
+        SELECT l.memory_id, l.ref_type, l.ref_id, l.created_at
+        FROM memory_links l JOIN learner_memories m ON m.id = l.memory_id
+        WHERE m.learner_id = ? ORDER BY l.memory_id, l.ref_type, l.ref_id
+      `).all(learnerId).map((row) => ({
+        memoryId: String(row.memory_id),
+        refType: String(row.ref_type),
+        refId: String(row.ref_id),
+        createdAt: String(row.created_at),
+      }));
+      const accessEvents = database.prepare(`
+        SELECT memory_id, session_id, query_digest, rank, at
+        FROM memory_access_events WHERE learner_id = ? ORDER BY id
+      `).all(learnerId).map((row) => ({
+        memoryId: String(row.memory_id),
+        sessionId: row.session_id ? String(row.session_id) : null,
+        queryDigest: String(row.query_digest),
+        rank: Number(row.rank),
+        at: String(row.at),
+      }));
+      const data = {
+        learnerId,
+        settings: {
+          disabledTypes: settings.disabledTypes,
+          updatedAt: settings.updatedAt,
+        },
+        memories,
+        versions,
+        links,
+        accessEvents,
+      };
+      const body = {
+        format: MEMORY_V2_BACKUP_FORMAT,
+        formatVersion: MEMORY_V2_BACKUP_FORMAT_VERSION,
+        exportedAt: nowDate().toISOString(),
+        schemaVersion: MEMORY_V2_SCHEMA_VERSION,
+        policyVersion: MEMORY_V2_POLICY_VERSION,
+        data,
+        integrity: {
+          algorithm: 'sha256',
+          digest: backupDigest(data),
+        },
+        counts: {
+          memories: memories.length,
+          versions: versions.length,
+          links: links.length,
+          accessEvents: accessEvents.length,
+        },
+      };
+      if (jsonByteLength(body) > MEMORY_V2_MAX_BACKUP_BYTES) {
+        return response(413, errorBody(
+          'backup_too_large',
+          '这位学习者的长期记忆备份超过单次导出上限；未生成文件。',
+          [`maxBytes:${MEMORY_V2_MAX_BACKUP_BYTES}`],
+        ));
+      }
+      return response(200, body);
+    });
+  }
+
+  function importBackup(input) {
+    const checked = validateBackupImportRequest(input);
+    if (!checked.ok) {
+      return response(
+        checked.tooLarge ? 413 : 400,
+        errorBody(
+          checked.tooLarge ? 'backup_too_large' : 'backup_invalid',
+          checked.tooLarge ? '长期记忆备份文件过大，未导入。' : '长期记忆备份内容不正确，未导入。',
+          checked.errors.slice(0, 20),
+        ),
+      );
+    }
+    const data = checked.value;
+    return guarded(() => {
+      const result = transaction((database) => {
+      const timestamp = nowDate().toISOString();
+      database.prepare('DELETE FROM learner_memories WHERE learner_id = ?').run(data.learnerId);
+      database.prepare('DELETE FROM learner_memory_settings WHERE learner_id = ?').run(data.learnerId);
+      if (data.settings.updatedAt !== null) {
+        writeSettings(database, data.learnerId, data.settings.disabledTypes, data.settings.updatedAt);
+      }
+      const insertMemory = database.prepare(`
+        INSERT INTO learner_memories(
+          id, learner_id, type, content, normalized_content, structured_data_json,
+          source_session_id, source_evidence_ids_json, source_kind, topic_key, dedupe_key,
+          confidence, importance, status, version, created_at, updated_at, last_accessed_at, expires_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const memory of data.memories) {
+        insertMemory.run(
+          memory.id,
+          data.learnerId,
+          memory.type,
+          memory.content,
+          memory.normalizedContent,
+          JSON.stringify(memory.structuredData || {}),
+          memory.sourceSessionId,
+          JSON.stringify(memory.sourceEvidenceIds || []),
+          memory.sourceKind,
+          memory.topicKey,
+          memory.dedupeKey,
+          memory.confidence,
+          memory.importance,
+          memory.status,
+          memory.version,
+          memory.createdAt,
+          memory.updatedAt,
+          memory.lastAccessedAt,
+          memory.expiresAt,
+        );
+      }
+      const insertVersion = database.prepare(`
+        INSERT INTO memory_versions(memory_id, version, snapshot_json, change_reason, created_at)
+        VALUES (?, ?, ?, ?, ?)
+      `);
+      for (const version of data.versions) {
+        insertVersion.run(
+          version.memoryId,
+          version.version,
+          JSON.stringify(version.snapshot),
+          version.changeReason,
+          version.createdAt,
+        );
+      }
+      const insertLink = database.prepare(`
+        INSERT INTO memory_links(memory_id, ref_type, ref_id, created_at) VALUES (?, ?, ?, ?)
+      `);
+      for (const link of data.links) {
+        insertLink.run(link.memoryId, link.refType, link.refId, link.createdAt);
+      }
+      const insertEvent = database.prepare(`
+        INSERT INTO memory_access_events(learner_id, memory_id, session_id, query_digest, rank, at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      for (const event of data.accessEvents) {
+        insertEvent.run(data.learnerId, event.memoryId, event.sessionId, event.queryDigest, event.rank, event.at);
+      }
+      return response(200, {
+        learnerId: data.learnerId,
+        imported: true,
+        mode: 'replace',
+        importedAt: timestamp,
+        counts: {
+          memories: data.memories.length,
+          versions: data.versions.length,
+          links: data.links.length,
+          accessEvents: data.accessEvents.length,
+          settingsRestored: data.settings.updatedAt !== null,
+        },
+      });
+      });
+      if (result.status !== 200) return result;
+      result.body.privacyCompaction = privacyCompaction(openDatabase(), { vacuum: true });
+      return result;
+    });
   }
 
   function setSettings(input) {
@@ -894,6 +1465,8 @@ export function createMemoryService(getEnv, options = {}) {
     update,
     remove,
     clearLearner,
+    exportBackup,
+    importBackup,
     setSettings,
     close,
   };
@@ -939,6 +1512,12 @@ export function createMemoryHandlers(service) {
     },
     clearLearner(req, res) {
       sendResult(res, () => service.clearLearner({ learnerId: req.params.learnerId }));
+    },
+    exportBackup(req, res) {
+      sendResult(res, () => service.exportBackup({ learnerId: req.query?.learnerId }));
+    },
+    importBackup(req, res) {
+      sendResult(res, () => service.importBackup(req.body));
     },
     setSettings(req, res) {
       const body = isRecord(req.body) ? req.body : {};

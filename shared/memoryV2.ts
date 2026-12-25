@@ -25,6 +25,9 @@ export const MEMORY_V2_DEFAULT_MAX_CHARS = 600;
 export const MEMORY_V2_MIN_MAX_CHARS = 120;
 export const MEMORY_V2_MAX_MAX_CHARS = 1200;
 export const MEMORY_V2_MAX_BATCH = 10;
+export const MEMORY_V2_BACKUP_FORMAT = 'yaya-memory-export';
+export const MEMORY_V2_BACKUP_FORMAT_VERSION = 1;
+export const MEMORY_V2_MAX_BACKUP_BYTES = 1_000_000;
 
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const TEXT_CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
@@ -169,6 +172,7 @@ export interface MemoryV2DeleteResponse {
   learnerId: string;
   id: string;
   deleted: true;
+  privacyCompaction?: MemoryV2PrivacyCompaction;
 }
 
 export interface MemoryV2ClearResponse {
@@ -179,6 +183,110 @@ export interface MemoryV2ClearResponse {
   deletedLinks: number;
   deletedAccessEvents: number;
   resetSettings: boolean;
+  privacyCompaction?: MemoryV2PrivacyCompaction;
+}
+
+export interface MemoryV2PrivacyCompaction {
+  secureDelete: true;
+  walCheckpointBefore: 'truncated' | 'busy' | 'failed';
+  vacuumed: boolean;
+  walCheckpointAfter: 'truncated' | 'busy' | 'failed' | 'not_run';
+}
+
+export interface MemoryV2BackupMemory {
+  id: string;
+  type: LearnerMemoryType;
+  content: string;
+  normalizedContent: string;
+  structuredData: Record<string, unknown>;
+  sourceSessionId: string | null;
+  sourceEvidenceIds: string[];
+  sourceKind: 'parent' | 'tutor_v2_rule';
+  topicKey: string | null;
+  dedupeKey: string;
+  confidence: number;
+  importance: number;
+  status: 'candidate' | 'confirmed' | 'superseded';
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  lastAccessedAt: string | null;
+  expiresAt: string | null;
+}
+
+export interface MemoryV2BackupVersion {
+  memoryId: string;
+  version: number;
+  snapshot: MemoryVersionSnapshot;
+  changeReason: string;
+  createdAt: string;
+}
+
+export interface MemoryV2BackupLink {
+  memoryId: string;
+  refType: 'session' | 'evidence' | 'turn' | 'memory';
+  refId: string;
+  createdAt: string;
+}
+
+export interface MemoryV2BackupAccessEvent {
+  memoryId: string;
+  sessionId: string | null;
+  queryDigest: string;
+  rank: number;
+  at: string;
+}
+
+export interface MemoryV2BackupData {
+  learnerId: string;
+  settings: {
+    disabledTypes: LearnerMemoryType[];
+    updatedAt: string | null;
+  };
+  memories: MemoryV2BackupMemory[];
+  versions: MemoryV2BackupVersion[];
+  links: MemoryV2BackupLink[];
+  accessEvents: MemoryV2BackupAccessEvent[];
+}
+
+export interface MemoryV2ExportEnvelope {
+  format: typeof MEMORY_V2_BACKUP_FORMAT;
+  formatVersion: typeof MEMORY_V2_BACKUP_FORMAT_VERSION;
+  exportedAt: string;
+  schemaVersion: string;
+  policyVersion: string;
+  data: MemoryV2BackupData;
+  integrity: {
+    algorithm: 'sha256';
+    digest: string;
+  };
+  counts: {
+    memories: number;
+    versions: number;
+    links: number;
+    accessEvents: number;
+  };
+}
+
+export interface MemoryV2ImportRequest {
+  learnerId: string;
+  mode: 'replace';
+  backup: MemoryV2ExportEnvelope;
+}
+
+export interface MemoryV2ImportResponse {
+  learnerId: string;
+  imported: true;
+  mode: 'replace';
+  importedAt: string;
+  counts: {
+    memories: number;
+    versions: number;
+    links: number;
+    accessEvents: number;
+    settingsRestored: boolean;
+  };
+  privacyCompaction?: MemoryV2PrivacyCompaction;
 }
 
 export interface TutorV2MemoryRecallInfo {
