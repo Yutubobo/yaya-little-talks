@@ -1,0 +1,128 @@
+import { test, expect, type Page } from './fixtures';
+import { emitRealtime, installRealtimeHarness, startRealtime } from './realtimeHarness';
+
+function mockTurn(body: Record<string, any>, index: number) {
+  const isVoice = body.input.type === 'voice_transcript';
+  return {
+    turnId: `mock-turn-${index}`,
+    action: isVoice ? 'demonstrate' : 'explain',
+    responseText: isVoice ? 'This is "cat". Can you say "cat"?' : 'A mocked V2 explanation.',
+    translation: isVoice ? '这是“cat”。你能跟着说一遍吗？' : '这是模拟的 V2 讲解。',
+    targetConceptIds: ['word:cat'],
+    difficulty: 'easy',
+    expectedEvidence: { evidenceType: 'repeat', expectedConceptId: 'word:cat' },
+    nextStep: 'ask',
+    sourceRefs: isVoice ? [] : [{
+      sourceId: 'obsidian:vault-demo:cat', sourceTitle: 'Approved Cat Note', sourceType: 'obsidian',
+      headingPath: ['Pets'], chunkId: 'chunk-cat', charStart: 0, charEnd: 16, excerpt: 'A cat can nap.',
+    }],
+    rationale: isVoice ? '语音转写命中 ConceptGraph 目标。' : '文字演练命中同一个 V2 会话。',
+    phaseTrace: ['observe', 'plan', 'teach'],
+    inputType: body.input.type,
+    intent: isVoice ? 'teach' : 'explain',
+    decision: {
+      strategyId: 'mock-strategy',
+      why: [isVoice ? '这是一个结构化 V2 决策。' : '文字演练与语音共享会话状态。'],
+      retrieval: { requested: !isVoice, attempted: !isVoice, used: !isVoice, reason: isVoice ? 'not_requested' : 'ok', resultCount: isVoice ? 0 : 1 },
+      graph: { matchedConceptIds: ['word:cat'], selectedConceptId: 'word:cat' },
+      token: { providerCalls: 0, estimatedPromptTokens: 30, sourceExcerptChars: isVoice ? 0 : 22, remainingBudget: 2370 },
+    },
+    ...(isVoice ? {
+      evidenceProposal: {
+        id: 'mock-turn-1:word:cat:exposure', conceptId: 'word:cat', kind: 'exposure', evidenceType: 'explanation',
+        outcome: 'exposed', countsAsCorrectEvidence: false, independent: false, supported: false, confidence: 0.9,
+        at: '2026-12-25T02:00:00.000Z', source: 'tutor_v2',
+      },
+    } : {
+      evidenceProposal: {
+        id: 'mock-turn-2:word:cat:attempt', conceptId: 'word:cat', kind: 'attempt', evidenceType: 'repeat',
+        outcome: 'correct', countsAsCorrectEvidence: true, independent: true, supported: false, confidence: 0.55,
+        at: '2026-12-25T02:00:01.000Z', source: 'tutor_v2',
+      },
+    }),
+    state: {
+      sessionId: body.sessionId, learnerId: body.learnerId, phase: 'teach', intent: isVoice ? 'teach' : 'answer',
+      currentConceptIds: ['word:cat'], recentEvidenceIds: [], retrievedChunkIds: [], memoryIds: [],
+      remainingTokenBudget: 2370, schemaVersion: 2, turnCount: index + 1, targetConceptId: 'word:cat',
+      pending: null, lastAction: isVoice ? 'demonstrate' : 'explain', lastIntent: isVoice ? 'teach' : 'explain',
+      lastRationale: 'mock rationale', lastDifficulty: 'easy', updatedAt: '2026-12-25T02:00:01.000Z',
+    },
+    shadow: true,
+  };
+}
+
+async function enableTutorV2Config(page: Page) {
+  await page.route('**/api/config', (route) => route.fulfill({
+    contentType: 'application/json',
+    body: JSON.stringify({
+      configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime',
+      visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash',
+      v2Features: { knowledge: false, tutor: true, memory: false, obsidian: false },
+    }),
+  }));
+}
+
+test('Tutor V2 panel is hidden by default when the tutor flag is off', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await expect(page.getByTestId('tutor-v2-panel')).toHaveCount(0);
+});
+
+test('Tutor V2 panel sends text with a bounded context and reports errors', async ({ page }) => {
+  await enableTutorV2Config(page);
+  let calls = 0;
+  await page.route('**/api/teaching/turn', async (route) => {
+    calls += 1;
+    await route.fulfill({ status: 503, json: { error: { code: 'tutor_unavailable', message: '本地教学回合暂不可用。' } } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await expect(panel).toContainText('影子模式');
+  await expect(panel.getByTestId('tutor-v2-session')).toContainText('tutor-v2-');
+  await panel.getByTestId('tutor-v2-input').fill('教我 apple');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  await expect(panel.getByRole('alert')).toContainText('本地教学回合暂不可用。');
+  expect(calls).toBe(1);
+  await expect(panel.getByTestId('tutor-v2-input')).toHaveValue('');
+});
+
+test('voice transcript shadow and text exercise share the same V2 session from the settings panel', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await enableTutorV2Config(page);
+  const bodies: Array<Record<string, any>> = [];
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    bodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn(body, bodies.length - 1) });
+  });
+
+  await startRealtime(page);
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => bodies.length).toBe(1);
+  expect(bodies[0].input).toEqual({ type: 'voice_transcript', text: 'cat' });
+  expect(bodies[0].context.concepts.some((concept: { conceptId: string }) => concept.conceptId === 'word:cat')).toBe(true);
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('This is "cat".');
+  const sessionId = (await panel.getByTestId('tutor-v2-session').textContent())?.trim();
+  expect(sessionId).toBeTruthy();
+  expect(bodies[0].sessionId).toBe(sessionId);
+  expect(bodies[0].input.type).toBe('voice_transcript');
+
+  await panel.getByTestId('tutor-v2-input').fill('cat');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1].sessionId).toBe(sessionId);
+  expect(bodies[1].input).toEqual({ type: 'text', text: 'cat' });
+  expect(bodies[1].context.knowledgeStates).toEqual(expect.any(Array));
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('A mocked V2 explanation.');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('Approved Cat Note');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('独立正确证据');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('文字');
+
+  await panel.getByRole('button', { name: '新会话' }).click();
+  await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(sessionId || '');
+  await expect(panel.getByTestId('tutor-v2-result')).toHaveCount(0);
+});

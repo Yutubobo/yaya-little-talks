@@ -18,5 +18,5 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src", "shared/contracts", "vite.config.ts"]
+  "include": ["src", "shared/contracts", "shared/tutorV2.ts", "vite.config.ts"]
 }

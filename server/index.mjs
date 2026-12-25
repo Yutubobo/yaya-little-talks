@@ -57,6 +57,13 @@ const obsidianEnabled = isV2FeatureEnabled('obsidian', process.env);
 const obsidianService = obsidianEnabled
   ? (await import('./obsidianProxy.mjs')).createObsidianService((name) => process.env[name])
   : null;
+const tutorEnabled = isV2FeatureEnabled('tutor', process.env);
+const tutorService = tutorEnabled
+  ? (await import('./tutorV2Service.mjs')).createTutorV2Service(
+    (name) => process.env[name],
+    { knowledgeService },
+  )
+  : null;
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);
 const production = process.argv.includes('--production') || process.env.NODE_ENV === 'production';
 const useHttps = process.argv.includes('--https') || Boolean(process.env.HTTPS_KEY_FILE && process.env.HTTPS_CERT_FILE);
@@ -100,6 +107,7 @@ const guideLimiter = aiLimiter(30);
 const knowledgeLimiter = aiLimiter(30);
 const obsidianStatusLimiter = aiLimiter(120);
 const obsidianIndexLimiter = aiLimiter(6);
+const teachingV2Limiter = aiLimiter(30);
 const planLimiter = aiLimiter(6);
 const talkLimiter = aiLimiter(60);
 const teachingChoiceLimiter = aiLimiter(12);
@@ -143,6 +151,7 @@ if (obsidianEnabled) {
   app.use('/api/knowledge/sources/obsidian/status', obsidianStatusLimiter);
   app.use('/api/knowledge/sources/obsidian/index', obsidianIndexLimiter);
 }
+if (tutorEnabled) app.use('/api/teaching/turn', teachingV2Limiter);
 app.use('/api/course-catalog', guideLimiter);
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin/voice', adminVoiceLimiter);
@@ -183,6 +192,7 @@ app.use('/api/teaching/choose', express.json({ limit: '64kb' }));
 app.use('/api/guides', express.json({ limit: '16kb' }));
 if (knowledgeEnabled) app.use('/api/knowledge/search', express.json({ limit: '32kb' }));
 if (obsidianEnabled) app.use('/api/knowledge/sources/obsidian/index', express.json({ limit: '4kb' }));
+if (tutorEnabled) app.use('/api/teaching/turn', express.json({ limit: '64kb' }));
 app.use('/api/identify', express.json({ limit: '3mb' }));
 app.use('/api', express.json({ limit: '3mb' }));
 app.use('/api/admin', async (req, res, next) => {
@@ -237,6 +247,10 @@ if (obsidianEnabled) {
   const { createObsidianIndexHandler, createObsidianStatusHandler } = await import('./obsidianProxy.mjs');
   app.get('/api/knowledge/sources/obsidian/status', createObsidianStatusHandler(obsidianService));
   app.post('/api/knowledge/sources/obsidian/index', createObsidianIndexHandler(obsidianService));
+}
+if (tutorEnabled) {
+  const { createTutorV2Handler } = await import('./tutorV2Service.mjs');
+  app.post('/api/teaching/turn', createTutorV2Handler(tutorService));
 }
 
 function requireConfiguration(res) {

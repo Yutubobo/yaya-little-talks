@@ -21,6 +21,7 @@ import { runKnowledgeAgents } from '../lib/knowledgeAgents';
 import type { LearningReport } from '../lib/learningReport';
 import { TextbookImportPanel } from './TextbookImportPanel';
 import { ObsidianVaultPanel } from './ObsidianVaultPanel';
+import { TutorV2Panel, type TutorV2PanelProps } from './TutorV2Panel';
 import { AGENT_ROLES, getAgentTaskLog } from '../lib/agentRuntime';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
@@ -115,9 +116,10 @@ interface SettingsSheetProps {
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
   onPreview: () => void;
+  tutorV2?: TutorV2PanelProps | null;
 }
 
-export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, learningReport, goals, selectedGoalId, applicableGoalIds, actionableGoalIds, onSelectGoal, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onVoiceOnlyMode, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview }: SettingsSheetProps) {
+export function SettingsSheet({ open, settings, config, secure, speaking, learningCardCount, hasLearningData, learningReport, goals, selectedGoalId, applicableGoalIds, actionableGoalIds, onSelectGoal, notice, storageWarning, onDismissStorageWarning, parentConsent, onParentConsent, onClearLearning, onClearAllData, onClose, onVoice, onSpeed, onSessionMinutes, onBirthDate, onWeeklyThemes, onParticipationSignal, bookOptions, onOpenBook, books, coursePackage, coursePackages, classroom, evidence, knowledgeStates, conceptGraph, onSpeakText, onStopSpeech, knowledgePreviewDisabled, lessonPlanRuns, soundSafetyMonitoring, safetyEvents, onSoundSafety, onVoiceOnlyMode, onActivateCourse, onImportCourse, onImportTextbook, onExportCourseTemplate, curriculum, dailyPlan, sessions, ageMonths, onExportBackup, onImportBackup, onPreview, tutorV2 }: SettingsSheetProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
@@ -246,6 +248,8 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
             <p>只记录摘要与关联 ID（最多 80 条，仅本会话内存）；不记录儿童原文/转写/模型输出文本，不写入 localStorage，刷新后清空。</p>
           </details>
         </section>
+
+        {tutorV2 && <TutorV2Panel {...tutorV2} />}
 
         <section className="settings-section">
           <div className="setting-title-row"><div><h3>本周在读 / 在看</h3><p>最多 3 项；可选择内置绘本，也可以手写“动物”“洗澡”等主题词；想现在读一页，就从下面的绘本里选一页</p></div></div>

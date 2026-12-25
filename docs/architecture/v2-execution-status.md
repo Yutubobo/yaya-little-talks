@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-25（Phase 2 收尾完成后）
+> 更新：2026-12-25（Phase 3 规则核心/影子接入完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
-> 已落盘 main：`34571b4`（Phase 1）；Phase 2 后端随后续提交落盘，以 git log 为准。远端：`Yutubobo/yaya-little-talks`
+> 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）；Phase 3 随后续提交落盘，以 git log 为准。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成（含 Obsidian 状态/手动索引 HTTP 与家长设置 UI）；Phase 3–6 未开始。** 所有 V2 开关默认关闭；Knowledge API 尚无业务前端调用，无长期记忆。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4–6 未开始。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径，无长期记忆。
 
 ## 已完成
 
@@ -36,10 +36,23 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成（含 Obsid
 - 收尾测试：Node `obsidianProxy` **6/6**、Playwright `obsidianUi` **3/3**、`tsc --noEmit` 通过；Node→真实 Python CLI 烟测（1 篇自编笔记，CPU，本机缓存）成功生成 1 chunk 并读回状态；仅本机回环，不暴露公网。
 - 未做：watcher；真实用户 Vault 验收；主题/标签图谱检索；白名单/多 Vault 的 UI 编辑（由服务端环境变量配置）。
 
+### Phase 3 Tutor Orchestrator 2.0（规则核心 + 影子/受控接入）
+
+- `shared/tutorV2.ts`：规则优先的纯状态机与请求校验，意图路由（chat/teach/answer/review/practice/clarify），ConceptGraph 目标匹配、LearningEvidence 摘要驱动的复习/练习优先级、待回答 `pending` 与 `teacher → ask → evaluate → next` 闭环；输出冻结 `TutorTurn` 的兼容超集（含 `rationale/why/phaseTrace/retrieval/evidenceProposal`）。
+- `server/tutorV2Service.mjs` + `POST /api/teaching/turn`：`YAYA_TUTOR_V2_ENABLED` 独立开关、同源/可选口令、30/min、64KB；最多 200 个进程内存会话，仅存结构化 ID/枚举/理由摘要，不存原话/转写/音频。**不调用生成模型（providerCalls=0）**；仅 `teach` 尝试一次 KnowledgeService 检索（默认 topK=3，≤5），聊天/复习/练习/回答/澄清一律不检索。
+- `src/hooks/useTutorV2Shadow.ts` + `TutorV2Panel`：实时语音转写在 V1 处理之后**非阻塞**影子调用 V2；设置里的文字演练与语音共享同一 `sessionId`（同一 learner）；面板展示 action、phaseTrace、why、检索状态与证据提案。V1 `/api/talk`/Realtime 实际回复未替换。
+- `src/lib/tutorV2Client.ts`：`buildTutorV2Context` 从真实 ConceptGraph/KnowledgeState 构造有界快照（最多 48 个概念，优先活动/学情）；`applyTutorEvidenceProposal` 将 V2 的 exposure/attempt 映射到既有 `appendEvidence`（word/sentence/reading），不写 mastery。影子模式不自动落账；外部 `knowledge:*` 不伪造映射。
+- 曝光≠尝试≠正确≠掌握：讲解/示范只给 `exposure`；回答始终给 attempt 与 outcome；提示后的正确标 `supported`、非独立，置信度更低；连续两轮未正确则温和收束。Mastery 仍只由既有 LearningEvidence/FSRS 规则派生。
+- 详细边界/API/测试见 [Tutor Orchestrator 2.0](v2-tutor-orchestrator.md) 与 [ADR 0051](../adr/0051-v2-tutor-orchestrator-shadow.md)。
+- 未做/边界：V2 规则模板尚未成为生产自然语言回复主路径；会话不跨进程重启；外部知识 explain 没有稳定的待回答评估；无真实教材/用户验收、无多用户隔离、无长期记忆。
+
 ## 最新测试汇总
 
-- Python POC **52/52**（上阶段结果，本次收尾未改 Python；含 Obsidian、API 服务、Reranker、迁移）；
-- Node `obsidianProxy` **6/6**、`knowledgeProxy` 6/6、V2 契约 5/5、PDF 快照 2/2；Playwright `obsidianUi` **3/3**；`tsc --noEmit` 通过；V1 全量回归未重跑。
+- Python POC **52/52**（本次未改 Python；含 Obsidian、API 服务、Reranker、迁移）。
+- **全量 Node `npm test` 550/550 通过**（含新增 `tutorV2` 13、`tutorV2Evidence` 4、`obsidianProxy` 6；既有 knowledgeProxy/契约/教学/证据/归档/安全回归全部通过）。
+- Playwright 完整 **155/155 通过（5.9 分钟）**，含新增 `obsidianUi` **3/3**、`tutorV2Ui` **3/3** 及既有 V1 回归。
+- `tsc --noEmit` 通过；生产构建通过（Vite 1682 modules，index JS 783.65KB / gzip 248.44KB，略高于 V1 历史 766.47KB 基线；构建有 >500KB chunk 警告）。
+- 真实 HTTP smoke（本机开发服务）：`/api/config v2Features.tutor=true`；闲聊 `/api/teaching/turn` 200/chat/no retrieval/0 provider calls；教学 `word:cat` 200/teach/demonstrate/pending repeat。
 
 ## 环境事实
 
@@ -50,9 +63,8 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成（含 Obsid
 
 ## 下一步（按方案顺序）
 
-1. **Phase 3 Tutor Orchestrator 2.0**：结构化 action、知识检索、ConceptGraph/Evidence、曝光/掌握区分、闲聊不触发 RAG；先影子/受控开关。
-2. **Phase 4 长期记忆 MVP**：四类记忆、候选提取/去重/冲突、召回、来源追溯、查看/编辑/删除/清空、跨会话测试；先自研 SQLite 结构化服务，Mem0 仅隔离对照。
-3. **Phase 5–6**：策略/多模态/歌曲授权、性能与 Token 成本、监控、备份恢复、全量 CI、flag 发布。
+1. **Phase 4 长期记忆 MVP**：四类记忆、候选提取/去重/冲突、召回、来源追溯、查看/编辑/删除/清空、跨会话测试；先自研 SQLite 结构化服务，Mem0 仅隔离对照。消费 Phase 3 的 `evidenceProposal`/结构化会话时不要重复保存原话或复制 Mastery。
+2. **Phase 5–6**：策略/多模态/歌曲授权、性能与 Token 成本、监控、备份恢复、全量 CI、flag 发布；同时决定是否把 V2 从影子/模板升级为受控权威回复（需流式集成、持久化与真实教材验收）。
 
 ## 继续实施硬约束
 
@@ -64,4 +76,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成（含 Obsid
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交。下一步从 Phase 3 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件；不要重做已完成并验证的 RAG、Knowledge API、Obsidian 后端/UI 或 Phase 0 契约。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交。下一步从 Phase 4 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件；不要重做已完成并验证的 RAG、Knowledge API、Obsidian 后端/UI、Phase 0 契约或 Phase 3 规则核心。

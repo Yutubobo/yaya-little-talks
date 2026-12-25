@@ -1,0 +1,98 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ConceptGraph } from '../lib/conceptGraph';
+import type { KnowledgeState } from '../lib/learningEvidence';
+import type { TutorV2InputType, TutorV2TurnResponse } from '../../shared/tutorV2.ts';
+import {
+  TUTOR_V2_LOCAL_LEARNER_ID,
+  buildTutorV2Context,
+  requestTutorV2Turn,
+} from '../lib/tutorV2Client';
+
+export interface TutorV2ShadowOptions {
+  enabled: boolean;
+  conceptGraph: ConceptGraph;
+  knowledgeStates: readonly KnowledgeState[];
+  ageMonths: number;
+  activeConceptId?: string | null;
+}
+
+function newSessionId(): string {
+  const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `tutor-v2-${random}`;
+}
+
+export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
+  const [sessionId, setSessionId] = useState(newSessionId);
+  const sessionIdRef = useRef(sessionId);
+  const sessionSeqRef = useRef(0);
+  const busyRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const [lastTurn, setLastTurn] = useState<TutorV2TurnResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const startNewSession = useCallback(() => {
+    sessionSeqRef.current += 1;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    busyRef.current = false;
+    const next = newSessionId();
+    sessionIdRef.current = next;
+    setSessionId(next);
+    setLastTurn(null);
+    setBusy(false);
+    setError('');
+  }, []);
+
+  const sendTurn = useCallback(async (input: { type: TutorV2InputType; text: string }): Promise<TutorV2TurnResponse | null> => {
+    const current = optionsRef.current;
+    const text = input.text.trim();
+    if (!current.enabled || !text || busyRef.current) return null;
+    const session = sessionIdRef.current;
+    const sequence = sessionSeqRef.current;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    busyRef.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const context = buildTutorV2Context({
+        conceptGraph: current.conceptGraph,
+        knowledgeStates: current.knowledgeStates,
+        ageMonths: current.ageMonths,
+        activeConceptId: current.activeConceptId,
+      });
+      const turn = await requestTutorV2Turn({
+        sessionId: session,
+        learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
+        input: { type: input.type, text },
+        mode: 'interactive',
+        context,
+        signal: controller.signal,
+      });
+      if (sequence !== sessionSeqRef.current) return null;
+      setLastTurn(turn);
+      return turn;
+    } catch (requestError) {
+      if (sequence !== sessionSeqRef.current || controller.signal.aborted) return null;
+      setError(requestError instanceof Error ? requestError.message : 'V2 教学回合暂时不可用。');
+      return null;
+    } finally {
+      if (sequence === sessionSeqRef.current) {
+        busyRef.current = false;
+        setBusy(false);
+      }
+      if (abortRef.current === controller) abortRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => () => {
+    abortRef.current?.abort();
+  }, []);
+
+  return { sessionId, lastTurn, busy, error, sendTurn, startNewSession };
+}

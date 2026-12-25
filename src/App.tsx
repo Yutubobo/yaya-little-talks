@@ -12,6 +12,7 @@ import { WordCardPanel } from './components/WordCardPanel';
 import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
 import { useAudioSafetyAgent } from './hooks/useAudioSafetyAgent';
+import { useTutorV2Shadow } from './hooks/useTutorV2Shadow';
 import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
 import {
   calculateAgeMonths,
@@ -326,6 +327,13 @@ export default function App() {
   const activeCourseContextRef = useRef<CourseContext | null>(null);
   const lastPlayedSentenceRef = useRef<{ id: string; en: string; zh: string } | null>(null);
   const [lastPlayedSentence, setLastPlayedSentence] = useState<{ id: string; en: string; zh: string } | null>(null);
+  const tutorV2 = useTutorV2Shadow({
+    enabled: config?.v2Features?.tutor === true,
+    conceptGraph,
+    knowledgeStates,
+    ageMonths,
+    activeConceptId: lastPlayedSentence ? `sentence:${lastPlayedSentence.id}` : null,
+  });
   const realtimePlaybackBlockedRef = useRef(false);
   const [liveRepeatDecisionId, setLiveRepeatDecisionId] = useState<string | null>(null);
   const liveRepeatGuardRef = useRef<string | null>(null);
@@ -817,6 +825,10 @@ export default function App() {
         window.clearTimeout(pending.timer);
         participationRef.current = null;
         finishSentenceExposure(pending.sentence, new Date(pending.playedAt), true);
+      }
+      if (config?.v2Features?.tutor) {
+        // Phase 3 shadow only: observe the same voice transcript without blocking V1 /api/talk or speech.
+        void tutorV2.sendTurn({ type: 'voice_transcript', text });
       }
     },
     onChildNoResponse: () => {
@@ -1399,6 +1411,7 @@ export default function App() {
       const date = localDate();
     // 新会话从干净门控开始：上一次 play() 被拒的 blocked 状态不能带入新 live。
     realtimePlaybackBlockedRef.current = false;
+    if (config?.v2Features?.tutor) tutorV2.startNewSession();
     await realtime.start(settings, {
         date,
         recentSentences: recentDailyPlanSentences(date),
@@ -2594,6 +2607,14 @@ export default function App() {
         onExportBackup={exportBackup}
         onImportBackup={(file) => void importBackup(file)}
         onPreview={() => void speakText('Hello！我是芽芽。我们一起，慢慢说英语。')}
+        tutorV2={config?.v2Features?.tutor ? {
+          sessionId: tutorV2.sessionId,
+          turn: tutorV2.lastTurn,
+          busy: tutorV2.busy,
+          error: tutorV2.error,
+          onSendText: (text) => { void tutorV2.sendTurn({ type: 'text', text }); },
+          onNewSession: tutorV2.startNewSession,
+        } : null}
       />
 
       {toast && <div className="toast" role="status"><Info size={19} /><span>{toast}</span><button type="button" onClick={() => setToast(null)} aria-label="关闭提示"><X size={17} /></button></div>}

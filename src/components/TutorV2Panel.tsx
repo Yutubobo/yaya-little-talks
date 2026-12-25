@@ -1,0 +1,128 @@
+import { useState, type FormEvent } from 'react';
+import { FlaskConical, Send } from 'lucide-react';
+import type { TutorV2TurnResponse, TutorV2Intent } from '../../shared/tutorV2.ts';
+
+export interface TutorV2PanelProps {
+  sessionId: string;
+  turn: TutorV2TurnResponse | null;
+  busy: boolean;
+  error: string;
+  onSendText: (text: string) => void | Promise<void>;
+  onNewSession: () => void;
+}
+
+const INTENT_LABEL: Record<TutorV2Intent, string> = {
+  chat: '闲聊',
+  teach: '教学',
+  practice: '练习',
+  review: '复习',
+  clarify: '澄清',
+  answer: '回应评估',
+};
+
+const ACTION_LABEL: Record<string, string> = {
+  explain: '讲解',
+  ask: '提问',
+  demonstrate: '示范',
+  hint: '提示',
+  practice: '练习',
+  roleplay: '角色扮演',
+  story: '故事',
+  sing: '歌曲',
+  review: '复习',
+  encourage: '鼓励',
+  clarify: '澄清',
+};
+
+function evidenceLabel(turn: TutorV2TurnResponse): string {
+  const proposal = turn.evidenceProposal;
+  if (!proposal) return '无（本轮没有新的学习证据提案）';
+  if (proposal.kind === 'exposure') {
+    return `仅曝光 · ${proposal.evidenceType} · 不计作正确证据`;
+  }
+  return `尝试 · ${proposal.outcome} · 置信 ${proposal.confidence.toFixed(2)} · ${proposal.countsAsCorrectEvidence ? (proposal.independent ? '独立正确证据' : '提示后支持证据') : '不计正确证据'}`;
+}
+
+export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSession }: TutorV2PanelProps) {
+  const [text, setText] = useState('');
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const value = text.trim();
+    if (!value || busy) return;
+    setText('');
+    void onSendText(value);
+  };
+  return (
+    <section className="settings-section tutor-v2-section" aria-label="Tutor Orchestrator 2.0 教学演练" data-testid="tutor-v2-panel">
+      <div className="setting-title-row">
+        <div>
+          <h3>Tutor Orchestrator 2.0（影子模式）</h3>
+          <p>规则优先、无额外生成模型调用。实时语音转写与本面板文字共用同一个 V2 会话状态，用来观察结构化 action 与下步理由；<strong>不替换 V1 实时回复，也不自动修改 LearningEvidence/Mastery</strong>。</p>
+        </div>
+        <button type="button" className="preview-button tutor-v2-reset" onClick={onNewSession} disabled={busy}>新会话</button>
+      </div>
+
+      <div className="tutor-v2-session-row">
+        <span>当前 V2 会话</span>
+        <code data-testid="tutor-v2-session">{sessionId}</code>
+        {turn && <small>第 {turn.state.turnCount} 轮 · 最近输入 {turn.inputType === 'voice_transcript' ? '语音转写' : '文字'}</small>}
+      </div>
+
+      {error && <div className="obsidian-error" role="alert">{error}</div>}
+
+      {turn ? (
+        <div className="tutor-v2-result" data-testid="tutor-v2-result">
+          <div className="tutor-v2-result-head">
+            <strong>{ACTION_LABEL[turn.action] || turn.action} · {INTENT_LABEL[turn.intent] || turn.intent}</strong>
+            <span>阶段 {turn.state.phase} · {turn.difficulty} · {turn.decision.strategyId}</span>
+          </div>
+          <p className="tutor-v2-response">{turn.responseText}</p>
+          {turn.translation && <p className="tutor-v2-translation">{turn.translation}</p>}
+          <dl className="tutor-v2-facts">
+            <div><dt>目标概念</dt><dd>{turn.targetConceptIds.length ? turn.targetConceptIds.join('、') : '无（闲聊/澄清不绑定概念）'}</dd></div>
+            <div><dt>证据提案</dt><dd>{evidenceLabel(turn)}</dd></div>
+            <div><dt>检索</dt><dd>{!turn.decision.retrieval.requested ? '未请求（闲聊/规则不检索）' : `${turn.decision.retrieval.attempted ? `已尝试 ${turn.decision.retrieval.resultCount} 条` : '未发起'} · ${turn.decision.retrieval.reason}`}</dd></div>
+            <div><dt>链路 / 成本</dt><dd>{turn.phaseTrace.join(' → ')} · provider 调用 {turn.decision.token.providerCalls} · 估算剩余预算 {turn.decision.token.remainingBudget}</dd></div>
+          </dl>
+          <div className="tutor-v2-why">
+            <strong>为什么选择这一步</strong>
+            <ul>{turn.decision.why.map((line) => <li key={line}>{line}</li>)}</ul>
+          </div>
+          {turn.sourceRefs.length > 0 && (
+            <div className="tutor-v2-sources">
+              <strong>可回查来源</strong>
+              <ul>
+                {turn.sourceRefs.map((ref) => (
+                  <li key={ref.chunkId}><span>{ref.sourceTitle} · {ref.sourceType}</span><small>{ref.excerpt.slice(0, 140)}</small></li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <p className="tutor-v2-note">证据提案只用于观察；影子模式不会落账。导入现有 LearningEvidence 的适配会保留“独立 / 提示后 / 尝试 / 曝光”的区别，Mastery 仍由既有规则派生。</p>
+        </div>
+      ) : (
+        <p className="obsidian-muted">还没有 V2 回合。开始实时课堂后，孩子的语音转写会自动进入本会话；也可以先在下面用文字演练同一个会话。</p>
+      )}
+
+      <form className="tutor-v2-form" onSubmit={submit}>
+        <label htmlFor="tutor-v2-text">V2 文字演练（同一会话）</label>
+        <div>
+          <input
+            id="tutor-v2-text"
+            data-testid="tutor-v2-input"
+            type="text"
+            value={text}
+            maxLength={1000}
+            placeholder="例如：教我 apple / 你好 / 复习"
+            onChange={(event) => setText(event.target.value)}
+            disabled={busy}
+          />
+          <button type="submit" className="primary-small-button" data-testid="tutor-v2-submit" disabled={busy || !text.trim()}>
+            <Send size={14} />{busy ? '处理中…' : '发送演练'}
+          </button>
+        </div>
+      </form>
+      <p className="tutor-v2-note"><FlaskConical size={12} /> 这是 Phase 3 的受控影子入口；真实语音播放仍走既有 Realtime/V1 链路，V2 不发送或保存原始音频，也不保存每句转写。</p>
+    </section>
+  );
+}
