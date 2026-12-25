@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-25（Phase 3 规则核心/影子接入完成后）
+> 更新：2026-12-25（Phase 4 自研 SQLite 长期记忆 MVP 完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
-> 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）。远端：`Yutubobo/yaya-little-talks`
+> 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4–6 未开始。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径，无长期记忆。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板与 Tutor V2 影子接入已完成。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Mem0 OSS 隔离对照、长期记忆导出/备份恢复、多用户强权限与 Phase 5–6。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -46,13 +46,29 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - 详细边界/API/测试见 [Tutor Orchestrator 2.0](v2-tutor-orchestrator.md) 与 [ADR 0051](../adr/0051-v2-tutor-orchestrator-shadow.md)。
 - 未做/边界：V2 规则模板尚未成为生产自然语言回复主路径；会话不跨进程重启；外部知识 explain 没有稳定的待回答评估；无真实教材/用户验收、无多用户隔离、无长期记忆。
 
-## 最新测试汇总
+### Phase 4 长期记忆 MVP（自研 SQLite，commit `1380572`）
 
-- Python POC **52/52**（本次未改 Python；含 Obsidian、API 服务、Reranker、迁移）。
-- **全量 Node `npm test` 550/550 通过**（含新增 `tutorV2` 13、`tutorV2Evidence` 4、`obsidianProxy` 6；既有 knowledgeProxy/契约/教学/证据/归档/安全回归全部通过）。
-- Playwright 完整 **155/155 通过（5.9 分钟）**，含新增 `obsidianUi` **3/3**、`tutorV2Ui` **3/3** 及既有 V1 回归。
-- `tsc --noEmit` 通过；生产构建通过（Vite 1682 modules，index JS 783.65KB / gzip 248.44KB，略高于 V1 历史 766.47KB 基线；构建有 >500KB chunk 警告）。
-- 真实 HTTP smoke（本机开发服务）：`/api/config v2Features.tutor=true`；闲聊 `/api/teaching/turn` 200/chat/no retrieval/0 provider calls；教学 `word:cat` 200/teach/demonstrate/pending repeat。
+- **独立开关与存储边界**：`YAYA_MEMORY_V2_ENABLED` 默认关闭；关闭时不导入 Memory 服务、不注册路由/限流/解析器、不创建数据库，家长面板也不挂载/不发请求。启用后默认数据库 `memory/.data/memory.sqlite3`（已 gitignore，可用 `YAYA_MEMORY_DB_PATH` 指定）；Node `node:sqlite` schema v1，自研本地表 `learner_memories` / `memory_links` / `memory_versions` / `memory_access_events` / `learner_memory_settings` / `memory_meta`。知识库、LearningEvidence/Mastery 与长期记忆分开；不引入 Mem0 作为生产存储。
+- **四类结构化记忆**：`profile / episodic / semantic / procedural`；字段、置信度/重要性、过期时间、来源会话/证据 ID/轮次链接、版本与状态完整。`candidate` 即待确认记忆（不复制候选内容表）。来源仅保存不透明会话/证据/轮次 ID，不保存原话/转写/音视频；结构化数据有限深/限长并拒绝 transcript/utterance/audio/video 等字段；不写 mastery/masteryEstimate。
+- **规则候选（无新增模型）**：`shared/memoryV2.ts#extractTutorMemoryCandidates` 只消费 Phase 3 的结构化 `evidenceProposal`；曝光/尝试产生 episodic 候选（`notMastery: true`）；仅提示后正确重试另产生 procedural 候选，文本明确需家长确认与多轮验证。**不自动从单句推断 profile/semantic**；这两类由家长面板/受控 API 明确录入候选。所有自动候选仍需家长确认才可召回。
+- **去重/冲突/确认**：活跃 `dedupe_key` 去重；同一证据重复提交是 `duplicate`，不增版本/置信度；只有新增来源/证据才 `merged`，置信度用 `1-(1-a)(1-b)` 上限 0.99 并留版本。`topicKey` 同主题不同内容才冲突：未确认时旧确认记忆不被取代；解决必须 `status=confirmed + resolveConflict=true`，旧行标 `superseded` 并保留内容/来源/版本，新行建立 `memory` 取代链接。删除新赢家不自动复活旧 `superseded`。
+- **有界本地召回**：`POST /api/memory/recall` 只查已确认、未过期、未关闭类型，按本地词面/结构化重合评分（无 embedding/模型调用），不相关查询返回 `no_match`。默认最多 3 条、硬上限 5 条，默认 600 字符（可 120–1200），`estimatedPromptTokens` 只是 `/4` 估算；`providerCalls=0`。只写 `lastAccessedAt` 与 `query_digest` 访问事件，**不记录原始查询**。
+- **Memory API**：启用后提供 summary / 列表（类型、状态筛选）/ 详情（版本、链接、被谁取代）/ 候选提交 / 召回 / 编辑与确认 / 单条硬删除 / learner 清空 / 类型开关设置；沿用同源、可选 APP_PASSPHRASE、60/min 与 32KB/8KB/4KB 分级 body 限额；错误统一结构化，不泄露 DB 路径。
+- **生命周期/隐私**：候选可编辑内容/类型/置信度/重要性/结构化数据/过期时间；确认后仅在有效类型/未过期时召回。单条 DELETE 为硬删除并级联版本/链接/访问事件；清空 learner 硬删除该 learner 的记忆/设置，不影响其他 learner、知识库、Mastery 或 V1 本机备份。关闭某类：不写新候选，立即从召回排除，历史仍可管理；过期自动不召回。**DELETE 不等于磁盘安全擦除；WAL/加密/独立备份未做。**
+- **家长 UI**：`MemoryV2Panel`（仅 `v2Features.memory` 时挂载）四类计数、类型/状态筛选、四类关闭开关、新增候选、确认/冲突替代、编辑、删除、带二次确认的清空、来源/版本/结构化数据显示、只调用本地 API 的召回测试。Tutor V2 影子结果区也显示 `memoryV2` 本轮召回/候选跟踪。
+- **Tutor V2 受控/影子接入**：仅 Tutor 与 Memory 两开关同时开启且注入服务时，在规则核心之后做一次有界召回与规则候选提取，响应附加可选 `memoryV2`，命中 ID 进入本轮 `state.memoryIds`（≤5）。`context.memory.enabled=false` 可关本轮；`limit` 1–5。Memory 故障/关闭只记录 `upstream_error/memory_disabled`，教学回合仍 200。只写 `sourceKind='tutor_v2_rule'` 候选；V1 `/api/talk`、Realtime 实际回复、证据账本与 Mastery 规则不变；没有 memoryService 时响应形状与 Phase 3 相同。
+- **测试**：新增 `tests/memoryV2.test.mjs` **9/9**（默认关闭/四类/跨会话重开/去重合并/冲突版本/删除不复活/编辑过期/关闭类型/清空隔离/输入与隐私/Tutor 影子/实际 Express handler HTTP），`tests/memoryV2Ui.spec.ts` **3/3**（零请求隐藏、完整家长控制流、冲突替代与旧版本查看）。验证了四类、跨会话、不相关不召回、删除/清空/关闭后不可召回、来源追溯、不保存原话。
+- **真实 HTTP smoke（临时端口/DB，已清理；不提交数据）**：启 flag 后 `/api/config v2Features.memory=true`；候选创建→确认→中文“短时学习”召回命中；`/api/teaching/turn` 教学 200/demonstrate/提取 episodic 候选且 providerCalls=0；新 V2 会话闲聊“我喜欢短时学习”命中确认记忆并写入 `state.memoryIds`；跨站 Origin 403；清空成功。
+- **详细文档**：[长期记忆 MVP](v2-memory.md)、[ADR 0052](../adr/0052-v2-sqlite-learner-memory.md)。
+- **未做/边界（不得宣称完成）**：**Mem0 OSS 隔离对照实验未执行**；无真实家庭长期使用/标注测试集/语义 embedding 召回评估；无长期记忆导出/备份恢复、WAL 检查点/VACUUM 安全擦除、落盘加密、多用户 per-learner 强隔离、后台异步提取；规则召回是轻量词面/结构化匹配，可能漏掉同义改写；V2 仍非实时主回复，记忆仅在 V2 影子响应中出现，V1 未注入长期记忆、也未新增模型调用。
+
+## 最新测试汇总（Phase 4 本轮实际执行）
+
+- **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript 前端，不依赖 Python RAG 服务）。
+- **全量 Node `node --test tests/*.test.mjs` 559/559 通过**（新增 `memoryV2` **9/9**；含既有 knowledgeProxy/契约/教学/证据/归档/安全回归全部通过）。受限沙箱直接运行普通 runner 时 6 个既有 Express 子进程用例 `spawn EPERM`，放宽沙箱运行同一命令后 559/559；无代码失败。
+- **Playwright 完整 158/158 通过（5.9 分钟）**，含新增 `memoryV2Ui` **3/3**、`obsidianUi` **3/3**、`tutorV2Ui` **3/3** 及既有 V1 回归。首轮全量曾有一条既有 `v1StartupInteraction` 启动超时用例偶发时序失败；单独复跑通过、第二轮全量 158/158 通过，未改其断言/代码。
+- `tsc --noEmit` 通过；生产构建通过（Vite **1685 modules**；index JS **804.83KB / gzip 253.93KB**，CSS 99.85KB；较上轮 783.65KB/gzip 248.44KB 增长约 21.18KB/gzip 5.49KB，来自新增记忆客户端/家长面板；仍有 >500KB chunk 警告）。
+- 真实 HTTP smoke（本机临时端口/DB）：见 Phase 4 段；跨站 403，Memory API 中文召回/确认/清空和 Tutor V2 影子候选/召回均验证；**未改 V1 `/api/talk`/Realtime 回复主路径，未新增生成模型调用**。记忆召回在 V2 影子响应里最多注入 5 条/600 字符（估算约 150 tokens），属于有界上下文预算而非 Provider Usage。
 
 ## 环境事实
 
@@ -63,8 +79,9 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 下一步（按方案顺序）
 
-1. **Phase 4 长期记忆 MVP**：四类记忆、候选提取/去重/冲突、召回、来源追溯、查看/编辑/删除/清空、跨会话测试；先自研 SQLite 结构化服务，Mem0 仅隔离对照。消费 Phase 3 的 `evidenceProposal`/结构化会话时不要重复保存原话或复制 Mastery。
-2. **Phase 5–6**：策略/多模态/歌曲授权、性能与 Token 成本、监控、备份恢复、全量 CI、flag 发布；同时决定是否把 V2 从影子/模板升级为受控权威回复（需流式集成、持久化与真实教材验收）。
+1. **Phase 4 收尾/隔离对照**：在独立分支、独立数据目录、独立依赖环境做 Mem0 OSS POC 对照（禁止读写生产 `memory/.data` 或 LearningEvidence/Mastery，不引入生产存储，不新增每轮模型调用）；补长期记忆独立导出/备份恢复与隐私删除的 WAL/VACUUM 方案评估。真实 V1/V2 主链路仍保持 V1。
+2. **Phase 5**：教学策略/自适应难度/错误类型、多模态活动、合法歌曲库与授权记录、故事/角色扮演、跟读反馈/家长报告；先做默认关闭的可验证小切片，不能假定普通 TTS 可唱歌或使用未授权歌词/录音。
+3. **Phase 6**：性能/Token 成本实测（Provider Usage 而非估算）、GPU 调度/显存、备份恢复演练、隐私删除测试、全量 CI、flag 发布与回滚；是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
 
@@ -76,4 +93,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交。下一步从 Phase 4 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件；不要重做已完成并验证的 RAG、Knowledge API、Obsidian 后端/UI、Phase 0 契约或 Phase 3 规则核心。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `1380572`）。Phase 4 核心已完成并验证：不要重做 RAG、Knowledge API、Obsidian、Phase 0 契约、Phase 3 规则核心或自研 SQLite Memory MVP；下一步从 **Mem0 隔离对照/长期记忆备份隐私收尾** 或 **Phase 5** 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
