@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-25（Phase 4 自研 SQLite 长期记忆 MVP 完成后）
+> 更新：2026-12-25（Phase 4 Mem0 OSS 隔离对照完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板与 Tutor V2 影子接入已完成。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Mem0 OSS 隔离对照、长期记忆导出/备份恢复、多用户强权限与 Phase 5–6。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板与 Tutor V2 影子接入已完成，Mem0 OSS 隔离对照已执行。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：长期记忆导出/备份恢复与安全擦除、多用户强权限与 Phase 5–6。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -60,7 +60,15 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试**：新增 `tests/memoryV2.test.mjs` **9/9**（默认关闭/四类/跨会话重开/去重合并/冲突版本/删除不复活/编辑过期/关闭类型/清空隔离/输入与隐私/Tutor 影子/实际 Express handler HTTP），`tests/memoryV2Ui.spec.ts` **3/3**（零请求隐藏、完整家长控制流、冲突替代与旧版本查看）。验证了四类、跨会话、不相关不召回、删除/清空/关闭后不可召回、来源追溯、不保存原话。
 - **真实 HTTP smoke（临时端口/DB，已清理；不提交数据）**：启 flag 后 `/api/config v2Features.memory=true`；候选创建→确认→中文“短时学习”召回命中；`/api/teaching/turn` 教学 200/demonstrate/提取 episodic 候选且 providerCalls=0；新 V2 会话闲聊“我喜欢短时学习”命中确认记忆并写入 `state.memoryIds`；跨站 Origin 403；清空成功。
 - **详细文档**：[长期记忆 MVP](v2-memory.md)、[ADR 0052](../adr/0052-v2-sqlite-learner-memory.md)。
-- **未做/边界（不得宣称完成）**：**Mem0 OSS 隔离对照实验未执行**；无真实家庭长期使用/标注测试集/语义 embedding 召回评估；无长期记忆导出/备份恢复、WAL 检查点/VACUUM 安全擦除、落盘加密、多用户 per-learner 强隔离、后台异步提取；规则召回是轻量词面/结构化匹配，可能漏掉同义改写；V2 仍非实时主回复，记忆仅在 V2 影子响应中出现，V1 未注入长期记忆、也未新增模型调用。
+- **当时边界（Phase 4 MVP 提交时；Mem0 对照已在下一节收尾，其余仍有效）**：无真实家庭长期使用/标注测试集/语义 embedding 召回评估；无长期记忆导出/备份恢复、WAL 检查点/VACUUM 安全擦除、落盘加密、多用户 per-learner 强隔离、后台异步提取；规则召回是轻量词面/结构化匹配，可能漏掉同义改写；V2 仍非实时主回复，记忆仅在 V2 影子响应中出现，V1 未注入长期记忆、也未新增模型调用。
+
+### Phase 4 收尾 A：Mem0 OSS 隔离对照（分支 `feat/mem0-oss-isolated-poc`，合并提交 `3825c24`）
+
+- 在独立工作树/分支、独立 `.venv-mem0-poc`（Python 3.10.6）与独立忽略数据目录 `memory/experiments/mem0_oss/.data/` 中，实际运行 **`mem0ai==2.2.1`（Apache-2.0）** 的本地 Qdrant 向量库与 SQLite 历史库；依赖锁定、合成数据、运行脚本与结果均在 `memory/experiments/mem0_oss/`，**不被生产服务/前端/构建导入**，生产 `package.json`/Node 依赖不变。
+- 显式 `YAYA_MEM0_ISOLATED_POC=1` 才运行；脚本强制隔离路径并校验生产 `memory/.data` 存在性与全文件哈希前后一致（本次前后均不存在、0 文件）。Mem0 的 `MEM0_DIR`/HOME/临时目录全部重定向，`MEM0_TELEMETRY=false`；导入 guard LLM 一调用即失败，实测 **LLM calls=0**，无远程 embedding 调用。
+- 对照采用 `infer=False` + 注入的确定性词面哈希 embedding（仅 96 维代理），不是语义模型评测。固定 12 条合成记忆/12 条正例/4 条无关查询：正例 top-3 两边均 12/12；自研无关注入 0/4；Mem0 在代理向量默认阈值 0.1 下无关非空 3/4。**仅为工程烟测，不能外推真实检索质量或教学效果。**
+- 两边均跑通跨实例重开持久化、按学习者隔离、单条删除、按学习者删除/清空后不再召回。发现 Mem0 边界：单条/按学习者删除只清向量，SQLite `history.old_memory` 仍留删除文本（按学习者删除后 **14** 条 `is_deleted=1` 历史行含旧文本）；`reset()` 清历史但删全体学习者；同内容 `infer=False` 重复 add 多出 1 条向量；默认 import 会建 `~/.mem0` 且默认开 telemetry。候选确认/冲突版本/类型关闭/来源约束也非其内建应用生命周期。
+- **决定（[ADR 0053](../adr/0053-mem0-oss-isolated-comparison.md)）暂不采用 Mem0 OSS 作为生产长期记忆存储**，不引入生产依赖、路由、UI、备份或额外每轮模型调用；继续使用默认关闭的自研 SQLite Memory。详细证据、限制与复现见 [隔离对照说明](../../memory/experiments/mem0_oss/README.md) 与结果文件。
 
 ## 最新测试汇总（Phase 4 本轮实际执行）
 
@@ -79,7 +87,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 下一步（按方案顺序）
 
-1. **Phase 4 收尾/隔离对照**：在独立分支、独立数据目录、独立依赖环境做 Mem0 OSS POC 对照（禁止读写生产 `memory/.data` 或 LearningEvidence/Mastery，不引入生产存储，不新增每轮模型调用）；补长期记忆独立导出/备份恢复与隐私删除的 WAL/VACUUM 方案评估。真实 V1/V2 主链路仍保持 V1。
+1. **Phase 4 收尾/备份隐私**：Mem0 OSS 隔离对照已完成并决定不采用；下一步补长期记忆独立导出/备份恢复与隐私删除的 WAL checkpoint/VACUUM 方案评估与测试（不改变 V1/V2 主链路）。
 2. **Phase 5**：教学策略/自适应难度/错误类型、多模态活动、合法歌曲库与授权记录、故事/角色扮演、跟读反馈/家长报告；先做默认关闭的可验证小切片，不能假定普通 TTS 可唱歌或使用未授权歌词/录音。
 3. **Phase 6**：性能/Token 成本实测（Provider Usage 而非估算）、GPU 调度/显存、备份恢复演练、隐私删除测试、全量 CI、flag 发布与回滚；是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 

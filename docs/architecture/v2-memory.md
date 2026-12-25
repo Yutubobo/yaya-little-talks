@@ -94,7 +94,7 @@
 
 ## 仍未做（不要把边界写成已完成）
 
-- **Mem0 OSS 对照未执行**：当前只实现自研 SQLite 生产 MVP；没有安装/接入 Mem0，也没有隔离 benchmark 数据。后续如做，应在独立分支/独立数据目录/独立依赖环境里对照，不读写生产记忆库、不接触 LearningEvidence/Mastery，并有显式开关。
+- **Mem0 OSS 对照已完成（2026-12-25，分支合并 `3825c24`）**：在独立分支/依赖环境/数据目录用 `mem0ai==2.2.1` 本地 Qdrant+SQLite 做合成工程对照，零 LLM 调用；发现按学习者删除仍保留历史旧文本、重复 add 增行等问题，**决定不采用为生产存储**。见 [ADR 0053](../adr/0053-mem0-oss-isolated-comparison.md) 与 [隔离对照说明](../../memory/experiments/mem0_oss/README.md)。生产仍只使用自研 SQLite MVP，不新增模型调用。
 - 备份/导出/恢复、隐私删除的 WAL 检查点/VACUUM/安全擦除、数据库版本迁移测试、加密与多用户权限属于 Phase 6/后续；当前 DELETE 清理逻辑行，不保证底层介质的不可恢复擦除，V1 本机备份不包含此数据库。
 - 没有真实用户长期跨会话召回率/无关注入率/Token 使用测量；`estimatedPromptTokens` 不是 Provider Usage。没有把 V2 升级为实时回复主路径，也没有给 V1 增加额外模型调用。
 - 规则召回是轻量词面/结构化重合，不是语义检索；中文多义、同义改写可能漏召回或仅召回相关但非最佳记忆。Mem0/embedding 对照和真实标注测试集是后续工作。

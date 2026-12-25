@@ -10,7 +10,8 @@
 
 - Phase 0–3 已完成：V2 契约与默认关闭的独立开关、本地 Knowledge/RAG、Obsidian 增量索引与状态/手动索引 UI、Tutor Orchestrator 2.0 规则核心与影子/受控接入。V1 `/api/talk`、Realtime 实际回复、`guideProvider`、ConceptGraph、LearningEvidence/FSRS 与 V1 本机备份仍是原有边界。
 - Phase 4 长期记忆 MVP：`YAYA_MEMORY_V2_ENABLED` 独立且默认关闭。自研 SQLite Memory Service 管理 Profile/Episodic/Semantic/Procedural 四类结构化记忆，支持规则候选、去重/冲突/版本/来源追溯、家长确认后才参与的有界本地召回，以及家长设置中的查看/添加/编辑/删除/清空/关闭某类记忆。**不保存儿童原话、转写、音视频，不写入或替代 Mastery；不调用额外生成模型。** 详见 [`docs/architecture/v2-memory.md`](docs/architecture/v2-memory.md) 与 [ADR 0052](docs/adr/0052-v2-sqlite-learner-memory.md)。
-- 未完成/边界：长期记忆的 Mem0 OSS 隔离对照、导出与备份恢复、多设备/多用户权限、真实家庭长期教学验收；Phase 5–6 的教学策略/多模态活动、Token 与 GPU 运营监控、发布回滚尚未开始。所有 V2 能力默认关闭，V2 尚未成为实时回复主路径。
+- Mem0 OSS 隔离对照（2026-12-25）：在独立分支/数据目录/`mem0ai==2.2.1` Python 环境用合成数据与零 LLM 调用代理跑通本地 Qdrant+SQLite；发现按学习者删除仍会在 Mem0 历史表留旧文本、同内容重复 add 增行，**决定暂不采用为生产存储**，不新增生产依赖/路由/模型调用。见 [ADR 0053](docs/adr/0053-mem0-oss-isolated-comparison.md) 与 [隔离对照说明](memory/experiments/mem0_oss/README.md)。
+- 未完成/边界：长期记忆的导出与备份恢复/安全擦除、多设备/多用户权限、真实家庭长期教学验收；Phase 5–6 的教学策略/多模态活动、Token 与 GPU 运营监控、发布回滚尚未开始。所有 V2 能力默认关闭，V2 尚未成为实时回复主路径。
 
 ## V1.0 使用说明（先读）
 
