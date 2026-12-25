@@ -47,6 +47,12 @@ export function createTutorV2Service(getEnv, options = {}) {
     });
   }
 
+  function strategyExecutionEnabled() {
+    return isV2FeatureEnabled('strategyExecution', {
+      YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED: getEnv('YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED'),
+    });
+  }
+
   function attachMemory(checkedInput, result) {
     const allowed = checkedInput.context?.memory?.enabled !== false;
     const recallInfo = {
@@ -156,6 +162,7 @@ export function createTutorV2Service(getEnv, options = {}) {
           text: checkedInput.input.text,
         })
         : null;
+      const strategyOn = strategyEnabled();
       result = await runTutorV2Turn({
         request: checkedInput,
         previous,
@@ -163,7 +170,8 @@ export function createTutorV2Service(getEnv, options = {}) {
         knowledgeEnabled: knowledgeEnabled(),
         now: turnNow,
         signal,
-        strategyV2: strategyEnabled(),
+        strategyV2: strategyOn,
+        strategyExecution: strategyOn && strategyExecutionEnabled(),
         songSuggestion,
       });
     } catch {

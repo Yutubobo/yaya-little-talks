@@ -6,7 +6,7 @@
 
 - `shared/v2ReleasePreflight.mjs#evaluateV2ReleasePreflight`：纯函数评估本地证据：所有 `V2_FEATURE_FLAGS` 默认关闭且环境变量命名合法；`package.json` 含 `test/build/test:ui`；CI workflow 含 `npm ci/npm test/npm run build/npm run test:ui` 与 Node 24；有 lockfile；架构/ADR 文档存在；回滚手册明确相关开关、关闭+重启步骤及 V1 `/api/talk` 保留。返回逐项 checks、失败项与**限制声明**（不证明远端 CI、真实 Provider、GPU/真机验收）。
 - `scripts/v2ReleasePreflight.mjs`：读取仓库证据并运行同一纯函数，输出 JSON，非全通过退出 1；不联网、不部署、不写用户数据。命令：`node scripts/v2ReleasePreflight.mjs`。
-- [发布预检与回滚手册](../releases/v2-release-rollback.md)：列出所有默认关闭 flag、发布前本地检查、回滚触发条件、先关 flag 并重启→验证 `/api/config`/V1 主链路→必要时回退代码/演练恢复→记录事件的步骤；明确回滚不删除本机数据，禁用 V2 不撤销已导出的明文备份，策略/歌曲仍是只读元数据不等于执行/演唱上线。
+- [发布预检与回滚手册](../releases/v2-release-rollback.md)：列出所有默认关闭 flag、发布前本地检查、回滚触发条件、先关 flag 并重启→验证 `/api/config`/V1 主链路→必要时回退代码/演练恢复→记录事件的步骤；明确回滚不删除本机数据，禁用 V2 不撤销已导出的明文备份；策略执行层仅作用于 Tutor V2 演练回合，歌曲仍是只读元数据不等于 V1 实时策略或演唱上线。
 - `tests/v2ReleasePreflight.test.mjs` **3/3**：真实仓库证据通过且保留非声明；缺 CI 步骤/default-on flag/缺文档/缺回滚 fail-closed；临时最小仓库 collector 可离线读取且不写生产路径。
 
 ## 未做/边界

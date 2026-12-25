@@ -80,6 +80,13 @@ const STRATEGY_NEXT_LABEL: Record<string, string> = {
   independent_extension: '可待后续规则再评估拓展，不自动升难度',
 };
 
+const STRATEGY_EXECUTION_CHANGE_LABEL: Record<string, string> = {
+  difficulty: '调整难度',
+  action: '调整动作',
+  template: '调整提示文本',
+  supported_retry: '安排支持性重试',
+};
+
 export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSession }: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
@@ -123,7 +130,7 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSe
           </dl>
           {turn.strategyV2 && (
             <div className="tutor-v2-strategy" data-testid="tutor-v2-strategy">
-              <strong>Phase 5 教学策略建议（只读影子）</strong>
+              <strong>{turn.strategyExecution ? 'Phase 5 教学策略执行（仅本 V2 演练回合）' : 'Phase 5 教学策略建议（只读影子）'}</strong>
               <p>
                 错误类型：{STRATEGY_ERROR_LABEL[turn.strategyV2.errorType] || turn.strategyV2.errorType}
                 {' · '}建议难度：{DIFFICULTY_LABEL[turn.strategyV2.recommendedDifficulty] || turn.strategyV2.recommendedDifficulty}
@@ -131,7 +138,25 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSe
                 {' · '}下一步：{STRATEGY_NEXT_LABEL[turn.strategyV2.nextStrategy] || turn.strategyV2.nextStrategy}
               </p>
               <ul>{turn.strategyV2.rationale.map((line) => <li key={line}>{line}</li>)}</ul>
-              <small>仅规则建议：不改变本轮动作、难度或台词，不写 LearningEvidence/Mastery，不调用模型（provider 调用 {turn.strategyV2.providerCalls}）。</small>
+              {turn.strategyExecution ? (
+                <>
+                  <p data-testid="tutor-v2-strategy-execution">
+                    实际执行：
+                    {turn.strategyExecution.applied
+                      ? turn.strategyExecution.changes.map((change) => STRATEGY_EXECUTION_CHANGE_LABEL[change] || change).join('、')
+                      : '本轮无需改动（保守保持）'}
+                    {' · '}难度：{DIFFICULTY_LABEL[turn.strategyExecution.baseDifficulty] || turn.strategyExecution.baseDifficulty}
+                    {' → '}{DIFFICULTY_LABEL[turn.strategyExecution.executedDifficulty] || turn.strategyExecution.executedDifficulty}
+                    {' · '}动作：{ACTION_LABEL[turn.strategyExecution.originalAction] || turn.strategyExecution.originalAction}
+                    {' → '}{ACTION_LABEL[turn.strategyExecution.executedAction] || turn.strategyExecution.executedAction}
+                    {turn.strategyExecution.retryScheduled ? ' · 已安排一次不追认独立的支持性重试' : ''}
+                  </p>
+                  <ul>{turn.strategyExecution.rationale.map((line) => <li key={line}>{line}</li>)}</ul>
+                  <small>规则已在本 V2 演练回合应用：不自动升难度，不写 LearningEvidence/Mastery，不调用模型（provider 调用 {turn.strategyExecution.providerCalls}）。</small>
+                </>
+              ) : (
+                <small>仅规则建议：不改变本轮动作、难度或台词，不写 LearningEvidence/Mastery，不调用模型（provider 调用 {turn.strategyV2.providerCalls}）。</small>
+              )}
             </div>
           )}
           <div className="tutor-v2-why">

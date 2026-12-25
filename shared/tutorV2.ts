@@ -11,6 +11,8 @@ import { validateSourceCitation } from './contracts/knowledge.ts';
 import type { TutorV2MemoryInfo } from './memoryV2.ts';
 import { deriveTutorStrategyV2 } from './tutorStrategyV2.ts';
 import type { TutorStrategyV2Info } from './tutorStrategyV2.ts';
+import { planTutorStrategyExecutionV2 } from './tutorStrategyExecutionV2.ts';
+import type { TutorStrategyExecutionV2Info } from './tutorStrategyExecutionV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type {
   ExpectedEvidence,
@@ -138,6 +140,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   memoryV2?: TutorV2MemoryInfo;
   /** Phase 5 advisory shadow only; present only when its separate flag is enabled. */
   strategyV2?: TutorStrategyV2Info;
+  /** Phase 5 conservative execution result; present only when its additional flag is enabled. */
+  strategyExecution?: TutorStrategyExecutionV2Info;
   /** Approved original-song metadata only; never includes lyrics/audio or playback. */
   songSuggestion?: SongSuggestionV2;
   state: TutorV2SessionState;
@@ -171,6 +175,8 @@ export interface RunTutorV2Options {
   signal?: AbortSignal;
   /** Separate YAYA_TUTOR_STRATEGY_V2_ENABLED opt-in; never changes the core turn. */
   strategyV2?: boolean;
+  /** Requires strategyV2 and YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED. */
+  strategyExecution?: boolean;
   songSuggestion?: SongSuggestionV2 | null;
 }
 
@@ -856,6 +862,68 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       evidenceType: 'explanation',
     });
   }
+
+  let strategyV2: TutorStrategyV2Info | undefined;
+  let strategyExecution: TutorStrategyExecutionV2Info | undefined;
+  if (options.strategyV2 === true) {
+    const noResponse = pending !== null && intent === 'answer'
+      && evidenceProposal?.kind === 'attempt'
+      && evidenceProposal.outcome === 'incorrect'
+      && NO_ANSWER_CUE.test(text)
+      && !pending.acceptedTerms.some((term) => termHit(text, term));
+    strategyV2 = deriveTutorStrategyV2({
+      intent,
+      action,
+      baseDifficulty: difficulty,
+      ageMonths: context.ageMonths,
+      evidence: evidenceProposal ? {
+        kind: evidenceProposal.kind,
+        outcome: evidenceProposal.outcome,
+        independent: evidenceProposal.independent,
+        supported: evidenceProposal.supported,
+      } : null,
+      attemptNumber: intent === 'answer' && pending ? pending.attempts + 1 : undefined,
+      noResponse,
+    });
+    if (options.strategyExecution === true) {
+      const targetTitle = targetConceptId ? conceptLabel(targetConceptId, conceptMap.get(targetConceptId)) : null;
+      const plan = planTutorStrategyExecutionV2({
+        strategy: strategyV2,
+        base: {
+          action,
+          difficulty,
+          responseText,
+          ...(translation !== undefined ? { translation } : {}),
+          ...(nextStep !== undefined ? { nextStep } : {}),
+          ...(expectedEvidence !== undefined ? { expectedEvidence } : {}),
+        },
+        targetTitle,
+        retryAvailable: Boolean(
+          pending && targetConceptId && pending.conceptId === targetConceptId && pending.attempts < 2,
+        ),
+      });
+      action = plan.action;
+      difficulty = plan.difficulty;
+      responseText = plan.responseText;
+      translation = plan.translation;
+      nextStep = plan.nextStep;
+      strategyExecution = plan.execution;
+      if (plan.requestSupportedRetry && pending) {
+        pendingNext = {
+          ...pending,
+          attempts: pending.attempts + 1,
+          acceptedTerms: [...pending.acceptedTerms],
+        };
+        expectedEvidence = {
+          evidenceType: pending.expectedEvidenceType,
+          expectedConceptId: pending.conceptId,
+        };
+        nextStep = 'ask';
+      }
+      why.push(...strategyExecution.rationale);
+    }
+  }
+
   const sourceExcerptChars = sourceRefs.reduce((sum, ref) => sum + ref.excerpt.length, 0);
   const estimatedPromptTokens = Math.ceil((responseText.length + (translation?.length ?? 0) + sourceExcerptChars) / 4);
   const remainingBudget = Math.max(0, TUTOR_V2_CONTEXT_BUDGET - estimatedPromptTokens);
@@ -918,29 +986,10 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
         evidenceCount: masteryBefore.evidenceCount,
       },
     } : {}),
+    ...(strategyV2 ? { strategyV2 } : {}),
+    ...(strategyExecution ? { strategyExecution } : {}),
     shadow: true,
   };
-  if (options.strategyV2 === true) {
-    const noResponse = pending !== null && intent === 'answer'
-      && evidenceProposal?.kind === 'attempt'
-      && evidenceProposal.outcome === 'incorrect'
-      && NO_ANSWER_CUE.test(text)
-      && !pending.acceptedTerms.some((term) => termHit(text, term));
-    response.strategyV2 = deriveTutorStrategyV2({
-      intent,
-      action,
-      baseDifficulty: difficulty,
-      ageMonths: context.ageMonths,
-      evidence: evidenceProposal ? {
-        kind: evidenceProposal.kind,
-        outcome: evidenceProposal.outcome,
-        independent: evidenceProposal.independent,
-        supported: evidenceProposal.supported,
-      } : null,
-      attemptNumber: intent === 'answer' && pending ? pending.attempts + 1 : undefined,
-      noResponse,
-    });
-  }
   if (options.songSuggestion && action === 'sing') {
     response.songSuggestion = options.songSuggestion;
   }

@@ -63,13 +63,13 @@ function mockTurn(body: Record<string, any>, index: number) {
   };
 }
 
-async function enableTutorV2Config(page: Page) {
+async function enableTutorV2Config(page: Page, extraFeatures: Record<string, boolean> = {}) {
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({
       configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime',
       visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash',
-      v2Features: { knowledge: false, tutor: true, memory: false, obsidian: false, strategy: true },
+      v2Features: { knowledge: false, tutor: true, memory: false, obsidian: false, strategy: true, ...extraFeatures },
     }),
   }));
 }
@@ -140,4 +140,63 @@ test('voice transcript shadow and text exercise share the same V2 session from t
   await panel.getByRole('button', { name: '新会话' }).click();
   await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(sessionId || '');
   await expect(panel.getByTestId('tutor-v2-result')).toHaveCount(0);
+});
+
+test('Tutor V2 panel shows the applied strategy execution without claiming mastery or V1 changes', async ({ page }) => {
+  await installRealtimeHarness(page);
+  await enableTutorV2Config(page, { strategyExecution: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    const turn = mockTurn(body, 0);
+    turn.action = 'hint';
+    turn.intent = 'answer';
+    turn.difficulty = 'easy';
+    turn.responseText = 'Let us make it easier. Listen: "Apple". Now you say it.';
+    turn.translation = '我们把它变简单一点：先听“Apple”，然后你来说。';
+    turn.expectedEvidence = { evidenceType: 'repeat', expectedConceptId: 'word:cat' };
+    turn.nextStep = 'ask';
+    turn.strategyV2 = {
+      policyVersion: 'yaya-tutor-strategy-v2-rules-v1',
+      mode: 'advisory_shadow',
+      baseDifficulty: 'challenge',
+      recommendedDifficulty: 'easy',
+      difficultyAdjusted: true,
+      errorType: 'incorrect_response',
+      nextStrategy: 'scaffold_down',
+      rationale: ['回答未匹配目标：下一步降低一步支架并给一次重试机会，失败本身只记尝试。'],
+      providerCalls: 0,
+      notMastery: true,
+    };
+    turn.strategyExecution = {
+      policyVersion: 'yaya-tutor-strategy-execution-v2-rules-v1',
+      mode: 'executed',
+      applied: true,
+      changes: ['difficulty', 'template'],
+      errorType: 'incorrect_response',
+      nextStrategy: 'scaffold_down',
+      baseDifficulty: 'challenge',
+      executedDifficulty: 'easy',
+      originalAction: 'hint',
+      executedAction: 'hint',
+      retryScheduled: false,
+      rationale: ['已执行难度调整：challenge → easy（只下调或按年龄阶段设上限，不自动升难度）。', '已执行降低支架：保留 hint 与同一待答目标，换成更短的提示文本，不改变本轮尝试证据。'],
+      providerCalls: 0,
+      notMastery: true,
+    };
+    await route.fulfill({ status: 200, json: turn });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await panel.getByTestId('tutor-v2-input').fill('教我 apple');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  const strategy = panel.getByTestId('tutor-v2-strategy');
+  await expect(strategy).toContainText('Phase 5 教学策略执行（仅本 V2 演练回合）');
+  await expect(strategy.getByTestId('tutor-v2-strategy-execution')).toContainText('调整难度、调整提示文本');
+  await expect(strategy.getByTestId('tutor-v2-strategy-execution')).toContainText('难度：挑战 → 简单');
+  await expect(strategy.getByTestId('tutor-v2-strategy-execution')).toContainText('动作：提示 → 提示');
+  await expect(strategy).toContainText('已执行降低支架');
+  await expect(strategy).toContainText('不自动升难度，不写 LearningEvidence/Mastery');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('Let us make it easier.');
 });

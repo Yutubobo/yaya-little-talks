@@ -12,6 +12,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-execution-status.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
+  'docs/architecture/v2-tutor-adaptive.md',
   'docs/architecture/v2-provider-usage.md',
   'docs/architecture/v2-song-library.md',
   'docs/releases/v2-release-rollback.md',
@@ -20,6 +21,8 @@ const REQUIRED_DOCS = [
   'docs/adr/0055-phase5-advisory-tutor-strategy.md',
   'docs/adr/0056-phase6-provider-usage-accounting.md',
   'docs/adr/0057-song-library-license-ledger.md',
+  'docs/adr/0058-phase6-release-preflight-and-rollback.md',
+  'docs/adr/0059-phase5-tutor-strategy-execution.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {
