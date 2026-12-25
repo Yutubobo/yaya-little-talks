@@ -1,0 +1,101 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { V2_FEATURE_FLAGS } from '../shared/featureFlags.mjs';
+import { evaluateV2ReleasePreflight } from '../shared/v2ReleasePreflight.mjs';
+import { collectV2ReleaseEvidence, runV2ReleasePreflight } from '../scripts/v2ReleasePreflight.mjs';
+
+test('release preflight passes on the repository evidence and records its non-claims', () => {
+  const evidence = collectV2ReleaseEvidence();
+  assert.equal(evidence.flags.length, Object.keys(V2_FEATURE_FLAGS).length);
+  assert.equal(evidence.flags.every((flag) => flag.defaultOff), true);
+  assert.equal(evidence.packageScripts.test, 'node --test tests/*.test.mjs');
+  assert.equal(evidence.packageScripts.build, 'tsc --noEmit && vite build');
+  assert.equal(evidence.packageScripts['test:ui'], 'playwright test');
+  assert.equal(evidence.hasPackageLock, true);
+  assert.equal(evidence.ciWorkflow.includes('npm ci'), true);
+  assert.equal(evidence.ciWorkflow.includes('npm test'), true);
+  assert.equal(evidence.ciWorkflow.includes('npm run build'), true);
+  assert.equal(evidence.ciWorkflow.includes('npm run test:ui'), true);
+
+  const result = runV2ReleasePreflight();
+  assert.equal(result.ok, true, JSON.stringify(result.failed));
+  assert.equal(result.checks.some((check) => check.id.startsWith('flag_') && !check.ok), false);
+  assert.equal(result.checks.some((check) => check.id.startsWith('ci_') && !check.ok), false);
+  assert.equal(result.checks.some((check) => check.id.startsWith('rollback_') && !check.ok), false);
+  assert.equal(result.limitations.some((line) => line.includes('不证明 GitHub 远端 CI')), true);
+  assert.equal(JSON.stringify(result).includes('providerUsage'), false);
+});
+
+test('release preflight fails closed for a missing CI step, default-on flag, missing docs and missing rollback', () => {
+  const evidence = {
+    flags: [
+      { feature: 'tutor', env: 'YAYA_TUTOR_V2_ENABLED', defaultOff: true },
+      { feature: 'memory', env: 'YAYA_MEMORY_V2_ENABLED', defaultOff: true },
+      { feature: 'knowledge', env: 'YAYA_KNOWLEDGE_V2_ENABLED', defaultOff: true },
+      { feature: 'strategy', env: 'YAYA_TUTOR_STRATEGY_V2_ENABLED', defaultOff: true },
+      { feature: 'songs', env: 'YAYA_SONGS_V2_ENABLED', defaultOff: true },
+      { feature: 'obsidian', env: 'YAYA_OBSIDIAN_V2_ENABLED', defaultOff: false },
+    ],
+    packageScripts: { test: 'x', build: 'y', 'test:ui': 'z' },
+    ciWorkflow: '- run: npm ci\n- run: npm test\n- run: npm run build\n',
+    hasPackageLock: false,
+    docs: { required_one: false },
+    rollbackRunbook: '关闭 flag 后重启。',
+  };
+  const result = evaluateV2ReleasePreflight(evidence);
+  assert.equal(result.ok, false);
+  assert.ok(result.failed.includes('flag_obsidian_default_off'));
+  assert.ok(result.failed.includes('ci_playwright'));
+  assert.ok(result.failed.includes('ci_node_24'));
+  assert.ok(result.failed.includes('package_lock_present'));
+  assert.ok(result.failed.includes('doc_required_one'));
+  assert.ok(result.failed.some((id) => id.startsWith('rollback_mentions_')));
+
+  const flags = Object.entries(V2_FEATURE_FLAGS).map(([feature, env]) => ({ feature, env, defaultOff: true }));
+  const minimal = {
+    ...evidence,
+    flags,
+    packageScripts: { test: 'a', build: 'b', 'test:ui': 'c' },
+    ciWorkflow: '- run: npm ci\n- run: npm test\n- run: npm run build\n- run: npm run test:ui\nnode-version: 24\n',
+    hasPackageLock: true,
+    docs: { required_one: true },
+    rollbackRunbook: '关闭 YAYA_MEMORY_V2_ENABLED / YAYA_TUTOR_V2_ENABLED / YAYA_TUTOR_STRATEGY_V2_ENABLED / YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。',
+  };
+  assert.equal(evaluateV2ReleasePreflight(minimal).ok, true);
+});
+
+test('preflight collector reads a minimal temporary repo without network or mutation', () => {
+  const root = mkdtempSync(join(tmpdir(), 'yaya-release-preflight-'));
+  try {
+    mkdirSync(join(root, '.github', 'workflows'), { recursive: true });
+    mkdirSync(join(root, 'docs', 'architecture'), { recursive: true });
+    mkdirSync(join(root, 'docs', 'releases'), { recursive: true });
+    mkdirSync(join(root, 'docs', 'adr'), { recursive: true });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({
+      scripts: { test: 'a', build: 'b', 'test:ui': 'c' },
+    }));
+    writeFileSync(join(root, 'package-lock.json'), '{}');
+    writeFileSync(join(root, '.github', 'workflows', 'ci.yml'), '- run: npm ci\n- run: npm test\n- run: npm run build\n- run: npm run test:ui\nnode-version: 24\n');
+    for (const relative of [
+      'docs/architecture/v2-execution-status.md', 'docs/architecture/v2-memory-backup-privacy.md',
+      'docs/architecture/v2-tutor-strategy.md', 'docs/architecture/v2-provider-usage.md',
+      'docs/architecture/v2-song-library.md', 'docs/releases/v2-release-rollback.md',
+      'docs/adr/0053-mem0-oss-isolated-comparison.md',
+      'docs/adr/0054-memory-backup-restore-and-privacy-compaction.md',
+      'docs/adr/0055-phase5-advisory-tutor-strategy.md',
+      'docs/adr/0056-phase6-provider-usage-accounting.md',
+      'docs/adr/0057-song-library-license-ledger.md',
+    ]) writeFileSync(join(root, relative), 'fixture');
+    writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
+      '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');
+    const evidence = collectV2ReleaseEvidence(root);
+    assert.equal(evidence.flags.every((flag) => flag.defaultOff), true);
+    assert.equal(evidence.docs.architecture_v2_song_library_md, true);
+    assert.equal(runV2ReleasePreflight(root).ok, true);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,61 @@
+// Local Phase 6 release/rollback evidence preflight.
+// Usage: node scripts/v2ReleasePreflight.mjs
+// Exit 0 only when local static/evidence checks pass; does not deploy or mutate data.
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { V2_FEATURE_FLAGS, isV2FeatureEnabled } from '../shared/featureFlags.mjs';
+import { evaluateV2ReleasePreflight } from '../shared/v2ReleasePreflight.mjs';
+
+const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REQUIRED_DOCS = [
+  'docs/architecture/v2-execution-status.md',
+  'docs/architecture/v2-memory-backup-privacy.md',
+  'docs/architecture/v2-tutor-strategy.md',
+  'docs/architecture/v2-provider-usage.md',
+  'docs/architecture/v2-song-library.md',
+  'docs/releases/v2-release-rollback.md',
+  'docs/adr/0053-mem0-oss-isolated-comparison.md',
+  'docs/adr/0054-memory-backup-restore-and-privacy-compaction.md',
+  'docs/adr/0055-phase5-advisory-tutor-strategy.md',
+  'docs/adr/0056-phase6-provider-usage-accounting.md',
+  'docs/adr/0057-song-library-license-ledger.md',
+];
+
+export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {
+  const root = resolve(repoRoot);
+  const read = (relative) => {
+    const path = join(root, relative);
+    return existsSync(path) ? readFileSync(path, 'utf8') : '';
+  };
+  const packageJson = JSON.parse(read('package.json') || '{}');
+  const docs = Object.fromEntries(REQUIRED_DOCS.map((relative) => [
+    relative.replace(/^docs\//, '').replace(/[^a-z0-9]+/gi, '_'),
+    existsSync(join(root, relative)),
+  ]));
+  const flags = Object.entries(V2_FEATURE_FLAGS).map(([feature, env]) => ({
+    feature,
+    env,
+    defaultOff: isV2FeatureEnabled(feature, {}) === false
+      && isV2FeatureEnabled(feature, { [env]: '0' }) === false
+      && isV2FeatureEnabled(feature, { [env]: 'false' }) === false,
+  }));
+  return {
+    flags,
+    packageScripts: packageJson.scripts || {},
+    ciWorkflow: read('.github/workflows/ci.yml'),
+    hasPackageLock: existsSync(join(root, 'package-lock.json')),
+    docs,
+    rollbackRunbook: read('docs/releases/v2-release-rollback.md'),
+  };
+}
+
+export function runV2ReleasePreflight(repoRoot = DEFAULT_REPO_ROOT) {
+  return evaluateV2ReleasePreflight(collectV2ReleaseEvidence(repoRoot));
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const result = runV2ReleasePreflight();
+  console.log(JSON.stringify(result, null, 2));
+  process.exitCode = result.ok ? 0 : 1;
+}

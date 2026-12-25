@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-25（Phase 4 收尾 + Phase 5 只读策略/歌曲授权切片 + Phase 6 真实 Provider Usage 计量切片完成后）
+> 更新：2026-12-25（Phase 4 收尾 + Phase 5 只读策略/歌曲授权切片 + Phase 6 Provider Usage 与发布预检/回滚手册切片完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议与只读原创歌曲授权台账两个默认关闭切片；Phase 6 完成 Node 本地四文本模型路由的真实 Provider Usage 计量切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 策略执行/多模态/歌曲音频播放与跟唱/角色扮演/跟读反馈等，以及 Phase 6 其余成本/GPU/延迟/跨入口聚合/发布回滚、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议与只读原创歌曲授权台账两个默认关闭切片；Phase 6 完成 Node 本地四文本模型路由的真实 Provider Usage 计量切片与本地发布预检/回滚手册切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 策略执行/多模态/歌曲音频播放与跟唱/角色扮演/跟读反馈等，以及 Phase 6 其余成本/GPU/延迟/跨入口聚合/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -104,11 +104,19 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - 新增 `tests/providerUsage.test.mjs` **3/3**：规范化拒绝估算/坏数据、账本限额/聚合/清空、四成功路径返回真实 usage 且 fallback/无 usage 不臆造、body 不变。详见 [Provider Usage 计量](v2-provider-usage.md)、[ADR 0056](../adr/0056-phase6-provider-usage-accounting.md)。
 - **未覆盖（不得宣称 Phase 6 完成）**：仅 Node 本地 plan/talk/chat/teaching_choice 四文本路由；serverless `functions/handler.mjs` 无汇总、识物 vision/TTS/Realtime/声音实验未捕获、没有真实百炼计费实测、价格/人民币成本、跨实例/持久化聚合、GPU 调度/显存、RAG P50/P95、语音首响应延迟、小流量发布/回滚演练仍未做；所有计数为真 usage 的进程内聚合，但不是实际账单。
 
+### Phase 6 切片 B：本地发布预检与回滚手册
+
+- 新增 `shared/v2ReleasePreflight.mjs#evaluateV2ReleasePreflight` 与 `scripts/v2ReleasePreflight.mjs`：离线只读检查所有 V2 flags 默认关闭与环境变量名、`package.json` 的 test/build/test:ui、CI workflow 的 npm ci/npm test/npm run build/npm run test:ui/Node 24、lockfile、相关架构/ADR/回滚手册存在，以及回滚手册对关键 flag/关闭+重启/V1 `/api/talk` 的说明；输出逐项 checks、failed 与限制声明，失败退出 1。**本地预检通过不证明 GitHub 远端 CI 已跑、发布获批、真实 Provider/GPU/真机已验收。**
+- 新增 [发布预检与回滚手册](../releases/v2-release-rollback.md)：列全默认关闭 flag、发布前本地命令、回滚触发条件，以及先关闭所有 V2 flag 并重启→核对 `/api/config` 全 false 与 V1 smoke→必要时回退代码/演练备份恢复→记录事件的步骤；禁用不删除本机数据/导出备份，策略/歌曲仍是只读建议/元数据不得冒充已执行或演唱上线。
+- 新增 `tests/v2ReleasePreflight.test.mjs` **3/3**（当前仓库证据通过并带非声明；缺 CI 步骤/default-on flag/缺文档/缺回滚 fail-closed；临时最小仓库离线读取且不改生产数据）；[ADR 0058](../adr/0058-phase6-release-preflight-and-rollback.md)、[发布预检](v2-release-preflight.md)。本地执行 `node scripts/v2ReleasePreflight.mjs` 退出 0。
+- **未做/边界**：不是自动部署或自动回滚器；没有远端 GitHub CI 运行结果、流量切分/金丝雀、生产监控告警、真实回滚计时演练、真实百炼账单/延迟/GPU/显存；没有真实设备/用户验收。发布必须另行人工批准并补齐真实运行证据。
+
 ## 最新测试汇总（本轮实际执行）
 
 - **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript 前端，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 577/577 通过**（新增 `songLibraryV2` **5/5**；`providerUsage` **3/3**、`tutorStrategyV2` **5/5**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 577/577；无代码失败。
-- **Playwright：**歌曲切片仅支持 Node 本地后端 + 无 UI 改动，未重跑全量；沿用本检查点前的最近结果：备份切片后全量 159/159；策略切片的只读建议面板相关 3/3 通过，全量首轮 158/159 的失败为既有 `v1StartupInteraction` `/api/config` 超时重试用例（单独复跑 1/1 通过；未改其断言/代码）；Provider Usage 切片的管理概览相关 2/2 通过。**最近没有一次覆盖全部代码的最终全量全绿结果，不写成全绿。**
+- **全量 Node `node --test tests/*.test.mjs` 580/580 通过**（新增 `v2ReleasePreflight` **3/3**；`songLibraryV2` **5/5**、`providerUsage` **3/3**、`tutorStrategyV2` **5/5**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 580/580；无代码失败。
+- **Playwright：**歌曲/发布预检切片均无 UI 改动，未重跑全量；沿用最近结果：备份切片后全量 159/159；策略切片只读建议面板相关 3/3 通过，全量首轮 158/159 的失败为既有 `v1StartupInteraction` `/api/config` 超时重试用例（单独复跑 1/1 通过；未改其断言/代码）；Provider Usage 切片的管理概览相关 2/2 通过。**最近没有一次覆盖全部代码的最终全量全绿结果，不写成全绿。**
+- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、0 failed**；它只检查本地证据，不替代真实远端 CI/发布批准。
 - `tsc --noEmit` 通过；生产构建通过（Vite **1686 modules**；index JS **810.20KB / gzip 255.62KB**，CSS 100.94KB；与 Phase 5 切片相同，Provider Usage 为服务端纯 JS 未改前端 bundle；仍有 >500KB chunk 警告）。
 - 真实 HTTP smoke（本机临时端口/DB）：见 Phase 4 段；跨站 403，Memory API 中文召回/确认/清空和 Tutor V2 影子候选/召回均验证；**未改 V1 `/api/talk`/Realtime 回复主路径，未新增生成模型调用**。记忆召回在 V2 影子响应里最多注入 5 条/600 字符（估算约 150 tokens），属于有界上下文预算而非 Provider Usage。
 
@@ -123,7 +131,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
 2. **Phase 5 后续**：已落地只读策略建议与歌曲授权元数据台账（无音频/播放/UI）；下一步推进可验证的策略执行/自适应难度、多模态活动、经核验音频授权的播放 Provider/歌曲 UI（若授权允许）、故事/角色扮演、跟读反馈/家长报告；不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议/台账写成已执行演唱。
-3. **Phase 6 后续**：真实 Provider Usage 仅在 Node 本地四个文本路由与内存账本起步；还需接 serverless、vision/TTS/Realtime 用量、持久化/跨实例聚合、真实百炼账单与价格、GPU 调度/显存、RAG/首响应延迟、发布门禁/小流量/回滚演练；全量 CI 已存在（Node+build+Playwright），但本轮未观察到 GitHub 远程运行结果。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
+3. **Phase 6 后续**：真实 Provider Usage 仅在 Node 本地四个文本路由与内存账本起步；还需接 serverless、vision/TTS/Realtime 用量、持久化/跨实例聚合、真实百炼账单与价格、GPU 调度/显存、RAG/首响应延迟、真实远端 CI 运行/小流量/监控告警/真实回滚演练；本地发布预检与回滚手册已有但不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
 
@@ -135,4 +143,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议、`d0c215b` Provider Usage 及其后的歌曲授权提交）。Phase 4 已收尾，Phase 5/6 各有多个小切片：不要重做已完成项；下一步从其余 Phase 5 策略执行/多模态/歌曲音频授权或 Phase 6 跨入口成本/延迟/发布回滚开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议、`d0c215b` Provider Usage、`666c45e` 歌曲授权及其后的发布预检提交）。Phase 4 已收尾，Phase 5/6 各有多个小切片：不要重做已完成项；下一步从其余 Phase 5 策略执行/多模态/歌曲音频授权或 Phase 6 跨入口成本/延迟/真实 CI 与回滚演练开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。

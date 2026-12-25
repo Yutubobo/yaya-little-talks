@@ -1,0 +1,70 @@
+# Yaya Little Talks 2.0 发布预检与回滚手册（Phase 6 切片 B）
+
+> 2026-12-25。**这是发布前本地预检与回滚手册，不是已获批发布。** 没有运行 GitHub 远端 CI、真实 Provider 计费/延迟、真实移动设备、公网 HTTPS 或全体用户验收。每次实际发布/回滚都须记录操作者、时间、提交、环境开关、结果；不要把本手册当成发布批准。
+
+## 默认关闭开关（回滚基础）
+
+所有 V2 能力默认关闭；禁用开关不删除本机数据、不改变 V1 静态资源/本地备份。
+
+| 能力 | 默认关闭环境变量 | 依赖/说明 |
+|---|---|---|
+| 本地 Knowledge/RAG | `YAYA_KNOWLEDGE_V2_ENABLED` | 需本机 RAG；不阻塞 V1 语音 |
+| Tutor Orchestrator 2.0 | `YAYA_TUTOR_V2_ENABLED` | 影子/受控 `/api/teaching/turn` |
+| 只读教学策略建议 | `YAYA_TUTOR_STRATEGY_V2_ENABLED` | 须同时开 Tutor；只附建议，不改台词/难度/掌握 |
+| 原创歌曲授权元数据 | `YAYA_SONGS_V2_ENABLED` | 仅只读元数据；无音频播放，不是唱歌上线 |
+| 长期记忆 2.0 | `YAYA_MEMORY_V2_ENABLED` | 本机独立 SQLite；导出/恢复/在线清理；不是安全擦除或加密 |
+| Obsidian Vault 索引 | `YAYA_OBSIDIAN_V2_ENABLED` | 仅白名单、批准笔记、手动索引 |
+
+`shared/featureFlags.mjs` 的 `V2_FEATURE_FLAGS` 必须始终默认 false。`/api/config` 的 `v2Features` 只读展示当前值，不代替服务器环境配置。
+
+## 发布前本地预检（必须全通过）
+
+1. 核对 `git status` 干净、记录提交 SHA（当前检查点见 [实施检查点](../architecture/v2-execution-status.md)）。
+2. 在仓库根目录运行：
+
+   ```powershell
+   npm.cmd test
+   npm.cmd run build
+   $env:CHROME_PATH = ''
+   node node_modules/@playwright/test/cli.js test
+   node scripts/v2ReleasePreflight.mjs
+   ```
+
+   受限 Windows 沙箱下 Node runner/Playwright 的子进程可能 `spawn EPERM`，按既有基线仅在许可下放宽沙箱运行同一命令；不能修改断言规避失败。
+3. 预检脚本只核对本地静态证据（默认关闭、package scripts、CI workflow 的 npm ci/npm test/npm run build/npm run test:ui、Node 24、手册/架构文档/ADR 存在），输出 `ok` 才继续；失败项逐条修复。**它不证明远端 CI 真跑过。**
+4. 真实发布前另需实际 GitHub Actions 运行 URL/结果、真实百炼 Key 的 Provider Usage/延迟记录、目标设备与 HTTPS 验收、备份/恢复演练结果；这些当前没有验收证据，不得写成已完成。
+5. 若做真实 Provider/真机/小流量验证，先明确试验范围、开关、预算、回滚点与停止条件；先把 `YAYA_*` 设回 0，再升级；不要把开关一次全开。
+
+## 回滚触发条件（任一优先）
+
+- `/api/talk`、Realtime 实际回复、证据/Mastery 或 V1 本机备份回归；
+- 未授权歌词/音频、错误歌曲播放、把 TTS 当唱歌、内容安全/隐私问题；
+- 长期记忆导入/删除异常、无法解释的掌握状态变化、备份校验失败；
+- 额外模型调用/成本异常、延迟或 5xx 明显升高、管理员认证/口令绕过；
+- 真实用户/家长报告严重不适龄内容或意外音频。出现儿童安全事件立即关闭相关开关并停止发布，保留结构化审计，不在公共日志粘贴原话/转写。
+
+## 回滚步骤（目标：数分钟内恢复到 V1 基线；先停流量再修代码）
+
+1. **先关闭所有 V2 开关并重启应用**（环境变量设为 `0` 或移除；本机 PowerShell 示例）：
+
+   ```powershell
+   $env:YAYA_KNOWLEDGE_V2_ENABLED = '0'
+   $env:YAYA_TUTOR_V2_ENABLED = '0'
+   $env:YAYA_TUTOR_STRATEGY_V2_ENABLED = '0'
+   $env:YAYA_SONGS_V2_ENABLED = '0'
+   $env:YAYA_MEMORY_V2_ENABLED = '0'
+   $env:YAYA_OBSIDIAN_V2_ENABLED = '0'
+   # 重启实际运行的 Node/PaaS 进程（按部署平台操作）；关闭 flag 后需重启才生效。
+   ```
+
+   不执行数据删除、不清空本机数据、不删除 V1 备份。禁用记忆只会不再注册 Memory 路由/不挂载面板，已有 `memory/.data` 仍在本机。
+2. 验证 `/api/config` 的 `v2Features` 全为 false；检查 V1 `/api/talk`、Realtime 建连/回复、导学/绘本、V1 备份导出导入与关键认证/限流 smoke。确认无 V2 新路由（默认应 404）且 `/api/admin/overview` 不含额外未授权字段。
+3. 若问题来自新提交而非开关配置：保留当前 SHA/日志/预检输出，按部署平台回退到上一个已验证版本（记录目标 SHA，例如本手册编写前的 V1 Phase 4 检查点 `ea9330a` 不是生产已验收发布，不能把回退目标写成它已上线）；重新执行第 2 步。回退代码不回滚用户本地数据。
+4. 若发现记忆/备份结构损坏：保持 `YAYA_MEMORY_V2_ENABLED=0`，保留实时 SQLite 及 WAL/SHM 现场；从已校验的明文导出在独立 learner/临时实例演练恢复，再按 PRIVACY/备份负责人决定是否替换。不要把损坏备份导入生产，不擅自删除用户数据；在线清理不是取证级擦除。
+5. 记录回滚事件：触发信号、开始/完成时间、提交 SHA、被关闭的开关、验证结果、用户数据影响、后续修复负责人。恢复发布必须重新小流量/回归与批准，不因一次回滚自动重开所有 flag。
+
+## 发布与回滚的已知边界
+
+- 全量 Node/Playwright/生产构建已有本地 CI 配置（`.github/workflows/ci.yml`），但本轮未确认远端运行结果，也不能证明真实设备/真实模型。
+- Phase 5 策略只是只读建议、歌曲只是元数据台账（`audioPlayback:false`）；打开 `YAYA_TUTOR_STRATEGY_V2_ENABLED` / `YAYA_SONGS_V2_ENABLED` 不等于策略执行或唱歌上线。不得在发布说明中宣称未完成的能力。
+- Phase 6 真实 Provider Usage 只在 Node 本地四文本路由的内存账本；serverless/vision/TTS/Realtime、真实账单/价格、GPU/显存、RAG/首响应延迟与全量远端 CI 仍待做，不能以默认关闭当作已完成。
