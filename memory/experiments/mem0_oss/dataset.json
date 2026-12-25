@@ -1,0 +1,97 @@
+{
+  "kind": "synthetic-engineering-fixture-not-child-data",
+  "description": "固定合成对照集：只验证隔离存储、召回边界和删除行为，不代表真实教学效果。所有字符串均为工程测试数据。",
+  "learnerId": "synthetic-learner-alpha",
+  "otherLearnerId": "synthetic-learner-beta",
+  "memories": [
+    {
+      "key": "m01",
+      "type": "profile",
+      "content": "测试学习者喜欢短时、图片丰富的学习活动，每次约十分钟。"
+    },
+    {
+      "key": "m02",
+      "type": "profile",
+      "content": "测试学习者喜欢在学习前先听一首短歌。"
+    },
+    {
+      "key": "m03",
+      "type": "episodic",
+      "content": "练习 apple 时先听音再选图，需要一次提示后答对。",
+      "query": "apple 听音选图 提示后答对"
+    },
+    {
+      "key": "m04",
+      "type": "episodic",
+      "content": "学习 banana 时第一次独立选对了图片。"
+    },
+    {
+      "key": "m05",
+      "type": "semantic",
+      "content": "家长确认：测试学习者认识 apple 和 banana，但听音辨词仍需练习。"
+    },
+    {
+      "key": "m06",
+      "type": "semantic",
+      "content": "家长确认：测试学习者对颜色类词汇比较熟悉。"
+    },
+    {
+      "key": "m07",
+      "type": "procedural",
+      "content": "教 apple 时先图片示范再跟读，提示后正确更常见。"
+    },
+    {
+      "key": "m08",
+      "type": "procedural",
+      "content": "复习颜色词时用三选一听力游戏。"
+    },
+    {
+      "key": "m09",
+      "type": "episodic",
+      "content": "练习颜色 red 时两次没有正确，后来温和收束。"
+    },
+    {
+      "key": "m10",
+      "type": "semantic",
+      "content": "家长确认：测试学习者还不能独立说出完整英文句子。"
+    },
+    {
+      "key": "m11",
+      "type": "procedural",
+      "content": "教新词时先示范，再等待三秒，再给首音提示。"
+    },
+    {
+      "key": "m12",
+      "type": "profile",
+      "content": "测试学习者喜欢把较长内容分成两段完成。"
+    }
+  ],
+  "queries": [
+    { "id": "q01", "query": "短时学习 图片丰富 十分钟", "expected": "m01" },
+    { "id": "q02", "query": "学习前 听短歌", "expected": "m02" },
+    { "id": "q03", "query": "apple 听音选图 提示后答对", "expected": "m03" },
+    { "id": "q04", "query": "banana 第一次独立选对图片", "expected": "m04" },
+    { "id": "q05", "query": "apple banana 听音辨词 仍需练习", "expected": "m05" },
+    { "id": "q06", "query": "颜色类词汇 比较熟悉", "expected": "m06" },
+    { "id": "q07", "query": "教 apple 图片示范 跟读", "expected": "m07" },
+    { "id": "q08", "query": "颜色词 三选一听力游戏", "expected": "m08" },
+    { "id": "q09", "query": "颜色 red 两次没有正确", "expected": "m09" },
+    { "id": "q10", "query": "独立说出 完整英文句子", "expected": "m10" },
+    { "id": "q11", "query": "新词 等待三秒 首音提示", "expected": "m11" },
+    { "id": "q12", "query": "较长内容 分成两段", "expected": "m12" }
+  ],
+  "negativeQueries": [
+    { "id": "n01", "query": "恐龙化石的挖掘地点" },
+    { "id": "n02", "query": "如何更换汽车轮胎" },
+    { "id": "n03", "query": "股票分红如何纳税" },
+    { "id": "n04", "query": "星系黑洞的物理性质" }
+  ],
+  "otherLearnerMemory": {
+    "key": "beta01",
+    "type": "profile",
+    "content": "测试学习者B喜欢太空主题和火箭拼图。"
+  },
+  "otherLearnerQuery": "太空主题 火箭拼图",
+  "temporaryMemory": "待删除的记忆：测试学习者喜欢蓝色小火车。",
+  "temporaryQuery": "蓝色小火车"
+}

@@ -1,0 +1,498 @@
+{
+  "generatedAt": "2026-12-25T14:37:12.931Z",
+  "kind": "synthetic-isolated-engineering-comparison-not-learning-outcome",
+  "flag": "YAYA_MEM0_ISOLATED_POC=1",
+  "productionWiring": {
+    "scannedRoots": [
+      "server",
+      "shared",
+      "src",
+      "functions",
+      ".github",
+      "package.json",
+      "vite.config.ts"
+    ],
+    "hits": []
+  },
+  "isolation": {
+    "runDirectory": "memory/experiments/mem0_oss/.data/run-03kTAw",
+    "mem0DataUnderExperimentOnly": true,
+    "mem0DependencyEnvironment": ".venv-mem0-poc (gitignored, not used by Node app)",
+    "productionMemoryExistedBefore": false,
+    "productionMemoryExistedAfter": false,
+    "productionMemoryFingerprintUnchanged": true,
+    "productionMemoryFilesHashed": 0
+  },
+  "selfBuilt": {
+    "engine": {
+      "name": "self-built Node SQLite Memory Service",
+      "schemaVersion": 1,
+      "embedder": "deterministic lexical/structured scorer",
+      "providerCalls": "0"
+    },
+    "retrieval": {
+      "queries": [
+        {
+          "id": "q01",
+          "expected": "m01",
+          "returned": [
+            "m01",
+            "m04",
+            "m12"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q02",
+          "expected": "m02",
+          "returned": [
+            "m02",
+            "m05",
+            "m01"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q03",
+          "expected": "m03",
+          "returned": [
+            "m03",
+            "m07",
+            "m05"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q04",
+          "expected": "m04",
+          "returned": [
+            "m04",
+            "m03",
+            "m01"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q05",
+          "expected": "m05",
+          "returned": [
+            "m05",
+            "m03",
+            "m09"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q06",
+          "expected": "m06",
+          "returned": [
+            "m06",
+            "m08",
+            "m09"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q07",
+          "expected": "m07",
+          "returned": [
+            "m07",
+            "m11",
+            "m04"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q08",
+          "expected": "m08",
+          "returned": [
+            "m08",
+            "m06",
+            "m09"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q09",
+          "expected": "m09",
+          "returned": [
+            "m09",
+            "m06",
+            "m08"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q10",
+          "expected": "m10",
+          "returned": [
+            "m10",
+            "m04"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q11",
+          "expected": "m11",
+          "returned": [
+            "m11",
+            "m03",
+            "m07"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q12",
+          "expected": "m12",
+          "returned": [
+            "m12"
+          ],
+          "hitAt3": true
+        }
+      ],
+      "negatives": [
+        {
+          "id": "n01",
+          "returned": [],
+          "injected": false
+        },
+        {
+          "id": "n02",
+          "returned": [],
+          "injected": false
+        },
+        {
+          "id": "n03",
+          "returned": [],
+          "injected": false
+        },
+        {
+          "id": "n04",
+          "returned": [],
+          "injected": false
+        }
+      ],
+      "metrics": {
+        "positiveHitsAt3": 12,
+        "positiveQueries": 12,
+        "positiveRecallAt3": 1,
+        "negativeQueries": 4,
+        "negativeInjected": 0,
+        "negativeMissRate": 1
+      },
+      "latency": {
+        "meanMs": 2.323,
+        "p95Ms": 3.691,
+        "samples": 20
+      }
+    },
+    "learnerIsolation": {
+      "alphaSearchReturnedOtherLearner": [],
+      "otherLearnerOwnSearchContainsExpected": true,
+      "alphaAfterDeleteAll": 0,
+      "otherLearnerAfterAlphaDeleteAll": 1,
+      "alphaBeforeClear": 12,
+      "otherLearnerBeforeClear": 1
+    },
+    "deletion": {
+      "singleDeleteFoundBefore": true,
+      "singleDeleteReturnedAfter": [],
+      "singleDeleteStillRecalled": false,
+      "alphaAfterClearTotal": 0,
+      "otherLearnerStillHasMemory": true
+    },
+    "persistence": {
+      "entriesBeforeClose": 12,
+      "entriesAfterReopen": 12,
+      "reopenMatched": true
+    }
+  },
+  "mem0Oss": {
+    "engine": {
+      "name": "mem0ai",
+      "version": "2.2.1",
+      "python": "3.10.6",
+      "license": "Apache-2.0",
+      "llmCalls": 0,
+      "telemetry": "disabled-by-MEM0_TELEMETRY=false",
+      "embedder": "harness-injected deterministic hashed lexical embedder; not a semantic model",
+      "embeddingDimensions": 96,
+      "similarityThreshold": 0.1,
+      "vectorStore": "qdrant-client local path (isolated)",
+      "historyStore": "SQLite (isolated)"
+    },
+    "dataset": {
+      "kind": "synthetic-engineering-fixture-not-child-data",
+      "memories": 12,
+      "positiveQueries": 12,
+      "negativeQueries": 4
+    },
+    "retrieval": {
+      "queries": [
+        {
+          "id": "q01",
+          "expected": "m01",
+          "returned": [
+            "duplicate-check",
+            "m01",
+            "m04"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q02",
+          "expected": "m02",
+          "returned": [
+            "m02",
+            "m04",
+            "m03"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q03",
+          "expected": "m03",
+          "returned": [
+            "m03",
+            "m07",
+            "m05"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q04",
+          "expected": "m04",
+          "returned": [
+            "m04",
+            "m03",
+            "m07"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q05",
+          "expected": "m05",
+          "returned": [
+            "m05",
+            "m03",
+            "m09"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q06",
+          "expected": "m06",
+          "returned": [
+            "m06",
+            "m08",
+            "m05"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q07",
+          "expected": "m07",
+          "returned": [
+            "m07",
+            "m11",
+            "m03"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q08",
+          "expected": "m08",
+          "returned": [
+            "m08",
+            "m06",
+            "m09"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q09",
+          "expected": "m09",
+          "returned": [
+            "m09",
+            "m06",
+            "m12"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q10",
+          "expected": "m10",
+          "returned": [
+            "m10",
+            "m07",
+            "m04"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q11",
+          "expected": "m11",
+          "returned": [
+            "m11",
+            "m05",
+            "m06"
+          ],
+          "hitAt3": true
+        },
+        {
+          "id": "q12",
+          "expected": "m12",
+          "returned": [
+            "m12",
+            "m05",
+            "m10"
+          ],
+          "hitAt3": true
+        }
+      ],
+      "negatives": [
+        {
+          "id": "n01",
+          "returned": [
+            "duplicate-check",
+            "m01",
+            "m10"
+          ],
+          "injected": true
+        },
+        {
+          "id": "n02",
+          "returned": [],
+          "injected": false
+        },
+        {
+          "id": "n03",
+          "returned": [
+            "m02"
+          ],
+          "injected": true
+        },
+        {
+          "id": "n04",
+          "returned": [
+            "m10",
+            "m06",
+            "duplicate-check"
+          ],
+          "injected": true
+        }
+      ],
+      "metrics": {
+        "positiveHitsAt3": 12,
+        "positiveQueries": 12,
+        "positiveRecallAt3": 1,
+        "negativeQueries": 4,
+        "negativeInjected": 3,
+        "negativeMissRate": 0.25
+      }
+    },
+    "writeBehavior": {
+      "uniqueInputMemories": 12,
+      "entriesAfterDuplicateAdd": 13,
+      "duplicateAddCreatedAdditionalRow": true,
+      "note": "infer=False bypasses Mem0 LLM extraction and app-level duplicate/confirmation/conflict lifecycle"
+    },
+    "learnerIsolation": {
+      "alphaSearchReturnedOtherLearner": [],
+      "otherLearnerOwnSearchContainsExpected": true,
+      "alphaAfterDeleteAll": 0,
+      "otherLearnerAfterAlphaDeleteAll": 1
+    },
+    "deletion": {
+      "singleDeleteFoundBefore": true,
+      "singleDeleteReturnedAfter": [
+        "m11",
+        "m08",
+        "m09"
+      ],
+      "singleDeleteStillRecalled": false,
+      "historyEventsForDeletedId": 2,
+      "historyRetainsDeletedText": true,
+      "learnerDeleteAllRemovedVectors": true,
+      "historyRowsAfterLearnerDeleteAll": 29,
+      "historyRowsWithMemoryTextAfterLearnerDeleteAll": 29,
+      "deletedHistoryRowsStillContainingOldMemory": 14,
+      "resetClearsHistoryRows": true,
+      "resetClearsAllLearnerVectors": true,
+      "privacyNote": "delete_all(user_id) removes vectors but keeps old_memory in SQLite history; reset() is global, not per learner"
+    },
+    "persistence": {
+      "entriesBeforeClose": 13,
+      "entriesAfterReopen": 13,
+      "keysPersisted": [
+        "duplicate-check",
+        "m01",
+        "m02",
+        "m03",
+        "m04",
+        "m05",
+        "m06",
+        "m07",
+        "m08",
+        "m09",
+        "m10",
+        "m11",
+        "m12"
+      ],
+      "reopenMatched": true
+    },
+    "postDeleteCalls": {
+      "llmCalls": 0
+    },
+    "isolatedFiles": [
+      {
+        "relativePath": "history.sqlite3",
+        "bytes": 28672
+      },
+      {
+        "relativePath": "mem0-home/config.json",
+        "bytes": 59
+      },
+      {
+        "relativePath": "qdrant/.lock",
+        "bytes": 13
+      },
+      {
+        "relativePath": "qdrant/collection/yaya_mem0_isolated_poc/storage.sqlite",
+        "bytes": 12288
+      },
+      {
+        "relativePath": "qdrant/meta.json",
+        "bytes": 634
+      }
+    ]
+  },
+  "comparison": [
+    {
+      "dimension": "synthetic positive Recall@3",
+      "selfBuilt": 1,
+      "mem0OssWithDeterministicLexicalEmbedder": 1
+    },
+    {
+      "dimension": "synthetic negative miss rate (higher is better)",
+      "selfBuilt": 1,
+      "mem0OssWithDeterministicLexicalEmbedder": 0.25
+    },
+    {
+      "dimension": "additional memory rows after same-content add",
+      "selfBuilt": "duplicate outcome; no additional row (existing tests)",
+      "mem0OssInferFalse": "one additional vector row"
+    },
+    {
+      "dimension": "individual/learner deletion privacy",
+      "selfBuilt": "hard-deletes current rows/versions/links/access events in one transaction (in-process WAL remains; media erasure pending)",
+      "mem0Oss": "invalidates vectors; SQLite history still stores old_memory text after delete/delete_all"
+    }
+  ],
+  "interpretationBoundaries": [
+    "Mem0 OSS was exercised with infer=False, its real local Qdrant vector store and SQLite history store, plus a harness-injected deterministic lexical embedder; no remote LLM or remote embedding calls were made.",
+    "This is not Mem0 semantic retrieval quality, not LLM extraction quality, not production performance, and not real teaching evaluation.",
+    "The self-built service uses its production lexical scorer; Mem0 uses a hashed lexical vector proxy so that both can run fully local with synthetic inputs. Different scoring methods make quality numbers only a smoke-level contrast.",
+    "No production server route, package.json dependency, database, backup or LearningEvidence/Mastery was changed or read for content; production memory/.data was fingerprinted only to prove it stayed untouched."
+  ]
+}

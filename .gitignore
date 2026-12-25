@@ -30,3 +30,8 @@ rag/chroma_db/
 .cache/
 rag_poc/.data/
 memory/.data/
+
+# Isolated Mem0 OSS comparison environment (branch experiment only; never production storage)
+.venv-mem0-poc/
+.uv-cache-mem0/
+memory/experiments/mem0_oss/.data/
