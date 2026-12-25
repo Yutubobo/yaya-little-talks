@@ -8,6 +8,7 @@ export interface TutorV2PanelProps {
   busy: boolean;
   error: string;
   onSendText: (text: string) => void | Promise<void>;
+  onSendActivityChoice?: (text: string) => void | Promise<void>;
   onNewSession: () => void;
 }
 
@@ -87,7 +88,7 @@ const STRATEGY_EXECUTION_CHANGE_LABEL: Record<string, string> = {
   supported_retry: '安排支持性重试',
 };
 
-export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSession }: TutorV2PanelProps) {
+export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onSendActivityChoice, onNewSession }: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -109,7 +110,7 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSe
       <div className="tutor-v2-session-row">
         <span>当前 V2 会话</span>
         <code data-testid="tutor-v2-session">{sessionId}</code>
-        {turn && <small>第 {turn.state.turnCount} 轮 · 最近输入 {turn.inputType === 'voice_transcript' ? '语音转写' : '文字'}</small>}
+        {turn && <small>第 {turn.state.turnCount} 轮 · 最近输入 {turn.inputType === 'voice_transcript' ? '语音转写' : turn.inputType === 'activity_choice' ? '视觉选择' : '文字'}</small>}
       </div>
 
       {error && <div className="obsidian-error" role="alert">{error}</div>}
@@ -122,6 +123,27 @@ export function TutorV2Panel({ sessionId, turn, busy, error, onSendText, onNewSe
           </div>
           <p className="tutor-v2-response">{turn.responseText}</p>
           {turn.translation && <p className="tutor-v2-translation">{turn.translation}</p>}
+          {turn.activityV2 && (
+            <div className="tutor-v2-activity" data-testid="tutor-v2-activity">
+              <strong>视觉选择活动（文字 + emoji）</strong>
+              <p>{turn.activityV2.prompt}</p>
+              <div className="tutor-v2-activity-options" role="group" aria-label="选择答案">
+                {turn.activityV2.options.map((option) => (
+                  <button
+                    key={option.optionId}
+                    type="button"
+                    className="preview-button"
+                    data-testid={`tutor-v2-activity-option-${option.optionId}`}
+                    disabled={busy}
+                    onClick={() => { void (onSendActivityChoice ?? onSendText)(option.label); }}
+                  >
+                    <span aria-hidden="true">{option.visual}</span> {option.label}
+                  </button>
+                ))}
+              </div>
+              <small>点选只作为 choice 尝试提案，不按独立口语重复计，不写 LearningEvidence/Mastery；无音频、无模型调用（provider 调用 {turn.activityV2.providerCalls}）。</small>
+            </div>
+          )}
           <dl className="tutor-v2-facts">
             <div><dt>目标概念</dt><dd>{turn.targetConceptIds.length ? turn.targetConceptIds.join('、') : '无（闲聊/澄清不绑定概念）'}</dd></div>
             <div><dt>证据提案</dt><dd>{evidenceLabel(turn)}</dd></div>

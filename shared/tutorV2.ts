@@ -13,6 +13,8 @@ import { deriveTutorStrategyV2 } from './tutorStrategyV2.ts';
 import type { TutorStrategyV2Info } from './tutorStrategyV2.ts';
 import { planTutorStrategyExecutionV2 } from './tutorStrategyExecutionV2.ts';
 import type { TutorStrategyExecutionV2Info } from './tutorStrategyExecutionV2.ts';
+import { buildVisualActivityV2 } from './visualActivityV2.ts';
+import type { VisualActivityV2Info } from './visualActivityV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type {
   ExpectedEvidence,
@@ -32,7 +34,7 @@ export const TUTOR_V2_MAX_TEXT = 1000;
 export const TUTOR_V2_MAX_CONTEXT_CONCEPTS = 80;
 
 export type TutorV2Intent = 'chat' | 'teach' | 'practice' | 'review' | 'clarify' | 'answer';
-export type TutorV2InputType = 'text' | 'voice_transcript';
+export type TutorV2InputType = 'text' | 'voice_transcript' | 'activity_choice';
 export type TutorV2RequestMode = 'interactive' | 'chat' | 'practice' | 'review';
 export type TutorV2ConceptKind = 'word' | 'sentence' | 'reading' | 'knowledge';
 export type TutorV2KnowledgeStatus = 'unknown' | 'introduced' | 'developing' | 'likely_mastered' | 'needs_review';
@@ -78,6 +80,8 @@ export interface TutorV2Pending {
   action: TutorAction;
   attempts: number;
   acceptedTerms: string[];
+  /** Set when the default-off strategy execution already scheduled one supported retry. */
+  supportedRetryUsed?: boolean;
 }
 
 export interface TutorV2SessionState extends TeachingSessionState {
@@ -142,6 +146,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   strategyV2?: TutorStrategyV2Info;
   /** Phase 5 conservative execution result; present only when its additional flag is enabled. */
   strategyExecution?: TutorStrategyExecutionV2Info;
+  /** Phase 5 visual (emoji + text) choice activity; present only when its separate flag is enabled. */
+  activityV2?: VisualActivityV2Info;
   /** Approved original-song metadata only; never includes lyrics/audio or playback. */
   songSuggestion?: SongSuggestionV2;
   state: TutorV2SessionState;
@@ -177,6 +183,8 @@ export interface RunTutorV2Options {
   strategyV2?: boolean;
   /** Requires strategyV2 and YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED. */
   strategyExecution?: boolean;
+  /** Requires YAYA_ACTIVITY_V2_ENABLED; never changes core evidence semantics. */
+  visualActivity?: boolean;
   songSuggestion?: SongSuggestionV2 | null;
 }
 
@@ -186,7 +194,7 @@ export interface TutorV2RunResult {
 }
 
 const INTENTS: readonly TutorV2Intent[] = ['chat', 'teach', 'practice', 'review', 'clarify', 'answer'];
-const INPUT_TYPES: readonly TutorV2InputType[] = ['text', 'voice_transcript'];
+const INPUT_TYPES: readonly TutorV2InputType[] = ['text', 'voice_transcript', 'activity_choice'];
 const REQUEST_MODES: readonly TutorV2RequestMode[] = ['interactive', 'chat', 'practice', 'review'];
 const KINDS: readonly TutorV2ConceptKind[] = ['word', 'sentence', 'reading', 'knowledge'];
 const STATUSES: readonly TutorV2KnowledgeStatus[] = ['unknown', 'introduced', 'developing', 'likely_mastered', 'needs_review'];
@@ -622,7 +630,10 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
   const matches = rankConceptMatches(text, concepts);
   const pending = previous?.pending ?? null;
   const mode = request.mode ?? 'interactive';
-  const intent = classifyIntent({ text, mode, pending, conceptMatched: matches.length > 0 });
+  const isActivityChoice = request.input.type === 'activity_choice';
+  const intent = isActivityChoice && !pending
+    ? 'clarify'
+    : classifyIntent({ text, mode, pending, conceptMatched: matches.length > 0 });
   const baseState = previous ?? emptyState(request, now);
   const turnNo = baseState.turnCount + 1;
   const turnId = options.turnId || `turn-v2-${now.getTime().toString(36)}-${turnNo.toString(36)}`;
@@ -650,15 +661,18 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     const outcome = evaluateAnswer(text, pending);
     const previousAttempts = pending.attempts;
     const correct = outcome === 'correct';
-    const independent = correct && previousAttempts === 0;
-    const supported = correct && previousAttempts > 0;
+    const independent = correct && previousAttempts === 0 && !isActivityChoice;
+    const supported = correct && (previousAttempts > 0 || isActivityChoice);
     const spokenEvidence = pending.expectedEvidenceType === 'repeat' || pending.expectedEvidenceType === 'spoken_answer';
-    const confidence = correct ? (spokenEvidence ? 0.55 : independent ? 0.72 : 0.5) : 0.3;
+    const evidenceType: TutorEvidenceType = isActivityChoice ? 'choice' : pending.expectedEvidenceType;
+    const confidence = correct
+      ? (isActivityChoice ? 0.45 : spokenEvidence ? 0.55 : independent ? 0.72 : 0.5)
+      : 0.3;
     evidenceProposal = {
       id: `${turnId}:${targetConceptId}:attempt`,
       conceptId: targetConceptId,
       kind: 'attempt',
-      evidenceType: pending.expectedEvidenceType,
+      evidenceType,
       outcome,
       countsAsCorrectEvidence: correct,
       independent,
@@ -668,6 +682,9 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       source: 'tutor_v2',
     };
     phaseTrace.push('evaluate', 'persist');
+    if (isActivityChoice) {
+      why.push('本轮来自视觉选项活动：证据类型记为 choice；即使点选命中也不按独立口语重复或掌握计，仍只是尝试提案。');
+    }
     if (correct) {
       action = 'encourage';
       strategyId = independent ? 'answer-correct-independent' : 'answer-correct-supported';
@@ -899,7 +916,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
         },
         targetTitle,
         retryAvailable: Boolean(
-          pending && targetConceptId && pending.conceptId === targetConceptId && pending.attempts < 2,
+          pending && targetConceptId && pending.conceptId === targetConceptId && !pending.supportedRetryUsed,
         ),
       });
       action = plan.action;
@@ -913,6 +930,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
           ...pending,
           attempts: pending.attempts + 1,
           acceptedTerms: [...pending.acceptedTerms],
+          supportedRetryUsed: true,
         };
         expectedEvidence = {
           evidenceType: pending.expectedEvidenceType,
@@ -922,6 +940,16 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       }
       why.push(...strategyExecution.rationale);
     }
+  }
+
+  let activityV2: VisualActivityV2Info | undefined;
+  if (
+    options.visualActivity === true
+    && pendingNext
+    && targetConceptId
+    && pendingNext.expectedEvidenceType === 'repeat'
+  ) {
+    activityV2 = buildVisualActivityV2({ concepts, targetConceptId, turnId }) ?? undefined;
   }
 
   const sourceExcerptChars = sourceRefs.reduce((sum, ref) => sum + ref.excerpt.length, 0);
@@ -988,6 +1016,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     } : {}),
     ...(strategyV2 ? { strategyV2 } : {}),
     ...(strategyExecution ? { strategyExecution } : {}),
+    ...(activityV2 ? { activityV2 } : {}),
     shadow: true,
   };
   if (options.songSuggestion && action === 'sing') {

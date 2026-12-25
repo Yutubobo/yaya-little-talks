@@ -200,3 +200,62 @@ test('Tutor V2 panel shows the applied strategy execution without claiming maste
   await expect(strategy).toContainText('不自动升难度，不写 LearningEvidence/Mastery');
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('Let us make it easier.');
 });
+
+test('Tutor V2 visual-choice activity sends a distinct choice input and keeps evidence non-independent', async ({ page }) => {
+  await enableTutorV2Config(page, { activity: true });
+  const bodies: Array<Record<string, any>> = [];
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    bodies.push(body);
+    const turn = mockTurn(body, bodies.length - 1);
+    if (body.input.type === 'activity_choice') {
+      turn.action = 'encourage';
+      turn.intent = 'answer';
+      turn.inputType = 'activity_choice';
+      turn.responseText = 'That\'s right! You got "Apple" with a little help. Let\'s try it again later.';
+      turn.evidenceProposal = {
+        id: 'mock-choice-answer:word:cat:attempt', conceptId: 'word:cat', kind: 'attempt', evidenceType: 'choice',
+        outcome: 'correct', countsAsCorrectEvidence: true, independent: false, supported: true, confidence: 0.45,
+        at: '2026-12-25T08:00:01.000Z', source: 'tutor_v2',
+      };
+    } else {
+      turn.action = 'demonstrate';
+      turn.intent = 'teach';
+      turn.activityV2 = {
+        policyVersion: 'yaya-tutor-visual-activity-v2-rules-v1',
+        activityId: 'visual-choice:mock-turn-0:word:cat',
+        kind: 'visual_choice',
+        modality: 'text+emoji',
+        prompt: 'Find the cat!',
+        targetConceptId: 'word:cat',
+        options: [
+          { optionId: 'option-1', conceptId: 'word:banana', label: 'Banana', visual: '🍌' },
+          { optionId: 'option-2', conceptId: 'word:cat', label: 'Cat', visual: '🐱' },
+          { optionId: 'option-3', conceptId: 'word:apple', label: 'Apple', visual: '🍎' },
+        ],
+        audioAsset: null,
+        providerCalls: 0,
+        notMastery: true,
+      };
+    }
+    await route.fulfill({ status: 200, json: turn });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await panel.getByTestId('tutor-v2-input').fill('教我 apple');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  const activity = panel.getByTestId('tutor-v2-activity');
+  await expect(activity).toContainText('视觉选择活动（文字 + emoji）');
+  await expect(activity).toContainText('Find the cat!');
+  await expect(activity).toContainText('不按独立口语重复计');
+  await expect(activity).toContainText('无音频、无模型调用');
+  await activity.getByTestId('tutor-v2-activity-option-option-2').click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1].input).toEqual({ type: 'activity_choice', text: 'Cat' });
+  expect(bodies[1].sessionId).toBe(bodies[0].sessionId);
+  await expect(panel).toContainText('最近输入 视觉选择');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('提示后支持证据');
+  await expect(panel.getByTestId('tutor-v2-activity')).toHaveCount(0);
+});

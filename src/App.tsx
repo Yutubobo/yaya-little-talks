@@ -2613,6 +2613,7 @@ export default function App() {
           busy: tutorV2.busy,
           error: tutorV2.error,
           onSendText: (text) => { void tutorV2.sendTurn({ type: 'text', text }); },
+          onSendActivityChoice: (text) => { void tutorV2.sendTurn({ type: 'activity_choice', text }); },
           onNewSession: tutorV2.startNewSession,
         } : null}
       />

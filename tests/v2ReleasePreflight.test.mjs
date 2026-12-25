@@ -37,6 +37,7 @@ test('release preflight fails closed for a missing CI step, default-on flag, mis
       { feature: 'knowledge', env: 'YAYA_KNOWLEDGE_V2_ENABLED', defaultOff: true },
       { feature: 'strategy', env: 'YAYA_TUTOR_STRATEGY_V2_ENABLED', defaultOff: true },
       { feature: 'strategyExecution', env: 'YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED', defaultOff: true },
+      { feature: 'activity', env: 'YAYA_ACTIVITY_V2_ENABLED', defaultOff: true },
       { feature: 'songs', env: 'YAYA_SONGS_V2_ENABLED', defaultOff: true },
       { feature: 'obsidian', env: 'YAYA_OBSIDIAN_V2_ENABLED', defaultOff: false },
     ],
@@ -63,7 +64,7 @@ test('release preflight fails closed for a missing CI step, default-on flag, mis
     ciWorkflow: '- run: npm ci\n- run: npm test\n- run: npm run build\n- run: npm run test:ui\nnode-version: 24\n',
     hasPackageLock: true,
     docs: { required_one: true },
-    rollbackRunbook: '关闭 YAYA_MEMORY_V2_ENABLED / YAYA_TUTOR_V2_ENABLED / YAYA_TUTOR_STRATEGY_V2_ENABLED / YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED / YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。',
+    rollbackRunbook: '关闭 YAYA_MEMORY_V2_ENABLED / YAYA_TUTOR_V2_ENABLED / YAYA_ACTIVITY_V2_ENABLED / YAYA_TUTOR_STRATEGY_V2_ENABLED / YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED / YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。',
   };
   assert.equal(evaluateV2ReleasePreflight(minimal).ok, true);
 });
@@ -83,6 +84,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
     for (const relative of [
       'docs/architecture/v2-execution-status.md', 'docs/architecture/v2-memory-backup-privacy.md',
       'docs/architecture/v2-tutor-strategy.md', 'docs/architecture/v2-tutor-adaptive.md',
+      'docs/architecture/v2-visual-activity.md',
       'docs/architecture/v2-provider-usage.md',
       'docs/architecture/v2-song-library.md', 'docs/releases/v2-release-rollback.md',
       'docs/adr/0053-mem0-oss-isolated-comparison.md',
@@ -92,9 +94,10 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/adr/0057-song-library-license-ledger.md',
       'docs/adr/0058-phase6-release-preflight-and-rollback.md',
       'docs/adr/0059-phase5-tutor-strategy-execution.md',
+      'docs/adr/0060-phase5-visual-choice-activity.md',
     ]) writeFileSync(join(root, relative), 'fixture');
     writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
-      '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');
+      '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');
     const evidence = collectV2ReleaseEvidence(root);
     assert.equal(evidence.flags.every((flag) => flag.defaultOff), true);
     assert.equal(evidence.docs.architecture_v2_song_library_md, true);
