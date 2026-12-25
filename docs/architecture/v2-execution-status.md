@@ -1,13 +1,13 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-25（Phase 4 收尾 + Phase 5 首个只读策略切片完成后）
+> 更新：2026-12-25（Phase 4 收尾 + Phase 5 首个只读策略切片 + Phase 6 真实 Provider Usage 计量切片完成后）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 首个默认关闭的只读教学策略建议切片已落地。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 策略执行/多模态/歌曲授权/跟读反馈等，以及 Phase 6、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 首个默认关闭的只读教学策略建议切片已落地；Phase 6 完成 Node 本地四文本模型路由的真实 Provider Usage 计量切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 策略执行/多模态/歌曲授权/跟读反馈等，以及 Phase 6 其余成本/GPU/延迟/跨入口聚合/发布回滚、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -88,12 +88,20 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **未完成（不得写成 Phase 5 完成）**：本轮只是建议层，尚未执行策略变更（不改动作/难度/台词/提示模板），没有多模态活动、合法歌曲库/授权记录/原创歌曲音频、故事/角色扮演、跟读发音反馈、新家长报告、真实教材/用户效果校准。这些是后续切片。
 - 新增 `tests/tutorStrategyV2.test.mjs` **5/5**；既有 `tutorV2` **13/13**、`tutorV2Evidence` **4/4**、`v2Contracts` 与 `tutorV2Ui` 回归；具体全量结果见下。
 
+### Phase 6 切片 A：真实 Provider Usage 计量（Node 本地文本模型路由）
+
+- 新增 `shared/providerUsage.mjs`：从上游 OpenAI-compatible 响应真实 `usage` 提取并校验非负整数 token 计数（兼容别名/缓存/推理详情），缺失、非法或只含估算字段时返回 `null`，**不把 `/4` 估算/字符串长度/`providerCalls` 当作账单**。
+- `shared/tutorService.mjs` 的 plan/talk/chat/teaching_choice 成功结果对象新增非 HTTP body 的 `providerUsage`；不改响应 body、校验/回退、重试或模型调用次数。无 usage 的 fallback/规则路径不带该字段，不伪造记录。
+- 新增 `server/providerUsageLedger.mjs`：Node 进程内有界内存账本（默认 400 样本窗口、累计 total/byRoute、`droppedSamples`、清空），只存路由/规范化计数/时间，不存 prompt、原话、用户/会话 ID；重启清零不落盘。`server/index.mjs` 在这四个成功路由记账，并把 `providerUsage` 汇总加入需管理员认证的 `/api/admin/overview`（`source:'provider_usage',estimated:false`）。这是被动观测，无新 V2 flag/依赖/模型调用。
+- 新增 `tests/providerUsage.test.mjs` **3/3**：规范化拒绝估算/坏数据、账本限额/聚合/清空、四成功路径返回真实 usage 且 fallback/无 usage 不臆造、body 不变。详见 [Provider Usage 计量](v2-provider-usage.md)、[ADR 0056](../adr/0056-phase6-provider-usage-accounting.md)。
+- **未覆盖（不得宣称 Phase 6 完成）**：仅 Node 本地 plan/talk/chat/teaching_choice 四文本路由；serverless `functions/handler.mjs` 无汇总、识物 vision/TTS/Realtime/声音实验未捕获、没有真实百炼计费实测、价格/人民币成本、跨实例/持久化聚合、GPU 调度/显存、RAG P50/P95、语音首响应延迟、小流量发布/回滚演练仍未做；所有计数为真 usage 的进程内聚合，但不是实际账单。
+
 ## 最新测试汇总（本轮实际执行）
 
 - **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript 前端，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 569/569 通过**（新增 `tutorStrategyV2` **5/5**；`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 569/569；无代码失败。
-- **Playwright 全量首轮 158/159 通过（6.1 分钟）**：本切片相关的 `tutorV2Ui` **3/3**（含策略建议面板断言）、`memoryV2Ui` **4/4**、`obsidianUi` **3/3** 及现有 V1 流程通过。唯一失败是既有 `v1StartupInteraction` 的 `/api/config` 超时自动重试用例在启动后 12 秒内找不到“实时”按钮（与之前 158/158 记录中同一已知时序偶发项；未改其断言/代码），按基线单独复跑 **1/1 通过**；本轮未再获得第二次全量全绿结果，不把首轮写成 159/159。
-- `tsc --noEmit` 通过；生产构建通过（Vite **1686 modules**；index JS **810.20KB / gzip 255.62KB**，CSS 100.94KB；较上轮 808.57KB/gzip 255.03KB 增加约 1.63KB/gzip 0.59KB，来自策略建议面板；仍有 >500KB chunk 警告）。
+- **全量 Node `node --test tests/*.test.mjs` 572/572 通过**（新增 `providerUsage` **3/3**；`tutorStrategyV2` **5/5**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 572/572；无代码失败。
+- **Playwright：**Phase 5 全量首轮 158/159 通过，唯一失败为既有 `v1StartupInteraction` `/api/config` 超时重试用例（与更早记录同一已知时序偶发；单独复跑 1/1，通过；未改其断言/代码）；Phase 6 仅新增后端 usage 字段，管理概览相关回归 `ui.spec.ts --grep "admin requires a valid password|unconfigured APIs..."` **2/2** 通过，未改 `src/`/UI，未再次全量重跑 159 条。**本轮没有第二次全量全绿结果，不写成 159/159 全绿。**
+- `tsc --noEmit` 通过；生产构建通过（Vite **1686 modules**；index JS **810.20KB / gzip 255.62KB**，CSS 100.94KB；与 Phase 5 切片相同，Provider Usage 为服务端纯 JS 未改前端 bundle；仍有 >500KB chunk 警告）。
 - 真实 HTTP smoke（本机临时端口/DB）：见 Phase 4 段；跨站 403，Memory API 中文召回/确认/清空和 Tutor V2 影子候选/召回均验证；**未改 V1 `/api/talk`/Realtime 回复主路径，未新增生成模型调用**。记忆召回在 V2 影子响应里最多注入 5 条/600 字符（估算约 150 tokens），属于有界上下文预算而非 Provider Usage。
 
 ## 环境事实
@@ -106,8 +114,8 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 ## 下一步（按方案顺序）
 
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
-2. **Phase 5 后续**：首选策略建议已落地但仍为只读；下一步推进可验证的策略执行/自适应难度、多模态活动、合法歌曲库与授权记录、故事/角色扮演、跟读反馈/家长报告；不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议层写成已执行策略。
-3. **Phase 6**：随后推进性能/Token 成本实测（Provider Usage 而非估算）、GPU 调度/显存、全量 CI 与发布回滚；是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
+2. **Phase 5 后续**：只读策略建议已落地；下一步推进可验证的策略执行/自适应难度、多模态活动、合法歌曲库与授权记录、故事/角色扮演、跟读反馈/家长报告；不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议层写成已执行策略。
+3. **Phase 6 后续**：真实 Provider Usage 仅在 Node 本地四个文本路由与内存账本起步；还需接 serverless、vision/TTS/Realtime 用量、持久化/跨实例聚合、真实百炼账单与价格、GPU 调度/显存、RAG/首响应延迟、发布门禁/小流量/回滚演练；全量 CI 已存在（Node+build+Playwright），但本轮未观察到 GitHub 远程运行结果。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
 
@@ -119,4 +127,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应在备份隐私提交 `0b88eef` 或其后的 Phase 5 切片提交）。Phase 4 已收尾、Phase 5 已有一个只读策略切片：不要重做 RAG、Knowledge API、Obsidian、Phase 0 契约、Phase 3 规则核心、自研 SQLite Memory MVP、Mem0 对照、备份清理或只读策略建议；下一步从其余 Phase 5 切片/Phase 6 开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议及 Phase 6 usage 切片提交）。Phase 4 已收尾，Phase 5/6 各有一小切片：不要重做已完成项；下一步从其余 Phase 5 教学策略执行/多模态/歌曲授权或 Phase 6 跨入口成本/延迟/发布回滚开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。

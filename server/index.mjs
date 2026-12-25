@@ -13,6 +13,7 @@ import { CONTENT_SECURITY_POLICY, normalizeAliyunAudioUrl, redactSecrets } from 
 import { createVoiceHandler } from '../functions/voice.mjs';
 import { loadGuideVectors } from '../functions/guideVectors.mjs';
 import { attachExpressPerformance, recordGuideFallback } from '../functions/performance.mjs';
+import { createProviderUsageLedger } from './providerUsageLedger.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
@@ -80,17 +81,24 @@ if (!bind.ok) {
 }
 
 const app = express();
-const adminHandler = createAdminHandler((name) => process.env[name], () => adminOverview({
+const providerUsageLedger = createProviderUsageLedger();
+function recordProviderUsage(route, result) {
+  if (result?.providerUsage) providerUsageLedger.record({ route, usage: result.providerUsage });
+}
+const adminHandler = createAdminHandler((name) => process.env[name], () => ({
+  ...adminOverview({
   apiKey,
   workspaceId,
   region,
   configured,
   configurationIssue: !apiKey ? 'missing-api-key' : !workspaceId ? 'missing-workspace-id' : null,
-}, {
-  regions: Object.keys(REGIONS),
-  realtimeModel: REALTIME_MODEL,
-  visionModel: VISION_MODEL,
-  ttsModel: TTS_MODEL,
+  }, {
+    regions: Object.keys(REGIONS),
+    realtimeModel: REALTIME_MODEL,
+    visionModel: VISION_MODEL,
+    ttsModel: TTS_MODEL,
+  }),
+  providerUsage: providerUsageLedger.summary(),
 }), createVoiceHandler((name) => process.env[name]));
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
@@ -384,6 +392,7 @@ app.post('/api/plan', async (req, res) => {
     fetchImpl: fetch,
     upstreamError: (response, fallback) => upstreamError(response, fallback),
   });
+  recordProviderUsage('plan', result);
   res.status(result.status).json(result.body);
 });
 
@@ -403,6 +412,7 @@ app.post('/api/talk', async (req, res) => {
     fetchImpl: fetch,
     getGuideSearch: () => vectorGuideSearch(),
   });
+  recordProviderUsage(input.conversation ? 'chat' : 'talk', result);
   res.status(result.status).json(result.body);
 });
 
@@ -412,6 +422,7 @@ app.post('/api/teaching/choose', async (req, res) => {
     config: { apiKey, workspaceId, region },
     fetchImpl: fetch,
   });
+  recordProviderUsage('teaching_choice', result);
   res.status(result.status).json(result.body);
 });
 

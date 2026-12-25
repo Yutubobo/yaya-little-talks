@@ -1,0 +1,32 @@
+# Phase 6 切片 A：真实 Provider Usage 计量（Node 本地内存账本）
+
+> 2026-12-25。**Phase 6 仅完成这一小切片；不是成本/发布完成。** 本切片不新增或改变任何模型调用，不改变 V1/V2 回复与预算，仅解析上游实际返回的 usage 字段，避免把本地 `/4` 估算或 `providerCalls` 当作真实 Token 账单。
+
+## 已实现
+
+1. `shared/providerUsage.mjs#normalizeProviderUsage` / `extractProviderUsage`：
+   - 只接受非负安全整数计数字段；兼容 OpenAI-compatible 的 `prompt_tokens/completion_tokens/total_tokens`、`input_tokens/output_tokens` 别名，以及已规范化的 camelCase；
+   - 实际返回 `prompt_tokens_details.cached_tokens` / `completion_tokens_details.reasoning_tokens` 时保留 `cachedPromptTokens` / `reasoningTokens`（上限分别不超过 prompt/completion；缺失记 0，不推测）；
+   - `total_tokens` 低于 prompt+completion、字符串、负数/小数、只含估算字段（如 `estimatedPromptTokens`）或缺失 usage 时返回 `null`，不伪造、不按字符数估算；
+   - 结果带 `source:'provider_usage'`，与面向家长的本地估算字段分开。
+2. `shared/tutorService.mjs` 的 `runPlanTurn / runTalkTurn / runChatTurn / runTeachingChoiceTurn` 在成功拿到上游 JSON 后提取实际 `providerUsage`，作为**返回值对象的非响应体字段**附加（`result.providerUsage`）；HTTP 响应 body、既有回退/校验行为不变。Fallback、错误、单候选规则直出、上游不返回 usage 时不带该字段，不计入账本；不新增模型调用。
+3. `server/providerUsageLedger.mjs` 为 Node 本地进程增加有界内存账本：
+   - 只接受 `route`（`plan/talk/chat/teaching_choice`）与规范化 usage，不保存 prompt、孩子原话、用户/会话 ID、课程内容或密钥；
+   - 默认最多保留最近 400 条样本窗口（配置上限 5000）、`droppedSamples`、累计 `total` 与 `byRoute` 计数；重启/`clear()` 清零，不落盘；
+   - `summary()` 返回 `source:'provider_usage'`、`estimated:false`、自进程启动以来的 `calls/promptTokens/completionTokens/totalTokens/cachedPromptTokens/reasoningTokens`。
+4. `server/index.mjs` 在 `/api/plan`、`/api/talk`（`conversation` 记为 `chat`，否则 `talk`）与 `/api/teaching/choose` 的成功处理处记录 `result.providerUsage`，并把 `providerUsage` 汇总加入既有**需要管理员登录**的 `/api/admin/overview` 响应，供本机衡量每路由真实 Provider Usage。未改凭据、限流、同源与 V2 flag 默认关闭。
+
+## 覆盖范围与未完成
+
+- **只覆盖 Node 本地服务的四个文本模型链路**（规划、句卡/自由对话、受约束教学选择）；未覆盖 `functions/handler.mjs` serverless 入口的汇总（该入口的 `run*` 返回值已带 usage，但没有共享进程账本/管理概览字段），未覆盖识物 vision、TTS `/api/speak`、Realtime 音频会话与管控台声音实验的 Provider Usage；也未做供应商账单对账、价格表、按会话/家庭成本、GPU 调度/显存、RAG P50/P95 或语音首响应延迟实测。
+- 没有真实 Provider 调用的端到端计费实测（本机未配置百炼）；验证用 fake fetch 的 provider usage 字段，不把假数据当实际账单。管理概览只显示 token 计数，不显示价格/人民币。
+- 无新 V2 flag：这是被动计量，不改变任何 V1/V2 回复逻辑或打开任何能力；所有 V2 开关仍默认关闭。没有永久指标存储/跨部署聚合，样本/累计随 Node 进程重启归零。
+
+## 验证
+
+- 新增 `tests/providerUsage.test.mjs` **3/3**：真实/别名/缓存/推理 usage 规范化、拒绝缺失/非法/估算；账本路由/内容无泄漏、窗口边界、累加与清空；Plan/Talk/Chat/TeachingChoice 四个成功路径返回真实 `providerUsage`，fallback 与无 usage 响应不带该字段且响应体不变。
+- 全量 Node **572/572**、`tsc --noEmit`、生产构建通过；相关管理概览 Playwright 用例 **2/2** 通过。详见 [实施检查点](v2-execution-status.md)。
+
+## 后续（未完成）
+
+把同一真实 usage 捕获接到 serverless 与 vision/TTS/Realtime（如供应商提供 usage），增加跨入口聚合、成本价格配置、延迟 p50/p95 与资源监控，随后再做 Phase 6 的发布门禁/回滚演练；不能把本切片写成 Phase 6 完成或真实费用已测量。

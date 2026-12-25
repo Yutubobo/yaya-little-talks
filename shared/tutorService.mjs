@@ -22,6 +22,7 @@ import {
   normalizeTeachingChoice,
   prepareTeachingChoiceInput,
 } from './teachingChoice.mjs';
+import { extractProviderUsage } from './providerUsage.mjs';
 
 function chatUrl(config) {
   return `https://${config.workspaceId}.${config.region}.maas.aliyuncs.com/compatible-mode/v1/chat/completions`;
@@ -54,7 +55,12 @@ export async function runPlanTurn(input, options) {
   if (!response.ok) return errorResult(response.status, await upstreamError(response, '今日句卡生成失败', config));
   try {
     const data = await response.json();
-    return { status: 200, body: normalizePlan(extractDialogueContent(data), prepared) };
+    const providerUsage = extractProviderUsage(data);
+    return {
+      status: 200,
+      body: normalizePlan(extractDialogueContent(data), prepared),
+      ...(providerUsage ? { providerUsage } : {}),
+    };
   } catch (error) {
     return errorResult(400, error instanceof Error ? error : '今日句卡返回格式异常，请重试。');
   }
@@ -78,7 +84,12 @@ export async function runTalkTurn(input, options) {
     });
     if (!response.ok) throw new Error('talk upstream failed');
     const data = await response.json();
-    return { status: 200, body: normalizeTalk(extractDialogueContent(data), prepared) };
+    const providerUsage = extractProviderUsage(data);
+    return {
+      status: 200,
+      body: normalizeTalk(extractDialogueContent(data), prepared),
+      ...(providerUsage ? { providerUsage } : {}),
+    };
   } catch {
     return { status: 200, body: fallbackTalk(prepared.plan, prepared.history) };
   }
@@ -97,7 +108,12 @@ export async function runChatTurn(input, options) {
     });
     if (!response.ok) throw new Error('chat upstream failed');
     const data = await response.json();
-    return { status: 200, body: normalizeChatReply(extractDialogueContent(data)) };
+    const providerUsage = extractProviderUsage(data);
+    return {
+      status: 200,
+      body: normalizeChatReply(extractDialogueContent(data)),
+      ...(providerUsage ? { providerUsage } : {}),
+    };
   } catch {
     return { status: 200, body: fallbackChat() };
   }
@@ -131,8 +147,13 @@ export async function runTeachingChoiceTurn(input, options) {
       return { status: 200, body: { ...base, candidateId: 'c1', selectedBy: 'fallback', reason: 'upstream_error' } };
     }
     const data = await response.json();
+    const providerUsage = extractProviderUsage(data);
     const choice = normalizeTeachingChoice(extractDialogueContent(data), prepared);
-    return { status: 200, body: { ...base, candidateId: choice.candidateId, selectedBy: 'model' } };
+    return {
+      status: 200,
+      body: { ...base, candidateId: choice.candidateId, selectedBy: 'model' },
+      ...(providerUsage ? { providerUsage } : {}),
+    };
   } catch (error) {
     return {
       status: 200,
