@@ -14,6 +14,7 @@ test('release preflight passes on the repository evidence and records its non-cl
   assert.equal(evidence.packageScripts.test, 'node --test tests/*.test.mjs');
   assert.equal(evidence.packageScripts.build, 'tsc --noEmit && vite build');
   assert.equal(evidence.packageScripts['test:ui'], 'playwright test');
+  assert.equal(evidence.packageScripts['rollback:drill'], 'node scripts/v2RollbackDrill.mjs');
   assert.equal(evidence.hasPackageLock, true);
   assert.equal(evidence.ciWorkflow.includes('npm ci'), true);
   assert.equal(evidence.ciWorkflow.includes('npm test'), true);
@@ -43,7 +44,7 @@ test('release preflight fails closed for a missing CI step, default-on flag, mis
       { feature: 'songs', env: 'YAYA_SONGS_V2_ENABLED', defaultOff: true },
       { feature: 'obsidian', env: 'YAYA_OBSIDIAN_V2_ENABLED', defaultOff: false },
     ],
-    packageScripts: { test: 'x', build: 'y', 'test:ui': 'z' },
+    packageScripts: { test: 'x', build: 'y', 'test:ui': 'z', 'rollback:drill': 'w' },
     ciWorkflow: '- run: npm ci\n- run: npm test\n- run: npm run build\n',
     hasPackageLock: false,
     docs: { required_one: false },
@@ -62,7 +63,7 @@ test('release preflight fails closed for a missing CI step, default-on flag, mis
   const minimal = {
     ...evidence,
     flags,
-    packageScripts: { test: 'a', build: 'b', 'test:ui': 'c' },
+    packageScripts: { test: 'a', build: 'b', 'test:ui': 'c', 'rollback:drill': 'd' },
     ciWorkflow: '- run: npm ci\n- run: npm test\n- run: npm run build\n- run: npm run test:ui\nnode-version: 24\n',
     hasPackageLock: true,
     docs: { required_one: true },
@@ -79,7 +80,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
     mkdirSync(join(root, 'docs', 'releases'), { recursive: true });
     mkdirSync(join(root, 'docs', 'adr'), { recursive: true });
     writeFileSync(join(root, 'package.json'), JSON.stringify({
-      scripts: { test: 'a', build: 'b', 'test:ui': 'c' },
+      scripts: { test: 'a', build: 'b', 'test:ui': 'c', 'rollback:drill': 'd' },
     }));
     writeFileSync(join(root, 'package-lock.json'), '{}');
     writeFileSync(join(root, '.github', 'workflows', 'ci.yml'), '- run: npm ci\n- run: npm test\n- run: npm run build\n- run: npm run test:ui\nnode-version: 24\n');
@@ -92,6 +93,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/architecture/v2-provider-usage.md',
       'docs/architecture/v2-provider-usage-serverless.md',
       'docs/architecture/v2-server-latency.md',
+      'docs/architecture/v2-rollback-drill.md',
       'docs/architecture/v2-song-library.md', 'docs/releases/v2-release-rollback.md',
       'docs/adr/0053-mem0-oss-isolated-comparison.md',
       'docs/adr/0054-memory-backup-restore-and-privacy-compaction.md',
@@ -105,6 +107,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/adr/0062-phase6-serverless-provider-usage.md',
       'docs/adr/0063-phase5-parent-report-and-readaloud-clues.md',
       'docs/adr/0064-phase6-local-server-latency-ledger.md',
+      'docs/adr/0065-phase6-local-rollback-drill.md',
     ]) writeFileSync(join(root, relative), 'fixture');
     writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
       '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_NARRATIVE_V2_ENABLED YAYA_PARENT_REPORT_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');

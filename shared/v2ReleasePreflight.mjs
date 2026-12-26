@@ -2,7 +2,7 @@
 // remote CI result, deployment approval, or real-device acceptance.
 
 const ENV_NAME_PATTERN = /^YAYA_[A-Z0-9_]+_ENABLED$/;
-const REQUIRED_SCRIPTS = ['test', 'build', 'test:ui'];
+const REQUIRED_SCRIPTS = ['test', 'build', 'test:ui', 'rollback:drill'];
 const REQUIRED_CI_LINES = [
   ['npm_ci', /(?:^|\n)\s*- run:\s*npm ci\s*(?:\n|$)/],
   ['npm_test', /(?:^|\n)\s*- run:\s*npm test\s*(?:\n|$)/],

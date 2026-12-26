@@ -39,6 +39,15 @@
 4. 真实发布前另需实际 GitHub Actions 运行 URL/结果、真实百炼 Key 的 Provider Usage/延迟记录、目标设备与 HTTPS 验收、备份/恢复演练结果；这些当前没有验收证据，不得写成已完成。
 5. 若做真实 Provider/真机/小流量验证，先明确试验范围、开关、预算、回滚点与停止条件；先把 `YAYA_*` 设回 0，再升级；不要把开关一次全开。
 
+## 本地回滚演练（脚本烟测，不接触真实数据）
+
+```powershell
+npm.cmd run rollback:drill
+# 等价：node scripts/v2RollbackDrill.mjs
+```
+
+脚本只使用随机回环端口、OS 临时目录与临时 SQLite 进程：全开 V2 flags 并写 1 条合成记忆哨兵 → 全关重启核对 `/api/config` 全 false、V2 路由 404、临时 DB 字节哈希不变、V1 `/api/talk` 路由仍在（无 Key 时 503）→ 仅重开 memory 核对原候选仍可读；结束时只清理自身临时目录。输出 JSON checks/limitations，全部通过退出 0。详见 [本地回滚演练文档](../architecture/v2-rollback-drill.md)。**它是本地工程演练，不是生产流量切换、真实 Provider 回复、真实用户数据/备份、远端 CI 或回滚 SLA 验收。**
+
 ## 回滚触发条件（任一优先）
 
 - `/api/talk`、Realtime 实际回复、证据/Mastery 或 V1 本机备份回归；
