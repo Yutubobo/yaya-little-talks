@@ -1,26 +1,28 @@
 // Bounded, content-free server-side latency accounting for the two local
 // handlers with a real measured timer: knowledge/search and tutor V2 turns.
 // It never stores queries/text/IDs and is not client, voice, provider or GPU latency.
-const ALLOWED_ROUTES = new Set(['knowledge_search', 'tutor_v2_turn']);
-const STAGE_KEYS = ['lexicalMs', 'embeddingMs', 'vectorSqlMs', 'rerankMs', 'totalMs'];
+export const LATENCY_ROUTES = Object.freeze(['knowledge_search', 'tutor_v2_turn']);
+export const LATENCY_STAGE_KEYS = Object.freeze(['lexicalMs', 'embeddingMs', 'vectorSqlMs', 'rerankMs', 'totalMs']);
+const ALLOWED_ROUTES = new Set(LATENCY_ROUTES);
+const STAGE_KEYS = LATENCY_STAGE_KEYS;
 const DEFAULT_MAX_SAMPLES = 400;
 const MAX_DURATION_MS = 10 * 60 * 1000;
 
-function roundMs(value) {
+export function roundLatencyMs(value) {
   return Math.round(value * 1000) / 1000;
 }
 
-function nearestRank(sorted, ratio) {
+export function nearestRankLatencyMs(sorted, ratio) {
   if (!sorted.length) return null;
   const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil(ratio * sorted.length) - 1));
-  return roundMs(sorted[index]);
+  return roundLatencyMs(sorted[index]);
 }
 
-function emptyRouteWindow() {
+export function emptyLatencyRouteWindow() {
   return { samples: 0, errorCount: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null };
 }
 
-function stageWindow(samples, key) {
+export function latencyStageWindow(samples, key) {
   const durations = samples
     .map((sample) => sample.stages?.[key])
     .filter((value) => typeof value === 'number')
@@ -28,10 +30,10 @@ function stageWindow(samples, key) {
   if (!durations.length) return { samples: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null };
   return {
     samples: durations.length,
-    p50Ms: nearestRank(durations, 0.5),
-    p95Ms: nearestRank(durations, 0.95),
-    maxMs: roundMs(durations[durations.length - 1]),
-    meanMs: roundMs(durations.reduce((sum, value) => sum + value, 0) / durations.length),
+    p50Ms: nearestRankLatencyMs(durations, 0.5),
+    p95Ms: nearestRankLatencyMs(durations, 0.95),
+    maxMs: roundLatencyMs(durations[durations.length - 1]),
+    meanMs: roundLatencyMs(durations.reduce((sum, value) => sum + value, 0) / durations.length),
   };
 }
 
@@ -63,7 +65,7 @@ export function createLatencyLedger(options = {}) {
       for (const key of STAGE_KEYS) {
         const value = input.stages[key];
         if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_DURATION_MS) {
-          picked[key] = roundMs(value);
+          picked[key] = roundLatencyMs(value);
         }
       }
       if (Object.keys(picked).length > 0) stages = picked;
@@ -87,24 +89,24 @@ export function createLatencyLedger(options = {}) {
     for (const route of ALLOWED_ROUTES) {
       const routeSamples = samples.filter((sample) => sample.route === route);
       if (!routeSamples.length) {
-        byRoute[route] = emptyRouteWindow();
+        byRoute[route] = emptyLatencyRouteWindow();
         continue;
       }
       const durations = routeSamples.map((sample) => sample.durationMs).sort((a, b) => a - b);
       byRoute[route] = {
         samples: durations.length,
         errorCount: routeSamples.filter((sample) => sample.error).length,
-        p50Ms: nearestRank(durations, 0.5),
-        p95Ms: nearestRank(durations, 0.95),
-        maxMs: roundMs(durations[durations.length - 1]),
-        meanMs: roundMs(durations.reduce((sum, value) => sum + value, 0) / durations.length),
+        p50Ms: nearestRankLatencyMs(durations, 0.5),
+        p95Ms: nearestRankLatencyMs(durations, 0.95),
+        maxMs: roundLatencyMs(durations[durations.length - 1]),
+        meanMs: roundLatencyMs(durations.reduce((sum, value) => sum + value, 0) / durations.length),
       };
     }
     const knowledgeSamples = samples.filter((sample) => sample.route === 'knowledge_search');
     const stages = {
       knowledge_search: Object.fromEntries(STAGE_KEYS.map((key) => [
         key.replace(/Ms$/, ''),
-        stageWindow(knowledgeSamples, key),
+        latencyStageWindow(knowledgeSamples, key),
       ])),
     };
     return {

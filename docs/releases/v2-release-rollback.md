@@ -15,6 +15,7 @@
 | 家长报告 2.0（跟读文字线索） | `YAYA_PARENT_REPORT_V2_ENABLED` | 只读复用既有报告/证据；不调用模型、不存原话/音频/转写，文字重合不是发音评分，不写 Mastery |
 | 跟读文字反馈（非发音评分） | `YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED` | 须同时开 Tutor；仅 `voice_transcript` repeat 尝试附文字重合反馈，不评分发音、不存音频/原话、不写掌握 |
 | 管理员观测面板 | `YAYA_ADMIN_OBSERVABILITY_V2_ENABLED` | 仅登录后 `/admin` 调试台展示已有真实 token usage 与 serverLatency 内存汇总；不采集/不估算、不跨实例、不是账单 |
+| 本地可观测 SQLite 持久化 | `YAYA_OBSERVABILITY_STORE_V2_ENABLED` | 仅 Node 本地，默认关闭；同机共享同一 DB 的进程累计、重启不清零；只存内容无关 token/延迟数据，仍非跨主机/账单；可 `YAYA_OBSERVABILITY_DB_PATH` 指定本机路径；禁用不删除已有 DB |
 | Realtime 本机 usage 捕获 | `YAYA_REALTIME_USAGE_V2_ENABLED` | 默认关闭；仅浏览器收到 `response.done.response.usage` 时在 localStorage 记 token 计数（≤100 条、去重、不上传）；不是账单/跨设备，不存原话/音频 |
 | 只读教学策略建议 | `YAYA_TUTOR_STRATEGY_V2_ENABLED` | 须同时开 Tutor；只附建议，不改台词/难度/掌握 |
 | 教学策略执行（仅 V2 演练回合） | `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` | 须同时开 Tutor + strategy；仅在 V2 规则回合内下调难度/缩短提示/安排支持性重试，不改证据/Mastery/V1 |
@@ -49,7 +50,7 @@ npm.cmd run rollback:drill
 # 等价：node scripts/v2RollbackDrill.mjs
 ```
 
-脚本只使用随机回环端口、OS 临时目录与临时 SQLite 进程：全开 V2 flags 并写 1 条合成记忆哨兵 → 全关重启核对 `/api/config` 全 false、V2 路由 404、临时 DB 字节哈希不变、V1 `/api/talk` 路由仍在（无 Key 时 503）→ 仅重开 memory 核对原候选仍可读；结束时只清理自身临时目录。输出 JSON checks/limitations，全部通过退出 0。详见 [本地回滚演练文档](../architecture/v2-rollback-drill.md)。**它是本地工程演练，不是生产流量切换、真实 Provider 回复、真实用户数据/备份、远端 CI 或回滚 SLA 验收。**
+脚本只使用随机回环端口、OS 临时目录与临时 memory/observability SQLite 进程：全开 V2 flags 并写 1 条合成记忆哨兵 → 全关重启核对 `/api/config` 全 false、V2 路由 404、临时 memory 与 observability DB 字节哈希不变、V1 `/api/talk` 路由仍在（无 Key 时 503）→ 仅重开 memory 核对原候选仍可读；结束时只清理自身临时目录。输出 JSON checks/limitations，全部通过退出 0。详见 [本地回滚演练文档](../architecture/v2-rollback-drill.md)。**它是本地工程演练，不是生产流量切换、真实 Provider 回复、真实用户数据/备份、远端 CI 或回滚 SLA 验收。**
 
 ## 回滚触发条件（任一优先）
 
@@ -71,6 +72,7 @@ npm.cmd run rollback:drill
    $env:YAYA_PARENT_REPORT_V2_ENABLED = '0'
    $env:YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED = '0'
    $env:YAYA_ADMIN_OBSERVABILITY_V2_ENABLED = '0'
+   $env:YAYA_OBSERVABILITY_STORE_V2_ENABLED = '0'
    $env:YAYA_REALTIME_USAGE_V2_ENABLED = '0'
    $env:YAYA_TUTOR_STRATEGY_V2_ENABLED = '0'
    $env:YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED = '0'
@@ -80,7 +82,7 @@ npm.cmd run rollback:drill
    # 重启实际运行的 Node/PaaS 进程（按部署平台操作）；关闭 flag 后需重启才生效。
    ```
 
-   不执行数据删除、不清空本机数据、不删除 V1 备份。禁用记忆只会不再注册 Memory 路由/不挂载面板，已有 `memory/.data` 仍在本机。
+   不执行数据删除、不清空本机数据、不删除 V1 备份；禁用可观测持久化只让 Node 回到内存账本，已有 `observability/.data` 仍保留在本机。禁用记忆只会不再注册 Memory 路由/不挂载面板，已有 `memory/.data` 仍在本机。
 2. 验证 `/api/config` 的 `v2Features` 全为 false；检查 V1 `/api/talk`、Realtime 建连/回复、导学/绘本、V1 备份导出导入与关键认证/限流 smoke。确认无 V2 新路由（默认应 404）且 `/api/admin/overview` 不含额外未授权字段。
 3. 若问题来自新提交而非开关配置：保留当前 SHA/日志/预检输出，按部署平台回退到上一个已验证版本（记录目标 SHA，例如本手册编写前的 V1 Phase 4 检查点 `ea9330a` 不是生产已验收发布，不能把回退目标写成它已上线）；重新执行第 2 步。回退代码不回滚用户本地数据。
 4. 若发现记忆/备份结构损坏：保持 `YAYA_MEMORY_V2_ENABLED=0`，保留实时 SQLite 及 WAL/SHM 现场；从已校验的明文导出在独立 learner/临时实例演练恢复，再按 PRIVACY/备份负责人决定是否替换。不要把损坏备份导入生产，不擅自删除用户数据；在线清理不是取证级擦除。
@@ -91,3 +93,4 @@ npm.cmd run rollback:drill
 - 全量 Node/Playwright/生产构建已有本地 CI 配置（`.github/workflows/ci.yml`），但本轮未确认远端运行结果，也不能证明真实设备/真实模型。
 - Phase 5 的只读建议、执行层、视觉选项活动（文字+emoji+7 张自绘 SVG）、原创故事/角色扮演、家长报告 2.0 与跟读文字反馈均默认关闭；其中策略执行/视觉活动/叙事/跟读反馈只在 Tutor V2 演练回合内生效（执行层还须同时开 Tutor + strategy，视觉活动须同时开 Tutor 且只是文字+emoji+本地自绘图像三选一，叙事须同时开 Tutor 且只有内置原创固定脚本，跟读反馈须同时开 Tutor 且仅对 `voice_transcript` repeat 给文字重合提示）；歌曲仍只是元数据台账（`audioPlayback:false`），只读面板只展示授权元数据、无音频/歌词。`YAYA_ADMIN_OBSERVABILITY_V2_ENABLED` 只管登录后调试台展示已有内存汇总（不是账单/跨实例监控）；`YAYA_REALTIME_USAGE_V2_ENABLED` 只是浏览器本地捕获 response.usage（不上传、不验证、不跨设备、不是账单，需同时在管理员观测面板开启时才显示本机汇总）；打开 `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` 不是 V1 实时策略上线，打开 `YAYA_ACTIVITY_V2_ENABLED` 不是真实图像/音频/发音评分上线，打开 `YAYA_NARRATIVE_V2_ENABLED` 不是自由生成故事/语音表演上线，打开 `YAYA_PARENT_REPORT_V2_ENABLED` / `YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED` 也不是真实发音评估，打开 `YAYA_SONGS_V2_ENABLED` 也不是唱歌上线。不得在发布说明中宣称未完成的能力。
 - Phase 6 真实 Provider Usage 现在覆盖 Node 本地与 serverless 的四文本路由，以及识物 vision、TTS `/api/speak` 在上游确实返回真实 token `usage` 时；均只是每进程/isolate 的有界内存账本（冷启动/扩容清零，不跨实例）；管理员 overview 的 `serverLatency` 测本机 `knowledge_search`/`tutor_v2_turn` handler，且只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；Realtime 仅浏览器本地只读捕获（不上传、默认关闭）；不含客户端/语音首响应、GPU 调度/显存或跨实例。服务端核验 Realtime/声音实验用量、跨实例持久化聚合、真实账单/价格、GPU/显存、真实用户延迟与全量远端 CI 仍待做，不能以默认关闭当作已完成。
+- 默认关闭的 `YAYA_OBSERVABILITY_STORE_V2_ENABLED` 仅让 Node 本地 Provider Usage/serverLatency 可选落到本机 SQLite（同机共享同一 DB 的进程、重启保留），仍不是跨主机/分布式/跨 isolate 聚合或账单；关闭后回内存账本，既有本地观测 DB 不自动删除。serverless 不启用该 store；相关边界与测试见 [本地可观测持久化](../architecture/v2-observability-persistence.md)。

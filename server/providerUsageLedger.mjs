@@ -3,7 +3,8 @@
 // user IDs, session IDs or estimated tokens.
 import { normalizeProviderUsage } from '../shared/providerUsage.mjs';
 
-const ALLOWED_ROUTES = new Set(['plan', 'talk', 'chat', 'teaching_choice', 'vision', 'tts']);
+export const PROVIDER_USAGE_ROUTES = Object.freeze(['plan', 'talk', 'chat', 'teaching_choice', 'vision', 'tts']);
+const ALLOWED_ROUTES = new Set(PROVIDER_USAGE_ROUTES);
 const DEFAULT_MAX_SAMPLES = 400;
 
 function emptyTotals() {

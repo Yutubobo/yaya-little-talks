@@ -36,6 +36,15 @@ import {
 } from './validation.mjs';
 import { emptyGuideResult, normalizeGuideResult, validateGuideQueryInput } from '../shared/guides.mjs';
 
+const observabilityStoreEnabled = isV2FeatureEnabled('observabilityStore', process.env);
+let observabilityStore = null;
+if (observabilityStoreEnabled) {
+  const { createPersistentObservabilityLedgers, DEFAULT_OBSERVABILITY_DB_PATH } = await import('./observabilityStore.mjs');
+  observabilityStore = createPersistentObservabilityLedgers({
+    dbPath: process.env.YAYA_OBSERVABILITY_DB_PATH?.trim() || DEFAULT_OBSERVABILITY_DB_PATH,
+  });
+}
+
 const region = process.env.DASHSCOPE_REGION || 'cn-beijing';
 if (!Object.hasOwn(REGIONS, region)) throw new Error('DASHSCOPE_REGION 仅支持 cn-beijing 或 ap-southeast-1。');
 const apiKey = process.env.DASHSCOPE_API_KEY?.trim() || '';
@@ -46,7 +55,8 @@ if (workspaceId && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(workspaceId)) {
 const configured = Boolean(apiKey && workspaceId);
 const guideProvider = createGuideProvider((name) => process.env[name], { onFallback: recordGuideFallback });
 const guideVectorTable = normalizeVectorTable(loadGuideVectors());
-const latencyLedger = createLatencyLedger();
+const latencyLedger = observabilityStore?.latency ?? createLatencyLedger();
+const providerUsageLedger = observabilityStore?.providerUsage ?? createProviderUsageLedger();
 const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
 const knowledgeService = knowledgeEnabled
   ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchService((name) => process.env[name])
@@ -96,7 +106,6 @@ if (!bind.ok) {
 }
 
 const app = express();
-const providerUsageLedger = createProviderUsageLedger();
 function recordProviderUsage(route, result) {
   if (result?.providerUsage) providerUsageLedger.record({ route, usage: result.providerUsage });
 }

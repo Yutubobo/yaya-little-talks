@@ -56,6 +56,7 @@ type Overview = {
     total: ProviderUsageCounts;
     byRoute: Record<string, ProviderUsageCounts>;
     window: { maxSamples: number; sampleCount: number; droppedSamples: number; lastAt: string | null };
+    persistence?: { mode: string; durable: boolean; sharedAcrossLocalProcesses?: boolean; writeErrors?: number };
   };
   serverLatency?: {
     source: string;
@@ -70,6 +71,7 @@ type Overview = {
       lastAt: string | null;
       byRoute: Record<string, LatencyStats>;
     };
+    persistence?: { mode: string; durable: boolean; sharedAcrossLocalProcesses?: boolean; writeErrors?: number };
   };
 };
 
@@ -404,6 +406,8 @@ export default function AdminApp() {
   const serverLatencyRoutes = Object.entries(overview?.serverLatency?.window?.byRoute || {});
   const ragStageRows = Object.entries(overview?.serverLatency?.stages?.knowledge_search || {})
     .filter(([, value]) => value.samples > 0);
+  const durableObservability = overview?.providerUsage?.persistence?.mode === 'sqlite_local'
+    || overview?.serverLatency?.persistence?.mode === 'sqlite_local';
   const ragStageLabels: Record<string, string> = {
     lexical: '词面 FTS', embedding: '查询 embedding', vectorSql: '向量 SQL', rerank: 'rerank', total: '本地服务 total',
   };
@@ -478,13 +482,13 @@ export default function AdminApp() {
             </div>
             <div className="admin-realtime-info">
               <Activity size={18} />
-              <span>Provider Usage 来自上游真实 token usage（四文本路由/vision/TTS，缺失不估算）；每进程或 isolate 内存、冷启动清零、不跨实例、不是账单。serverLatency 仅本机 knowledge_search 与 tutor_v2_turn handler 耗时，不是客户端或语音首响应。账本不保存 prompt、原话、图片、音频或 ID。</span>
+              <span>Provider Usage 来自上游真实 token usage（四文本路由/vision/TTS，缺失不估算）；{durableObservability ? '本地 SQLite 持久化已启用：同机共享同一数据库的 Node 进程聚合、重启不清零；仍非跨主机/云端聚合，不是账单。' : '每进程或 isolate 内存、冷启动清零、不跨实例、不是账单。'}serverLatency 仅本机 knowledge_search 与 tutor_v2_turn handler 耗时，不是客户端或语音首响应。账本不保存 prompt、原话、图片、音频或 ID。</span>
             </div>
             <div className="admin-panel-heading"><div><h3>Provider Usage</h3></div></div>
             {providerUsageRoutes.length > 0 ? (
               <div className="admin-performance-table-wrap">
                 <table className="admin-performance-table">
-                  <caption>当前进程/isolate 内存窗口的真实 token 计数；缺失 usage 的调用不记录。</caption>
+                  <caption>{durableObservability ? '本地 SQLite 持久化账本累计的真实 token 计数（同机共享 DB；样本窗口有界）；缺失 usage 的调用不记录。' : '当前进程/isolate 内存账本累计的真实 token 计数；缺失 usage 的调用不记录。'}</caption>
                   <thead><tr><th scope="col">路由</th><th scope="col">调用</th><th scope="col">输入 tokens</th><th scope="col">输出 tokens</th><th scope="col">总 tokens</th><th scope="col">缓存</th><th scope="col">推理</th></tr></thead>
                   <tbody>{providerUsageRoutes.map(([route, value]) => (
                     <tr key={route}>
@@ -532,7 +536,7 @@ export default function AdminApp() {
             {serverLatencyRoutes.length > 0 ? (
               <div className="admin-performance-table-wrap">
                 <table className="admin-performance-table">
-                  <caption>本机 handler wall-clock 当前窗口的 nearest-rank P50/P95；仅本地 Node 服务提供，冷启动清零。</caption>
+                  <caption>{durableObservability ? '本地 SQLite 持久化窗口的 handler wall-clock nearest-rank P50/P95；仅本地 Node 服务，重启不清零。' : '本机 handler wall-clock 当前窗口的 nearest-rank P50/P95；仅本地 Node 服务提供，冷启动清零。'}</caption>
                   <thead><tr><th scope="col">路由</th><th scope="col">样本</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">最大</th><th scope="col">5xx</th></tr></thead>
                   <tbody>{serverLatencyRoutes.map(([route, value]) => (
                     <tr key={route}>
@@ -552,7 +556,7 @@ export default function AdminApp() {
                 <div className="admin-panel-heading"><div><h3>RAG 内部阶段（本地服务真实 timing_ms）</h3></div></div>
                 <div className="admin-performance-table-wrap">
                   <table className="admin-performance-table" data-testid="admin-rag-stages">
-                    <caption>仅复制本地 RAG 服务返回的非负阶段耗时，缺失阶段不补零/不估算；当前内存窗口，不代表 GPU 调度、显存或生产延迟。</caption>
+                    <caption>仅复制本地 RAG 服务返回的非负阶段耗时，缺失阶段不补零/不估算；{durableObservability ? '本地 SQLite 持久化窗口' : '当前内存窗口'}，不代表 GPU 调度、显存或生产延迟。</caption>
                     <thead><tr><th scope="col">阶段</th><th scope="col">样本</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">最大</th><th scope="col">均值</th></tr></thead>
                     <tbody>{ragStageRows.map(([stage, value]) => (
                       <tr key={stage}>

@@ -47,6 +47,7 @@ function childEnv({ port, tempDb, enabledFeatures }) {
     DASHSCOPE_API_KEY: '',
     DASHSCOPE_WORKSPACE_ID: '',
     YAYA_MEMORY_DB_PATH: tempDb,
+    YAYA_OBSERVABILITY_DB_PATH: join(dirname(tempDb), 'observability.sqlite3'),
     YAYA_KNOWLEDGE_SERVICE_URL: '',
     YAYA_KNOWLEDGE_SERVICE_TOKEN: '',
   };
@@ -139,6 +140,7 @@ export async function runV2RollbackDrill(options = {}) {
   const checks = [];
   const tempDir = mkdtempSync(join(tmpdir(), 'yaya-v2-rollback-drill-'));
   const tempDb = join(tempDir, 'memory.sqlite3');
+  const tempObservabilityDb = join(tempDir, 'observability.sqlite3');
   let current = null;
   let failure = null;
 
@@ -182,7 +184,13 @@ export async function runV2RollbackDrill(options = {}) {
     );
     const songsOn = await requestJson(`${current.base}/api/songs`);
     check('v2_route_present_before_rollback', songsOn.status === 200, `GET /api/songs status=${songsOn.status}`);
+    check(
+      'observability_db_created_in_temp_before_rollback',
+      existsSync(tempObservabilityDb),
+      'temporary observability SQLite exists after all V2 flags on',
+    );
     const dbHashBefore = sha256File(tempDb);
+    const observabilityHashBefore = sha256File(tempObservabilityDb);
     await current.stop();
     current = null;
 
@@ -209,6 +217,11 @@ export async function runV2RollbackDrill(options = {}) {
     check('obsidian_route_absent_after_rollback', obsidianOff.status === 404, `status=${obsidianOff.status}`);
     check('memory_db_still_exists_after_rollback', existsSync(tempDb), 'temporary SQLite file not deleted');
     check('memory_db_unchanged_while_v2_disabled', sha256File(tempDb) === dbHashBefore, 'temp SQLite sha256 unchanged');
+    check(
+      'observability_db_unchanged_while_v2_disabled',
+      existsSync(tempObservabilityDb) && sha256File(tempObservabilityDb) === observabilityHashBefore,
+      'temp observability SQLite remains and sha256 unchanged while flag off',
+    );
     const v1Talk = await postJson(`${current.base}/api/talk`, {});
     check(
       'v1_talk_route_still_registered_without_provider',

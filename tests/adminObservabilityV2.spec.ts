@@ -97,3 +97,52 @@ test('admin observability panel shows real usage routes and server latency from 
   await expect(localUsage).toContainText('75');
   await expect(localUsage).toContainText('25');
 });
+
+test('admin observability panel labels explicit local SQLite persistence without claiming distributed or billing scope', async ({ page }) => {
+  await page.route('**/api/admin/overview', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.v2Features = { ...(data.v2Features || {}), adminObservability: true };
+    data.providerUsage = {
+      source: 'provider_usage',
+      estimated: false,
+      total: {
+        calls: 1, promptTokens: 10, completionTokens: 5, totalTokens: 15,
+        cachedPromptTokens: 0, reasoningTokens: 0,
+      },
+      byRoute: {
+        chat: {
+          calls: 1, promptTokens: 10, completionTokens: 5, totalTokens: 15,
+          cachedPromptTokens: 0, reasoningTokens: 0,
+        },
+      },
+      window: { maxSamples: 400, sampleCount: 1, droppedSamples: 0, lastAt: '2026-12-26T12:00:00.000Z' },
+      persistence: { mode: 'sqlite_local', durable: true, sharedAcrossLocalProcesses: true, scope: 'local_node_only', writeErrors: 0 },
+    };
+    data.serverLatency = {
+      source: 'server_latency',
+      unit: 'ms',
+      measured: true,
+      totals: { samples: 1, droppedSamples: 0, byRoute: { tutor_v2_turn: { samples: 1, errorCount: 0 } } },
+      stages: { knowledge_search: {} },
+      window: {
+        maxSamples: 400, sampleCount: 1, droppedSamples: 0, lastAt: '2026-12-26T12:00:00.000Z',
+        byRoute: {
+          knowledge_search: { samples: 0, errorCount: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null },
+          tutor_v2_turn: { samples: 1, errorCount: 0, p50Ms: 3.2, p95Ms: 3.2, maxMs: 3.2, meanMs: 3.2 },
+        },
+      },
+      persistence: { mode: 'sqlite_local', durable: true, sharedAcrossLocalProcesses: true, scope: 'local_node_only', writeErrors: 0 },
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await loginAdmin(page);
+  const panel = page.getByTestId('admin-observability');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('本地 SQLite 持久化已启用');
+  await expect(panel).toContainText('同机共享同一数据库的 Node 进程聚合、重启不清零');
+  await expect(panel).toContainText('仍非跨主机/云端聚合，不是账单');
+  await expect(panel).toContainText('本地 SQLite 持久化账本累计的真实 token 计数');
+  await expect(panel).toContainText('本地 SQLite 持久化窗口的 handler wall-clock nearest-rank P50/P95');
+  await expect(panel).not.toContainText('每进程或 isolate 内存、冷启动清零、不跨实例、不是账单');
+});
