@@ -21,6 +21,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-server-latency.md',
   'docs/architecture/v2-rollback-drill.md',
   'docs/architecture/v2-song-library.md',
+  'docs/architecture/v2-song-ui.md',
   'docs/releases/v2-release-rollback.md',
   'docs/adr/0053-mem0-oss-isolated-comparison.md',
   'docs/adr/0054-memory-backup-restore-and-privacy-compaction.md',
@@ -35,6 +36,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0063-phase5-parent-report-and-readaloud-clues.md',
   'docs/adr/0064-phase6-local-server-latency-ledger.md',
   'docs/adr/0065-phase6-local-rollback-drill.md',
+  'docs/adr/0066-phase5-song-license-metadata-ui.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

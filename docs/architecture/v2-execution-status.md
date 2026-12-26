@@ -7,7 +7,7 @@
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji 结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片，以及只读原创歌曲授权台账；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本切片、本机 RAG/Tutor V2 handler 延迟账本切片、本地发布预检/回滚手册与临时进程回滚演练切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU/真实用户延迟/跨实例持久化聚合/vision/TTS/Realtime 用量/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji 结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本切片、本机 RAG/Tutor V2 handler 延迟账本切片、本地发布预检/回滚手册与临时进程回滚演练切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU/真实用户延迟/跨实例持久化聚合/vision/TTS/Realtime 用量/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -134,6 +134,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - 新增 `tests/parentReportV2.test.mjs` **3/3**：既有转写计数的诚实解释/无发音或掌握宣称/不修改输入/无原始字段；无样本非评判留白；复习关注/下一步有界及只读字段。新增 `tests/parentReportV2Ui.spec.ts` **3/3**：默认关闭隐藏且不发新请求；开启且有证据时展示 3 次文字线索/表达线索/只读边界；空证据留白。详见 [家长报告 2.0](v2-parent-report.md)、[ADR 0063](../adr/0063-phase5-parent-report-and-readaloud-clues.md)；README、预检文档清单与回滚手册同步。
 - **未完成（不得写成 Phase 5 完成）**：没有真实发音/声学/音素评分、录音回放、逐句发音反馈或真实家长/儿童验收；仅复用既有证据的规则摘要，不是专业评估。真实图像/音频多模态、歌曲播放/跟唱、自由生成、跨设备同步仍未完成；V2 未成为实时回复主路径。
 
+### Phase 5 切片 G：歌曲授权元数据只读面板（无音频，不新增开关）
+
+- 不新增 V2 flag/接口/依赖/模型调用/存储：沿用既有 `YAYA_SONGS_V2_ENABLED` + Tutor V2 + 歌曲库注入，仅当 `sing` 响应带 `songSuggestion` 时，`TutorV2Panel` 才显示 `tutor-v2-song` 只读块；默认关闭/普通回合/非 `sing` 时界面与旧版一致。
+- 面板展示 `songSuggestion` 的歌名/id、语言/主题、授权类型（`project-owned-original`）、权利人、授权 id、来源引用文本、`audioPlayback:false`、`lyricsIncluded:false`、`providerCalls:0`、`notMastery:true` 与“仅授权台账/无音频或伴奏/不包含歌词/不把普通 TTS 当唱歌/授权登记不是法律审查”的边界；不展示歌词正文、不渲染任意可点击 URL、不新增 `/api/songs` 请求、不创建 `<audio>` 元素或播放/合成音频。
+- 新增 `tests/tutorV2Ui.spec.ts` 歌曲元数据面板用例（普通回合无面板、`sing` 响应显示授权字段/边界/无 `<audio>`）；`tests/tutorV2Ui.spec.ts` **7/7**。详见 [歌曲授权元数据面板](v2-song-ui.md)、[ADR 0066](../adr/0066-phase5-song-license-metadata-ui.md)；`v2-song-library.md`、README、预检文档清单与回滚手册同步。
+- **未完成（不得写成 Phase 5 完成）**：仍无授权音频/伴奏/旋律、播放、演唱/跟唱/发音评分、歌词回放、家长授权编辑/撤回或法务核验；本片只补只读元数据 UI，不是唱歌上线。
+
 ### Phase 6 切片 A：真实 Provider Usage 计量（Node 本地文本模型路由）
 
 - 新增 `shared/providerUsage.mjs`：从上游 OpenAI-compatible 响应真实 `usage` 提取并校验非负整数 token 计数（兼容别名/缓存/推理详情），缺失、非法或只含估算字段时返回 `null`，**不把 `/4` 估算/字符串长度/`providerCalls` 当作账单**。
@@ -174,10 +181,10 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 ## 最新测试汇总（本轮实际执行）
 
 - **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript 前端，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 607/607 通过**（新增 `v2RollbackDrill` **1/1**；`serverLatencyLedger` **3/3**；`parentReportV2` **3/3**；`serverlessProviderUsage` **3/3**；`narrativeV2` **5/5**；`visualActivityV2` **5/5**；`tutorStrategyExecutionV2` **7/7**；`v2ReleasePreflight` **3/3**、`v2Contracts` **5/5**、`tutorStrategyV2` **5/5**、`tutorV2` **13/13**、`tutorV2Evidence` **4/4**、`songLibraryV2` **5/5**、`providerUsage` **3/3**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 607/607；无代码失败。
-- **Playwright：沿用上一片最终全量 `node node_modules/@playwright/test/cli.js test` 165/165 通过（6.1m）记录**；本片只改 `scripts/v2RollbackDrill.mjs`、package script、预检必需项与文档，无前端/UI 改动，未重复跑全量 UI；`tests/parentReportV2Ui.spec.ts` **3/3**、`tests/tutorV2Ui.spec.ts` **6/6**（上一片结果）。
-- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、67 checks、0 failed（10 个 V2 flag 默认关闭）**；现在必需 package scripts 包含 `rollback:drill` 并核对回滚演练文档/ADR；它不替代真实远端 CI/发布批准。
-- `tsc --noEmit` 通过；生产构建通过（Vite **1689 modules**；index JS **821.80KB / gzip 258.69KB**，CSS 102.03KB；仍有 >500KB chunk 警告）。
+- **全量 Node `node --test tests/*.test.mjs` 607/607 通过**（`v2RollbackDrill` **1/1**；`serverLatencyLedger` **3/3**；`parentReportV2` **3/3**；`serverlessProviderUsage` **3/3**；`narrativeV2` **5/5**；`visualActivityV2` **5/5**；`tutorStrategyExecutionV2` **7/7**；`v2ReleasePreflight` **3/3**、`v2Contracts` **5/5**、`tutorStrategyV2` **5/5**、`tutorV2` **13/13**、`tutorV2Evidence` **4/4**、`songLibraryV2` **5/5**、`providerUsage` **3/3**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 607/607；无代码失败。
+- **Playwright：本轮最终全量 `node node_modules/@playwright/test/cli.js test` 166/166 通过（6.2m）**；`tests/tutorV2Ui.spec.ts` **7/7**（新增歌曲授权元数据只读面板）、`tests/parentReportV2Ui.spec.ts` **3/3**；无跳过/重试掩盖。
+- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、69 checks、0 failed（10 个 V2 flag 默认关闭）**；必需 package scripts 包含 `rollback:drill` 并核对回滚演练/歌曲面板文档/ADR；它不替代真实远端 CI/发布批准。
+- `tsc --noEmit` 通过；生产构建通过（Vite **1689 modules**；index JS **823.09KB / gzip 259.03KB**，CSS 102.57KB；仍有 >500KB chunk 警告）。
 - 真实 HTTP smoke（本机临时端口/进程，已停止清理）：临时开启 Tutor + narrative（其余 V2 flag 仍 false）后 `POST /api/teaching/turn` 输入“讲个故事”返回 `action:'story'`、`narrativeV2.title:'The Little Seed'`、`1/3` 步与 `[water,sing]`；以 `input.type:'narrative_choice'` 选 `water` 推进到 `sprout`/`2/3`，无 `evidenceProposal`、`providerCalls`/`narrativeV2.providerCalls=0`；选 `wave` 到达 `completed:true`、`choices:[]`、`state.narrative` 清除；新会话“我们来角色扮演吧”返回 `action:'roleplay'`、`At the Bakery`、`[apple,bread]`。`audioAsset:null`，`/api/talk`/Realtime 未改；另有上轮策略执行与视觉活动 HTTP smoke 及 Phase 4 记忆 smoke 沿用记录。**未新增生成模型调用或真实 Provider Usage。**
 - 本轮另做管理员延迟 smoke（临时 Node 端口/进程已清理）：开启 Tutor V2 + Knowledge（未配 RAG URL）后调用一次 `/api/teaching/turn` 返回 200/demonstrate，调用一次 `/api/knowledge/search` 返回 503 `knowledge_not_configured`；管理员登录后的 `/api/admin/overview.serverLatency` 显示 `source:'server_latency'`、`tutor_v2_turn` 1 样本 errorCount 0（本次 2.449ms）、`knowledge_search` 1 样本 errorCount 1（本次 0.05ms），`totals.samples:2`、`window.maxSamples:400`；overview 原文不含查询文本/learnerId/管理员密码。**它只是 handler wall-clock，不含语音/客户端/GPU/供应商延迟，也不是账单。**
 - **本地回滚演练 `node scripts/v2RollbackDrill.mjs` 退出 0（`npm run rollback:drill` 同一脚本）**：17 项 checks 全通过、约 1.68s、`temporaryDataCleaned:true`、`scope` 明确非生产；临时全开→全关重启→仅重开 memory 后原候选仍可读，全关期间临时 SQLite 哈希不变、V2 路由 404、V1 `/api/talk` 仅以无配置 503 证明路由仍注册。测试 `tests/v2RollbackDrill.test.mjs` 实际执行三阶段并确认仓库 memory 数据未新建/修改。**不是生产流量切换、真实 Provider 回复、远端 CI 或回滚 SLA。**
@@ -192,7 +199,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 ## 下一步（按方案顺序）
 
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
-2. **Phase 5 后续**：已落地只读策略建议、独立开关的 Tutor V2 策略执行/自适应难度、文字+emoji 视觉选项活动、两个项目自编原创故事/情景角色扮演分支、只读家长报告 2.0/跟读文字线索与歌曲授权元数据台账（无音频/播放）；下一步推进真实图像/音频多模态活动、经核验音频授权的播放 Provider/歌曲 UI（若授权允许）与真实发音跟读反馈；执行层与活动只在 Tutor V2 受控演练回合有效，不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议/台账/emoji 活动/固定原创脚本/文字线索写成自由生成、真实多模态、发音评分或演唱上线。
+2. **Phase 5 后续**：已落地只读策略建议、独立开关的 Tutor V2 策略执行/自适应难度、文字+emoji 视觉选项活动、两个项目自编原创故事/情景角色扮演分支、只读家长报告 2.0/跟读文字线索、歌曲授权元数据台账与其 Tutor V2 只读面板（无音频/播放）；下一步推进真实图像/音频多模态活动、经核验音频授权的播放 Provider/跟唱（若授权允许）与真实发音跟读反馈；执行层与活动只在 Tutor V2 受控演练回合有效，不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议/台账/emoji 活动/固定原创脚本/文字线索/面板写成自由生成、真实多模态、发音评分或演唱上线。
 3. **Phase 6 后续**：真实 Provider Usage 已覆盖 Node 本地与 serverless 的四个文本路由（均为每进程/isolate 有界内存账本）；管理员 overview 已有本机 `knowledge_search`/`tutor_v2_turn` handler 的 `serverLatency` P50/P95 内存窗口；已有本地预检、回滚手册与临时进程开关/数据保留演练。还需接 vision/TTS/Realtime/声音实验用量、跨实例/持久化聚合、真实百炼账单与价格、GPU 调度/显存、客户端/语音首响应与 RAG 内部阶段延迟、真实远端 CI 运行/小流量/监控告警/生产回滚演练；本地演练不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
@@ -205,4 +212,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议、`d0c215b` Provider Usage、`666c45e` 歌曲授权、`7f680a0` 发布预检、`e9dda35` 策略执行、`fc783ea` 视觉选项活动、`428fd21` 原创故事/角色扮演、`974bf0f` serverless usage、`e86ccd4` 家长报告、`fff202c` 延迟账本及其后的 rollback drill 提交）。Phase 4 已收尾，Phase 5/6 各有多个小切片：不要重做已完成项；下一步从其余 Phase 5 真实多模态/歌曲音频授权/真实发音跟读反馈或 Phase 6 vision/TTS/Realtime 用量/跨实例成本/客户端与语音延迟/真实 CI 与生产回滚演练开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议、`d0c215b` Provider Usage、`666c45e` 歌曲授权、`7f680a0` 发布预检、`e9dda35` 策略执行、`fc783ea` 视觉选项活动、`428fd21` 原创故事/角色扮演、`974bf0f` serverless usage、`e86ccd4` 家长报告、`fff202c` 延迟账本、`e362366` rollback drill 及其后的歌曲面板提交）。Phase 4 已收尾，Phase 5/6 各有多个小切片：不要重做已完成项；下一步从其余 Phase 5 真实多模态/歌曲音频授权/真实发音跟读反馈或 Phase 6 vision/TTS/Realtime 用量/跨实例成本/客户端与语音延迟/真实 CI 与生产回滚演练开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。

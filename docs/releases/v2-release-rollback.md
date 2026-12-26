@@ -15,7 +15,7 @@
 | 家长报告 2.0（跟读文字线索） | `YAYA_PARENT_REPORT_V2_ENABLED` | 只读复用既有报告/证据；不调用模型、不存原话/音频/转写，文字重合不是发音评分，不写 Mastery |
 | 只读教学策略建议 | `YAYA_TUTOR_STRATEGY_V2_ENABLED` | 须同时开 Tutor；只附建议，不改台词/难度/掌握 |
 | 教学策略执行（仅 V2 演练回合） | `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` | 须同时开 Tutor + strategy；仅在 V2 规则回合内下调难度/缩短提示/安排支持性重试，不改证据/Mastery/V1 |
-| 原创歌曲授权元数据 | `YAYA_SONGS_V2_ENABLED` | 仅只读元数据；无音频播放，不是唱歌上线 |
+| 原创歌曲授权元数据 | `YAYA_SONGS_V2_ENABLED` | 仅只读元数据与 Tutor V2 面板展示；无音频播放/歌词，不是唱歌上线 |
 | 长期记忆 2.0 | `YAYA_MEMORY_V2_ENABLED` | 本机独立 SQLite；导出/恢复/在线清理；不是安全擦除或加密 |
 | Obsidian Vault 索引 | `YAYA_OBSIDIAN_V2_ENABLED` | 仅白名单、批准笔记、手动索引 |
 
@@ -83,5 +83,5 @@ npm.cmd run rollback:drill
 ## 发布与回滚的已知边界
 
 - 全量 Node/Playwright/生产构建已有本地 CI 配置（`.github/workflows/ci.yml`），但本轮未确认远端运行结果，也不能证明真实设备/真实模型。
-- Phase 5 的只读建议、执行层、视觉选项活动、原创故事/角色扮演与家长报告 2.0（文字线索）均默认关闭；其中策略执行/视觉活动/叙事只在 Tutor V2 演练回合内生效（执行层还须同时开 Tutor + strategy，视觉活动须同时开 Tutor 且只是文字+emoji 三选一，叙事须同时开 Tutor 且只有内置原创固定脚本）；歌曲仍只是元数据台账（`audioPlayback:false`）。打开 `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` 不是 V1 实时策略上线，打开 `YAYA_ACTIVITY_V2_ENABLED` 不是真实图像/音频/发音评分上线，打开 `YAYA_NARRATIVE_V2_ENABLED` 不是自由生成故事/语音表演上线，打开 `YAYA_PARENT_REPORT_V2_ENABLED` 也不是真实发音评估，打开 `YAYA_SONGS_V2_ENABLED` 也不是唱歌上线。不得在发布说明中宣称未完成的能力。
+- Phase 5 的只读建议、执行层、视觉选项活动、原创故事/角色扮演与家长报告 2.0（文字线索）均默认关闭；其中策略执行/视觉活动/叙事只在 Tutor V2 演练回合内生效（执行层还须同时开 Tutor + strategy，视觉活动须同时开 Tutor 且只是文字+emoji 三选一，叙事须同时开 Tutor 且只有内置原创固定脚本）；歌曲仍只是元数据台账（`audioPlayback:false`），新增只读面板只展示授权元数据、无音频/歌词。打开 `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` 不是 V1 实时策略上线，打开 `YAYA_ACTIVITY_V2_ENABLED` 不是真实图像/音频/发音评分上线，打开 `YAYA_NARRATIVE_V2_ENABLED` 不是自由生成故事/语音表演上线，打开 `YAYA_PARENT_REPORT_V2_ENABLED` 也不是真实发音评估，打开 `YAYA_SONGS_V2_ENABLED` 也不是唱歌上线。不得在发布说明中宣称未完成的能力。
 - Phase 6 真实 Provider Usage 现在覆盖 Node 本地与 serverless 的四文本路由，但只是每进程/isolate 的有界内存账本（冷启动/扩容清零，不跨实例）；管理员 overview 的 `serverLatency` 也只测本机 `knowledge_search`/`tutor_v2_turn` handler，不含客户端/语音首响应或 RAG 内部 GPU/embedding/rerank 阶段。vision/TTS/Realtime/声音实验、跨实例持久化聚合、真实账单/价格、GPU/显存、真实用户延迟与全量远端 CI 仍待做，不能以默认关闭当作已完成。

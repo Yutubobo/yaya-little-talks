@@ -89,6 +89,12 @@ const STRATEGY_EXECUTION_CHANGE_LABEL: Record<string, string> = {
   supported_retry: '安排支持性重试',
 };
 
+const SONG_LANGUAGE_LABEL: Record<string, string> = {
+  en: '英文',
+  zh: '中文',
+  mixed: '中英混合',
+};
+
 export function TutorV2Panel({
   sessionId,
   turn,
@@ -180,6 +186,18 @@ export function TutorV2Panel({
                 <p className="tutor-v2-narrative-end">这个情景结束啦，可以重新说“讲故事”或“角色扮演”再体验。</p>
               )}
               <small>点选只推进同一 V2 叙事状态：不调用模型、不保存儿童原话/音视频、不写 LearningEvidence/Mastery（provider 调用 {turn.narrativeV2.providerCalls}）。</small>
+            </div>
+          )}
+          {turn.songSuggestion && (
+            <div className="tutor-v2-song" data-testid="tutor-v2-song">
+              <strong>原创歌曲授权元数据（无音频播放）</strong>
+              <dl className="tutor-v2-song-facts">
+                <div><dt>歌曲</dt><dd>{turn.songSuggestion.title}（{turn.songSuggestion.id}）</dd></div>
+                <div><dt>语言 / 主题</dt><dd>{SONG_LANGUAGE_LABEL[turn.songSuggestion.language] || turn.songSuggestion.language} · {turn.songSuggestion.theme}</dd></div>
+                <div><dt>授权</dt><dd>{turn.songSuggestion.license.type} · {turn.songSuggestion.license.rightsHolder} · {turn.songSuggestion.license.id} · 来源 {turn.songSuggestion.license.sourceRef}</dd></div>
+                <div><dt>边界</dt><dd>audioPlayback:false · lyricsIncluded:false · providerCalls:0 · notMastery:true</dd></div>
+              </dl>
+              <small>仅展示项目自编原创条目与授权台账；未提供/授权音频或伴奏，不播放也不包含歌词，不把普通 TTS 当唱歌；授权登记不是法律审查。</small>
             </div>
           )}
           <dl className="tutor-v2-facts">

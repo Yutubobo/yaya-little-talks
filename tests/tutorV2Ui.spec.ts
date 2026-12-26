@@ -323,3 +323,63 @@ test('Tutor V2 original story uses narrativeV2 choices in the same session witho
   await expect(panel.getByTestId('tutor-v2-narrative')).toContainText('Smile at it');
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('a little green leaf');
 });
+
+test('Tutor V2 song suggestion shows original license metadata only, with no audio or lyrics playback', async ({ page }) => {
+  await enableTutorV2Config(page, { songs: true });
+  const bodies: Array<Record<string, any>> = [];
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    bodies.push(body);
+    const turn = mockTurn(body, bodies.length - 1);
+    if (body.input.text.includes('唱')) {
+      turn.action = 'sing';
+      turn.intent = 'chat';
+      turn.responseText = "Let's make up a short happy song together! La la la, hello to you!";
+      turn.translation = '我们一起编一首短短的快乐歌吧！啦啦啦，你好呀！';
+      turn.targetConceptIds = [];
+      turn.sourceRefs = [];
+      turn.songSuggestion = {
+        id: 'song:hello-little-hands',
+        title: 'Hello, Little Hands',
+        language: 'en',
+        theme: 'greeting',
+        license: {
+          id: 'license:yaya-original-2026-001',
+          type: 'project-owned-original',
+          rightsHolder: 'Yaya Little Talks project',
+          sourceRef: 'docs/architecture/v2-song-library.md',
+        },
+        audioPlayback: false,
+        lyricsIncluded: false,
+        providerCalls: 0,
+        notMastery: true,
+      };
+    }
+    await route.fulfill({ status: 200, json: turn });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await panel.getByTestId('tutor-v2-input').fill('教我 apple');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('A mocked V2 explanation.');
+  await expect(panel.getByTestId('tutor-v2-song')).toHaveCount(0);
+
+  await panel.getByTestId('tutor-v2-input').fill('唱个歌');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1].sessionId).toBe(bodies[0].sessionId);
+  const song = panel.getByTestId('tutor-v2-song');
+  await expect(song).toBeVisible();
+  await expect(song).toContainText('原创歌曲授权元数据（无音频播放）');
+  await expect(song).toContainText('Hello, Little Hands');
+  await expect(song).toContainText('project-owned-original');
+  await expect(song).toContainText('Yaya Little Talks project');
+  await expect(song).toContainText('docs/architecture/v2-song-library.md');
+  await expect(song).toContainText('audioPlayback:false');
+  await expect(song).toContainText('lyricsIncluded:false');
+  await expect(song).toContainText('providerCalls:0');
+  await expect(song).toContainText('不把普通 TTS 当唱歌');
+  await expect(panel.locator('audio')).toHaveCount(0);
+});
