@@ -1,5 +1,10 @@
 import { createHandler } from './handler.mjs';
 import { APP_FUNCTION_BASE_PATH, canonicalAppRoute, withSecurityHeaders } from './security.mjs';
+import { createProviderUsageLedger } from '../server/providerUsageLedger.mjs';
+
+// Workers may build a handler per request; keep the bounded usage ledger at
+// isolate scope so admin/overview can read prior text-tutor usage in that isolate.
+const providerUsageLedger = createProviderUsageLedger();
 
 const ROUTE_LIMITERS = {
   'realtime/offer': 'YAYA_REALTIME_LIMITER',
@@ -43,6 +48,9 @@ export default {
     }
     const limited = await enforceRateLimit(request, env, route);
     if (limited) return withSecurityHeaders(limited);
-    return withSecurityHeaders(await createHandler((name) => env[name], undefined, { requireAppPassphrase: true })(request));
+    return withSecurityHeaders(await createHandler((name) => env[name], undefined, {
+      requireAppPassphrase: true,
+      providerUsageLedger,
+    })(request));
   },
 };

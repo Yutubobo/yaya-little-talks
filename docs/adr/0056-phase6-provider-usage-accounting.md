@@ -19,3 +19,7 @@ Phase 3–5 的 `providerCalls`、`estimatedPromptTokens` 和剩余预算都只�
 
 - 好处：开始用真实 Provider 返回的 token 计数而非估算；无原始内容留存、内存有界、失败无 usage 不造假；后续能按路由核对成本和做优化前后对比。
 - 局限：只覆盖 Node 本地四个文本模型路由；serverless 与 vision/TTS/Realtime 用量、持久化/跨实例聚合、供应商账单对账、价格和延迟/显存指标仍待做，进程重启计数归零。因此不能宣称 Phase 6 或真实成本已验收。
+
+## 后续更新
+
+[ADR 0062](0062-phase6-serverless-provider-usage.md) 已把同一真实 usage 记录接到 serverless `functions/handler.mjs` 的四个文本路由并通过管理员 overview 暴露每进程/isolate 内存汇总；不改变本 ADR 对本地账本边界与局限的判断。vision/TTS/Realtime、跨实例持久化、真实账单/价格和延迟/GPU 仍未完成。

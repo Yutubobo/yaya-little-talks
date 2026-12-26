@@ -72,7 +72,7 @@ export function createProviderUsageLedger(options = {}) {
     return {
       source: 'provider_usage',
       estimated: false,
-      note: 'Successful Node tutor provider responses that included usage only; no prompts, utterances, IDs or estimated tokens are stored. Fallback/error/no-usage calls are not counted.',
+      note: 'Successful local/serverless text-tutor provider responses that included usage only; no prompts, utterances, IDs or estimated tokens are stored. Fallback/error/no-usage calls are not counted.',
       total: { ...total },
       byRoute: Object.fromEntries([...byRoute.entries()].map(([route, value]) => [route, { ...value }])),
       window: { maxSamples, sampleCount: samples.length, droppedSamples, lastAt },

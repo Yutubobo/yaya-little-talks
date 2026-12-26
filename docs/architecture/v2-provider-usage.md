@@ -30,3 +30,7 @@
 ## 后续（未完成）
 
 把同一真实 usage 捕获接到 serverless 与 vision/TTS/Realtime（如供应商提供 usage），增加跨入口聚合、成本价格配置、延迟 p50/p95 与资源监控，随后再做 Phase 6 的发布门禁/回滚演练；不能把本切片写成 Phase 6 完成或真实费用已测量。
+
+## 后续切片：serverless 四文本路由（已补）
+
+独立默认不新增功能开关的 serverless 账本切片已落地：`functions/handler.mjs` 的 plan/talk/chat/teaching_choice 把真实 usage 记入 handler/worker isolate 内的同一有界账本，并在需管理员登录的 `/admin/overview` 暴露 `providerUsage`；Cloudflare worker 注入 isolate 级账本。具体边界与测试见 [serverless Provider Usage](v2-provider-usage-serverless.md) 与 [ADR 0062](../adr/0062-phase6-serverless-provider-usage.md)。本片仍只覆盖四文本路由、每实例内存、冷启动清零；vision/TTS/Realtime、跨实例聚合、真实账单与价格、延迟/GPU 仍未完成。

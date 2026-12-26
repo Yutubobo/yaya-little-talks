@@ -7,7 +7,7 @@
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji 结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片，以及只读原创歌曲授权台账；Phase 6 完成 Node 本地四文本模型路由的真实 Provider Usage 计量切片与本地发布预检/回滚手册切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像/音频多模态活动、歌曲音频播放与跟唱、跟读反馈、家长报告等（策略执行/视觉选项/原创故事切片不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU/延迟/跨入口聚合/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji 结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片，以及只读原创歌曲授权台账；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本切片、本地发布预检与回滚手册切片。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像/音频多模态活动、歌曲音频播放与跟唱、跟读反馈、家长报告等（策略执行/视觉选项/原创故事切片不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU/延迟/跨实例持久化聚合/vision/TTS/Realtime 用量/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
 ## 已完成
 
@@ -131,7 +131,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - `shared/tutorService.mjs` 的 plan/talk/chat/teaching_choice 成功结果对象新增非 HTTP body 的 `providerUsage`；不改响应 body、校验/回退、重试或模型调用次数。无 usage 的 fallback/规则路径不带该字段，不伪造记录。
 - 新增 `server/providerUsageLedger.mjs`：Node 进程内有界内存账本（默认 400 样本窗口、累计 total/byRoute、`droppedSamples`、清空），只存路由/规范化计数/时间，不存 prompt、原话、用户/会话 ID；重启清零不落盘。`server/index.mjs` 在这四个成功路由记账，并把 `providerUsage` 汇总加入需管理员认证的 `/api/admin/overview`（`source:'provider_usage',estimated:false`）。这是被动观测，无新 V2 flag/依赖/模型调用。
 - 新增 `tests/providerUsage.test.mjs` **3/3**：规范化拒绝估算/坏数据、账本限额/聚合/清空、四成功路径返回真实 usage 且 fallback/无 usage 不臆造、body 不变。详见 [Provider Usage 计量](v2-provider-usage.md)、[ADR 0056](../adr/0056-phase6-provider-usage-accounting.md)。
-- **未覆盖（不得宣称 Phase 6 完成）**：仅 Node 本地 plan/talk/chat/teaching_choice 四文本路由；serverless `functions/handler.mjs` 无汇总、识物 vision/TTS/Realtime/声音实验未捕获、没有真实百炼计费实测、价格/人民币成本、跨实例/持久化聚合、GPU 调度/显存、RAG P50/P95、语音首响应延迟、小流量发布/回滚演练仍未做；所有计数为真 usage 的进程内聚合，但不是实际账单。
+- **未覆盖（不得宣称 Phase 6 完成）**：仅 Node 本地 plan/talk/chat/teaching_choice 四文本路由（serverless 后续切片已补，见下）；识物 vision/TTS/Realtime/声音实验未捕获、没有真实百炼计费实测、价格/人民币成本、跨实例/持久化聚合、GPU 调度/显存、RAG P50/P95、语音首响应延迟、小流量发布/回滚演练仍未做；所有计数为真 usage 的进程内聚合，但不是实际账单。
 
 ### Phase 6 切片 B：本地发布预检与回滚手册
 
@@ -140,12 +140,19 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - 新增 `tests/v2ReleasePreflight.test.mjs` **3/3**（当前仓库证据通过并带非声明；缺 CI 步骤/default-on flag/缺文档/缺回滚 fail-closed；临时最小仓库离线读取且不改生产数据）；[ADR 0058](../adr/0058-phase6-release-preflight-and-rollback.md)、[发布预检](v2-release-preflight.md)。本地执行 `node scripts/v2ReleasePreflight.mjs` 退出 0。
 - **未做/边界**：不是自动部署或自动回滚器；没有远端 GitHub CI 运行结果、流量切分/金丝雀、生产监控告警、真实回滚计时演练、真实百炼账单/延迟/GPU/显存；没有真实设备/用户验收。发布必须另行人工批准并补齐真实运行证据。
 
+### Phase 6 切片 C：serverless 四文本路由 Provider Usage 内存账本
+
+- `functions/handler.mjs#createHandler` 增加每 handler 的 `createProviderUsageLedger()`（支持 `options.providerUsageLedger` 注入）；在 `plan`、`talk`、`chat`（`conversation:true`）、`teaching_choice` 成功返回后，用非响应体 `result.providerUsage` 记录真实 usage；fallback/错误/无 usage 不记、不估算、不伪造，业务 HTTP body 不增加 usage 字段。`/admin/overview` 保持需管理员会话，在原有字段外附加 `providerUsage` 的无内容有界摘要（`source:'provider_usage'`、`estimated:false`、total/byRoute/window；不存 prompt/原话/响应/密钥/ID）。
+- Cloudflare `functions/worker.mjs` 改为 isolate 模块级账本并注入每次请求创建的 handler（使同一 isolate 后续管理员 overview 能读到此前用量）；Netlify/Deno 入口的模块级 handler 自然按 warm 实例复用。账本仅在内存，冷启动/扩容到新实例归零，**不跨实例聚合、不落盘、不是实际账单**；未新增 V2 功能开关/依赖/模型调用，未覆盖 vision/TTS/Realtime/声音实验。
+- 新增 `tests/serverlessProviderUsage.test.mjs` **3/3**：serverless 四文本路由真实 usage 各记 1 次与 total/byRoute 聚合、未登录 overview 401、登录后摘要不含私有原话/课程文本/Key/密码且 body 无 `providerUsage`；新 handler 从零开始；同一 isolate 注入账本跨两个按请求 handler 共享累计（Cloudflare worker 模式）。既有 `providerUsage` **3/3** 与 `sites-function` 等回归通过。详见 [serverless Provider Usage](v2-provider-usage-serverless.md)、[ADR 0062](../adr/0062-phase6-serverless-provider-usage.md)；`v2-provider-usage.md`、README、预检文档清单与回滚边界同步更新。
+- **未完成/边界**：仍只有四文本路由、每进程/isolate 内存窗口；无跨实例/持久化聚合、真实百炼账单/价格、vision/TTS/Realtime 用量、GPU 调度/显存、RAG/首响应 p50/p95 延迟、真实远端 CI/小流量/告警/回滚演练；假 usage/工程测试不是实际账单或真实成本验收。
+
 ## 最新测试汇总（本轮实际执行）
 
 - **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript 前端，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 597/597 通过**（新增 `narrativeV2` **5/5**；`visualActivityV2` **5/5**；`tutorStrategyExecutionV2` **7/7**；`v2ReleasePreflight` **3/3**、`v2Contracts` **5/5**、`tutorStrategyV2` **5/5**、`tutorV2` **13/13**、`tutorV2Evidence` **4/4**、`songLibraryV2` **5/5**、`providerUsage` **3/3**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 597/597；无代码失败。
-- **Playwright：本轮最终全量 `node node_modules/@playwright/test/cli.js test` 162/162 通过（6.1m）**；`tests/tutorV2Ui.spec.ts` **6/6**，含策略执行、视觉选择活动与原创故事选择流程。无跳过/重试掩盖。
-- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、55 checks、0 failed（9 个 V2 flag 默认关闭）**；它只检查本地证据，不替代真实远端 CI/发布批准。
+- **全量 Node `node --test tests/*.test.mjs` 600/600 通过**（新增 `serverlessProviderUsage` **3/3**；`narrativeV2` **5/5**；`visualActivityV2` **5/5**；`tutorStrategyExecutionV2` **7/7**；`v2ReleasePreflight` **3/3**、`v2Contracts` **5/5**、`tutorStrategyV2` **5/5**、`tutorV2` **13/13**、`tutorV2Evidence` **4/4**、`songLibraryV2` **5/5**、`providerUsage` **3/3**、`memoryV2BackupPrivacy` **5/5**、`memoryV2` **9/9** 与全部 knowledgeProxy/契约/教学/证据/归档/安全回归通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线方式放宽沙箱跑同一命令后 600/600；无代码失败。
+- **Playwright：沿用上一片最终全量 `node node_modules/@playwright/test/cli.js test` 162/162 通过（6.1m）记录**；本片只改 `functions/handler.mjs`、`functions/worker.mjs` serverless 入口与后端账本/文档，无前端/UI 改动，未重复跑 6 分钟全量 UI；新增 serverless 回归 3/3 与 `sites-function` 既有回归通过。`tests/tutorV2Ui.spec.ts` **6/6**（上一片结果）。
+- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、57 checks、0 failed（9 个 V2 flag 默认关闭）**；它只检查本地证据，不替代真实远端 CI/发布批准。
 - `tsc --noEmit` 通过；生产构建通过（Vite **1687 modules**；index JS **813.73KB / gzip 256.47KB**，CSS 102.03KB；仍有 >500KB chunk 警告）。
 - 真实 HTTP smoke（本机临时端口/进程，已停止清理）：临时开启 Tutor + narrative（其余 V2 flag 仍 false）后 `POST /api/teaching/turn` 输入“讲个故事”返回 `action:'story'`、`narrativeV2.title:'The Little Seed'`、`1/3` 步与 `[water,sing]`；以 `input.type:'narrative_choice'` 选 `water` 推进到 `sprout`/`2/3`，无 `evidenceProposal`、`providerCalls`/`narrativeV2.providerCalls=0`；选 `wave` 到达 `completed:true`、`choices:[]`、`state.narrative` 清除；新会话“我们来角色扮演吧”返回 `action:'roleplay'`、`At the Bakery`、`[apple,bread]`。`audioAsset:null`，`/api/talk`/Realtime 未改；另有上轮策略执行与视觉活动 HTTP smoke 及 Phase 4 记忆 smoke 沿用记录。**未新增生成模型调用或真实 Provider Usage。**
 
@@ -160,7 +167,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
 2. **Phase 5 后续**：已落地只读策略建议、独立开关的 Tutor V2 策略执行/自适应难度、文字+emoji 视觉选项活动、两个项目自编原创故事/情景角色扮演分支与歌曲授权元数据台账（无音频/播放）；下一步推进真实图像/音频多模态活动、经核验音频授权的播放 Provider/歌曲 UI（若授权允许）、跟读反馈/家长报告；执行层与活动只在 Tutor V2 受控演练回合有效，不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议/台账/emoji 活动/固定原创脚本写成自由生成、真实多模态或演唱上线。
-3. **Phase 6 后续**：真实 Provider Usage 仅在 Node 本地四个文本路由与内存账本起步；还需接 serverless、vision/TTS/Realtime 用量、持久化/跨实例聚合、真实百炼账单与价格、GPU 调度/显存、RAG/首响应延迟、真实远端 CI 运行/小流量/监控告警/真实回滚演练；本地发布预检与回滚手册已有但不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
+3. **Phase 6 后续**：真实 Provider Usage 已覆盖 Node 本地与 serverless 的四个文本路由（均为每进程/isolate 有界内存账本）；还需接 vision/TTS/Realtime/声音实验用量、跨实例/持久化聚合、真实百炼账单与价格、GPU 调度/显存、RAG/首响应延迟、真实远端 CI 运行/小流量/监控告警/真实回滚演练；本地发布预检与回滚手册已有但不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
 
@@ -172,4 +179,4 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 新会话开场建议
 
-先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议、`d0c215b` Provider Usage、`666c45e` 歌曲授权、`7f680a0` 发布预检、`e9dda35` 策略执行、`fc783ea` 视觉选项活动及其后的原创故事/角色扮演提交）。Phase 4 已收尾，Phase 5/6 各有多个小切片：不要重做已完成项；下一步从其余 Phase 5 真实多模态/歌曲音频授权/跟读反馈/家长报告或 Phase 6 跨入口成本/延迟/真实 CI 与回滚演练开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。
+先读本文件、用户方案文件、根目录 `README.md` 和相关 ADR；核对 `git status` 与最新提交（应至少包含 `3825c24` Mem0 对照、`0b88eef` 备份清理、`3d938a3` 只读策略建议、`d0c215b` Provider Usage、`666c45e` 歌曲授权、`7f680a0` 发布预检、`e9dda35` 策略执行、`fc783ea` 视觉选项活动、`428fd21` 原创故事/角色扮演及其后的 serverless usage 提交）。Phase 4 已收尾，Phase 5/6 各有多个小切片：不要重做已完成项；下一步从其余 Phase 5 真实多模态/歌曲音频授权/跟读反馈/家长报告或 Phase 6 vision/TTS/Realtime 用量/跨实例成本/延迟/真实 CI 与回滚演练开始。每个小阶段做测试、记录改动/测试/剩余并更新本文件。若上下文/工具输出已较多或产品 Token 成本明显上升，及时开新会话，勿在旧上下文硬撑。

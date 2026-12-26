@@ -3,6 +3,7 @@ import { appPassphraseMatches, isPlaceholderSecret, readAppPassphrase, validAppP
 import { canonicalAppRoute, isSameOriginRequest, normalizeAliyunAudioUrl, readBody, redactSecrets, withSecurityHeaders } from './security.mjs';
 import { createVoiceHandler } from './voice.mjs';
 import { performanceRequestId, recordGuideFallback, withPerformanceHeaders } from './performance.mjs';
+import { createProviderUsageLedger } from '../server/providerUsageLedger.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
@@ -47,6 +48,11 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     ? options.queryGuides
     : guideProvider.search;
   const vectorTable = normalizeVectorTable(options.guideVectors);
+  const providerUsageLedger = options.providerUsageLedger ?? createProviderUsageLedger();
+
+  function recordProviderUsage(route, result) {
+    if (result?.providerUsage) providerUsageLedger.record({ route, usage: result.providerUsage });
+  }
 
   function configuration() {
     const apiKey = getEnv('DASHSCOPE_API_KEY')?.trim() || '';
@@ -96,11 +102,14 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
     return json({ error: '访问口令不正确，请家长重新输入。' }, 401);
   }
 
-  const adminHandler = createAdminHandler(getEnv, () => adminOverview(configuration(), {
-    regions: Object.keys(REGIONS),
-    realtimeModel: REALTIME_MODEL,
-    visionModel: VISION_MODEL,
-    ttsModel: TTS_MODEL,
+  const adminHandler = createAdminHandler(getEnv, () => ({
+    ...adminOverview(configuration(), {
+      regions: Object.keys(REGIONS),
+      realtimeModel: REALTIME_MODEL,
+      visionModel: VISION_MODEL,
+      ttsModel: TTS_MODEL,
+    }),
+    providerUsage: providerUsageLedger.summary(),
   }), createVoiceHandler(getEnv, fetchImpl));
 
   async function handleRequest(request) {
@@ -242,6 +251,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         return json({ error: cause instanceof SyntaxError ? '请求格式不正确。' : cause.message }, 400);
       }
       const result = await runPlanTurn(input, { config: planConfig, fetchImpl, upstreamError });
+      recordProviderUsage('plan', result);
       return json(result.body, result.status);
     }
 
@@ -263,6 +273,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         fetchImpl,
         getGuideSearch: vectorGuideSearch,
       });
+      recordProviderUsage(input.conversation ? 'chat' : 'talk', result);
       return json(result.body, result.status);
     }
 
@@ -277,6 +288,7 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         return json({ error: '请求格式不正确。' }, 400);
       }
       const result = await runTeachingChoiceTurn(input, { config: chooseConfig, fetchImpl });
+      recordProviderUsage('teaching_choice', result);
       return json(result.body, result.status);
     }
 
