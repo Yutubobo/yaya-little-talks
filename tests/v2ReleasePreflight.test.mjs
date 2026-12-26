@@ -99,6 +99,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/architecture/v2-provider-usage-serverless.md',
       'docs/architecture/v2-vision-provider-usage.md',
       'docs/architecture/v2-tts-provider-usage.md',
+      'docs/architecture/v2-voice-provider-usage.md',
       'docs/architecture/v2-server-latency.md',
       'docs/architecture/v2-rag-stage-latency.md',
       'docs/architecture/v2-admin-observability.md',
@@ -129,6 +130,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/adr/0072-phase6-local-realtime-usage-capture.md',
       'docs/adr/0073-phase6-rag-stage-latency.md',
       'docs/adr/0074-phase6-local-observability-persistence.md',
+      'docs/adr/0075-phase6-admin-voice-provider-usage.md',
     ]) writeFileSync(join(root, relative), 'fixture');
     writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
       '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_NARRATIVE_V2_ENABLED YAYA_PARENT_REPORT_V2_ENABLED YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED YAYA_ADMIN_OBSERVABILITY_V2_ENABLED YAYA_OBSERVABILITY_STORE_V2_ENABLED YAYA_REALTIME_USAGE_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');

@@ -34,11 +34,12 @@ test('admin observability panel shows real usage routes and server latency from 
     data.providerUsage = {
       source: 'provider_usage',
       estimated: false,
-      total: routeUsage(3, 648),
+      total: routeUsage(4, 768),
       byRoute: {
         chat: routeUsage(1, 360),
         vision: routeUsage(1, 168),
         tts: routeUsage(1, 120),
+        voice_preview: routeUsage(1, 120),
       },
       window: { maxSamples: 400, sampleCount: 3, droppedSamples: 0, lastAt: '2026-12-26T11:00:00.000Z' },
     };
@@ -80,6 +81,7 @@ test('admin observability panel shows real usage routes and server latency from 
   await expect(chatRow).toContainText('360');
   await expect(panel.getByRole('row').filter({ hasText: 'vision' })).toContainText('168');
   await expect(panel.getByRole('row').filter({ hasText: 'tts' })).toContainText('120');
+  await expect(panel.getByRole('row').filter({ hasText: 'voice_preview' })).toContainText('120');
   const tutorRow = panel.getByRole('row').filter({ hasText: 'tutor_v2_turn' });
   await expect(tutorRow).toContainText('2.4 ms');
   await expect(tutorRow).toContainText('0');

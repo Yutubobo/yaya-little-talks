@@ -127,7 +127,9 @@ const adminHandler = createAdminHandler((name) => process.env[name], () => ({
   v2Features: Object.fromEntries(
     Object.keys(V2_FEATURE_FLAGS).map((feature) => [feature, isV2FeatureEnabled(feature, process.env)]),
   ),
-}), createVoiceHandler((name) => process.env[name]));
+}), createVoiceHandler((name) => process.env[name], fetch, {
+  onProviderUsage: (route, usage) => providerUsageLedger.record({ route, usage }),
+}));
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
 

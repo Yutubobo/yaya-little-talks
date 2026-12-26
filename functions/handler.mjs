@@ -116,7 +116,9 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       feature,
       isV2FeatureEnabled(feature, { [key]: getEnv(key) }),
     ])),
-  }), createVoiceHandler(getEnv, fetchImpl));
+  }), createVoiceHandler(getEnv, fetchImpl, {
+    onProviderUsage: (route, usage) => providerUsageLedger.record({ route, usage }),
+  }));
 
   async function handleRequest(request) {
     const pathname = new URL(request.url).pathname;

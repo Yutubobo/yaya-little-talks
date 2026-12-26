@@ -22,6 +22,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-provider-usage-serverless.md',
   'docs/architecture/v2-vision-provider-usage.md',
   'docs/architecture/v2-tts-provider-usage.md',
+  'docs/architecture/v2-voice-provider-usage.md',
   'docs/architecture/v2-server-latency.md',
   'docs/architecture/v2-rag-stage-latency.md',
   'docs/architecture/v2-admin-observability.md',
@@ -53,6 +54,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0072-phase6-local-realtime-usage-capture.md',
   'docs/adr/0073-phase6-rag-stage-latency.md',
   'docs/adr/0074-phase6-local-observability-persistence.md',
+  'docs/adr/0075-phase6-admin-voice-provider-usage.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

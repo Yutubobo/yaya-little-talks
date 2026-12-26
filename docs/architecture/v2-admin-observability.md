@@ -21,3 +21,5 @@
 - 不新增 TTS/Realtime/声音实验用量、跨实例持久化聚合、真实百炼账单/价格、GPU/显存、客户端/语音首响应延迟或真实远端 CI/生产回滚；面板只展示已有内存窗口，不是生产监控告警/SLA 或 Phase 6 完成。
 
 后续补丁：`serverLatency.stages.knowledge_search` 有本地服务真实阶段值时，面板增加只读 RAG 阶段表（缺失不补零/不估算，仍非 GPU/显存）；Realtime 本机 usage 在 `realtimeUsage` 开关下显示本机汇总。见 [RAG 内部阶段延迟](v2-rag-stage-latency.md) 与 [Realtime 本机 usage](v2-realtime-usage-local.md)。
+
+后续补丁 2：管理员声音实验的上游响应确有合法 token usage 时，现有 `providerUsage` 账本会增加 `voice_analysis`/`voice_create`/`voice_status`/`voice_preview` 行，面板通用表格直接展示；文案补“声音实验”。缺失/字符数/非法 usage 仍不记不估算，仍非真实账单或 Realtime 覆盖。见 [声音实验 Provider Usage](v2-voice-provider-usage.md) 与 [ADR 0075](../adr/0075-phase6-admin-voice-provider-usage.md)。

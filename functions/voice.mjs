@@ -1,5 +1,6 @@
 import { normalizeAliyunAudioUrl, readBody, redactSecrets } from './security.mjs';
 import { VISION_MODEL } from '../shared/models.mjs';
+import { extractProviderUsage } from '../shared/providerUsage.mjs';
 
 const CUSTOMIZATION_PATH = '/api/v1/services/audio/tts/customization';
 const SYNTHESIS_PATH = '/api/v1/services/audio/tts/SpeechSynthesizer';
@@ -83,6 +84,22 @@ async function upstream(config, path, body, fetchImpl, timeout = 60_000) {
   return data;
 }
 
+function reportUsage(onProviderUsage, route, data) {
+  if (typeof onProviderUsage !== 'function') return;
+  let usage;
+  try {
+    usage = extractProviderUsage(data);
+  } catch {
+    return;
+  }
+  if (!usage) return;
+  try {
+    onProviderUsage(route, usage);
+  } catch {
+    // Observability is passive and must never break voice responses.
+  }
+}
+
 function cleanText(value, max) {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -106,7 +123,7 @@ function normalizeAnalysis(data, config) {
   return { voicePrompt: redactSecrets(voicePrompt, config), instruction: redactSecrets(instruction, config) };
 }
 
-async function analyzePrompt(prompt, config, fetchImpl) {
+async function analyzePrompt(prompt, config, fetchImpl, onProviderUsage) {
   const data = await upstream(config, '/compatible-mode/v1/chat/completions', {
     model: ANALYSIS_MODEL,
     messages: [
@@ -122,7 +139,9 @@ async function analyzePrompt(prompt, config, fetchImpl) {
     temperature: 0.2,
     max_tokens: 800,
   }, fetchImpl, 45_000);
-  return normalizeAnalysis(data, config);
+  const analysis = normalizeAnalysis(data, config);
+  reportUsage(onProviderUsage, 'voice_analysis', data);
+  return analysis;
 }
 
 function validateAudio(audio) {
@@ -136,18 +155,20 @@ function voicePrefix() {
   return `yaya${Date.now().toString(36).slice(-6)}`;
 }
 
-async function queryVoice(voiceId, config, fetchImpl) {
+async function queryVoice(voiceId, config, fetchImpl, onProviderUsage) {
   const data = await upstream(config, CUSTOMIZATION_PATH, {
     model: 'voice-enrollment',
     input: { action: 'query_voice', voice_id: voiceId },
   }, fetchImpl);
-  return {
+  const state = {
     voiceId,
     targetModel: modelById(data?.output?.target_model)?.id || '',
     status: ['DEPLOYING', 'OK', 'UNDEPLOYED'].includes(data?.output?.status) ? data.output.status : 'UNKNOWN',
     voicePrompt: redactSecrets(cleanText(data?.output?.voice_prompt, 500), config),
     previewText: redactSecrets(cleanText(data?.output?.preview_text, 200), config),
   };
+  reportUsage(onProviderUsage, 'voice_status', data);
+  return state;
 }
 
 function previewAudio(output) {
@@ -158,7 +179,7 @@ function previewAudio(output) {
   return `data:${mime};base64,${audio.data}`;
 }
 
-async function createVoice(request, config, fetchImpl) {
+async function createVoice(request, config, fetchImpl, onProviderUsage) {
   const { data: body, error } = await readJsonBody(request);
   if (error) return error;
   const mode = body?.mode === 'clone' ? 'clone' : body?.mode === 'design' ? 'design' : '';
@@ -179,7 +200,7 @@ async function createVoice(request, config, fetchImpl) {
     if (!audio) return json({ error: '请提供不超过 10 MB 的 WAV、MP3 或 M4A 授权音频样本。' }, 400);
     if (body?.rightsConfirmed !== true) return json({ error: '请确认你有权使用这段录音进行音色复刻。' }, 400);
   }
-  const analysis = await analyzePrompt(prompt, config, fetchImpl);
+  const analysis = await analyzePrompt(prompt, config, fetchImpl, onProviderUsage);
   const input = {
     action: 'create_voice',
     target_model: model.id,
@@ -199,13 +220,14 @@ async function createVoice(request, config, fetchImpl) {
   }, fetchImpl, 90_000);
   const voiceId = data?.output?.voice_id;
   if (typeof voiceId !== 'string' || !/^[A-Za-z0-9_.:-]{1,200}$/.test(voiceId)) throw new Error('百炼没有返回有效的音色 ID，请查看上方错误后重试。');
+  reportUsage(onProviderUsage, 'voice_create', data);
   let state = {
     voiceId,
     targetModel: modelById(data?.output?.target_model)?.id || model.id,
     status: ['DEPLOYING', 'OK', 'UNDEPLOYED'].includes(data?.output?.status) ? data.output.status : 'DEPLOYING',
   };
   try {
-    state = await queryVoice(voiceId, config, fetchImpl);
+    state = await queryVoice(voiceId, config, fetchImpl, onProviderUsage);
   } catch {
     // Creation succeeded; the administrator can query the saved ID again.
   }
@@ -218,7 +240,7 @@ async function createVoice(request, config, fetchImpl) {
   }, 201);
 }
 
-async function previewVoice(request, config, fetchImpl) {
+async function previewVoice(request, config, fetchImpl, onProviderUsage) {
   const { data: body, error } = await readJsonBody(request);
   if (error) return error;
   const model = modelById(body?.model);
@@ -238,7 +260,7 @@ async function previewVoice(request, config, fetchImpl) {
   const custom = body?.custom === true;
   if (!custom && !model.voices.includes(voice)) return json({ error: '这个系统音色不属于当前模型，请重新选择。' }, 400);
   if (custom) {
-    const state = await queryVoice(voice, config, fetchImpl);
+    const state = await queryVoice(voice, config, fetchImpl, onProviderUsage);
     if (state.targetModel !== model.id) return json({ error: '自定义音色与当前模型不匹配，请选择创建时绑定的模型。' }, 400);
     if (state.status !== 'OK') return json({ error: `音色当前状态为 ${state.status}，状态为 OK 后才能试听。` }, 409);
   }
@@ -255,25 +277,27 @@ async function previewVoice(request, config, fetchImpl) {
     throw new Error('语音服务返回的音频地址不正确。');
   }
   if (!audioUrl) throw new Error('语音服务返回了不可信的音频地址。');
+  reportUsage(onProviderUsage, 'voice_preview', data);
   return json({ audioUrl, model: model.id, voice });
 }
 
-export function createVoiceHandler(getEnv, fetchImpl = fetch) {
+export function createVoiceHandler(getEnv, fetchImpl = fetch, options = {}) {
+  const onProviderUsage = typeof options?.onProviderUsage === 'function' ? options.onProviderUsage : null;
   return async (request, route) => {
     const config = configuration(getEnv);
     if (!config.configured) return json({ error: '还没有配置百炼 API Key 和业务空间 ID。' }, 503);
     if (!['cn-beijing', 'ap-southeast-1'].includes(config.region)) return json({ error: '当前地域不支持音色调试。' }, 503);
     if (request.method !== 'POST') return json({ error: '请求方法不正确。' }, 405);
     try {
-      if (route === 'voice/create') return await createVoice(request, config, fetchImpl);
+      if (route === 'voice/create') return await createVoice(request, config, fetchImpl, onProviderUsage);
       if (route === 'voice/status') {
         const { data: body, error } = await readJsonBody(request);
         if (error) return error;
         const voiceId = cleanText(body?.voiceId, 200);
         if (!/^[A-Za-z0-9_.:-]+$/.test(voiceId)) return json({ error: '音色 ID 格式不正确。' }, 400);
-        return json(await queryVoice(voiceId, config, fetchImpl));
+        return json(await queryVoice(voiceId, config, fetchImpl, onProviderUsage));
       }
-      if (route === 'voice/preview') return await previewVoice(request, config, fetchImpl);
+      if (route === 'voice/preview') return await previewVoice(request, config, fetchImpl, onProviderUsage);
       return json({ error: '音色接口不存在。' }, 404);
     } catch (error) {
       if (error instanceof SyntaxError) return json({ error: '请求格式不正确。' }, 400);

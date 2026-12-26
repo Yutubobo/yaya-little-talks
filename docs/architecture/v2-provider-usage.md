@@ -42,3 +42,7 @@
 ## 后续切片：TTS 用量（已补可选捕获）
 
 TTS `/api/speak` 的 Node 与 serverless 路径也在音频 URL 校验成功且上游确有合法 token `usage` 时记入 `byRoute.tts`；缺失/非 token/估算字段不记，不改音频响应。详见 [TTS Provider Usage](v2-tts-provider-usage.md) 与 [ADR 0068](../adr/0068-phase6-tts-provider-usage.md)。Realtime/声音实验仍未覆盖；不把字符/时长/音频当 token，仍非真实账单/跨实例聚合或 Phase 6 完成。
+
+## 后续切片：管理员声音实验用量（已补可选捕获）
+
+管理员声音实验的既有 `functions/voice.mjs` handler 现可在分析/创建/状态/试听上游响应确有合法 token `usage` 时，经可选回调记入同一账本 `voice_analysis`/`voice_create`/`voice_status`/`voice_preview`；缺失、`characters` 等非 token 或非法字段不记，响应与错误边界不变。Node 与 serverless 接入、管理员 overview 与测试见 [声音实验 Provider Usage](v2-voice-provider-usage.md) 与 [ADR 0075](../adr/0075-phase6-admin-voice-provider-usage.md)。Realtime WebRTC 仍未覆盖，仍非账单/跨主机聚合或 Phase 6 完成。

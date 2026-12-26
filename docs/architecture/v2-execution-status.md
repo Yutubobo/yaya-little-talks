@@ -7,7 +7,7 @@
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji+项目自绘 SVG 图像的结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片、只对语音转写 repeat 做文字重合提示的跟读文字反馈切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本、识物 vision 与 TTS `/api/speak` 上游确有 token usage 时的可选记账、默认关闭的 Realtime `response.done.response.usage` 浏览器本地只读捕获、本机 RAG/Tutor V2 handler 延迟账本及本地 RAG 服务真实内部阶段耗时的可选只读账本、本地发布预检/回滚手册、临时进程回滚演练、默认关闭的管理员真实用量/服务端延迟展示面板，以及默认关闭、仅 Node 本地的可观测账本 SQLite 持久化（同机多进程共享/重启保留，非跨主机或账单）。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像理解/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/跟读文字反馈/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU 调度/显存/真实用户延迟/跨主机与分布式持久化聚合/服务端核验 Realtime 账单/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji+项目自绘 SVG 图像的结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片、只对语音转写 repeat 做文字重合提示的跟读文字反馈切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本、识物 vision、TTS `/api/speak` 与管理员声音实验上游确有 token usage 时的可选记账、默认关闭的 Realtime `response.done.response.usage` 浏览器本地只读捕获、本机 RAG/Tutor V2 handler 延迟账本及本地 RAG 服务真实内部阶段耗时的可选只读账本、本地发布预检/回滚手册、临时进程回滚演练、默认关闭的管理员真实用量/服务端延迟展示面板，以及默认关闭、仅 Node 本地的可观测账本 SQLite 持久化（同机多进程共享/重启保留，非跨主机或账单）。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像理解/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/跟读文字反馈/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU 调度/显存/真实用户延迟/跨主机与分布式持久化聚合/服务端核验 Realtime 账单/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
@@ -200,6 +200,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - 新增 `tests/observabilityPersistence.test.mjs` **2/2**：持久账本校验/窗口/累计/P50-P95/RAG 阶段/关闭重开保留/同 DB 两连接共享/clear 隔离/无内容字段；默认关闭不建 DB，显式开启临时 Node 服务重启后 serverLatency 仍保留、overview 无测试密码。更新 `v2Contracts` flag 白名单、`v2ReleasePreflight` 文档/回滚 marker、`v2RollbackDrill` 临时路径/不变性检查及 `adminObservabilityV2` 持久化文案用例；全量结果见下。
 - **未完成/边界**：只是同机 Node 本地 SQLite（同机多进程共享/重启保留），不是跨主机/分布式/跨 serverless isolate、无加密/备份恢复/保留轮转/告警/并发压测；仍非真实百炼账单/价格、服务端核验 Realtime/声音实验用量、客户端/语音首响应、GPU/显存、生产监控或远端 CI，Phase 6 仍未完成。
 
+### Phase 6 切片 N：管理员声音实验真实 Provider Usage（有则记，缺则不猜；Node+serverless）
+
+- 不新增 V2 flag、接口、依赖或模型调用：复用既有需管理员鉴权 `/admin/voice/*`（serverless `/functions/v1/app/admin/voice/*`）与既有 Provider Usage 有界账本；V1 `/api/talk`、Realtime、教学/证据/Mastery/记忆/歌曲线程未改。默认关闭的 `YAYA_OBSERVABILITY_STORE_V2_ENABLED` 若同时开启，Node 声音实验 usage 随同其他 Provider Usage 写入本机 SQLite；serverless 仍为每 isolate 内存。
+- [`functions/voice.mjs`](../../functions/voice.mjs) 复用 `extractProviderUsage`；`createVoiceHandler(getEnv, fetchImpl, options)` 增可选 `onProviderUsage(route, usage)`，仅在上游成功且返回合法 token usage 时上报：`voice_analysis`（文字音色分析）、`voice_create`（创建/复刻）、`voice_status`（查询）、`voice_preview`（试听合成）。缺失、`characters` 等非 token、非法/估算字段不记不估算；回调错误被隔离，响应体/错误/限流/管理员鉴权不变；传给账本的只有规范化 token 对象，不含提示词、音频、URL、原文、ID 或密钥。`functions/handler.mjs` 与 `server/index.mjs` 把回调接到同一账本，`PROVIDER_USAGE_ROUTES` 扩这四个 route；`AdminApp` 通用表自动展示，面板文案补“声音实验”。
+- 新增 `tests/voiceProviderUsage.test.mjs` **3/3**：试听回调规范化/响应体无 usage/非 token 不记/回调失败隔离；声音设计三条上游 `voice_analysis→voice_create→voice_status` 仅在真实 usage 时才记；serverless 管理员登录后试听写账本、受保护 overview 可见 `voice_preview` 且不含 Key/Workspace/管理员密码/音频 URL/文本，无 usage 不记。既有 `voice` **10/10**、`providerUsage` **3/3** 等回归；全量结果见下；详见 [声音实验 Provider Usage](v2-voice-provider-usage.md)、[ADR 0075](../adr/0075-phase6-admin-voice-provider-usage.md)，README/回滚手册/预检文档清单同步。
+- **未完成/边界**：只在各上游接口确实返回合法 token usage 时才有数据（真实音色创建/查询/试听可能只返回字符、状态或音频 URL，不得声称已实测或账单对账）；未用真实 Key 实测声音实验 usage；Realtime WebRTC 服务端核验、真实账单/价格、跨主机聚合、GPU/显存、客户端/语音首响应、远端 CI 与生产回滚仍未完成，Phase 6 仍未完成。
+
 ### Phase 6 切片 A：真实 Provider Usage 计量（Node 本地文本模型路由）
 
 - 新增 `shared/providerUsage.mjs`：从上游 OpenAI-compatible 响应真实 `usage` 提取并校验非负整数 token 计数（兼容别名/缓存/推理详情），缺失、非法或只含估算字段时返回 `null`，**不把 `/4` 估算/字符串长度/`providerCalls` 当作账单**。
@@ -254,12 +261,12 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 ## 最新测试汇总（本轮实际执行）
 
 - **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 622/622 通过**（本轮新增 `observabilityPersistence` **2/2**；定向回归 `providerUsage` **3/3**、`serverLatencyLedger` **4/4**、`v2Contracts` **5/5**、`v2ReleasePreflight` **3/3**、`v2RollbackDrill` **1/1**、`adminOverviewFeatures` **1/1** 均通过；既有契约/教学/证据/归档/安全回归全部通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线放宽沙箱跑同一命令后 622/622；无代码失败。
-- **Playwright：本轮最终全量 `node node_modules/@playwright/test/cli.js test` 171/171 通过（6.2m）**；`tests/adminObservabilityV2.spec.ts` **3/3**（新增本地 SQLite 持久化文案用例，旧默认内存文案/真实用量/延迟/Realtime 本机汇总断言保留）；`tests/realtimeUsageV2Ui.spec.ts` **2/2**、`tests/tutorV2Ui.spec.ts` **7/7**、`tests/parentReportV2Ui.spec.ts` **3/3**；无跳过/重试掩盖。
-- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、97 checks、0 failed（14 个 V2 flag 默认关闭）**；新增 observability 文档/ADR 与持久化 flag 的默认关闭、回滚 marker 核对；必需 package scripts/CI 本地静态证据仍满足；它不替代真实远端 CI/发布批准。
-- `tsc --noEmit` 通过；生产构建通过（Vite **1691 modules**；index JS **834.07KB / gzip 261.78KB**，CSS 103.11KB；仍有 >500KB chunk 警告）。
-- 真实 Key 最小 live 验证摘要见上（`/api/config`、V2 关键本机路由、`/api/talk` chat 与 `/api/identify` 真实 token usage；TTS 原始 usage 仅 `characters` 非 token 不入账）；它只是工程烟测，不是教学/账单/Realtime/GPU 验收。
-- **本地回滚演练 `node scripts/v2RollbackDrill.mjs` 退出 0**：**19 项 checks 全通过**、约 1.68s、`temporaryDataCleaned:true`、`scope` 明确非生产；临时全开→全关重启→仅重开 memory 后原候选仍可读，全关期间临时 memory/observability SQLite 哈希均不变、V2 路由 404、V1 `/api/talk` 仅以无配置 503 证明路由仍注册；新增 `observability_db_created_in_temp_before_rollback`/`observability_db_unchanged_while_v2_disabled`。测试 `tests/v2RollbackDrill.test.mjs` 实际执行三阶段并确认仓库 memory/observability 数据未新建/修改。**不是生产流量切换、真实 Provider 回复、远端 CI 或回滚 SLA。**
+- **全量 Node `node --test tests/*.test.mjs` 625/625 通过**（切片 2 新增 `voiceProviderUsage` **3/3**；定向回归 `voice` **10/10**、`providerUsage` **3/3**、`observabilityPersistence` **2/2**、`v2ReleasePreflight` **3/3**、`v2Contracts` **5/5**、`v2RollbackDrill` **1/1** 均通过；既有契约/教学/证据/归档/安全回归全部通过）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线放宽沙箱跑同一命令后 625/625；无代码失败。
+- **Playwright：本轮最终全量 `node node_modules/@playwright/test/cli.js test` 171/171 通过（6.2m）**；`tests/adminObservabilityV2.spec.ts` **3/3**（既有真实用量用例新增 `voice_preview` 行断言；本地 SQLite 持久化文案用例保留）；`tests/realtimeUsageV2Ui.spec.ts` **2/2**、`tests/tutorV2Ui.spec.ts` **7/7**、`tests/parentReportV2Ui.spec.ts` **3/3**；无跳过/重试掩盖。
+- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、99 checks、0 failed（14 个 V2 flag 默认关闭）**；声音实验 Provider Usage 文档/ADR 0075 纳入清单，持久化 flag 默认关闭与回滚 marker 仍满足；必需 package scripts/CI 本地静态证据仍满足；它不替代真实远端 CI/发布批准。
+- `tsc --noEmit` 通过；生产构建通过（Vite **1691 modules**；index JS **834.08KB / gzip 261.79KB**，CSS 103.11KB；仍有 >500KB chunk 警告）。
+- 真实 Key 最小 live 验证摘要见上（`/api/config`、V2 关键本机路由、`/api/talk` chat 与 `/api/identify` 真实 token usage；TTS 原始 usage 仅 `characters` 非 token 不入账）；本轮声音实验 usage 只有 fake 单测，**未**用真实 Key 实测；live smoke 不是教学/账单/Realtime/GPU 验收。
+- **本地回滚演练 `node scripts/v2RollbackDrill.mjs` 退出 0**：**19 项 checks 全通过**、约 1.68s（切片 1 记录；切片 2 全量 Node 中 `v2RollbackDrill` **1/1** 重跑通过）、`temporaryDataCleaned:true`、`scope` 明确非生产；临时全开→全关重启→仅重开 memory 后原候选仍可读，全关期间临时 memory/observability SQLite 哈希均不变、V2 路由 404、V1 `/api/talk` 仅以无配置 503 证明路由仍注册；新增 `observability_db_created_in_temp_before_rollback`/`observability_db_unchanged_while_v2_disabled`。测试 `tests/v2RollbackDrill.test.mjs` 实际执行三阶段并确认仓库 memory/observability 数据未新建/修改。**不是生产流量切换、真实 Provider 回复、远端 CI 或回滚 SLA。**
 
 ## 环境事实
 
@@ -272,7 +279,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
 2. **Phase 5 后续**：已落地只读策略建议、独立开关的 Tutor V2 策略执行/自适应难度、文字+emoji+项目自绘 SVG 的视觉选项活动、两个项目自编原创故事/情景角色扮演分支、只读家长报告 2.0/跟读文字线索、歌曲授权元数据台账与其 Tutor V2 只读面板（无音频/播放），以及只对实时转写 repeat 做文字重合提示的跟读文字反馈；下一步推进真实摄像头/儿童图像理解与音频多模态、经核验音频授权的播放 Provider/跟唱（若授权允许）与真实发音/声学跟读反馈；执行层与活动只在 Tutor V2 受控演练回合有效，不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议/台账/emoji 活动/固定原创脚本/文字线索/跟读文字反馈/自绘 SVG/面板写成自由生成、真实多模态、发音评分或演唱上线。
-3. **Phase 6 后续**：真实 Provider Usage 已覆盖 Node 本地与 serverless 的四个文本路由，以及识物 vision、TTS `/api/speak` 在上游响应确有合法 token usage 时的可选记账（默认均为每进程/isolate 有界内存账本；另有默认关闭、仅 Node 本地的 SQLite 持久化，同机共享 DB 的进程累计/重启保留，非跨主机或账单）；Realtime `response.done.response.usage` 已做默认关闭的浏览器本地只读捕获（最多 100 条、去重、不上传、不是服务端账单）；管理员 overview 已有本机 `knowledge_search`/`tutor_v2_turn` handler 的 `serverLatency` P50/P95 窗口，并只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；登录后调试台可在默认关闭开关下展示上述汇总与本机 Realtime 汇总；已有本地预检、回滚手册、临时进程开关/数据保留演练与真实 Key 最小 live 烟测（见上）。还需接服务端核验的 Realtime/声音实验用量、跨主机/分布式持久化聚合、真实百炼账单与价格、GPU 调度/显存与 embedding worker 启动/rerank 子阶段、客户端/语音首响应、真实远端 CI 运行/小流量/监控告警/生产回滚演练；本地演练/烟测不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
+3. **Phase 6 后续**：真实 Provider Usage 已覆盖 Node 本地与 serverless 的四个文本路由，以及识物 vision、TTS `/api/speak`、管理员声音实验的上游响应确有合法 token usage 时的可选记账（默认均为每进程/isolate 有界内存账本；另有默认关闭、仅 Node 本地的 SQLite 持久化，同机共享 DB 的进程累计/重启保留，非跨主机或账单）；Realtime `response.done.response.usage` 已做默认关闭的浏览器本地只读捕获（最多 100 条、去重、不上传、不是服务端账单）；管理员 overview 已有本机 `knowledge_search`/`tutor_v2_turn` handler 的 `serverLatency` P50/P95 窗口，并只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；登录后调试台可在默认关闭开关下展示上述汇总与本机 Realtime 汇总；已有本地预检、回滚手册、临时进程开关/数据保留演练与真实 Key 最小 live 烟测（见上）。还需接服务端核验的 Realtime/尚未返回 token usage 的声音实验用量、跨主机/分布式持久化聚合、真实百炼账单与价格、GPU 调度/显存与 embedding worker 启动/rerank 子阶段、客户端/语音首响应、真实远端 CI 运行/小流量/监控告警/生产回滚演练；本地演练/烟测不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
 
 ## 继续实施硬约束
 
