@@ -22,6 +22,8 @@ import {
   startNarrativeV2,
 } from './narrativeV2.ts';
 import type { NarrativeV2Info, NarrativeV2State } from './narrativeV2.ts';
+import { deriveReadAloudFeedbackV2 } from './readAloudFeedbackV2.ts';
+import type { ReadAloudFeedbackV2Info } from './readAloudFeedbackV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type {
   ExpectedEvidence,
@@ -159,6 +161,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   activityV2?: VisualActivityV2Info;
   /** Phase 5 original story/roleplay branch step; present only when its separate flag is enabled. */
   narrativeV2?: NarrativeV2Info;
+  /** Phase 5 text-match read-aloud feedback; never a pronunciation score. */
+  readAloudV2?: ReadAloudFeedbackV2Info;
   /** Approved original-song metadata only; never includes lyrics/audio or playback. */
   songSuggestion?: SongSuggestionV2;
   state: TutorV2SessionState;
@@ -198,6 +202,8 @@ export interface RunTutorV2Options {
   visualActivity?: boolean;
   /** Requires YAYA_NARRATIVE_V2_ENABLED; original scripts only, no model call or mastery. */
   narrative?: boolean;
+  /** Requires YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED; text-match feedback only. */
+  readAloudFeedback?: boolean;
   songSuggestion?: SongSuggestionV2 | null;
 }
 
@@ -1036,6 +1042,15 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     activityV2 = buildVisualActivityV2({ concepts, targetConceptId, turnId }) ?? undefined;
   }
 
+  let readAloudV2: ReadAloudFeedbackV2Info | undefined;
+  if (options.readAloudFeedback === true && evidenceProposal?.kind === 'attempt') {
+    readAloudV2 = deriveReadAloudFeedbackV2({
+      inputType: request.input.type,
+      evidenceType: evidenceProposal.evidenceType,
+      outcome: evidenceProposal.outcome,
+    }) ?? undefined;
+  }
+
   const sourceExcerptChars = sourceRefs.reduce((sum, ref) => sum + ref.excerpt.length, 0);
   const estimatedPromptTokens = Math.ceil((responseText.length + (translation?.length ?? 0) + sourceExcerptChars) / 4);
   const remainingBudget = Math.max(0, TUTOR_V2_CONTEXT_BUDGET - estimatedPromptTokens);
@@ -1103,6 +1118,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     ...(strategyExecution ? { strategyExecution } : {}),
     ...(activityV2 ? { activityV2 } : {}),
     ...(narrativeV2 ? { narrativeV2 } : {}),
+    ...(readAloudV2 ? { readAloudV2 } : {}),
     shadow: true,
   };
   if (options.songSuggestion && action === 'sing') {

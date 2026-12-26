@@ -59,6 +59,20 @@ function mockTurn(body: Record<string, any>, index: number) {
       pending: null, lastAction: isVoice ? 'demonstrate' : 'explain', lastIntent: isVoice ? 'teach' : 'explain',
       lastRationale: 'mock rationale', lastDifficulty: 'easy', updatedAt: '2026-12-25T02:00:01.000Z',
     },
+    ...(isVoice ? {
+      readAloudV2: {
+        policyVersion: 'yaya-read-aloud-feedback-v2-rules-v1',
+        mode: 'text_match_only',
+        match: 'target_heard',
+        label: '转写包含目标文字',
+        message: '这次语音转写里检测到了目标文字；它只代表文字重合，不是发音/音素/声调评分，也不等于已经掌握。',
+        pronunciationScored: false,
+        audioStored: false,
+        transcriptEchoed: false,
+        providerCalls: 0,
+        notMastery: true,
+      },
+    } : {}),
     shadow: true,
   };
 }
@@ -101,7 +115,7 @@ test('Tutor V2 panel sends text with a bounded context and reports errors', asyn
 
 test('voice transcript shadow and text exercise share the same V2 session from the settings panel', async ({ page }) => {
   await installRealtimeHarness(page);
-  await enableTutorV2Config(page);
+  await enableTutorV2Config(page, { readAloudFeedback: true });
   const bodies: Array<Record<string, any>> = [];
   await page.route('**/api/teaching/turn', async (route) => {
     const body = route.request().postDataJSON() as Record<string, any>;
@@ -121,6 +135,9 @@ test('voice transcript shadow and text exercise share the same V2 session from t
   await expect(panel.getByTestId('tutor-v2-strategy')).toContainText('Phase 5 教学策略建议（只读影子）');
   await expect(panel.getByTestId('tutor-v2-strategy')).toContainText('只有讲解/示范曝光');
   await expect(panel.getByTestId('tutor-v2-strategy')).toContainText('不写 LearningEvidence/Mastery');
+  await expect(panel.getByTestId('tutor-v2-read-aloud')).toContainText('跟读文字反馈（不是发音评分）');
+  await expect(panel.getByTestId('tutor-v2-read-aloud')).toContainText('转写包含目标文字');
+  await expect(panel.getByTestId('tutor-v2-read-aloud')).toContainText('不写 LearningEvidence/Mastery');
   const sessionId = (await panel.getByTestId('tutor-v2-session').textContent())?.trim();
   expect(sessionId).toBeTruthy();
   expect(bodies[0].sessionId).toBe(sessionId);
@@ -136,6 +153,7 @@ test('voice transcript shadow and text exercise share the same V2 session from t
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('Approved Cat Note');
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('独立正确证据');
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('文字');
+  await expect(panel.getByTestId('tutor-v2-read-aloud')).toHaveCount(0);
 
   await panel.getByRole('button', { name: '新会话' }).click();
   await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(sessionId || '');

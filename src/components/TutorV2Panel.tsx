@@ -139,6 +139,14 @@ export function TutorV2Panel({
           </div>
           <p className="tutor-v2-response">{turn.responseText}</p>
           {turn.translation && <p className="tutor-v2-translation">{turn.translation}</p>}
+          {turn.readAloudV2 && (
+            <div className="tutor-v2-read-aloud" data-testid="tutor-v2-read-aloud">
+              <strong>跟读文字反馈（不是发音评分）</strong>
+              <p>{turn.readAloudV2.label}</p>
+              <p>{turn.readAloudV2.message}</p>
+              <small>仅根据本轮语音转写与目标文字重合：不评分发音/音素/声调，不回显或保存原始转写/音频，不写 LearningEvidence/Mastery，不调用模型（provider 调用 {turn.readAloudV2.providerCalls}）。</small>
+            </div>
+          )}
           {turn.activityV2 && (
             <div className="tutor-v2-activity" data-testid="tutor-v2-activity">
               <strong>视觉选择活动（文字 + emoji）</strong>

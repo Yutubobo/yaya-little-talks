@@ -205,6 +205,7 @@ export interface AppConfig {
     obsidian: boolean;
     activity?: boolean;
     narrative?: boolean;
+    readAloudFeedback?: boolean;
     parentReport?: boolean;
     strategy?: boolean;
     strategyExecution?: boolean;

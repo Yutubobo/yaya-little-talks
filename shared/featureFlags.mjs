@@ -8,6 +8,7 @@ export const V2_FEATURE_FLAGS = Object.freeze({
   obsidian: 'YAYA_OBSIDIAN_V2_ENABLED',
   activity: 'YAYA_ACTIVITY_V2_ENABLED',
   narrative: 'YAYA_NARRATIVE_V2_ENABLED',
+  readAloudFeedback: 'YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED',
   parentReport: 'YAYA_PARENT_REPORT_V2_ENABLED',
   strategy: 'YAYA_TUTOR_STRATEGY_V2_ENABLED',
   strategyExecution: 'YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED',

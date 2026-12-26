@@ -16,6 +16,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-visual-activity.md',
   'docs/architecture/v2-narrative-activity.md',
   'docs/architecture/v2-parent-report.md',
+  'docs/architecture/v2-read-aloud-feedback.md',
   'docs/architecture/v2-provider-usage.md',
   'docs/architecture/v2-provider-usage-serverless.md',
   'docs/architecture/v2-vision-provider-usage.md',
@@ -41,6 +42,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0066-phase5-song-license-metadata-ui.md',
   'docs/adr/0067-phase6-vision-provider-usage.md',
   'docs/adr/0068-phase6-tts-provider-usage.md',
+  'docs/adr/0069-phase5-read-aloud-feedback.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {
