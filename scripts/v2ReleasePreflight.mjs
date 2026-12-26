@@ -15,6 +15,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-tutor-adaptive.md',
   'docs/architecture/v2-visual-activity.md',
   'docs/architecture/v2-narrative-activity.md',
+  'docs/architecture/v2-parent-report.md',
   'docs/architecture/v2-provider-usage.md',
   'docs/architecture/v2-provider-usage-serverless.md',
   'docs/architecture/v2-song-library.md',
@@ -29,6 +30,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0060-phase5-visual-choice-activity.md',
   'docs/adr/0061-phase5-story-roleplay-narrative.md',
   'docs/adr/0062-phase6-serverless-provider-usage.md',
+  'docs/adr/0063-phase5-parent-report-and-readaloud-clues.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

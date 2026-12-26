@@ -23,6 +23,7 @@ import { TextbookImportPanel } from './TextbookImportPanel';
 import { ObsidianVaultPanel } from './ObsidianVaultPanel';
 import { MemoryV2Panel } from './MemoryV2Panel';
 import { TutorV2Panel, type TutorV2PanelProps } from './TutorV2Panel';
+import { ParentReportV2Panel } from './ParentReportV2Panel';
 import { AGENT_ROLES, getAgentTaskLog } from '../lib/agentRuntime';
 
 const GUIDE_MODE_LABEL: Record<NonNullable<AppConfig['guideMode']>, string> = {
@@ -427,6 +428,10 @@ export function SettingsSheet({ open, settings, config, secure, speaking, learni
           <details className="report-evidence-refs"><summary>评估依据（{learningReport.assessment.evidenceIds.length} 条原始证据 ID）</summary><code>{learningReport.assessment.evidenceIds.slice(0, 24).join('、') || '暂无'}{learningReport.assessment.evidenceIds.length > 24 ? '…' : ''}</code></details>
           <p className="evidence-note">{learningReport.caveats.join(' ')}</p>
         </section>
+
+        {config?.v2Features?.parentReport && (
+          <ParentReportV2Panel report={learningReport} evidence={evidence} />
+        )}
 
         <section className="settings-section lesson-timeline-section" aria-label="教学执行时间线">
           <div className="setting-title-row"><div><h3>教学执行时间线</h3><p>计划 → 步骤 → 决策 → 结果 → 证据；只读，本机记录</p></div></div>
