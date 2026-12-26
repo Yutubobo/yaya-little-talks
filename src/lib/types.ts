@@ -209,6 +209,7 @@ export interface AppConfig {
     parentReport?: boolean;
     adminObservability?: boolean;
     realtimeUsage?: boolean;
+    realtimeUsageReporting?: boolean;
     strategy?: boolean;
     strategyExecution?: boolean;
     songs?: boolean;

@@ -184,6 +184,24 @@ export async function runV2RollbackDrill(options = {}) {
     );
     const songsOn = await requestJson(`${current.base}/api/songs`);
     check('v2_route_present_before_rollback', songsOn.status === 200, `GET /api/songs status=${songsOn.status}`);
+    const realtimeUsageOn = await postJson(`${current.base}/api/realtime/usage`, {
+      usage: {
+        promptTokens: 7,
+        completionTokens: 3,
+        totalTokens: 10,
+        cachedPromptTokens: 0,
+        reasoningTokens: 0,
+        textInputTokens: 4,
+        audioInputTokens: 3,
+        textOutputTokens: 2,
+        audioOutputTokens: 1,
+      },
+    });
+    check(
+      'realtime_usage_reporting_route_present_before_rollback',
+      realtimeUsageOn.status === 202 && realtimeUsageOn.body?.accepted === true,
+      `POST /api/realtime/usage status=${realtimeUsageOn.status}`,
+    );
     check(
       'observability_db_created_in_temp_before_rollback',
       existsSync(tempObservabilityDb),
@@ -213,6 +231,8 @@ export async function runV2RollbackDrill(options = {}) {
     check('songs_route_absent_after_rollback', songsOff.status === 404, `status=${songsOff.status}`);
     const knowledgeOff = await postJson(`${current.base}/api/knowledge/search`, { query: 'drill' });
     check('knowledge_route_absent_after_rollback', knowledgeOff.status === 404, `status=${knowledgeOff.status}`);
+    const realtimeUsageOff = await postJson(`${current.base}/api/realtime/usage`, { usage: {} });
+    check('realtime_usage_route_absent_after_rollback', realtimeUsageOff.status === 404, `status=${realtimeUsageOff.status}`);
     const obsidianOff = await requestJson(`${current.base}/api/knowledge/sources/obsidian/status`);
     check('obsidian_route_absent_after_rollback', obsidianOff.status === 404, `status=${obsidianOff.status}`);
     check('memory_db_still_exists_after_rollback', existsSync(tempDb), 'temporary SQLite file not deleted');

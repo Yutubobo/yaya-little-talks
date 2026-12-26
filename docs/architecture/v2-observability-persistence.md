@@ -21,3 +21,5 @@
 
 - 只在同机 Node 本地通过共享 SQLite 文件实现多进程累计与重启保留；**不跨主机、不跨 serverless isolate/冷启动、不适用于无持久磁盘环境**；没有加密、备份/恢复 UI、保留期策略/轮转、集中告警或并发压测；单次写失败只计入当前进程 writeErrors，读失败没有降级 UI。
 - 仍只是已有真实 token usage/本地 handler 墙钟的观测，不是百炼账单/价格/人民币成本、不是服务端核验的 Realtime/声音实验用量、不是客户端/语音首响应、不是 GPU/显存或生产 SLA；不能写成 Phase 6 完成或真实教学验收。
+
+后续切片 O 的 Realtime 客户端上报汇聚（`realtimeClientUsage`）是**独立 Node 进程内存账本**，不在本 SQLite 持久化范围内，即使 `YAYA_OBSERVABILITY_STORE_V2_ENABLED=1` 也不落盘、不随重启保留；不能用本切片宣称 Realtime 客户端上报已持久化或跨实例。见 [Realtime 客户端 usage 汇聚](v2-realtime-usage-server.md)。

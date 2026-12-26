@@ -13,6 +13,7 @@ export const V2_FEATURE_FLAGS = Object.freeze({
   adminObservability: 'YAYA_ADMIN_OBSERVABILITY_V2_ENABLED',
   observabilityStore: 'YAYA_OBSERVABILITY_STORE_V2_ENABLED',
   realtimeUsage: 'YAYA_REALTIME_USAGE_V2_ENABLED',
+  realtimeUsageReporting: 'YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED',
   strategy: 'YAYA_TUTOR_STRATEGY_V2_ENABLED',
   strategyExecution: 'YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED',
   songs: 'YAYA_SONGS_V2_ENABLED',

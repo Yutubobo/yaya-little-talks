@@ -15,6 +15,7 @@ import { loadGuideVectors } from '../functions/guideVectors.mjs';
 import { attachExpressPerformance, recordGuideFallback } from '../functions/performance.mjs';
 import { createProviderUsageLedger } from './providerUsageLedger.mjs';
 import { createLatencyLedger } from './latencyLedger.mjs';
+import { createRealtimeClientUsageLedger } from './realtimeClientUsageLedger.mjs';
 import { extractProviderUsage } from '../shared/providerUsage.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
@@ -57,6 +58,9 @@ const guideProvider = createGuideProvider((name) => process.env[name], { onFallb
 const guideVectorTable = normalizeVectorTable(loadGuideVectors());
 const latencyLedger = observabilityStore?.latency ?? createLatencyLedger();
 const providerUsageLedger = observabilityStore?.providerUsage ?? createProviderUsageLedger();
+const realtimeUsageReportingEnabled = isV2FeatureEnabled('realtimeUsage', process.env)
+  && isV2FeatureEnabled('realtimeUsageReporting', process.env);
+const realtimeClientUsageLedger = realtimeUsageReportingEnabled ? createRealtimeClientUsageLedger() : null;
 const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
 const knowledgeService = knowledgeEnabled
   ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchService((name) => process.env[name])
@@ -124,6 +128,7 @@ const adminHandler = createAdminHandler((name) => process.env[name], () => ({
   }),
   providerUsage: providerUsageLedger.summary(),
   serverLatency: latencyLedger.summary(),
+  ...(realtimeClientUsageLedger ? { realtimeClientUsage: realtimeClientUsageLedger.summary() } : {}),
   v2Features: Object.fromEntries(
     Object.keys(V2_FEATURE_FLAGS).map((feature) => [feature, isV2FeatureEnabled(feature, process.env)]),
   ),
@@ -158,6 +163,7 @@ const teachingChoiceLimiter = aiLimiter(12);
 const speakLimiter = aiLimiter(30);
 const adminLoginLimiter = aiLimiter(30);
 const adminVoiceLimiter = aiLimiter(30);
+const realtimeUsageLimiter = aiLimiter(120);
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
@@ -201,6 +207,7 @@ if (songsEnabled) app.use('/api/songs', songLimiter);
 app.use('/api/course-catalog', guideLimiter);
 app.use('/api/admin/login', adminLoginLimiter);
 app.use('/api/admin/voice', adminVoiceLimiter);
+if (realtimeClientUsageLedger) app.use('/api/realtime/usage', realtimeUsageLimiter);
 
 app.use('/api', async (req, res, next) => {
   if (!appPassphrase || req.path === '/config' || req.path.startsWith('/admin')) return next();
@@ -236,6 +243,7 @@ app.use('/api/plan', express.json({ limit: '256kb' }));
 app.use('/api/talk', express.json({ limit: '512kb' }));
 app.use('/api/teaching/choose', express.json({ limit: '64kb' }));
 app.use('/api/guides', express.json({ limit: '16kb' }));
+if (realtimeClientUsageLedger) app.use('/api/realtime/usage', express.json({ limit: '4kb' }));
 if (knowledgeEnabled) app.use('/api/knowledge/search', express.json({ limit: '32kb' }));
 if (obsidianEnabled) app.use('/api/knowledge/sources/obsidian/index', express.json({ limit: '4kb' }));
 if (tutorEnabled) app.use('/api/teaching/turn', express.json({ limit: '64kb' }));
@@ -329,6 +337,19 @@ if (memoryEnabled) {
 if (songsEnabled && songLibraryService) {
   const { createSongLibraryHandler } = await import('./songLibraryService.mjs');
   app.get('/api/songs', createSongLibraryHandler(songLibraryService));
+}
+if (realtimeClientUsageLedger) {
+  app.post('/api/realtime/usage', (req, res) => {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)
+      || Object.keys(body).some((key) => key !== 'usage')) {
+      return res.status(400).json({ error: '上报格式不正确。' });
+    }
+    if (!realtimeClientUsageLedger.record(body.usage)) {
+      return res.status(400).json({ error: '上报格式不正确。' });
+    }
+    return res.status(202).json({ accepted: true });
+  });
 }
 
 function requireConfiguration(res) {

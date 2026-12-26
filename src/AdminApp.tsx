@@ -27,6 +27,29 @@ type ProviderUsageCounts = {
   reasoningTokens: number;
 };
 
+type RealtimeClientUsageSummary = {
+  source: string;
+  reportedBy?: string;
+  verified: boolean;
+  serverVerified?: boolean;
+  estimated: boolean;
+  billable?: boolean;
+  note?: string;
+  total: {
+    calls: number;
+    promptTokens: number;
+    completionTokens: number;
+    totalTokens: number;
+    cachedPromptTokens: number;
+    reasoningTokens: number;
+    textInputTokens: number;
+    audioInputTokens: number;
+    textOutputTokens: number;
+    audioOutputTokens: number;
+  };
+  window: { maxSamples: number; sampleCount: number; droppedSamples: number; lastAt: string | null };
+};
+
 type LatencyStats = {
   samples: number;
   errorCount: number;
@@ -73,6 +96,7 @@ type Overview = {
     };
     persistence?: { mode: string; durable: boolean; sharedAcrossLocalProcesses?: boolean; writeErrors?: number };
   };
+  realtimeClientUsage?: RealtimeClientUsageSummary;
 };
 
 type TestKind = 'identify' | 'speak' | 'realtime' | 'dialogue' | 'voice';
@@ -402,6 +426,7 @@ export default function AdminApp() {
 
   const performanceSummary = summarizePerformance(performanceRecords);
   const realtimeUsageSummary = summarizeRealtimeUsageRecords(realtimeUsageRecords);
+  const realtimeClientUsage = overview?.realtimeClientUsage;
   const providerUsageRoutes = Object.entries(overview?.providerUsage?.byRoute || {});
   const serverLatencyRoutes = Object.entries(overview?.serverLatency?.window?.byRoute || {});
   const ragStageRows = Object.entries(overview?.serverLatency?.stages?.knowledge_search || {})
@@ -478,11 +503,11 @@ export default function AdminApp() {
         {overview?.v2Features?.adminObservability && (
           <section className="admin-panel" aria-labelledby="observability-title" data-testid="admin-observability">
             <div className="admin-panel-heading">
-              <div><span className="admin-eyebrow">OBSERVABILITY</span><h2 id="observability-title">真实用量与服务端延迟（V2 管理员）</h2></div>
+              <div><span className="admin-eyebrow">OBSERVABILITY</span><h2 id="observability-title">Provider 真实用量与观测（V2 管理员）</h2></div>
             </div>
             <div className="admin-realtime-info">
               <Activity size={18} />
-              <span>Provider Usage 来自上游真实 token usage（四文本路由/vision/TTS/声音实验，缺失不估算）；{durableObservability ? '本地 SQLite 持久化已启用：同机共享同一数据库的 Node 进程聚合、重启不清零；仍非跨主机/云端聚合，不是账单。' : '每进程或 isolate 内存、冷启动清零、不跨实例、不是账单。'}serverLatency 仅本机 knowledge_search 与 tutor_v2_turn handler 耗时，不是客户端或语音首响应。账本不保存 prompt、原话、图片、音频或 ID。</span>
+              <span>Provider Usage 来自上游真实 token usage（四文本路由/vision/TTS/声音实验，缺失不估算；Realtime 客户端上报单列为未核验，不并入 Provider Usage/账单）；{durableObservability ? '本地 SQLite 持久化已启用：同机共享同一数据库的 Node 进程聚合、重启不清零；仍非跨主机/云端聚合，不是账单。' : '每进程或 isolate 内存、冷启动清零、不跨实例、不是账单。'}serverLatency 仅本机 knowledge_search 与 tutor_v2_turn handler 耗时，不是客户端或语音首响应。账本不保存 prompt、原话、图片、音频或 ID。</span>
             </div>
             <div className="admin-panel-heading"><div><h3>Provider Usage</h3></div></div>
             {providerUsageRoutes.length > 0 ? (
@@ -510,7 +535,9 @@ export default function AdminApp() {
                   <div><h3>Realtime 本机捕获（浏览器本地）</h3></div>
                   <button type="button" className="admin-secondary-button" onClick={() => { clearRealtimeUsageRecords(); setRealtimeUsageRecords([]); }} disabled={!realtimeUsageRecords.length}>清空本机样本</button>
                 </div>
-                <p className="admin-muted">仅本浏览器在 Realtime `response.done.response.usage` 出现时原样记 token 计数；缺失不记、不估算、不上传、不验证、不跨浏览器/设备、不是账单，也不代表完整会话用量。</p>
+                <p className="admin-muted">{realtimeClientUsage
+                  ? '仅本浏览器在 Realtime `response.done.response.usage` 出现时原样记 token 计数；本地记录成功后的新样本会把仅 token 计数发送到当前 Node 本地服务端的未核验汇聚。仍不验证、不跨浏览器/设备、不是账单，也不代表完整会话用量。'
+                  : '仅本浏览器在 Realtime `response.done.response.usage` 出现时原样记 token 计数；缺失不记、不估算、不上传、不验证、不跨浏览器/设备、不是账单，也不代表完整会话用量。'}</p>
                 {realtimeUsageRecords.length > 0 ? (
                   <>
                     <div className="admin-performance-table-wrap">
@@ -530,6 +557,30 @@ export default function AdminApp() {
                     </div>
                   </>
                 ) : <p className="admin-muted">当前浏览器还没有捕获到 Realtime response.usage。</p>}
+              </>
+            )}
+            {realtimeClientUsage && (
+              <>
+                <div className="admin-panel-heading"><div><h3>Realtime 客户端上报汇聚（未核验）</h3></div></div>
+                <p className="admin-muted">由同源浏览器在本地记录成功后主动 POST 仅 token 计数到 Node 本地；客户端自报、未向供应商核验，可能重复、遗漏或伪造。缺失不估算，不并入 Provider Usage、不是账单或完整会话用量；不含 responseId/原话/音频/转写。仅当前 Node 进程内存窗口，冷启动清零，不随本机可观测 SQLite 持久化。</p>
+                {realtimeClientUsage.total.calls > 0 ? (
+                  <div className="admin-performance-table-wrap">
+                    <table className="admin-performance-table" data-testid="admin-realtime-client-usage">
+                      <caption>{realtimeClientUsage.window.lastAt ? `最后一条服务端接收时间：${new Date(realtimeClientUsage.window.lastAt).toLocaleString('zh-CN')}；` : ''}当前进程窗口保留 {realtimeClientUsage.window.sampleCount} 条（最多 {realtimeClientUsage.window.maxSamples} 条，丢弃 {realtimeClientUsage.window.droppedSamples} 条）。</caption>
+                      <thead><tr><th scope="col">调用</th><th scope="col">输入 tokens</th><th scope="col">输出 tokens</th><th scope="col">总 tokens</th><th scope="col">缓存</th><th scope="col">推理</th><th scope="col">音频输入</th><th scope="col">音频输出</th></tr></thead>
+                      <tbody><tr>
+                        <td>{realtimeClientUsage.total.calls}</td>
+                        <td>{realtimeClientUsage.total.promptTokens}</td>
+                        <td>{realtimeClientUsage.total.completionTokens}</td>
+                        <td>{realtimeClientUsage.total.totalTokens}</td>
+                        <td>{realtimeClientUsage.total.cachedPromptTokens}</td>
+                        <td>{realtimeClientUsage.total.reasoningTokens}</td>
+                        <td>{realtimeClientUsage.total.audioInputTokens}</td>
+                        <td>{realtimeClientUsage.total.audioOutputTokens}</td>
+                      </tr></tbody>
+                    </table>
+                  </div>
+                ) : <p className="admin-muted">已开启上报汇聚，但当前 Node 进程还没有收到客户端样本；缺失不估算。</p>}
               </>
             )}
             <div className="admin-panel-heading"><div><h3>服务端 handler 延迟</h3></div></div>

@@ -23,3 +23,5 @@
 后续补丁：`serverLatency.stages.knowledge_search` 有本地服务真实阶段值时，面板增加只读 RAG 阶段表（缺失不补零/不估算，仍非 GPU/显存）；Realtime 本机 usage 在 `realtimeUsage` 开关下显示本机汇总。见 [RAG 内部阶段延迟](v2-rag-stage-latency.md) 与 [Realtime 本机 usage](v2-realtime-usage-local.md)。
 
 后续补丁 2：管理员声音实验的上游响应确有合法 token usage 时，现有 `providerUsage` 账本会增加 `voice_analysis`/`voice_create`/`voice_status`/`voice_preview` 行，面板通用表格直接展示；文案补“声音实验”。缺失/字符数/非法 usage 仍不记不估算，仍非真实账单或 Realtime 覆盖。见 [声音实验 Provider Usage](v2-voice-provider-usage.md) 与 [ADR 0075](../adr/0075-phase6-admin-voice-provider-usage.md)。
+
+后续补丁 3（切片 O）：同时开启 `realtimeUsage` 与独立默认关闭的 `realtimeUsageReporting` 时，Node 本地 overview 增顶层 `realtimeClientUsage`。面板标题改为“Provider 真实用量与观测（V2 管理员）”，在既有本机捕获下新增“Realtime 客户端上报汇聚（未核验）”独立表；说明客户端自报、未向供应商核验、可能重复/遗漏/伪造、不并入 Provider Usage、不是账单或完整会话用量、仅当前 Node 进程内存、不随 SQLite 持久化。它只在 `realtimeClientUsage` 存在时渲染；未开启时面板布局/既有文案不变。实现/边界见 [Realtime 客户端 usage 汇聚](v2-realtime-usage-server.md) 与 [ADR 0076](../adr/0076-phase6-realtime-client-usage-aggregation.md)。

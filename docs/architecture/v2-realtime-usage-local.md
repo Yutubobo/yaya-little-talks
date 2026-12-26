@@ -18,3 +18,5 @@
 
 - 新增 `tests/realtimeUsageV2.test.mjs` **2/2**：Realtime usage 规范化/非法不记/无内容字段；100 条有界、responseId 去重、汇总、损坏 JSON 与清空；存储不含 transcript/文本/音频。
 - 新增 `tests/realtimeUsageV2Ui.spec.ts` **2/2**：默认关闭时 `response.done.response.usage` 不写 localStorage；开启后真实事件 token 计数只记一条、不含原话/音频、重复 responseId 及缺失 usage 不增加记录。`tests/adminObservabilityV2.spec.ts` 增本机汇总展示断言。全量结果见 [实施检查点](v2-execution-status.md)、[ADR 0072](../adr/0072-phase6-local-realtime-usage-capture.md)。
+
+后续切片 O：上列“浏览器本地捕获”仍是默认行为；新增独立默认关闭的 `YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED`（需同时开启本切片 capture）后，仅 Node 本地会把本地新增样本的规范化 9 个 token 计数字段 POST 到 `/api/realtime/usage`，在管理员 overview 以独立、**未核验客户端自报**的 `realtimeClientUsage` 展示；它不是服务端核验、不是账单、不含 responseId/原文/音频/转写，也不写 SQLite。未同时开启 reporting 时仍不上传。见 [Realtime 客户端 usage 汇聚](v2-realtime-usage-server.md) 与 [ADR 0076](../adr/0076-phase6-realtime-client-usage-aggregation.md)。

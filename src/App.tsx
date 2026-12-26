@@ -31,6 +31,7 @@ import { APP_PASSPHRASE_REJECTED_EVENT, appPassphraseHeaders, clearAppPassphrase
 import { captureVisibleFrame } from './lib/media';
 import { clearPerformanceRecords, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
 import { recordRealtimeUsage } from './lib/realtimeUsage';
+import { reportRealtimeUsage } from './lib/realtimeUsageReporting';
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
 import { parseWordCard } from './lib/tutor';
@@ -837,7 +838,9 @@ export default function App() {
       setSessionSignals((prev) => ({ ...prev, silences: Math.min(9, prev.silences + 1) }));
     },
     onRealtimeUsage: (responseId, usage) => {
-      if (config?.v2Features?.realtimeUsage) recordRealtimeUsage(responseId, usage);
+      if (!config?.v2Features?.realtimeUsage) return;
+      const recorded = recordRealtimeUsage(responseId, usage);
+      if (recorded && config.v2Features.realtimeUsageReporting) void reportRealtimeUsage(usage);
     },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });

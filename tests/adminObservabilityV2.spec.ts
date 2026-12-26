@@ -73,7 +73,7 @@ test('admin observability panel shows real usage routes and server latency from 
   await loginAdmin(page);
   const panel = page.getByTestId('admin-observability');
   await expect(panel).toBeVisible();
-  await expect(panel).toContainText('真实用量与服务端延迟（V2 管理员）');
+  await expect(panel).toContainText('Provider 真实用量与观测（V2 管理员）');
   await expect(panel).toContainText('缺失不估算');
   await expect(panel).toContainText('不是账单');
   await expect(panel).toContainText('不是客户端或语音首响应');
@@ -98,6 +98,52 @@ test('admin observability panel shows real usage routes and server latency from 
   await expect(localUsage).toContainText('140');
   await expect(localUsage).toContainText('75');
   await expect(localUsage).toContainText('25');
+});
+
+test('admin observability panel shows server-aggregated Realtime reports as unverified client data', async ({ page }) => {
+  await page.route('**/api/admin/overview', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.v2Features = {
+      ...(data.v2Features || {}),
+      adminObservability: true,
+      realtimeUsage: true,
+      realtimeUsageReporting: true,
+    };
+    data.realtimeClientUsage = {
+      source: 'realtime_client_reported_usage',
+      reportedBy: 'browser_client',
+      verified: false,
+      serverVerified: false,
+      estimated: false,
+      billable: false,
+      note: 'unverified client reports',
+      total: {
+        calls: 2, promptTokens: 130, completionTokens: 60, totalTokens: 190,
+        cachedPromptTokens: 20, reasoningTokens: 0,
+        textInputTokens: 35, audioInputTokens: 95, textOutputTokens: 20, audioOutputTokens: 40,
+      },
+      window: {
+        maxSamples: 400, sampleCount: 2, droppedSamples: 0,
+        lastAt: '2026-12-26T13:00:00.000Z',
+      },
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await loginAdmin(page);
+  const panel = page.getByTestId('admin-observability');
+  const clientReported = panel.getByTestId('admin-realtime-client-usage');
+  await expect(clientReported).toBeVisible();
+  await expect(clientReported).toContainText('190');
+  await expect(clientReported).toContainText('95');
+  await expect(clientReported).toContainText('40');
+  await expect(panel).toContainText('Realtime 客户端上报汇聚（未核验）');
+  await expect(panel).toContainText('客户端自报、未向供应商核验');
+  await expect(panel).toContainText('可能重复、遗漏或伪造');
+  await expect(panel).toContainText('不并入 Provider Usage');
+  await expect(panel).toContainText('不是账单或完整会话用量');
+  await expect(panel).toContainText('不随本机可观测 SQLite 持久化');
+  await expect(panel).toContainText('本地记录成功后');
 });
 
 test('admin observability panel labels explicit local SQLite persistence without claiming distributed or billing scope', async ({ page }) => {

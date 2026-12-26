@@ -17,6 +17,7 @@
 | 管理员观测面板 | `YAYA_ADMIN_OBSERVABILITY_V2_ENABLED` | 仅登录后 `/admin` 调试台展示已有真实 token usage 与 serverLatency 内存汇总；不采集/不估算、不跨实例、不是账单 |
 | 本地可观测 SQLite 持久化 | `YAYA_OBSERVABILITY_STORE_V2_ENABLED` | 仅 Node 本地，默认关闭；同机共享同一 DB 的进程累计、重启不清零；只存内容无关 token/延迟数据，仍非跨主机/账单；可 `YAYA_OBSERVABILITY_DB_PATH` 指定本机路径；禁用不删除已有 DB |
 | Realtime 本机 usage 捕获 | `YAYA_REALTIME_USAGE_V2_ENABLED` | 默认关闭；仅浏览器收到 `response.done.response.usage` 时在 localStorage 记 token 计数（≤100 条、去重、不上传）；不是账单/跨设备，不存原话/音频 |
+| Realtime 客户端 usage 可选 Node 本地汇聚（未核验） | `YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED` | 还须同时开启 `YAYA_REALTIME_USAGE_V2_ENABLED`；仅 Node 本地 `POST /api/realtime/usage` 接规范化 token 计数到独立有界内存窗口；管理员 overview 单列 `realtimeClientUsage`，客户端自报、未向供应商核验、可能重复/遗漏/伪造、不并入 Provider Usage、不是账单、不写 SQLite |
 | 只读教学策略建议 | `YAYA_TUTOR_STRATEGY_V2_ENABLED` | 须同时开 Tutor；只附建议，不改台词/难度/掌握 |
 | 教学策略执行（仅 V2 演练回合） | `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` | 须同时开 Tutor + strategy；仅在 V2 规则回合内下调难度/缩短提示/安排支持性重试，不改证据/Mastery/V1 |
 | 原创歌曲授权元数据 | `YAYA_SONGS_V2_ENABLED` | 仅只读元数据与 Tutor V2 面板展示；无音频播放/歌词，不是唱歌上线 |
@@ -74,6 +75,7 @@ npm.cmd run rollback:drill
    $env:YAYA_ADMIN_OBSERVABILITY_V2_ENABLED = '0'
    $env:YAYA_OBSERVABILITY_STORE_V2_ENABLED = '0'
    $env:YAYA_REALTIME_USAGE_V2_ENABLED = '0'
+   $env:YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED = '0'
    $env:YAYA_TUTOR_STRATEGY_V2_ENABLED = '0'
    $env:YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED = '0'
    $env:YAYA_SONGS_V2_ENABLED = '0'
@@ -91,7 +93,7 @@ npm.cmd run rollback:drill
 ## 发布与回滚的已知边界
 
 - 全量 Node/Playwright/生产构建已有本地 CI 配置（`.github/workflows/ci.yml`），但本轮未确认远端运行结果，也不能证明真实设备/真实模型。
-- Phase 5 的只读建议、执行层、视觉选项活动（文字+emoji+7 张自绘 SVG）、原创故事/角色扮演、家长报告 2.0 与跟读文字反馈均默认关闭；其中策略执行/视觉活动/叙事/跟读反馈只在 Tutor V2 演练回合内生效（执行层还须同时开 Tutor + strategy，视觉活动须同时开 Tutor 且只是文字+emoji+本地自绘图像三选一，叙事须同时开 Tutor 且只有内置原创固定脚本，跟读反馈须同时开 Tutor 且仅对 `voice_transcript` repeat 给文字重合提示）；歌曲仍只是元数据台账（`audioPlayback:false`），只读面板只展示授权元数据、无音频/歌词。`YAYA_ADMIN_OBSERVABILITY_V2_ENABLED` 只管登录后调试台展示已有内存汇总（不是账单/跨实例监控）；`YAYA_REALTIME_USAGE_V2_ENABLED` 只是浏览器本地捕获 response.usage（不上传、不验证、不跨设备、不是账单，需同时在管理员观测面板开启时才显示本机汇总）；打开 `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` 不是 V1 实时策略上线，打开 `YAYA_ACTIVITY_V2_ENABLED` 不是真实图像/音频/发音评分上线，打开 `YAYA_NARRATIVE_V2_ENABLED` 不是自由生成故事/语音表演上线，打开 `YAYA_PARENT_REPORT_V2_ENABLED` / `YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED` 也不是真实发音评估，打开 `YAYA_SONGS_V2_ENABLED` 也不是唱歌上线。不得在发布说明中宣称未完成的能力。
-- Phase 6 真实 Provider Usage 现在覆盖 Node 本地与 serverless 的四文本路由，以及识物 vision、TTS `/api/speak` 在上游确实返回真实 token `usage` 时；均只是每进程/isolate 的有界内存账本（冷启动/扩容清零，不跨实例）；管理员 overview 的 `serverLatency` 测本机 `knowledge_search`/`tutor_v2_turn` handler，且只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；Realtime 仅浏览器本地只读捕获（不上传、默认关闭）；不含客户端/语音首响应、GPU 调度/显存或跨实例。服务端核验 Realtime/声音实验用量、跨实例持久化聚合、真实账单/价格、GPU/显存、真实用户延迟与全量远端 CI 仍待做，不能以默认关闭当作已完成。
+- Phase 5 的只读建议、执行层、视觉选项活动（文字+emoji+7 张自绘 SVG）、原创故事/角色扮演、家长报告 2.0 与跟读文字反馈均默认关闭；其中策略执行/视觉活动/叙事/跟读反馈只在 Tutor V2 演练回合内生效（执行层还须同时开 Tutor + strategy，视觉活动须同时开 Tutor 且只是文字+emoji+本地自绘图像三选一，叙事须同时开 Tutor 且只有内置原创固定脚本，跟读反馈须同时开 Tutor 且仅对 `voice_transcript` repeat 给文字重合提示）；歌曲仍只是元数据台账（`audioPlayback:false`），只读面板只展示授权元数据、无音频/歌词。`YAYA_ADMIN_OBSERVABILITY_V2_ENABLED` 只管登录后调试台展示已有内存汇总（不是账单/跨实例监控）；`YAYA_REALTIME_USAGE_V2_ENABLED` 只是浏览器本地捕获 response.usage（默认不上传、不验证、不跨设备、不是账单，需同时在管理员观测面板开启时才显示本机汇总）；`YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED` 须同时开 capture，仅 Node 本地把浏览器新增记录后的规范化计数作为**未核验客户端上报**单独汇聚，可能重复/遗漏/伪造、不并入 Provider Usage、不是服务端核验/账单、不写 SQLite；打开 `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` 不是 V1 实时策略上线，打开 `YAYA_ACTIVITY_V2_ENABLED` 不是真实图像/音频/发音评分上线，打开 `YAYA_NARRATIVE_V2_ENABLED` 不是自由生成故事/语音表演上线，打开 `YAYA_PARENT_REPORT_V2_ENABLED` / `YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED` 也不是真实发音评估，打开 `YAYA_SONGS_V2_ENABLED` 也不是唱歌上线。不得在发布说明中宣称未完成的能力。
+- Phase 6 真实 Provider Usage 现在覆盖 Node 本地与 serverless 的四文本路由，以及识物 vision、TTS `/api/speak`、声音实验在上游确实返回真实 token `usage` 时；均只是每进程/isolate 的有界内存账本（冷启动/扩容清零，不跨实例；Node 的 Provider Usage/serverLatency 可另由默认关闭 SQLite 持久化）；管理员 overview 的 `serverLatency` 测本机 `knowledge_search`/`tutor_v2_turn` handler，且只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；Realtime 仅浏览器本地只读捕获（默认不上传），另有默认关闭的 Node 本地客户端上报汇聚（未核验自报、可能重复/遗漏/伪造，不是服务端核验/账单，不写 SQLite）；不含客户端/语音首响应、GPU 调度/显存或跨实例。服务端核验 Realtime/声音实验用量、跨实例持久化聚合、真实账单/价格、GPU/显存、真实用户延迟与全量远端 CI 仍待做，不能以默认关闭当作已完成。
 - 默认关闭的 `YAYA_OBSERVABILITY_STORE_V2_ENABLED` 仅让 Node 本地 Provider Usage/serverLatency 可选落到本机 SQLite（同机共享同一 DB 的进程、重启保留），仍不是跨主机/分布式/跨 isolate 聚合或账单；关闭后回内存账本，既有本地观测 DB 不自动删除。serverless 不启用该 store；相关边界与测试见 [本地可观测持久化](../architecture/v2-observability-persistence.md)。
 - 管理员声音实验的 Provider Usage 复用既有默认关闭的管理员观测面板与账本（无独立开关）：只有上游分析/创建/状态/试听响应确有合法 token usage 才记 `voice_analysis`/`voice_create`/`voice_status`/`voice_preview`，缺失、字符数、非法/估算不记不估算；不覆盖 Realtime WebRTC，不是账单。见 [声音实验 Provider Usage](../architecture/v2-voice-provider-usage.md)。

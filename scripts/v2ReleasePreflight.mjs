@@ -28,6 +28,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-admin-observability.md',
   'docs/architecture/v2-observability-persistence.md',
   'docs/architecture/v2-realtime-usage-local.md',
+  'docs/architecture/v2-realtime-usage-server.md',
   'docs/architecture/v2-rollback-drill.md',
   'docs/architecture/v2-song-library.md',
   'docs/architecture/v2-song-ui.md',
@@ -55,6 +56,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0073-phase6-rag-stage-latency.md',
   'docs/adr/0074-phase6-local-observability-persistence.md',
   'docs/adr/0075-phase6-admin-voice-provider-usage.md',
+  'docs/adr/0076-phase6-realtime-client-usage-aggregation.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

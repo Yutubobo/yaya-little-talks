@@ -19,6 +19,21 @@ export interface RealtimeUsageV2 {
   audioOutputTokens: number;
 }
 
+export const REALTIME_USAGE_REPORT_FIELDS = Object.freeze([
+  'promptTokens',
+  'completionTokens',
+  'totalTokens',
+  'cachedPromptTokens',
+  'reasoningTokens',
+  'textInputTokens',
+  'audioInputTokens',
+  'textOutputTokens',
+  'audioOutputTokens',
+] as const);
+
+export type RealtimeUsageReport = Omit<RealtimeUsageV2, 'source'>;
+
+const REALTIME_USAGE_REPORT_FIELD_SET = new Set<string>(REALTIME_USAGE_REPORT_FIELDS);
 const MAX_TOKENS = 100_000_000;
 
 function tokenCount(value: unknown): number | null {
@@ -71,4 +86,32 @@ export function extractRealtimeResponseUsage(message: unknown): RealtimeUsageV2 
   if (!event) return null;
   const response = record(event.response);
   return normalizeRealtimeUsage(response?.usage ?? event.usage);
+}
+
+/** Reduce provider/client usage to the fixed, content-free token-count payload. */
+export function buildRealtimeUsageReport(value: unknown): RealtimeUsageReport | null {
+  const normalized = normalizeRealtimeUsage(value);
+  if (!normalized) return null;
+  return Object.freeze({
+    promptTokens: normalized.promptTokens,
+    completionTokens: normalized.completionTokens,
+    totalTokens: normalized.totalTokens,
+    cachedPromptTokens: normalized.cachedPromptTokens,
+    reasoningTokens: normalized.reasoningTokens,
+    textInputTokens: normalized.textInputTokens,
+    audioInputTokens: normalized.audioInputTokens,
+    textOutputTokens: normalized.textOutputTokens,
+    audioOutputTokens: normalized.audioOutputTokens,
+  });
+}
+
+/**
+ * Server-side allowlist for already-canonical report payloads. Unknown or
+ * narrative fields fail closed; the server never trusts a caller's source or
+ * verification label.
+ */
+export function validateRealtimeUsageReport(value: unknown): RealtimeUsageReport | null {
+  const raw = record(value);
+  if (!raw || Object.keys(raw).some((key) => !REALTIME_USAGE_REPORT_FIELD_SET.has(key))) return null;
+  return buildRealtimeUsageReport(raw);
 }
