@@ -207,6 +207,7 @@ export interface AppConfig {
     narrative?: boolean;
     readAloudFeedback?: boolean;
     parentReport?: boolean;
+    adminObservability?: boolean;
     strategy?: boolean;
     strategyExecution?: boolean;
     songs?: boolean;

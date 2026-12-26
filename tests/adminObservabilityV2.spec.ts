@@ -1,0 +1,71 @@
+import { test, expect, type Page } from './fixtures';
+
+async function loginAdmin(page: Page) {
+  await page.goto('/admin');
+  await expect(page.getByRole('heading', { name: '芽芽调试台' })).toBeVisible();
+  await page.getByLabel('管理员密码').fill('playwright-admin-password');
+  await page.getByRole('button', { name: '登录调试台' }).click();
+  await expect(page.getByRole('heading', { name: '百炼配置状态' })).toBeVisible();
+}
+
+test('admin observability panel is hidden by default when its flag is off', async ({ page }) => {
+  await loginAdmin(page);
+  await expect(page.getByTestId('admin-observability')).toHaveCount(0);
+});
+
+test('admin observability panel shows real usage routes and server latency from the protected overview', async ({ page }) => {
+  const routeUsage = (calls: number, totalTokens: number) => ({
+    calls, promptTokens: calls * 100, completionTokens: totalTokens - calls * 100, totalTokens,
+    cachedPromptTokens: calls * 10, reasoningTokens: 0,
+  });
+  await page.route('**/api/admin/overview', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.v2Features = { ...(data.v2Features || {}), adminObservability: true };
+    data.providerUsage = {
+      source: 'provider_usage',
+      estimated: false,
+      total: routeUsage(3, 648),
+      byRoute: {
+        chat: routeUsage(1, 360),
+        vision: routeUsage(1, 168),
+        tts: routeUsage(1, 120),
+      },
+      window: { maxSamples: 400, sampleCount: 3, droppedSamples: 0, lastAt: '2026-12-26T11:00:00.000Z' },
+    };
+    data.serverLatency = {
+      source: 'server_latency',
+      unit: 'ms',
+      measured: true,
+      totals: { samples: 2, droppedSamples: 0 },
+      window: {
+        maxSamples: 400,
+        sampleCount: 2,
+        droppedSamples: 0,
+        lastAt: '2026-12-26T11:00:00.000Z',
+        byRoute: {
+          knowledge_search: { samples: 1, errorCount: 1, p50Ms: 0.05, p95Ms: 0.05, maxMs: 0.05, meanMs: 0.05 },
+          tutor_v2_turn: { samples: 1, errorCount: 0, p50Ms: 2.449, p95Ms: 2.449, maxMs: 2.449, meanMs: 2.449 },
+        },
+      },
+    };
+    await route.fulfill({ response, json: data });
+  });
+  await loginAdmin(page);
+  const panel = page.getByTestId('admin-observability');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText('真实用量与服务端延迟（V2 管理员）');
+  await expect(panel).toContainText('缺失不估算');
+  await expect(panel).toContainText('不是账单');
+  await expect(panel).toContainText('不是客户端或语音首响应');
+  const chatRow = panel.getByRole('row').filter({ hasText: 'chat' });
+  await expect(chatRow).toContainText('360');
+  await expect(panel.getByRole('row').filter({ hasText: 'vision' })).toContainText('168');
+  await expect(panel.getByRole('row').filter({ hasText: 'tts' })).toContainText('120');
+  const tutorRow = panel.getByRole('row').filter({ hasText: 'tutor_v2_turn' });
+  await expect(tutorRow).toContainText('2.4 ms');
+  await expect(tutorRow).toContainText('0');
+  const knowledgeRow = panel.getByRole('row').filter({ hasText: 'knowledge_search' });
+  await expect(knowledgeRow).toContainText('0.1 ms');
+  await expect(knowledgeRow).toContainText('1');
+});

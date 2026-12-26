@@ -5,6 +5,7 @@ import { createVoiceHandler } from './voice.mjs';
 import { performanceRequestId, recordGuideFallback, withPerformanceHeaders } from './performance.mjs';
 import { createProviderUsageLedger } from '../server/providerUsageLedger.mjs';
 import { extractProviderUsage } from '../shared/providerUsage.mjs';
+import { V2_FEATURE_FLAGS, isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
@@ -111,6 +112,10 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
       ttsModel: TTS_MODEL,
     }),
     providerUsage: providerUsageLedger.summary(),
+    v2Features: Object.fromEntries(Object.entries(V2_FEATURE_FLAGS).map(([feature, key]) => [
+      feature,
+      isV2FeatureEnabled(feature, { [key]: getEnv(key) }),
+    ])),
   }), createVoiceHandler(getEnv, fetchImpl));
 
   async function handleRequest(request) {

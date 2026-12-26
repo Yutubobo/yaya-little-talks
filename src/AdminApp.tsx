@@ -17,6 +17,24 @@ type Session = {
   authenticated: boolean;
 };
 
+type ProviderUsageCounts = {
+  calls: number;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  cachedPromptTokens: number;
+  reasoningTokens: number;
+};
+
+type LatencyStats = {
+  samples: number;
+  errorCount: number;
+  p50Ms: number | null;
+  p95Ms: number | null;
+  maxMs: number | null;
+  meanMs: number | null;
+};
+
 type Overview = {
   configured: boolean;
   configurationIssue: string | null;
@@ -30,6 +48,27 @@ type Overview = {
   visionModel: string;
   ttsModel: string;
   serverTime: string;
+  v2Features?: Record<string, boolean>;
+  providerUsage?: {
+    source: string;
+    estimated: boolean;
+    total: ProviderUsageCounts;
+    byRoute: Record<string, ProviderUsageCounts>;
+    window: { maxSamples: number; sampleCount: number; droppedSamples: number; lastAt: string | null };
+  };
+  serverLatency?: {
+    source: string;
+    unit: string;
+    measured: boolean;
+    totals: { samples: number; droppedSamples: number };
+    window: {
+      maxSamples: number;
+      sampleCount: number;
+      droppedSamples: number;
+      lastAt: string | null;
+      byRoute: Record<string, LatencyStats>;
+    };
+  };
 };
 
 type TestKind = 'identify' | 'speak' | 'realtime' | 'dialogue' | 'voice';
@@ -357,6 +396,8 @@ export default function AdminApp() {
   }
 
   const performanceSummary = summarizePerformance(performanceRecords);
+  const providerUsageRoutes = Object.entries(overview?.providerUsage?.byRoute || {});
+  const serverLatencyRoutes = Object.entries(overview?.serverLatency?.window?.byRoute || {});
 
   if (!session) {
     return <main className="admin-loading"><LoaderCircle className="spin" size={28} /><p>{pageError || '正在读取后台状态…'}</p></main>;
@@ -420,6 +461,57 @@ export default function AdminApp() {
             </div>
           ) : <p className="admin-muted">正在读取配置…</p>}
         </section>
+
+        {overview?.v2Features?.adminObservability && (
+          <section className="admin-panel" aria-labelledby="observability-title" data-testid="admin-observability">
+            <div className="admin-panel-heading">
+              <div><span className="admin-eyebrow">OBSERVABILITY</span><h2 id="observability-title">真实用量与服务端延迟（V2 管理员）</h2></div>
+            </div>
+            <div className="admin-realtime-info">
+              <Activity size={18} />
+              <span>Provider Usage 来自上游真实 token usage（四文本路由/vision/TTS，缺失不估算）；每进程或 isolate 内存、冷启动清零、不跨实例、不是账单。serverLatency 仅本机 knowledge_search 与 tutor_v2_turn handler 耗时，不是客户端或语音首响应。账本不保存 prompt、原话、图片、音频或 ID。</span>
+            </div>
+            <div className="admin-panel-heading"><div><h3>Provider Usage</h3></div></div>
+            {providerUsageRoutes.length > 0 ? (
+              <div className="admin-performance-table-wrap">
+                <table className="admin-performance-table">
+                  <caption>当前进程/isolate 内存窗口的真实 token 计数；缺失 usage 的调用不记录。</caption>
+                  <thead><tr><th scope="col">路由</th><th scope="col">调用</th><th scope="col">输入 tokens</th><th scope="col">输出 tokens</th><th scope="col">总 tokens</th><th scope="col">缓存</th><th scope="col">推理</th></tr></thead>
+                  <tbody>{providerUsageRoutes.map(([route, value]) => (
+                    <tr key={route}>
+                      <th scope="row">{route}</th>
+                      <td>{value.calls}</td>
+                      <td>{value.promptTokens}</td>
+                      <td>{value.completionTokens}</td>
+                      <td>{value.totalTokens}</td>
+                      <td>{value.cachedPromptTokens}</td>
+                      <td>{value.reasoningTokens}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="admin-muted">还没有真实 token usage 样本；缺失 usage 不估算。</p>}
+            <div className="admin-panel-heading"><div><h3>服务端 handler 延迟</h3></div></div>
+            {serverLatencyRoutes.length > 0 ? (
+              <div className="admin-performance-table-wrap">
+                <table className="admin-performance-table">
+                  <caption>本机 handler wall-clock 当前窗口的 nearest-rank P50/P95；仅本地 Node 服务提供，冷启动清零。</caption>
+                  <thead><tr><th scope="col">路由</th><th scope="col">样本</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">最大</th><th scope="col">5xx</th></tr></thead>
+                  <tbody>{serverLatencyRoutes.map(([route, value]) => (
+                    <tr key={route}>
+                      <th scope="row">{route}</th>
+                      <td>{value.samples}</td>
+                      <td>{formatDuration(value.p50Ms)}</td>
+                      <td>{formatDuration(value.p95Ms)}</td>
+                      <td>{formatDuration(value.maxMs)}</td>
+                      <td className={value.errorCount ? 'bad' : ''}>{value.errorCount}</td>
+                    </tr>
+                  ))}</tbody>
+                </table>
+              </div>
+            ) : <p className="admin-muted">当前入口/进程暂无 serverLatency 样本（仅本地 Node 服务提供）。</p>}
+          </section>
+        )}
 
         <section className="admin-panel" aria-labelledby="performance-title">
           <div className="admin-panel-heading">
