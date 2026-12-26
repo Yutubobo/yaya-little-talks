@@ -10,7 +10,7 @@
 |---|---|---|
 | 本地 Knowledge/RAG | `YAYA_KNOWLEDGE_V2_ENABLED` | 需本机 RAG；不阻塞 V1 语音 |
 | Tutor Orchestrator 2.0 | `YAYA_TUTOR_V2_ENABLED` | 影子/受控 `/api/teaching/turn` |
-| 视觉选项活动（文字 + emoji） | `YAYA_ACTIVITY_V2_ENABLED` | 须同时开 Tutor；仅 word repeat 待答附三选一，`choice` 不按独立口语/掌握计；无音频/模型调用 |
+| 视觉选项活动（文字 + emoji + 7 张自绘本地 SVG） | `YAYA_ACTIVITY_V2_ENABLED` | 须同时开 Tutor；仅 word repeat 待答附三选一，`choice` 不按独立口语/掌握计；无音频/模型调用/外部素材 |
 | 原创故事/情景角色扮演 | `YAYA_NARRATIVE_V2_ENABLED` | 须同时开 Tutor；只提供内置原创分支脚本与 `narrative_choice`，不调用模型/不生成自由故事/不写掌握 |
 | 家长报告 2.0（跟读文字线索） | `YAYA_PARENT_REPORT_V2_ENABLED` | 只读复用既有报告/证据；不调用模型、不存原话/音频/转写，文字重合不是发音评分，不写 Mastery |
 | 跟读文字反馈（非发音评分） | `YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED` | 须同时开 Tutor；仅 `voice_transcript` repeat 尝试附文字重合反馈，不评分发音、不存音频/原话、不写掌握 |

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Fish illustration">
+  <rect width="120" height="120" rx="24" fill="#eef9fc"/>
+  <path d="M88 60 106 42v36Z" fill="#f3a64d"/>
+  <ellipse cx="53" cy="60" rx="36" ry="24" fill="#4db7c7"/>
+  <path d="M52 39c7 8 9 15 5 22" fill="none" stroke="#2b8e9f" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="35" cy="55" r="5" fill="#ffffff"/>
+  <circle cx="34" cy="55" r="2.5" fill="#273746"/>
+  <path d="M23 65c6 3 11 3 17 1" fill="none" stroke="#2b8e9f" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="24" cy="83" r="5" fill="none" stroke="#8acbd5" stroke-width="2"/>
+  <circle cx="17" cy="72" r="3" fill="none" stroke="#8acbd5" stroke-width="2"/>
+</svg>

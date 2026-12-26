@@ -1,6 +1,6 @@
 # Phase 5 结构化视觉选项活动（Tutor V2，默认关闭）
 
-> 2026-12-25。**Phase 5 仍未整体完成**。本切片是多模态活动的第一个最小实现：只提供“文字 + 安全 emoji”的三选一视觉活动，不获取/保存儿童图片或音频，不播放歌曲，不调用视觉/语音/生成模型。新增独立默认关闭开关 `YAYA_ACTIVITY_V2_ENABLED`（`v2Features.activity`），且必须开启 `YAYA_TUTOR_V2_ENABLED`。
+> 2026-12-25（后续补齐自绘 SVG 图像，见 [视觉活动自绘图像](v2-visual-activity-art.md)）。**Phase 5 仍未整体完成**。本切片是多模态活动的第一个最小实现：提供“文字 + 安全 emoji（部分词条另带项目自绘本地 SVG）”的三选一视觉活动，不获取/保存儿童图片或音频，不播放歌曲，不调用视觉/语音/生成模型。新增独立默认关闭开关 `YAYA_ACTIVITY_V2_ENABLED`（`v2Features.activity`），且必须开启 `YAYA_TUTOR_V2_ENABLED`。
 
 ## 范围与开关
 
@@ -17,13 +17,13 @@
   "policyVersion": "yaya-tutor-visual-activity-v2-rules-v1",
   "activityId": "visual-choice:turn-...:word:apple",
   "kind": "visual_choice",
-  "modality": "text+emoji",
+  "modality": "text+emoji+image",
   "prompt": "Find the apple!",
   "targetConceptId": "word:apple",
   "options": [
-    { "optionId": "option-1", "conceptId": "word:banana", "label": "Banana", "visual": "🍌" },
-    { "optionId": "option-2", "conceptId": "word:apple", "label": "Apple", "visual": "🍎" },
-    { "optionId": "option-3", "conceptId": "word:cat", "label": "Cat", "visual": "🐱" }
+    { "optionId": "option-1", "conceptId": "word:banana", "label": "Banana", "visual": "🍌", "imagePath": "/activity-v2/banana.svg" },
+    { "optionId": "option-2", "conceptId": "word:apple", "label": "Apple", "visual": "🍎", "imagePath": "/activity-v2/apple.svg" },
+    { "optionId": "option-3", "conceptId": "word:cat", "label": "Cat", "visual": "🐱", "imagePath": "/activity-v2/cat.svg" }
   ],
   "audioAsset": null,
   "providerCalls": 0,
@@ -49,10 +49,10 @@
 
 `TutorV2Panel` 只在收到 `activityV2` 时显示“视觉选择活动（文字 + emoji）”：prompt、三个 emoji+label 按钮及“不按独立口语重复计、不写 LearningEvidence/Mastery、无音频/模型调用”的边界说明。点击按钮经 App 发 `activity_choice` 到同一 Tutor V2 会话；`inputType` 显示“视觉选择”，不会伪装成语音转写。没有 activity 字段（默认关闭或条件不满足）时界面不出现该区。
 
-- 新增 `tests/visualActivityV2.test.mjs` **5/5**：安全三选一/失败关闭/无外部 URL；默认关闭且不改变核心字段；choice 证据不标独立、点选路径支持重试不循环；只在 word repeat pending 附加、不用于 recall/句子/闲聊；无原始输入/无音频资产/无 pending 的 choice 只澄清。
+- 新增 `tests/visualActivityV2.test.mjs` **6/6**：安全三选一/失败关闭/无外部 URL；默认关闭且不改变核心字段；choice 证据不标独立、点选路径支持重试不循环；只在 word repeat pending 附加、不用于 recall/句子/闲聊；无原始输入/无音频资产/无 pending 的 choice 只澄清；后续新增 7 张项目自绘本地 SVG 允许列表/文件/无脚本/无外链校验与路径断言。
 - `TutorV2Panel` Playwright 用例新增“视觉选择发送独立 `activity_choice` 输入且仍显示支持性证据”；具体结果汇总见 [实施检查点](v2-execution-status.md)。
 
 ## 仍未做（不要写成 Phase 5 完成）
 
-- 不是完整多模态：没有儿童上传/摄像头图像理解、真实音频/发音评分、歌曲播放/伴奏/演唱、故事/角色扮演状态机、跟读纠音或新家长报告；emoji 只是静态 UI 图标，不是教学图片素材平台。
+- 不是完整多模态：没有儿童上传/摄像头图像理解、真实音频/发音评分、歌曲播放/伴奏/演唱或新家长报告；仅有少量静态本地自绘 SVG 与 emoji UI 图标，不是教学图片素材平台。故事/角色扮演、家长文字摘要/跟读文字反馈等已由后续独立切片补齐，但仍非真实发音评分或 Phase 5 完成。
 - 未做真实教材/儿童效果评估、跨重启会话持久化、多用户强隔离；所有测试为工程规则/合成烟测。普通 TTS 不能被当作唱歌或发音评估。

@@ -247,9 +247,9 @@ test('Tutor V2 visual-choice activity sends a distinct choice input and keeps ev
         prompt: 'Find the cat!',
         targetConceptId: 'word:cat',
         options: [
-          { optionId: 'option-1', conceptId: 'word:banana', label: 'Banana', visual: '🍌' },
-          { optionId: 'option-2', conceptId: 'word:cat', label: 'Cat', visual: '🐱' },
-          { optionId: 'option-3', conceptId: 'word:apple', label: 'Apple', visual: '🍎' },
+          { optionId: 'option-1', conceptId: 'word:banana', label: 'Banana', visual: '🍌', imagePath: null },
+          { optionId: 'option-2', conceptId: 'word:cat', label: 'Cat', visual: '🐱', imagePath: '/activity-v2/cat.svg' },
+          { optionId: 'option-3', conceptId: 'word:apple', label: 'Apple', visual: '🍎', imagePath: '/activity-v2/apple.svg' },
         ],
         audioAsset: null,
         providerCalls: 0,
@@ -265,10 +265,12 @@ test('Tutor V2 visual-choice activity sends a distinct choice input and keeps ev
   await panel.getByTestId('tutor-v2-input').fill('教我 apple');
   await panel.getByRole('button', { name: '发送演练' }).click();
   const activity = panel.getByTestId('tutor-v2-activity');
-  await expect(activity).toContainText('视觉选择活动（文字 + emoji）');
+  await expect(activity).toContainText('视觉选择活动（文字 + emoji + 自绘图像）');
   await expect(activity).toContainText('Find the cat!');
   await expect(activity).toContainText('不按独立口语重复计');
   await expect(activity).toContainText('无音频、无模型调用');
+  await expect(activity.locator('img')).toHaveCount(2);
+  await expect(activity.getByTestId('tutor-v2-activity-option-option-2').locator('img')).toHaveAttribute('src', '/activity-v2/cat.svg');
   await activity.getByTestId('tutor-v2-activity-option-option-2').click();
   await expect.poll(() => bodies.length).toBe(2);
   expect(bodies[1].input).toEqual({ type: 'activity_choice', text: 'Cat' });

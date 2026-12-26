@@ -149,7 +149,7 @@ export function TutorV2Panel({
           )}
           {turn.activityV2 && (
             <div className="tutor-v2-activity" data-testid="tutor-v2-activity">
-              <strong>视觉选择活动（文字 + emoji）</strong>
+              <strong>视觉选择活动（文字 + emoji + 自绘图像）</strong>
               <p>{turn.activityV2.prompt}</p>
               <div className="tutor-v2-activity-options" role="group" aria-label="选择答案">
                 {turn.activityV2.options.map((option) => (
@@ -161,6 +161,9 @@ export function TutorV2Panel({
                     disabled={busy}
                     onClick={() => { void (onSendActivityChoice ?? onSendText)(option.label); }}
                   >
+                    {option.imagePath && (
+                      <img className="tutor-v2-activity-image" src={option.imagePath} alt="" aria-hidden="true" />
+                    )}
                     <span aria-hidden="true">{option.visual}</span> {option.label}
                   </button>
                 ))}

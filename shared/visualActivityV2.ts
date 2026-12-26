@@ -1,14 +1,24 @@
 /**
  * Phase 5 visual-choice activity (pure, deterministic, model-free).
  *
- * This is a small first multimodal slice: it attaches three safe emoji+text
- * choices to an already-pending Tutor V2 word practice opportunity. It does
- * not fetch or play audio, does not accept images from the child, does not
- * call a model and never writes LearningEvidence/Mastery by itself.
+ * This is a small multimodal slice: it attaches three safe emoji+text choices
+ * (with optional project-authored local SVG illustrations for a small safe
+ * word allowlist) to an already-pending Tutor V2 word practice opportunity.
+ * It does not fetch or play audio, does not accept images from the child, does
+ * not call a model and never writes LearningEvidence/Mastery by itself.
  */
 import { emojiForObject } from './emojiMap.ts';
 
 export const VISUAL_ACTIVITY_V2_POLICY_VERSION = 'yaya-tutor-visual-activity-v2-rules-v1';
+export const VISUAL_ACTIVITY_IMAGE_PATHS: Readonly<Record<string, string>> = Object.freeze({
+  apple: '/activity-v2/apple.svg',
+  banana: '/activity-v2/banana.svg',
+  cat: '/activity-v2/cat.svg',
+  dog: '/activity-v2/dog.svg',
+  fish: '/activity-v2/fish.svg',
+  sun: '/activity-v2/sun.svg',
+  rain: '/activity-v2/rain.svg',
+});
 
 export interface VisualActivityV2Concept {
   conceptId: string;
@@ -21,13 +31,14 @@ export interface VisualActivityV2Option {
   conceptId: string;
   label: string;
   visual: string;
+  imagePath: string | null;
 }
 
 export interface VisualActivityV2Info {
   policyVersion: typeof VISUAL_ACTIVITY_V2_POLICY_VERSION;
   activityId: string;
   kind: 'visual_choice';
-  modality: 'text+emoji';
+  modality: 'text+emoji+image';
   prompt: string;
   targetConceptId: string;
   options: VisualActivityV2Option[];
@@ -73,6 +84,11 @@ function hashText(value: string): number {
   return hash;
 }
 
+export function imagePathForObject(id: string): string | null {
+  if (typeof id !== 'string') return null;
+  return VISUAL_ACTIVITY_IMAGE_PATHS[id.trim().toLowerCase()] || null;
+}
+
 export function buildVisualActivityV2(input: BuildVisualActivityV2Input): VisualActivityV2Info | null {
   if (!isRecord(input) || typeof input.targetConceptId !== 'string' || !Array.isArray(input.concepts)) return null;
   const targetConceptId = input.targetConceptId;
@@ -95,7 +111,7 @@ export function buildVisualActivityV2(input: BuildVisualActivityV2Input): Visual
   const targetConcept = concepts.find((concept) => concept.conceptId === targetConceptId);
   if (targetConcept && !isWordConcept(targetConcept)) return null;
 
-  const distractors: Array<{ conceptId: string; label: string; visual: string }> = [];
+  const distractors: Array<{ conceptId: string; label: string; visual: string; imagePath: string | null }> = [];
   const seen = new Set<string>([targetConceptId]);
   for (const concept of [...concepts].sort((left, right) => left.conceptId.localeCompare(right.conceptId))) {
     if (seen.has(concept.conceptId) || !isWordConcept(concept)) continue;
@@ -103,7 +119,12 @@ export function buildVisualActivityV2(input: BuildVisualActivityV2Input): Visual
     const visual = emojiForObject(key);
     if (!visual) continue;
     seen.add(concept.conceptId);
-    distractors.push({ conceptId: concept.conceptId, label: safeLabel(concept.title, key), visual });
+    distractors.push({
+      conceptId: concept.conceptId,
+      label: safeLabel(concept.title, key),
+      visual,
+      imagePath: imagePathForObject(key),
+    });
   }
   if (distractors.length < 2) return null;
 
@@ -120,6 +141,7 @@ export function buildVisualActivityV2(input: BuildVisualActivityV2Input): Visual
     conceptId: targetConceptId,
     label: safeLabel(targetConcept?.title, targetKey),
     visual: targetVisual,
+    imagePath: imagePathForObject(targetKey),
   };
   const targetPosition = hashText(`position:${targetConceptId}:${turnId}`) % 3;
   const choices = [
@@ -132,7 +154,7 @@ export function buildVisualActivityV2(input: BuildVisualActivityV2Input): Visual
     policyVersion: VISUAL_ACTIVITY_V2_POLICY_VERSION,
     activityId: `visual-choice:${turnId}:${targetConceptId}`,
     kind: 'visual_choice',
-    modality: 'text+emoji',
+    modality: 'text+emoji+image',
     prompt: `Find the ${targetKey}!`,
     targetConceptId,
     options: choices.map((choice, index) => ({

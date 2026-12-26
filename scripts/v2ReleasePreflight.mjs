@@ -14,6 +14,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-tutor-strategy.md',
   'docs/architecture/v2-tutor-adaptive.md',
   'docs/architecture/v2-visual-activity.md',
+  'docs/architecture/v2-visual-activity-art.md',
   'docs/architecture/v2-narrative-activity.md',
   'docs/architecture/v2-parent-report.md',
   'docs/architecture/v2-read-aloud-feedback.md',
@@ -43,6 +44,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0067-phase6-vision-provider-usage.md',
   'docs/adr/0068-phase6-tts-provider-usage.md',
   'docs/adr/0069-phase5-read-aloud-feedback.md',
+  'docs/adr/0070-phase5-project-owned-activity-illustrations.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

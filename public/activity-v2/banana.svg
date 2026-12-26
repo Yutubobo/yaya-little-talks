@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Banana illustration">
+  <rect width="120" height="120" rx="24" fill="#fffbe8"/>
+  <path d="M26 70c13 27 49 38 74 12-3 15-20 27-42 27-21 0-37-15-41-33Z" fill="#f6ce47"/>
+  <path d="M27 74c16 17 45 23 72 8" fill="none" stroke="#e4af27" stroke-width="4" stroke-linecap="round"/>
+  <path d="M96 77l8-8 5 11-10 5Z" fill="#8a5d2d"/>
+  <path d="M26 70l-8-8" fill="none" stroke="#8a5d2d" stroke-width="6" stroke-linecap="round"/>
+  <path d="M49 89c9 5 19 6 29 3" fill="none" stroke="#fff2a8" stroke-width="3" stroke-linecap="round"/>
+</svg>

@@ -1,8 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createTutorV2Service } from '../server/tutorV2Service.mjs';
 import {
   buildVisualActivityV2,
+  imagePathForObject,
+  VISUAL_ACTIVITY_IMAGE_PATHS,
   VISUAL_ACTIVITY_V2_POLICY_VERSION,
 } from '../shared/visualActivityV2.ts';
 
@@ -47,7 +52,7 @@ test('visual activity builder returns three safe deterministic emoji choices and
   assert.ok(activity);
   assert.equal(activity.policyVersion, VISUAL_ACTIVITY_V2_POLICY_VERSION);
   assert.equal(activity.kind, 'visual_choice');
-  assert.equal(activity.modality, 'text+emoji');
+  assert.equal(activity.modality, 'text+emoji+image');
   assert.equal(activity.prompt, 'Find the apple!');
   assert.equal(activity.targetConceptId, 'word:apple');
   assert.equal(activity.options.length, 3);
@@ -58,9 +63,13 @@ test('visual activity builder returns three safe deterministic emoji choices and
   for (const option of activity.options) {
     assert.ok(option.visual.length > 0);
     assert.ok(option.label.length > 0);
+    assert.ok(option.imagePath === null || option.imagePath.startsWith('/activity-v2/'));
     assert.equal(JSON.stringify(option).includes('http'), false);
-    assert.deepEqual(Object.keys(option).sort(), ['conceptId', 'label', 'optionId', 'visual']);
+    assert.deepEqual(Object.keys(option).sort(), ['conceptId', 'imagePath', 'label', 'optionId', 'visual']);
   }
+  assert.equal(activity.options.find((option) => option.conceptId === 'word:apple').imagePath, '/activity-v2/apple.svg');
+  assert.equal(activity.options.find((option) => option.conceptId === 'word:banana').imagePath, '/activity-v2/banana.svg');
+  assert.equal(activity.options.find((option) => option.conceptId === 'word:cat').imagePath, '/activity-v2/cat.svg');
   assert.equal(activity.audioAsset, null);
   assert.equal(activity.providerCalls, 0);
   assert.equal(activity.notMastery, true);
@@ -72,6 +81,33 @@ test('visual activity builder returns three safe deterministic emoji choices and
   assert.equal(buildVisualActivityV2({ concepts: concepts.slice(0, 2), targetConceptId: 'word:apple', turnId: 'turn-a' }), null, 'needs two distractors');
   assert.equal(buildVisualActivityV2({ concepts: [{ conceptId: 'word:apple', title: 'Apple', kind: 'sentence' }, ...concepts.slice(1)], targetConceptId: 'word:apple', turnId: 'turn-a' }), null);
   assert.equal(buildVisualActivityV2({ concepts: 'bad', targetConceptId: 'word:apple', turnId: 'turn-a' }), null);
+});
+
+test('visual activity uses only the project-owned local SVG allowlist with no scripts or external media', () => {
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const entries = Object.entries(VISUAL_ACTIVITY_IMAGE_PATHS);
+  assert.equal(entries.length, 7);
+  for (const [id, path] of entries) {
+    assert.match(path, /^\/activity-v2\/[a-z]+\.svg$/);
+    assert.equal(path.includes('..'), false);
+    assert.equal(imagePathForObject(id), path);
+    const file = join(repoRoot, 'public', path.slice(1));
+    assert.equal(existsSync(file), true, `missing SVG asset ${path}`);
+    const svg = readFileSync(file, 'utf8');
+    assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 120 120"/);
+    assert.match(svg, /role="img"/);
+    for (const forbidden of ['<script', '<foreignObject', '<image', 'href="http', 'https://', 'url(', 'onload=']) {
+      assert.equal(svg.includes(forbidden), false, `${path} must not contain ${forbidden}`);
+    }
+  }
+  assert.equal(imagePathForObject('  Apple '), '/activity-v2/apple.svg');
+  assert.equal(imagePathForObject('towel'), null);
+  assert.equal(imagePathForObject('not-a-real-word'), null);
+  assert.equal(imagePathForObject(undefined), null);
+  const activity = buildVisualActivityV2({ concepts, targetConceptId: 'word:apple', turnId: 'turn-assets' });
+  const withImage = activity.options.filter((option) => option.imagePath !== null);
+  assert.equal(withImage.length, 3);
+  assert.equal(withImage.every((option) => option.imagePath.startsWith('/activity-v2/')), true);
 });
 
 test('visual activity is separately default off, preserves core fields and records choices as supported choice evidence', async () => {
