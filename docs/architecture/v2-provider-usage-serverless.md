@@ -24,3 +24,7 @@
 ## 仍未做（不要写成 Phase 6 完成）
 
 - 没有跨 serverless 实例/跨部署的持久化聚合，没有与真实百炼账单对账、没有价格/成本和延迟 p50/p95；vision/TTS/Realtime 与声音实验未计量；没有真实远端 CI、小流量发布、监控告警或真实回滚计时演练。合成/fake usage 测试不是实际账单或真实 Provider 验收。
+
+## 后续更新：识物 vision
+
+serverless 识物路由随后已在原始上游响应含合法 token `usage` 时记入同一账本的 `vision` 路由（缺失/非法不记，body 不变）；见 [识物 Provider Usage](v2-vision-provider-usage.md) 与 [ADR 0067](../adr/0067-phase6-vision-provider-usage.md)。TTS/Realtime/声音实验仍未计量；跨实例、真实账单和发布证据仍未完成。

@@ -4,6 +4,7 @@ import { canonicalAppRoute, isSameOriginRequest, normalizeAliyunAudioUrl, readBo
 import { createVoiceHandler } from './voice.mjs';
 import { performanceRequestId, recordGuideFallback, withPerformanceHeaders } from './performance.mjs';
 import { createProviderUsageLedger } from '../server/providerUsageLedger.mjs';
+import { extractProviderUsage } from '../shared/providerUsage.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
@@ -231,6 +232,8 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         if (!response.ok) return json({ error: await upstreamError(response, '识物请求失败', identifyConfig) }, response.status);
         const data = await response.json();
         const result = normalizeIdentification(extractMessageContent(data));
+        const visionUsage = extractProviderUsage(data);
+        if (visionUsage) recordProviderUsage('vision', { providerUsage: visionUsage });
         return json({ ...result, ...(input.task || {}), guide: await selectIdentifyGuideAsync(result, input, vectorGuideSearch(identifyConfig)) });
       } catch (cause) {
         const message = cause?.name === 'TimeoutError'

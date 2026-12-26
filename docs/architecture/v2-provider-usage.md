@@ -34,3 +34,7 @@
 ## 后续切片：serverless 四文本路由（已补）
 
 独立默认不新增功能开关的 serverless 账本切片已落地：`functions/handler.mjs` 的 plan/talk/chat/teaching_choice 把真实 usage 记入 handler/worker isolate 内的同一有界账本，并在需管理员登录的 `/admin/overview` 暴露 `providerUsage`；Cloudflare worker 注入 isolate 级账本。具体边界与测试见 [serverless Provider Usage](v2-provider-usage-serverless.md) 与 [ADR 0062](../adr/0062-phase6-serverless-provider-usage.md)。本片仍只覆盖四文本路由、每实例内存、冷启动清零；vision/TTS/Realtime、跨实例聚合、真实账单与价格、延迟/GPU 仍未完成。
+
+## 后续切片：vision 用量（已补）
+
+识物 `/api/identify` 的 Node 与 serverless 路径现会在上游响应确实返回合法 token `usage` 时记入同一账本 `byRoute.vision`；缺失/非法/估算字段不记。详见 [识物 Provider Usage](v2-vision-provider-usage.md) 与 [ADR 0067](../adr/0067-phase6-vision-provider-usage.md)。TTS `/api/speak`、Realtime/声音实验仍未覆盖；本片仍非真实账单/跨实例聚合或 Phase 6 完成。

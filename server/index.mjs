@@ -15,6 +15,7 @@ import { loadGuideVectors } from '../functions/guideVectors.mjs';
 import { attachExpressPerformance, recordGuideFallback } from '../functions/performance.mjs';
 import { createProviderUsageLedger } from './providerUsageLedger.mjs';
 import { createLatencyLedger } from './latencyLedger.mjs';
+import { extractProviderUsage } from '../shared/providerUsage.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
@@ -382,6 +383,8 @@ app.post('/api/identify', async (req, res) => {
     if (!response.ok) return res.status(response.status).json({ error: await upstreamError(response, '识物请求失败') });
     const data = await response.json();
     const result = normalizeIdentification(extractMessageContent(data));
+    const visionUsage = extractProviderUsage(data);
+    if (visionUsage) providerUsageLedger.record({ route: 'vision', usage: visionUsage });
     res.json({ ...result, ...(input.task || {}), guide: await selectIdentifyGuideAsync(result, input, vectorGuideSearch()) });
   } catch (error) {
     const message = error?.name === 'TimeoutError'
