@@ -3,7 +3,7 @@
 // user IDs, session IDs or estimated tokens.
 import { normalizeProviderUsage } from '../shared/providerUsage.mjs';
 
-const ALLOWED_ROUTES = new Set(['plan', 'talk', 'chat', 'teaching_choice', 'vision']);
+const ALLOWED_ROUTES = new Set(['plan', 'talk', 'chat', 'teaching_choice', 'vision', 'tts']);
 const DEFAULT_MAX_SAMPLES = 400;
 
 function emptyTotals() {
@@ -72,7 +72,7 @@ export function createProviderUsageLedger(options = {}) {
     return {
       source: 'provider_usage',
       estimated: false,
-      note: 'Successful local/serverless text-tutor or vision provider responses that included usage only; no prompts, utterances, images, IDs or estimated tokens are stored. Fallback/error/no-usage calls are not counted.',
+      note: 'Successful local/serverless text-tutor, vision or TTS provider responses that included token usage only; no prompts, utterances, images, audio, IDs or estimated tokens are stored. Fallback/error/no-usage calls are not counted.',
       total: { ...total },
       byRoute: Object.fromEntries([...byRoute.entries()].map(([route, value]) => [route, { ...value }])),
       window: { maxSamples, sampleCount: samples.length, droppedSamples, lastAt },

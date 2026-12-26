@@ -474,6 +474,8 @@ app.post('/api/speak', async (req, res) => {
     if (typeof rawUrl !== 'string') return res.status(502).json({ error: '语音服务没有返回音频，请再试一次。' });
     const audioUrl = normalizeAliyunAudioUrl(rawUrl);
     if (!audioUrl) throw new Error('unexpected audio host');
+    const ttsUsage = extractProviderUsage(data);
+    if (ttsUsage) providerUsageLedger.record({ route: 'tts', usage: ttsUsage });
     res.json({ audioUrl });
   } catch (error) {
     const message = error?.name === 'TimeoutError' ? '语音合成超时，请再试一次。' : '语音服务暂时不可用，请稍后重试。';

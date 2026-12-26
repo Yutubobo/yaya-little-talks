@@ -19,3 +19,7 @@
 
 - 新增 `tests/visionProviderUsage.test.mjs` **2/2**：serverless 识物上游返回真实 usage 时只记 `providerUsage.byRoute.vision` 一次、token/缓存/推理计数正确、HTTP body 无 usage 字段、管理员 overview 不含图片/识别原文/Key/密码；缺失/非法/仅估算 usage 的多次识物均不记账、不伪造。
 - 既有 `tests/providerUsage.test.mjs` **3/3**、`tests/sites-function.test.mjs`、`tests/guideGate.test.mjs` 回归通过；全量结果见 [实施检查点](v2-execution-status.md)、[ADR 0067](../adr/0067-phase6-vision-provider-usage.md)。
+
+## 后续更新：TTS
+
+TTS `/api/speak` 随后已按同样“仅真实 token usage 才记”的边界接入 `byRoute.tts`，见 [TTS Provider Usage](v2-tts-provider-usage.md) 与 [ADR 0068](../adr/0068-phase6-tts-provider-usage.md)；Realtime/声音实验仍未覆盖。

@@ -28,3 +28,5 @@
 ## 后续更新：识物 vision
 
 serverless 识物路由随后已在原始上游响应含合法 token `usage` 时记入同一账本的 `vision` 路由（缺失/非法不记，body 不变）；见 [识物 Provider Usage](v2-vision-provider-usage.md) 与 [ADR 0067](../adr/0067-phase6-vision-provider-usage.md)。TTS/Realtime/声音实验仍未计量；跨实例、真实账单和发布证据仍未完成。
+
+serverless TTS `/speak` 路由同样会在上游含合法 token `usage` 且音频 URL 可信时记入 `tts` 路由；见 [TTS Provider Usage](v2-tts-provider-usage.md) 与 [ADR 0068](../adr/0068-phase6-tts-provider-usage.md)。Realtime/声音实验仍未计量。

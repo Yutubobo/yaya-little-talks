@@ -19,6 +19,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-provider-usage.md',
   'docs/architecture/v2-provider-usage-serverless.md',
   'docs/architecture/v2-vision-provider-usage.md',
+  'docs/architecture/v2-tts-provider-usage.md',
   'docs/architecture/v2-server-latency.md',
   'docs/architecture/v2-rollback-drill.md',
   'docs/architecture/v2-song-library.md',
@@ -39,6 +40,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0065-phase6-local-rollback-drill.md',
   'docs/adr/0066-phase5-song-license-metadata-ui.md',
   'docs/adr/0067-phase6-vision-provider-usage.md',
+  'docs/adr/0068-phase6-tts-provider-usage.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

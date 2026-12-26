@@ -321,6 +321,8 @@ export function createHandler(getEnv, fetchImpl = fetch, options = {}) {
         if (typeof rawUrl !== 'string') return json({ error: '语音服务没有返回音频，请再试一次。' }, 502);
         const audioUrl = normalizeAliyunAudioUrl(rawUrl);
         if (!audioUrl) return json({ error: '语音服务暂时不可用，请稍后重试。' }, 502);
+        const ttsUsage = extractProviderUsage(result);
+        if (ttsUsage) recordProviderUsage('tts', { providerUsage: ttsUsage });
         return json({ audioUrl });
       } catch (cause) {
         const message = cause?.name === 'TimeoutError' ? '语音合成超时，请再试一次。' : '语音服务暂时不可用，请稍后重试。';

@@ -38,3 +38,7 @@
 ## 后续切片：vision 用量（已补）
 
 识物 `/api/identify` 的 Node 与 serverless 路径现会在上游响应确实返回合法 token `usage` 时记入同一账本 `byRoute.vision`；缺失/非法/估算字段不记。详见 [识物 Provider Usage](v2-vision-provider-usage.md) 与 [ADR 0067](../adr/0067-phase6-vision-provider-usage.md)。TTS `/api/speak`、Realtime/声音实验仍未覆盖；本片仍非真实账单/跨实例聚合或 Phase 6 完成。
+
+## 后续切片：TTS 用量（已补可选捕获）
+
+TTS `/api/speak` 的 Node 与 serverless 路径也在音频 URL 校验成功且上游确有合法 token `usage` 时记入 `byRoute.tts`；缺失/非 token/估算字段不记，不改音频响应。详见 [TTS Provider Usage](v2-tts-provider-usage.md) 与 [ADR 0068](../adr/0068-phase6-tts-provider-usage.md)。Realtime/声音实验仍未覆盖；不把字符/时长/音频当 token，仍非真实账单/跨实例聚合或 Phase 6 完成。
