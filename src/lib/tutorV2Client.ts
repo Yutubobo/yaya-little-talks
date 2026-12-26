@@ -93,6 +93,7 @@ export function buildTutorV2Context(input: {
 export async function requestTutorV2Turn(input: {
   sessionId: string;
   learnerId?: string;
+  turnId?: string;
   input: { type: TutorV2InputType; text: string };
   mode?: TutorV2RequestMode;
   context: TutorV2Context;
@@ -105,6 +106,7 @@ export async function requestTutorV2Turn(input: {
     body: JSON.stringify({
       learnerId: input.learnerId ?? TUTOR_V2_LOCAL_LEARNER_ID,
       sessionId: input.sessionId,
+      ...(input.turnId ? { turnId: input.turnId } : {}),
       input: input.input,
       mode: input.mode ?? 'interactive',
       context: input.context,

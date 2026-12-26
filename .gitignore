@@ -31,6 +31,7 @@ rag/chroma_db/
 rag_poc/.data/
 memory/.data/
 observability/.data/
+tutor-sessions/.data/
 
 # Isolated Mem0 OSS comparison environment (branch experiment only; never production storage)
 .venv-mem0-poc/

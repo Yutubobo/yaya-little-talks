@@ -98,6 +98,13 @@ const songLibraryService = songsEnabled
   ? (await import('./songLibraryService.mjs')).createSongLibraryService((name) => process.env[name])
   : null;
 const tutorEnabled = isV2FeatureEnabled('tutor', process.env);
+let tutorSessionStore = null;
+if (tutorEnabled && isV2FeatureEnabled('tutorSession', process.env)) {
+  const { createTutorSessionStore, DEFAULT_TUTOR_SESSION_DB_PATH } = await import('./tutorSessionStore.mjs');
+  tutorSessionStore = createTutorSessionStore({
+    dbPath: process.env.YAYA_TUTOR_SESSION_DB_PATH?.trim() || DEFAULT_TUTOR_SESSION_DB_PATH,
+  });
+}
 const tutorService = tutorEnabled
   ? (await import('./tutorV2Service.mjs')).createTutorV2Service(
     (name) => process.env[name],
@@ -105,6 +112,7 @@ const tutorService = tutorEnabled
       knowledgeService,
       memoryService,
       songLibrary: songLibraryService,
+      sessionStore: tutorSessionStore,
       generateTutorReply: (input) => tutorGenerativeAdapter.generate(input),
     },
   )

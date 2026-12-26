@@ -48,6 +48,7 @@ function childEnv({ port, tempDb, enabledFeatures }) {
     DASHSCOPE_WORKSPACE_ID: '',
     YAYA_MEMORY_DB_PATH: tempDb,
     YAYA_OBSERVABILITY_DB_PATH: join(dirname(tempDb), 'observability.sqlite3'),
+    YAYA_TUTOR_SESSION_DB_PATH: join(dirname(tempDb), 'tutor-sessions.sqlite3'),
     YAYA_KNOWLEDGE_SERVICE_URL: '',
     YAYA_KNOWLEDGE_SERVICE_TOKEN: '',
   };
@@ -141,6 +142,7 @@ export async function runV2RollbackDrill(options = {}) {
   const tempDir = mkdtempSync(join(tmpdir(), 'yaya-v2-rollback-drill-'));
   const tempDb = join(tempDir, 'memory.sqlite3');
   const tempObservabilityDb = join(tempDir, 'observability.sqlite3');
+  const tempTutorSessionDb = join(tempDir, 'tutor-sessions.sqlite3');
   let current = null;
   let failure = null;
 
@@ -207,10 +209,16 @@ export async function runV2RollbackDrill(options = {}) {
       existsSync(tempObservabilityDb),
       'temporary observability SQLite exists after all V2 flags on',
     );
+    check(
+      'tutor_session_db_created_in_temp_before_rollback',
+      existsSync(tempTutorSessionDb),
+      'temporary tutor session SQLite exists after all V2 flags on',
+    );
     const dbHashBefore = sha256File(tempDb);
     const observabilityHashBefore = sha256File(tempObservabilityDb);
     await current.stop();
     current = null;
+    const tutorSessionHashBefore = sha256File(tempTutorSessionDb);
 
     // Phase 2: restart with every V2 flag explicitly off. V2 routes must disappear;
     // the temp DB must remain byte-identical; V1 /api/talk must still be registered.
@@ -241,6 +249,11 @@ export async function runV2RollbackDrill(options = {}) {
       'observability_db_unchanged_while_v2_disabled',
       existsSync(tempObservabilityDb) && sha256File(tempObservabilityDb) === observabilityHashBefore,
       'temp observability SQLite remains and sha256 unchanged while flag off',
+    );
+    check(
+      'tutor_session_db_unchanged_while_v2_disabled',
+      existsSync(tempTutorSessionDb) && sha256File(tempTutorSessionDb) === tutorSessionHashBefore,
+      'temp tutor session SQLite remains and sha256 unchanged while flag off',
     );
     const v1Talk = await postJson(`${current.base}/api/talk`, {});
     check(

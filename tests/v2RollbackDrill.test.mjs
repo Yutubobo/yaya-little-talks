@@ -19,6 +19,9 @@ test('local rollback drill turns all V2 flags off on restart, removes V2 routes,
   const realObservabilityDb = join(repoRoot, 'observability', '.data', 'observability.sqlite3');
   const realObservabilityExisted = existsSync(realObservabilityDb);
   const realObservabilityHash = realObservabilityExisted ? sha256(realObservabilityDb) : null;
+  const realTutorSessionDb = join(repoRoot, 'tutor-sessions', '.data', 'tutor-sessions.sqlite3');
+  const realTutorSessionExisted = existsSync(realTutorSessionDb);
+  const realTutorSessionHash = realTutorSessionExisted ? sha256(realTutorSessionDb) : null;
 
   const result = await runV2RollbackDrill({ repoRoot, timeoutMs: 30_000 });
   assert.equal(result.ok, true, result.error || JSON.stringify(result.checks.filter((item) => !item.ok)));
@@ -40,6 +43,8 @@ test('local rollback drill turns all V2 flags off on restart, removes V2 routes,
     'realtime_usage_route_absent_after_rollback',
     'memory_db_unchanged_while_v2_disabled',
     'observability_db_unchanged_while_v2_disabled',
+    'tutor_session_db_created_in_temp_before_rollback',
+    'tutor_session_db_unchanged_while_v2_disabled',
     'v1_talk_route_still_registered_without_provider',
     'memory_data_survived_rollback_restart',
   ]) {
@@ -56,5 +61,9 @@ test('local rollback drill turns all V2 flags off on restart, removes V2 routes,
   assert.equal(existsSync(realObservabilityDb), realObservabilityExisted, 'drill must not create or delete repository observability data');
   if (realObservabilityExisted) {
     assert.equal(sha256(realObservabilityDb), realObservabilityHash, 'drill must not modify repository observability data');
+  }
+  assert.equal(existsSync(realTutorSessionDb), realTutorSessionExisted, 'drill must not create or delete repository tutor session data');
+  if (realTutorSessionExisted) {
+    assert.equal(sha256(realTutorSessionDb), realTutorSessionHash, 'drill must not modify repository tutor session data');
   }
 });

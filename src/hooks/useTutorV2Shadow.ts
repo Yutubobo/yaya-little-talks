@@ -16,11 +16,19 @@ export interface TutorV2ShadowOptions {
   activeConceptId?: string | null;
 }
 
-function newSessionId(): string {
+function randomToken(): string {
   const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-  return `tutor-v2-${random}`;
+  return random;
+}
+
+function newSessionId(): string {
+  return `tutor-v2-${randomToken()}`;
+}
+
+function newTurnId(): string {
+  return `turn-v2-${randomToken()}`;
 }
 
 export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
@@ -69,6 +77,7 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
       const turn = await requestTutorV2Turn({
         sessionId: session,
         learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
+        turnId: newTurnId(),
         input: { type: input.type, text },
         mode: 'interactive',
         context,

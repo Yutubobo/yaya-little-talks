@@ -142,11 +142,14 @@ test('voice transcript shadow and text exercise share the same V2 session from t
   expect(sessionId).toBeTruthy();
   expect(bodies[0].sessionId).toBe(sessionId);
   expect(bodies[0].input.type).toBe('voice_transcript');
+  expect(bodies[0].turnId).toMatch(/^turn-v2-/);
 
   await panel.getByTestId('tutor-v2-input').fill('cat');
   await panel.getByRole('button', { name: '发送演练' }).click();
   await expect.poll(() => bodies.length).toBe(2);
   expect(bodies[1].sessionId).toBe(sessionId);
+  expect(bodies[1].turnId).toMatch(/^turn-v2-/);
+  expect(bodies[1].turnId).not.toBe(bodies[0].turnId);
   expect(bodies[1].input).toEqual({ type: 'text', text: 'cat' });
   expect(bodies[1].context.knowledgeStates).toEqual(expect.any(Array));
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('A mocked V2 explanation.');

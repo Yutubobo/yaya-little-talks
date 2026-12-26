@@ -1,8 +1,10 @@
-// Feature-flagged, in-memory adapter for the rule-first V2 Tutor Orchestrator.
-// It stores only bounded session/evidence/chunk IDs and structured decisions;
-// child utterances are evaluated per request and never persisted or logged.
+// Feature-flagged adapter for the rule-first V2 Tutor Orchestrator. By default
+// it stores only bounded in-memory sessions; the separate durable-session flag
+// uses SQLite and completed-turn replays. Child utterances are never stored.
+import { randomUUID } from 'node:crypto';
 import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import { TALKER_MODEL } from '../shared/models.mjs';
+import { TUTOR_SESSION_TTL_MS, hashTutorRequest } from './tutorSessionStore.mjs';
 import { runTutorV2Turn, validateTutorV2Request } from '../shared/tutorV2.ts';
 import {
   TUTOR_GENERATIVE_V2_FALLBACK_REASONS,
@@ -38,7 +40,9 @@ export function createTutorV2Service(getEnv, options = {}) {
   const memoryService = options.memoryService || null;
   const songLibrary = options.songLibrary || null;
   const generateTutorReply = typeof options.generateTutorReply === 'function' ? options.generateTutorReply : null;
+  const sessionStore = options.sessionStore || null;
   const sessions = new Map();
+  const sessionLocks = new Map();
 
   function enabled() {
     return isV2FeatureEnabled('tutor', { YAYA_TUTOR_V2_ENABLED: getEnv('YAYA_TUTOR_V2_ENABLED') });
@@ -85,6 +89,27 @@ export function createTutorV2Service(getEnv, options = {}) {
     return isV2FeatureEnabled('tutorGenerative', {
       YAYA_TUTOR_GENERATIVE_V2_ENABLED: getEnv('YAYA_TUTOR_GENERATIVE_V2_ENABLED'),
     });
+  }
+
+  function sessionPersistenceEnabled() {
+    return isV2FeatureEnabled('tutorSession', {
+      YAYA_TUTOR_SESSION_V2_ENABLED: getEnv('YAYA_TUTOR_SESSION_V2_ENABLED'),
+    });
+  }
+
+  async function withSessionLock(key, task) {
+    const previous = sessionLocks.get(key) || Promise.resolve();
+    let release;
+    const gate = new Promise((resolveGate) => { release = resolveGate; });
+    const tail = previous.then(() => gate, () => gate);
+    sessionLocks.set(key, tail);
+    await previous.catch(() => undefined);
+    try {
+      return await task();
+    } finally {
+      release();
+      if (sessionLocks.get(key) === tail) sessionLocks.delete(key);
+    }
   }
 
   async function attachGeneration(checkedInput, result, signal) {
@@ -250,16 +275,7 @@ export function createTutorV2Service(getEnv, options = {}) {
     return info;
   }
 
-  async function turn(input, { signal } = {}) {
-    if (!enabled()) return response(503, errorBody('tutor_disabled', 'Tutor Orchestrator 2.0 尚未开启。'));
-    const checked = validateTutorV2Request(input);
-    if (!checked.ok) {
-      return response(400, errorBody('invalid_request', '教学回合请求不正确。', checked.errors));
-    }
-    const checkedInput = checked.value;
-    const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
-    const previous = sessions.get(key) || null;
-    const turnNow = now();
+  async function executeTurn(checkedInput, previous, turnNow, signal, effectiveTurnId) {
     const retrieve = async (payload, retrieveOptions = {}) => {
       if (!knowledgeService) {
         return response(503, errorBody('knowledge_disabled', '知识检索尚未开启。'));
@@ -288,9 +304,12 @@ export function createTutorV2Service(getEnv, options = {}) {
         narrative: narrativeEnabled(),
         readAloudFeedback: readAloudFeedbackEnabled(),
         songSuggestion,
+        ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
       });
     } catch {
-      return response(500, errorBody('tutor_turn_failed', '教学回合暂时无法处理；没有写入任何新的学习证据。'));
+      return {
+        failure: response(500, errorBody('tutor_turn_failed', '教学回合暂时无法处理；没有写入任何新的学习证据。')),
+      };
     }
     if (memoryService) {
       try {
@@ -323,17 +342,140 @@ export function createTutorV2Service(getEnv, options = {}) {
       }
     }
     await attachGeneration(checkedInput, result, signal);
-    if (sessions.has(key)) sessions.delete(key);
-    while (sessions.size >= MAX_SESSIONS) {
-      const oldest = sessions.keys().next().value;
-      if (oldest === undefined) break;
-      sessions.delete(oldest);
-    }
-    sessions.set(key, result.state);
-    return response(200, result.response);
+    return { result };
   }
 
-  return { turn, sessionCount: () => sessions.size };
+  async function turn(input, { signal } = {}) {
+    if (!enabled()) return response(503, errorBody('tutor_disabled', 'Tutor Orchestrator 2.0 尚未开启。'));
+    const checked = validateTutorV2Request(input);
+    if (!checked.ok) {
+      return response(400, errorBody('invalid_request', '教学回合请求不正确。', checked.errors));
+    }
+    const checkedInput = checked.value;
+    const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
+    const turnNow = now();
+
+    if (!sessionPersistenceEnabled()) {
+      const previous = sessions.get(key) || null;
+      const outcome = await executeTurn(checkedInput, previous, turnNow, signal, checkedInput.turnId);
+      if (outcome.failure) return outcome.failure;
+      const result = outcome.result;
+      if (sessions.has(key)) sessions.delete(key);
+      while (sessions.size >= MAX_SESSIONS) {
+        const oldest = sessions.keys().next().value;
+        if (oldest === undefined) break;
+        sessions.delete(oldest);
+      }
+      sessions.set(key, result.state);
+      return response(200, result.response);
+    }
+
+    if (!sessionStore) {
+      return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+    }
+
+    return withSessionLock(key, async () => {
+      const effectiveTurnId = checkedInput.turnId || `turn-v2-${randomUUID()}`;
+      const requestHash = hashTutorRequest({ ...checkedInput, turnId: effectiveTurnId });
+      let claim;
+      try {
+        claim = sessionStore.claimTurn({
+          learnerId: checkedInput.learnerId,
+          sessionId: checkedInput.sessionId,
+          turnId: effectiveTurnId,
+          requestHash,
+          now: turnNow,
+        });
+      } catch {
+        return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+      }
+      if (claim.status === 'existing') {
+        const record = claim.record;
+        if (record.requestHash !== requestHash) {
+          return response(409, errorBody('turn_id_conflict', '该 turnId 已用于不同的请求内容。'));
+        }
+        if (record.status === 'completed' && record.response) {
+          return response(200, record.response);
+        }
+        if (record.status === 'processing') {
+          return response(409, errorBody('turn_in_progress', '该回合仍在处理，请稍后用同一 turnId 重试。'));
+        }
+        return response(409, errorBody('turn_failed', '该回合已失败，请使用新的 turnId 重试。'));
+      }
+
+      let snapshot = null;
+      try {
+        snapshot = sessionStore.loadSession(checkedInput.learnerId, checkedInput.sessionId, turnNow);
+      } catch {
+        try {
+          sessionStore.failTurn({
+            learnerId: checkedInput.learnerId, sessionId: checkedInput.sessionId,
+            turnId: effectiveTurnId, requestHash, errorCode: 'session_store_error', now: turnNow,
+          });
+        } catch { /* best effort */ }
+        return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+      }
+
+      const outcome = await executeTurn(
+        checkedInput,
+        snapshot?.state ?? null,
+        turnNow,
+        signal,
+        effectiveTurnId,
+      );
+      if (outcome.failure) {
+        try {
+          sessionStore.failTurn({
+            learnerId: checkedInput.learnerId, sessionId: checkedInput.sessionId,
+            turnId: effectiveTurnId, requestHash,
+            errorCode: outcome.failure.body?.error?.code || 'tutor_turn_failed', now: turnNow,
+          });
+        } catch { /* best effort */ }
+        return outcome.failure;
+      }
+
+      const result = outcome.result;
+      let completed;
+      try {
+        completed = sessionStore.completeTurn({
+          learnerId: checkedInput.learnerId,
+          sessionId: checkedInput.sessionId,
+          turnId: effectiveTurnId,
+          requestHash,
+          state: result.state,
+          response: result.response,
+          expectedStateVersion: snapshot?.stateVersion ?? 0,
+          expiresAt: new Date(turnNow.getTime() + TUTOR_SESSION_TTL_MS).toISOString(),
+          now: turnNow,
+        });
+      } catch {
+        try {
+          sessionStore.failTurn({
+            learnerId: checkedInput.learnerId, sessionId: checkedInput.sessionId,
+            turnId: effectiveTurnId, requestHash, errorCode: 'session_store_error', now: turnNow,
+          });
+        } catch { /* best effort */ }
+        return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+      }
+      if (!completed.ok) {
+        try {
+          sessionStore.failTurn({
+            learnerId: checkedInput.learnerId, sessionId: checkedInput.sessionId,
+            turnId: effectiveTurnId, requestHash,
+            errorCode: completed.reason === 'session_conflict' ? 'session_conflict' : 'turn_commit_conflict',
+            now: turnNow,
+          });
+        } catch { /* best effort */ }
+        return response(409, errorBody('session_conflict', '会话状态已被其他请求更新，请使用新的 turnId 重试。'));
+      }
+      return response(200, result.response);
+    });
+  }
+
+  return {
+    turn,
+    sessionCount: () => (sessionPersistenceEnabled() && sessionStore ? sessionStore.countSessions() : sessions.size),
+  };
 }
 
 export function createTutorV2Handler(service, options = {}) {

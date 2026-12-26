@@ -202,6 +202,7 @@ export interface AppConfig {
     knowledge: boolean;
     tutor: boolean;
     tutorGenerative?: boolean;
+    tutorSession?: boolean;
     memory: boolean;
     obsidian: boolean;
     activity?: boolean;
