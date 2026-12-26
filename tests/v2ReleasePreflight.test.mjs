@@ -91,6 +91,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/architecture/v2-parent-report.md',
       'docs/architecture/v2-provider-usage.md',
       'docs/architecture/v2-provider-usage-serverless.md',
+      'docs/architecture/v2-server-latency.md',
       'docs/architecture/v2-song-library.md', 'docs/releases/v2-release-rollback.md',
       'docs/adr/0053-mem0-oss-isolated-comparison.md',
       'docs/adr/0054-memory-backup-restore-and-privacy-compaction.md',
@@ -103,6 +104,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/adr/0061-phase5-story-roleplay-narrative.md',
       'docs/adr/0062-phase6-serverless-provider-usage.md',
       'docs/adr/0063-phase5-parent-report-and-readaloud-clues.md',
+      'docs/adr/0064-phase6-local-server-latency-ledger.md',
     ]) writeFileSync(join(root, relative), 'fixture');
     writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
       '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_NARRATIVE_V2_ENABLED YAYA_PARENT_REPORT_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');

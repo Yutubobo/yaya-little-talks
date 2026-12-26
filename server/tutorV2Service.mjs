@@ -234,9 +234,12 @@ export function createTutorV2Service(getEnv, options = {}) {
   return { turn, sessionCount: () => sessions.size };
 }
 
-export function createTutorV2Handler(service) {
+export function createTutorV2Handler(service, options = {}) {
+  const onResult = typeof options.onResult === 'function' ? options.onResult : null;
   return async function tutorV2Handler(req, res) {
     const controller = new AbortController();
+    const started = performance.now();
+    let status = 500;
     const onClose = () => {
       if (!res.writableEnded) abort();
     };
@@ -244,11 +247,19 @@ export function createTutorV2Handler(service) {
     res.on('close', onClose);
     try {
       const result = await service.turn(req.body, { signal: controller.signal });
+      status = result.status;
       if (!res.headersSent) res.status(result.status).json(result.body);
     } catch {
       if (!res.headersSent) res.status(500).json(errorBody('tutor_turn_failed', '教学回合暂时无法处理。'));
     } finally {
       res.off('close', onClose);
+      if (onResult) {
+        try {
+          onResult({ status, durationMs: Math.max(0, performance.now() - started) });
+        } catch {
+          // Observability must never affect the tutor response.
+        }
+      }
     }
   };
 }

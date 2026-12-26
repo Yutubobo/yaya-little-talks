@@ -187,8 +187,28 @@ export function createKnowledgeSearchService(getEnv, options = {}) {
 
 export function createKnowledgeSearchHandler(getEnv, options = {}) {
   const service = options.service || createKnowledgeSearchService(getEnv, options);
+  const onResult = typeof options.onResult === 'function' ? options.onResult : null;
   return async function knowledgeSearchHandler(req, res) {
-    const result = await service.search(req.body);
-    res.status(result.status).json(result.body);
+    const started = performance.now();
+    try {
+      const result = await service.search(req.body);
+      if (onResult) {
+        try {
+          onResult({ status: result.status, durationMs: Math.max(0, performance.now() - started) });
+        } catch {
+          // Observability must never affect the knowledge response.
+        }
+      }
+      res.status(result.status).json(result.body);
+    } catch (error) {
+      if (onResult) {
+        try {
+          onResult({ status: 500, durationMs: Math.max(0, performance.now() - started) });
+        } catch {
+          // Observability must never affect error propagation.
+        }
+      }
+      throw error;
+    }
   };
 }

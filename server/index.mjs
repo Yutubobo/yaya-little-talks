@@ -14,6 +14,7 @@ import { createVoiceHandler } from '../functions/voice.mjs';
 import { loadGuideVectors } from '../functions/guideVectors.mjs';
 import { attachExpressPerformance, recordGuideFallback } from '../functions/performance.mjs';
 import { createProviderUsageLedger } from './providerUsageLedger.mjs';
+import { createLatencyLedger } from './latencyLedger.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
 import { createGuideProvider } from '../shared/guideProvider.mjs';
@@ -44,6 +45,7 @@ if (workspaceId && !/^[a-zA-Z0-9][a-zA-Z0-9-]{0,127}$/.test(workspaceId)) {
 const configured = Boolean(apiKey && workspaceId);
 const guideProvider = createGuideProvider((name) => process.env[name], { onFallback: recordGuideFallback });
 const guideVectorTable = normalizeVectorTable(loadGuideVectors());
+const latencyLedger = createLatencyLedger();
 const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
 const knowledgeService = knowledgeEnabled
   ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchService((name) => process.env[name])
@@ -51,7 +53,14 @@ const knowledgeService = knowledgeEnabled
 const knowledgeSearchHandler = knowledgeService
   ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchHandler(
     (name) => process.env[name],
-    { service: knowledgeService },
+    {
+      service: knowledgeService,
+      onResult: (sample) => latencyLedger.record({
+        route: 'knowledge_search',
+        status: sample.status,
+        durationMs: sample.durationMs,
+      }),
+    },
   )
   : null;
 const obsidianEnabled = isV2FeatureEnabled('obsidian', process.env);
@@ -103,6 +112,7 @@ const adminHandler = createAdminHandler((name) => process.env[name], () => ({
     ttsModel: TTS_MODEL,
   }),
   providerUsage: providerUsageLedger.summary(),
+  serverLatency: latencyLedger.summary(),
 }), createVoiceHandler((name) => process.env[name]));
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY === '1') app.set('trust proxy', 1);
@@ -277,7 +287,13 @@ if (obsidianEnabled) {
 }
 if (tutorEnabled) {
   const { createTutorV2Handler } = await import('./tutorV2Service.mjs');
-  app.post('/api/teaching/turn', createTutorV2Handler(tutorService));
+  app.post('/api/teaching/turn', createTutorV2Handler(tutorService, {
+    onResult: (sample) => latencyLedger.record({
+      route: 'tutor_v2_turn',
+      status: sample.status,
+      durationMs: sample.durationMs,
+    }),
+  }));
 }
 if (memoryEnabled) {
   const { createMemoryHandlers } = await import('./memoryService.mjs');

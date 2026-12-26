@@ -18,6 +18,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-parent-report.md',
   'docs/architecture/v2-provider-usage.md',
   'docs/architecture/v2-provider-usage-serverless.md',
+  'docs/architecture/v2-server-latency.md',
   'docs/architecture/v2-song-library.md',
   'docs/releases/v2-release-rollback.md',
   'docs/adr/0053-mem0-oss-isolated-comparison.md',
@@ -31,6 +32,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0061-phase5-story-roleplay-narrative.md',
   'docs/adr/0062-phase6-serverless-provider-usage.md',
   'docs/adr/0063-phase5-parent-report-and-readaloud-clues.md',
+  'docs/adr/0064-phase6-local-server-latency-ledger.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {
