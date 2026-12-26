@@ -21,3 +21,5 @@
 
 - 新增 `tests/serverLatencyLedger.test.mjs` **3/3**：账本边界/内容无关/nearest-rank P50/P95/错误计数/累计与清空；Knowledge handler 计时回调、响应不变与回调失败/服务异常隔离；Tutor V2 handler 正常/抛错状态与计时回调、响应不变。
 - 全量 Node、构建与预检结果（管理员 overview 现有测试/回归）见 [实施检查点](v2-execution-status.md)、[ADR 0064](../adr/0064-phase6-local-server-latency-ledger.md)。
+
+后续切片已把本地 RAG 服务 `timing_ms` 中真实存在的阶段数（若有）复制进现有账本 `stages.knowledge_search` 并在管理员面板显示；缺失不补零、不估算，仍非 GPU/显存或生产延迟，见 [RAG 内部阶段延迟](v2-rag-stage-latency.md) 与 [ADR 0073](../adr/0073-phase6-rag-stage-latency.md)。

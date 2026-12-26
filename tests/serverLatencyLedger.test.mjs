@@ -101,6 +101,32 @@ test('knowledge search handler reports measured latency/status without changing 
   assert.equal(healthyStatus, 200);
 });
 
+test('server latency ledger exposes optional real knowledge stage windows without inventing missing stages', () => {
+  const ledger = createLatencyLedger();
+  assert.equal(ledger.record({
+    route: 'knowledge_search', status: 200, durationMs: 10,
+    stages: { lexicalMs: 1, embeddingMs: 2, totalMs: 3 },
+  }), true);
+  assert.equal(ledger.record({
+    route: 'knowledge_search', status: 503, durationMs: 20,
+    stages: { lexicalMs: 3, rerankMs: -5, embeddingMs: '2', totalMs: 5 },
+  }), true);
+  assert.equal(ledger.record({ route: 'tutor_v2_turn', status: 200, durationMs: 7, stages: { lexicalMs: 100 } }), true);
+  const summary = ledger.summary();
+  assert.equal(summary.stages.tutor_v2_turn, undefined);
+  assert.deepEqual(summary.stages.knowledge_search.lexical, {
+    samples: 2, p50Ms: 1, p95Ms: 3, maxMs: 3, meanMs: 2,
+  });
+  assert.deepEqual(summary.stages.knowledge_search.embedding, {
+    samples: 1, p50Ms: 2, p95Ms: 2, maxMs: 2, meanMs: 2,
+  });
+  assert.deepEqual(summary.stages.knowledge_search.rerank, {
+    samples: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null,
+  });
+  assert.equal(summary.stages.knowledge_search.total.samples, 2);
+  assert.match(summary.note, /never estimated/);
+});
+
 test('tutor V2 handler reports measured latency/status without breaking its response path', async () => {
   const samples = [];
   const handler = createTutorV2Handler({ turn: async () => ({ status: 200, body: { ok: true, action: 'clarify' } }) }, {

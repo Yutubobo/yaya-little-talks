@@ -62,6 +62,7 @@ type Overview = {
     unit: string;
     measured: boolean;
     totals: { samples: number; droppedSamples: number };
+    stages?: { knowledge_search?: Record<string, { samples: number; p50Ms: number | null; p95Ms: number | null; maxMs: number | null; meanMs: number | null }> };
     window: {
       maxSamples: number;
       sampleCount: number;
@@ -401,6 +402,11 @@ export default function AdminApp() {
   const realtimeUsageSummary = summarizeRealtimeUsageRecords(realtimeUsageRecords);
   const providerUsageRoutes = Object.entries(overview?.providerUsage?.byRoute || {});
   const serverLatencyRoutes = Object.entries(overview?.serverLatency?.window?.byRoute || {});
+  const ragStageRows = Object.entries(overview?.serverLatency?.stages?.knowledge_search || {})
+    .filter(([, value]) => value.samples > 0);
+  const ragStageLabels: Record<string, string> = {
+    lexical: '词面 FTS', embedding: '查询 embedding', vectorSql: '向量 SQL', rerank: 'rerank', total: '本地服务 total',
+  };
 
   if (!session) {
     return <main className="admin-loading"><LoaderCircle className="spin" size={28} /><p>{pageError || '正在读取后台状态…'}</p></main>;
@@ -541,6 +547,27 @@ export default function AdminApp() {
                 </table>
               </div>
             ) : <p className="admin-muted">当前入口/进程暂无 serverLatency 样本（仅本地 Node 服务提供）。</p>}
+            {ragStageRows.length > 0 && (
+              <>
+                <div className="admin-panel-heading"><div><h3>RAG 内部阶段（本地服务真实 timing_ms）</h3></div></div>
+                <div className="admin-performance-table-wrap">
+                  <table className="admin-performance-table" data-testid="admin-rag-stages">
+                    <caption>仅复制本地 RAG 服务返回的非负阶段耗时，缺失阶段不补零/不估算；当前内存窗口，不代表 GPU 调度、显存或生产延迟。</caption>
+                    <thead><tr><th scope="col">阶段</th><th scope="col">样本</th><th scope="col">P50</th><th scope="col">P95</th><th scope="col">最大</th><th scope="col">均值</th></tr></thead>
+                    <tbody>{ragStageRows.map(([stage, value]) => (
+                      <tr key={stage}>
+                        <th scope="row">{ragStageLabels[stage] || stage}</th>
+                        <td>{value.samples}</td>
+                        <td>{formatDuration(value.p50Ms)}</td>
+                        <td>{formatDuration(value.p95Ms)}</td>
+                        <td>{formatDuration(value.maxMs)}</td>
+                        <td>{formatDuration(value.meanMs)}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </section>
         )}
 

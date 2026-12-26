@@ -60,6 +60,7 @@ const knowledgeSearchHandler = knowledgeService
         route: 'knowledge_search',
         status: sample.status,
         durationMs: sample.durationMs,
+        ...(sample.stages ? { stages: sample.stages } : {}),
       }),
     },
   )

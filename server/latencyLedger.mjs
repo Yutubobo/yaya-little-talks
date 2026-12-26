@@ -2,6 +2,7 @@
 // handlers with a real measured timer: knowledge/search and tutor V2 turns.
 // It never stores queries/text/IDs and is not client, voice, provider or GPU latency.
 const ALLOWED_ROUTES = new Set(['knowledge_search', 'tutor_v2_turn']);
+const STAGE_KEYS = ['lexicalMs', 'embeddingMs', 'vectorSqlMs', 'rerankMs', 'totalMs'];
 const DEFAULT_MAX_SAMPLES = 400;
 const MAX_DURATION_MS = 10 * 60 * 1000;
 
@@ -17,6 +18,21 @@ function nearestRank(sorted, ratio) {
 
 function emptyRouteWindow() {
   return { samples: 0, errorCount: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null };
+}
+
+function stageWindow(samples, key) {
+  const durations = samples
+    .map((sample) => sample.stages?.[key])
+    .filter((value) => typeof value === 'number')
+    .sort((left, right) => left - right);
+  if (!durations.length) return { samples: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null };
+  return {
+    samples: durations.length,
+    p50Ms: nearestRank(durations, 0.5),
+    p95Ms: nearestRank(durations, 0.95),
+    maxMs: roundMs(durations[durations.length - 1]),
+    meanMs: roundMs(durations.reduce((sum, value) => sum + value, 0) / durations.length),
+  };
 }
 
 export function createLatencyLedger(options = {}) {
@@ -41,7 +57,18 @@ export function createLatencyLedger(options = {}) {
       ? current.toISOString()
       : new Date().toISOString();
     const isError = input.status >= 500;
-    samples.push({ route: input.route, durationMs: input.durationMs, error: isError, at });
+    let stages = null;
+    if (input.route === 'knowledge_search' && input.stages && typeof input.stages === 'object' && !Array.isArray(input.stages)) {
+      const picked = {};
+      for (const key of STAGE_KEYS) {
+        const value = input.stages[key];
+        if (typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= MAX_DURATION_MS) {
+          picked[key] = roundMs(value);
+        }
+      }
+      if (Object.keys(picked).length > 0) stages = picked;
+    }
+    samples.push({ route: input.route, durationMs: input.durationMs, error: isError, at, ...(stages ? { stages } : {}) });
     totalSamples += 1;
     const routeTotal = totalsByRoute.get(input.route) || { samples: 0, errorCount: 0 };
     routeTotal.samples += 1;
@@ -73,11 +100,19 @@ export function createLatencyLedger(options = {}) {
         meanMs: roundMs(durations.reduce((sum, value) => sum + value, 0) / durations.length),
       };
     }
+    const knowledgeSamples = samples.filter((sample) => sample.route === 'knowledge_search');
+    const stages = {
+      knowledge_search: Object.fromEntries(STAGE_KEYS.map((key) => [
+        key.replace(/Ms$/, ''),
+        stageWindow(knowledgeSamples, key),
+      ])),
+    };
     return {
       source: 'server_latency',
       unit: 'ms',
       measured: true,
-      note: 'Wall-clock handler durations measured inside this Node process for knowledge_search and tutor_v2_turn only; no queries, text, IDs or prompts are stored. Bounded in-memory window, resets on restart; not client/voice/provider/GPU latency or a bill.',
+      note: 'Wall-clock handler durations measured inside this Node process for knowledge_search and tutor_v2_turn only; optional knowledge_search stages are copied from the local RAG service real timing_ms when present and are never estimated. No queries, text, IDs or prompts are stored. Bounded in-memory window, resets on restart; not client/voice/provider/GPU/VRAM latency or a bill.',
+      stages,
       totals: {
         samples: totalSamples,
         droppedSamples,

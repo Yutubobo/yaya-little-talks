@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createKnowledgeSearchService } from '../server/knowledgeProxy.mjs';
+import { createKnowledgeSearchHandler, createKnowledgeSearchService, normalizeStageTimingsMs } from '../server/knowledgeProxy.mjs';
 
 const env = (overrides = {}) => (name) => ({
   YAYA_KNOWLEDGE_V2_ENABLED: '1',
@@ -73,6 +73,7 @@ test('knowledge proxy maps validated request and citation into the V2 contract',
   assert.equal(result.body.generationId, 'gen-demo');
   assert.equal(result.body.fallbackMode, 'none');
   assert.ok(result.body.latencyMs >= 0);
+  assert.deepEqual(result.body.stageTimingsMs, { totalMs: 5 });
   assert.deepEqual(result.body.results[0], {
     chunkId: 'c_demo',
     score: 0.031,
@@ -90,6 +91,36 @@ test('knowledge proxy maps validated request and citation into the V2 contract',
       excerpt: 'Hello from the book.',
     },
   });
+});
+
+test('knowledge proxy copies only real local RAG stage timings and omits invalid or missing stages', async () => {
+  assert.deepEqual(normalizeStageTimingsMs({ lexical_ms: 1.23456, embedding_ms: 2, vector_sql_ms: 3, rerank_ms: 4, total_ms: 10 }), {
+    lexicalMs: 1.235, embeddingMs: 2, vectorSqlMs: 3, rerankMs: 4, totalMs: 10,
+  });
+  assert.deepEqual(normalizeStageTimingsMs({ lexical_ms: -1, embedding_ms: '2', rerank_ms: null, total_ms: Number.NaN }), null);
+  assert.equal(normalizeStageTimingsMs(null), null);
+
+  const withStages = createKnowledgeSearchService(env(), {
+    fetchImpl: async () => Response.json(pocPayload({
+      timing_ms: { lexical_ms: 1.5, embedding_ms: 2.5, vector_sql_ms: 0.25, rerank_ms: 4, total_ms: 8.25 },
+    })),
+  });
+  const staged = await withStages.search({ query: 'hello' });
+  assert.deepEqual(staged.body.stageTimingsMs, { lexicalMs: 1.5, embeddingMs: 2.5, vectorSqlMs: 0.25, rerankMs: 4, totalMs: 8.25 });
+
+  const noStages = createKnowledgeSearchService(env(), {
+    fetchImpl: async () => Response.json(pocPayload({ timing_ms: { lexical_ms: -1, embedding_ms: null } })),
+  });
+  const without = await noStages.search({ query: 'hello' });
+  assert.equal('stageTimingsMs' in without.body, false);
+
+  const samples = [];
+  const handler = createKnowledgeSearchHandler(() => ({}), {
+    service: { search: async () => staged },
+    onResult: (sample) => samples.push(sample),
+  });
+  await handler({ body: { query: 'hello' } }, { status() { return this; }, json() { return this; } });
+  assert.deepEqual(samples[0].stages, staged.body.stageTimingsMs);
 });
 
 test('knowledge proxy reports feature/config failures without calling upstream', async () => {

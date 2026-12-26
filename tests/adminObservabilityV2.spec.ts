@@ -47,6 +47,15 @@ test('admin observability panel shows real usage routes and server latency from 
       unit: 'ms',
       measured: true,
       totals: { samples: 2, droppedSamples: 0 },
+      stages: {
+        knowledge_search: {
+          lexical: { samples: 1, p50Ms: 1.234, p95Ms: 1.234, maxMs: 1.234, meanMs: 1.234 },
+          embedding: { samples: 1, p50Ms: 2.5, p95Ms: 2.5, maxMs: 2.5, meanMs: 2.5 },
+          vectorSql: { samples: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null },
+          rerank: { samples: 0, p50Ms: null, p95Ms: null, maxMs: null, meanMs: null },
+          total: { samples: 1, p50Ms: 8.25, p95Ms: 8.25, maxMs: 8.25, meanMs: 8.25 },
+        },
+      },
       window: {
         maxSamples: 400,
         sampleCount: 2,
@@ -77,6 +86,10 @@ test('admin observability panel shows real usage routes and server latency from 
   const knowledgeRow = panel.getByRole('row').filter({ hasText: 'knowledge_search' });
   await expect(knowledgeRow).toContainText('0.1 ms');
   await expect(knowledgeRow).toContainText('1');
+  const stageTable = panel.getByTestId('admin-rag-stages');
+  await expect(stageTable).toContainText('查询 embedding');
+  await expect(stageTable).toContainText('2.5 ms');
+  await expect(stageTable).toContainText('8.3 ms');
   await expect(panel).toContainText('Realtime 本机捕获（浏览器本地）');
   await expect(panel).toContainText('不上传、不验证、不跨浏览器/设备、不是账单');
   const localUsage = panel.getByTestId('admin-realtime-usage');

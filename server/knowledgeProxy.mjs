@@ -10,6 +10,14 @@ const DEFAULT_TIMEOUT_MS = 1500;
 const MIN_TIMEOUT_MS = 100;
 const MAX_TIMEOUT_MS = 5000;
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', '::1']);
+const MAX_STAGE_MS = 10 * 60 * 1000;
+const STAGE_FIELDS = {
+  lexicalMs: 'lexical_ms',
+  embeddingMs: 'embedding_ms',
+  vectorSqlMs: 'vector_sql_ms',
+  rerankMs: 'rerank_ms',
+  totalMs: 'total_ms',
+};
 
 function readConfig(getEnv) {
   const flag = { YAYA_KNOWLEDGE_V2_ENABLED: getEnv('YAYA_KNOWLEDGE_V2_ENABLED') };
@@ -69,6 +77,18 @@ function fallbackModeFor(poc) {
   return 'none';
 }
 
+/** Copy only the local RAG service's measured stage timings; never invent missing stages. */
+export function normalizeStageTimingsMs(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const stages = {};
+  for (const [name, key] of Object.entries(STAGE_FIELDS)) {
+    const raw = value[key];
+    if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0 || raw > MAX_STAGE_MS) continue;
+    stages[name] = Math.round(raw * 1000) / 1000;
+  }
+  return Object.keys(stages).length > 0 ? stages : null;
+}
+
 function mapResult(item) {
   if (!item || typeof item !== 'object') return null;
   if (typeof item.chunk_id !== 'string' || typeof item.quote !== 'string') return null;
@@ -116,12 +136,14 @@ function mapPocResponse(poc, latencyMs) {
     if (!mapped) return response(502, errorBody('knowledge_bad_response', '本地知识服务返回了无法回查的引用。'));
     results.push(mapped);
   }
+  const stageTimingsMs = normalizeStageTimingsMs(poc.timing_ms);
   return response(200, {
     results,
     generationId: poc.generation_id,
     latencyMs: Math.round(latencyMs * 10) / 10,
     fallbackMode: fallbackModeFor(poc),
     rerankApplied: Boolean(poc.rerank_applied),
+    ...(stageTimingsMs ? { stageTimingsMs } : {}),
   });
 }
 
@@ -194,7 +216,11 @@ export function createKnowledgeSearchHandler(getEnv, options = {}) {
       const result = await service.search(req.body);
       if (onResult) {
         try {
-          onResult({ status: result.status, durationMs: Math.max(0, performance.now() - started) });
+          onResult({
+            status: result.status,
+            durationMs: Math.max(0, performance.now() - started),
+            ...(result.body?.stageTimingsMs ? { stages: result.body.stageTimingsMs } : {}),
+          });
         } catch {
           // Observability must never affect the knowledge response.
         }
