@@ -9,6 +9,12 @@
 
 V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji+项目自绘 SVG 图像的结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片、只对语音转写 repeat 做文字重合提示的跟读文字反馈切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本、识物 vision 与 TTS `/api/speak` 上游确有 token usage 时的可选记账、默认关闭的 Realtime `response.done.response.usage` 浏览器本地只读捕获、本机 RAG/Tutor V2 handler 延迟账本及本地 RAG 服务真实内部阶段耗时的可选只读账本、本地发布预检/回滚手册、临时进程回滚演练与默认关闭的管理员真实用量/服务端延迟展示面板。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像理解/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/跟读文字反馈/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU 调度/显存/真实用户延迟/跨实例持久化聚合/服务端核验 Realtime 账单/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
 
+### 环境更正（2026-12-26，重要，继续前先读）
+
+- Windows 用户环境变量确实保留了真实 `DASHSCOPE_API_KEY`，`DASHSCOPE_WORKSPACE_ID` 也存在于用户/当前进程环境（只检查了是否存在，未读取或写入密钥值）；仓库下没有 `.env`，只有 `.env.example`。此前一次运行命令的进程没有继承该用户级 API Key；**不要把它误写成“没有真实百炼 Key/账号”**。
+- 最近这些 V2 切片（Provider Usage、Realtime 本机捕获、RAG 阶段账本等）仍只做了 fake/本地测试，尚未用该真实 Key 做最新的 live 回归/账单对账；启动新会话做真实调用前，可先只在当前进程加载用户环境变量（不要把值贴到日志或文档）：`$env:DASHSCOPE_API_KEY = [Environment]::GetEnvironmentVariable('DASHSCOPE_API_KEY','User')`、`$env:DASHSCOPE_WORKSPACE_ID = [Environment]::GetEnvironmentVariable('DASHSCOPE_WORKSPACE_ID','User')`，再开受控服务验证 `/api/config` 与最小真实路径。此前历史真实百炼探针见根 README §51/§58。
+- 真正仍未具备的外部条件主要是：经核验授权的歌曲音频/伴奏/跟唱素材与真实发音/声学评估能力、远端 CI/部署/生产流量/监控访问与真实家庭/教材验收资源。真实 Key 存在并不代表这些已完成，也不代表最新 V2 已做过 live 验收。
+
 ## 已完成
 
 ### Phase 0（commit `0822e0e`）
