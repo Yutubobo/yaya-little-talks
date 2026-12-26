@@ -55,6 +55,8 @@ interface RealtimeCallbacks {
   onNetworkRecovered?: () => void;
   onAssistantDelta: (responseId: string, text: string) => void;
   onAssistantDone: (responseId: string, text: string, playback: AssistantPlayback) => void;
+  /** Optional client-local observation of provider-reported Realtime usage; never blocks the turn. */
+  onRealtimeUsage?: (responseId: string, usage: unknown) => void;
   onIdentifyRequest: (trigger: IdentificationTrigger, task: VisionTaskIdentity) => Promise<IdentificationToolResult>;
   onVisionSessionEnd: (sessionId: string) => void;
   onDailyPlanChange: (plan: DailyPlan) => void;
@@ -996,8 +998,10 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
           recordResponseMilestone('realtime.first_audio_event');
           updatePhase('speaking');
         } else if (type === 'response.done') {
-          const response = message.response as { id?: string } | undefined;
+          const response = message.response as { id?: string; usage?: unknown } | undefined;
           const responseId = String(response?.id || message.response_id || 'current');
+          const usage = response?.usage ?? (message as { usage?: unknown }).usage;
+          if (usage) callbacksRef.current.onRealtimeUsage?.(responseId, usage);
           if (activeResponseRef.current !== responseId) {
             draftsRef.current.delete(responseId);
             if (!activeResponseRef.current && !childSpeakingRef.current) flushTeaching();

@@ -266,12 +266,12 @@ export async function realtimeEvents(page: Page) {
   return await page.evaluate(() => (window as unknown as { sentRealtimeEvents: Array<Record<string, unknown>> }).sentRealtimeEvents);
 }
 
-export async function completeResponse(page: Page, responseId: string, chunks: string[] = []) {
+export async function completeResponse(page: Page, responseId: string, chunks: string[] = [], usage?: Record<string, unknown>) {
   await emitRealtime(page, { type: 'response.created', response: { id: responseId } });
   for (const delta of chunks) {
     await emitRealtime(page, { type: 'response.output_audio_transcript.delta', response_id: responseId, delta });
   }
-  await emitRealtime(page, { type: 'response.done', response: { id: responseId } });
+  await emitRealtime(page, { type: 'response.done', response: { id: responseId, ...(usage ? { usage } : {}) } });
 }
 
 export async function startRealtime(page: Page) {

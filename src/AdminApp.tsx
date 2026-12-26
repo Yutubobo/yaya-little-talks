@@ -8,6 +8,7 @@ import { VOICES } from './lib/data';
 import { loadTutorSettings } from './lib/persona';
 import { openRealtimeProbe } from './lib/realtimeProbe';
 import { clearPerformanceRecords, getPerformanceRecords, PERFORMANCE_METRICS, summarizePerformance, type PerformanceMetric, type PerformanceRecord } from './lib/performance';
+import { clearRealtimeUsageRecords, loadRealtimeUsageRecords, summarizeRealtimeUsageRecords, type RealtimeUsageRecord } from './lib/realtimeUsage';
 import type { PersonaTrialResult, TutorSettings, VoiceId } from './lib/types';
 import './admin.css';
 
@@ -152,6 +153,7 @@ export default function AdminApp() {
   const [imageBusy, setImageBusy] = useState(false);
   const [identification, setIdentification] = useState<Record<string, unknown> | null>(null);
   const [performanceRecords, setPerformanceRecords] = useState<PerformanceRecord[]>([]);
+  const [realtimeUsageRecords, setRealtimeUsageRecords] = useState<RealtimeUsageRecord[]>(() => loadRealtimeUsageRecords());
 
   const refreshPerformance = useCallback(() => {
     setPerformanceRecords(getPerformanceRecords());
@@ -396,6 +398,7 @@ export default function AdminApp() {
   }
 
   const performanceSummary = summarizePerformance(performanceRecords);
+  const realtimeUsageSummary = summarizeRealtimeUsageRecords(realtimeUsageRecords);
   const providerUsageRoutes = Object.entries(overview?.providerUsage?.byRoute || {});
   const serverLatencyRoutes = Object.entries(overview?.serverLatency?.window?.byRoute || {});
 
@@ -491,6 +494,34 @@ export default function AdminApp() {
                 </table>
               </div>
             ) : <p className="admin-muted">还没有真实 token usage 样本；缺失 usage 不估算。</p>}
+            {overview.v2Features?.realtimeUsage && (
+              <>
+                <div className="admin-panel-heading">
+                  <div><h3>Realtime 本机捕获（浏览器本地）</h3></div>
+                  <button type="button" className="admin-secondary-button" onClick={() => { clearRealtimeUsageRecords(); setRealtimeUsageRecords([]); }} disabled={!realtimeUsageRecords.length}>清空本机样本</button>
+                </div>
+                <p className="admin-muted">仅本浏览器在 Realtime `response.done.response.usage` 出现时原样记 token 计数；缺失不记、不估算、不上传、不验证、不跨浏览器/设备、不是账单，也不代表完整会话用量。</p>
+                {realtimeUsageRecords.length > 0 ? (
+                  <>
+                    <div className="admin-performance-table-wrap">
+                      <table className="admin-performance-table" data-testid="admin-realtime-usage">
+                        <caption>最后一条样本时间：{new Date(realtimeUsageRecords[realtimeUsageRecords.length - 1].at).toLocaleString('zh-CN')}；本机仅保留最近 100 条。</caption>
+                        <thead><tr><th scope="col">调用</th><th scope="col">输入 tokens</th><th scope="col">输出 tokens</th><th scope="col">总 tokens</th><th scope="col">缓存</th><th scope="col">音频输入</th><th scope="col">音频输出</th></tr></thead>
+                        <tbody><tr>
+                          <td>{realtimeUsageSummary.calls}</td>
+                          <td>{realtimeUsageSummary.promptTokens}</td>
+                          <td>{realtimeUsageSummary.completionTokens}</td>
+                          <td>{realtimeUsageSummary.totalTokens}</td>
+                          <td>{realtimeUsageSummary.cachedPromptTokens}</td>
+                          <td>{realtimeUsageSummary.audioInputTokens}</td>
+                          <td>{realtimeUsageSummary.audioOutputTokens}</td>
+                        </tr></tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : <p className="admin-muted">当前浏览器还没有捕获到 Realtime response.usage。</p>}
+              </>
+            )}
             <div className="admin-panel-heading"><div><h3>服务端 handler 延迟</h3></div></div>
             {serverLatencyRoutes.length > 0 ? (
               <div className="admin-performance-table-wrap">

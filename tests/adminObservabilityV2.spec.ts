@@ -14,6 +14,15 @@ test('admin observability panel is hidden by default when its flag is off', asyn
 });
 
 test('admin observability panel shows real usage routes and server latency from the protected overview', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('yaya-realtime-usage-v1', JSON.stringify([{
+      source: 'realtime_response_usage',
+      promptTokens: 100, completionTokens: 40, totalTokens: 140,
+      cachedPromptTokens: 20, reasoningTokens: 0,
+      textInputTokens: 25, audioInputTokens: 75, textOutputTokens: 15, audioOutputTokens: 25,
+      at: '2026-12-26T11:00:00.000Z', responseId: 'local-realtime-1',
+    }]));
+  });
   const routeUsage = (calls: number, totalTokens: number) => ({
     calls, promptTokens: calls * 100, completionTokens: totalTokens - calls * 100, totalTokens,
     cachedPromptTokens: calls * 10, reasoningTokens: 0,
@@ -21,7 +30,7 @@ test('admin observability panel shows real usage routes and server latency from 
   await page.route('**/api/admin/overview', async (route) => {
     const response = await route.fetch();
     const data = await response.json();
-    data.v2Features = { ...(data.v2Features || {}), adminObservability: true };
+    data.v2Features = { ...(data.v2Features || {}), adminObservability: true, realtimeUsage: true };
     data.providerUsage = {
       source: 'provider_usage',
       estimated: false,
@@ -68,4 +77,10 @@ test('admin observability panel shows real usage routes and server latency from 
   const knowledgeRow = panel.getByRole('row').filter({ hasText: 'knowledge_search' });
   await expect(knowledgeRow).toContainText('0.1 ms');
   await expect(knowledgeRow).toContainText('1');
+  await expect(panel).toContainText('Realtime 本机捕获（浏览器本地）');
+  await expect(panel).toContainText('不上传、不验证、不跨浏览器/设备、不是账单');
+  const localUsage = panel.getByTestId('admin-realtime-usage');
+  await expect(localUsage).toContainText('140');
+  await expect(localUsage).toContainText('75');
+  await expect(localUsage).toContainText('25');
 });

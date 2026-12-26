@@ -43,6 +43,7 @@ test('release preflight fails closed for a missing CI step, default-on flag, mis
       { feature: 'parentReport', env: 'YAYA_PARENT_REPORT_V2_ENABLED', defaultOff: true },
       { feature: 'readAloudFeedback', env: 'YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED', defaultOff: true },
       { feature: 'adminObservability', env: 'YAYA_ADMIN_OBSERVABILITY_V2_ENABLED', defaultOff: true },
+      { feature: 'realtimeUsage', env: 'YAYA_REALTIME_USAGE_V2_ENABLED', defaultOff: true },
       { feature: 'songs', env: 'YAYA_SONGS_V2_ENABLED', defaultOff: true },
       { feature: 'obsidian', env: 'YAYA_OBSIDIAN_V2_ENABLED', defaultOff: false },
     ],
@@ -69,7 +70,7 @@ test('release preflight fails closed for a missing CI step, default-on flag, mis
     ciWorkflow: '- run: npm ci\n- run: npm test\n- run: npm run build\n- run: npm run test:ui\nnode-version: 24\n',
     hasPackageLock: true,
     docs: { required_one: true },
-    rollbackRunbook: '关闭 YAYA_MEMORY_V2_ENABLED / YAYA_TUTOR_V2_ENABLED / YAYA_ACTIVITY_V2_ENABLED / YAYA_NARRATIVE_V2_ENABLED / YAYA_PARENT_REPORT_V2_ENABLED / YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED / YAYA_ADMIN_OBSERVABILITY_V2_ENABLED / YAYA_TUTOR_STRATEGY_V2_ENABLED / YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED / YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。',
+    rollbackRunbook: '关闭 YAYA_MEMORY_V2_ENABLED / YAYA_TUTOR_V2_ENABLED / YAYA_ACTIVITY_V2_ENABLED / YAYA_NARRATIVE_V2_ENABLED / YAYA_PARENT_REPORT_V2_ENABLED / YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED / YAYA_ADMIN_OBSERVABILITY_V2_ENABLED / YAYA_REALTIME_USAGE_V2_ENABLED / YAYA_TUTOR_STRATEGY_V2_ENABLED / YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED / YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。',
   };
   assert.equal(evaluateV2ReleasePreflight(minimal).ok, true);
 });
@@ -100,6 +101,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/architecture/v2-tts-provider-usage.md',
       'docs/architecture/v2-server-latency.md',
       'docs/architecture/v2-admin-observability.md',
+      'docs/architecture/v2-realtime-usage-local.md',
       'docs/architecture/v2-rollback-drill.md',
       'docs/architecture/v2-song-library.md', 'docs/releases/v2-release-rollback.md',
       'docs/architecture/v2-song-ui.md',
@@ -122,9 +124,10 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/adr/0069-phase5-read-aloud-feedback.md',
       'docs/adr/0070-phase5-project-owned-activity-illustrations.md',
       'docs/adr/0071-phase6-admin-observability-panel.md',
+      'docs/adr/0072-phase6-local-realtime-usage-capture.md',
     ]) writeFileSync(join(root, relative), 'fixture');
     writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
-      '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_NARRATIVE_V2_ENABLED YAYA_PARENT_REPORT_V2_ENABLED YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED YAYA_ADMIN_OBSERVABILITY_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');
+      '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_NARRATIVE_V2_ENABLED YAYA_PARENT_REPORT_V2_ENABLED YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED YAYA_ADMIN_OBSERVABILITY_V2_ENABLED YAYA_REALTIME_USAGE_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');
     const evidence = collectV2ReleaseEvidence(root);
     assert.equal(evidence.flags.every((flag) => flag.defaultOff), true);
     assert.equal(evidence.docs.architecture_v2_song_library_md, true);

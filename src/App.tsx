@@ -30,6 +30,7 @@ import { bookPagesForLevel, loadBookManifest, maxBookLevelForAge, type BookEntry
 import { APP_PASSPHRASE_REJECTED_EVENT, appPassphraseHeaders, clearAppPassphrase, loadAppPassphrase, reportAppPassphraseRejected, saveAppPassphrase } from './lib/access';
 import { captureVisibleFrame } from './lib/media';
 import { clearPerformanceRecords, httpPerformanceErrorCode, performanceErrorCode, recordPerformance, serverTimingDuration } from './lib/performance';
+import { recordRealtimeUsage } from './lib/realtimeUsage';
 import { loadTutorSettings, saveTutorSettings } from './lib/persona';
 import { loadParentConsent, saveParentConsent } from './lib/privacy';
 import { parseWordCard } from './lib/tutor';
@@ -834,6 +835,9 @@ export default function App() {
     onChildNoResponse: () => {
       dialogueScaffoldRef.current = advanceDialogueScaffold(dialogueScaffoldRef.current, { type: 'no_response' });
       setSessionSignals((prev) => ({ ...prev, silences: Math.min(9, prev.silences + 1) }));
+    },
+    onRealtimeUsage: (responseId, usage) => {
+      if (config?.v2Features?.realtimeUsage) recordRealtimeUsage(responseId, usage);
     },
     onAssistantDelta: (responseId, text) => {
       pendingAssistantMessagesRef.current.set(responseId, { text, pending: true });

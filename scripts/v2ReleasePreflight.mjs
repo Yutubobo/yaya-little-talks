@@ -24,6 +24,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2-tts-provider-usage.md',
   'docs/architecture/v2-server-latency.md',
   'docs/architecture/v2-admin-observability.md',
+  'docs/architecture/v2-realtime-usage-local.md',
   'docs/architecture/v2-rollback-drill.md',
   'docs/architecture/v2-song-library.md',
   'docs/architecture/v2-song-ui.md',
@@ -47,6 +48,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0069-phase5-read-aloud-feedback.md',
   'docs/adr/0070-phase5-project-owned-activity-illustrations.md',
   'docs/adr/0071-phase6-admin-observability-panel.md',
+  'docs/adr/0072-phase6-local-realtime-usage-capture.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {
