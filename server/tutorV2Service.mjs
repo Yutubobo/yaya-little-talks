@@ -2,7 +2,15 @@
 // It stores only bounded session/evidence/chunk IDs and structured decisions;
 // child utterances are evaluated per request and never persisted or logged.
 import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
+import { TALKER_MODEL } from '../shared/models.mjs';
 import { runTutorV2Turn, validateTutorV2Request } from '../shared/tutorV2.ts';
+import {
+  TUTOR_GENERATIVE_V2_FALLBACK_REASONS,
+  TUTOR_GENERATIVE_V2_POLICY_VERSION,
+  TUTOR_GENERATIVE_V2_PROMPT_VERSION,
+  isTutorGenerativeEligible,
+  parseTutorGenerativeReply,
+} from '../shared/tutorGenerativeV2.ts';
 import {
   MEMORY_V2_DEFAULT_MAX_CHARS,
   MEMORY_V2_DEFAULT_RECALL_LIMIT,
@@ -10,6 +18,7 @@ import {
 } from '../shared/memoryV2.ts';
 
 const MAX_SESSIONS = 200;
+const GENERATION_FALLBACK_REASONS = new Set(TUTOR_GENERATIVE_V2_FALLBACK_REASONS);
 
 function errorBody(code, message, details) {
   return { error: { code, message, ...(details ? { details } : {}) } };
@@ -28,6 +37,7 @@ export function createTutorV2Service(getEnv, options = {}) {
   const knowledgeService = options.knowledgeService || null;
   const memoryService = options.memoryService || null;
   const songLibrary = options.songLibrary || null;
+  const generateTutorReply = typeof options.generateTutorReply === 'function' ? options.generateTutorReply : null;
   const sessions = new Map();
 
   function enabled() {
@@ -69,6 +79,90 @@ export function createTutorV2Service(getEnv, options = {}) {
     return isV2FeatureEnabled('strategyExecution', {
       YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED: getEnv('YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED'),
     });
+  }
+
+  function generativeEnabled() {
+    return isV2FeatureEnabled('tutorGenerative', {
+      YAYA_TUTOR_GENERATIVE_V2_ENABLED: getEnv('YAYA_TUTOR_GENERATIVE_V2_ENABLED'),
+    });
+  }
+
+  async function attachGeneration(checkedInput, result, signal) {
+    if (!generativeEnabled()) return;
+    const base = {
+      policyVersion: TUTOR_GENERATIVE_V2_POLICY_VERSION,
+      promptVersion: TUTOR_GENERATIVE_V2_PROMPT_VERSION,
+      model: TALKER_MODEL,
+      attempted: false,
+      generated: false,
+      fallbackUsed: true,
+      providerCalls: 0,
+    };
+    let info;
+    if (!isTutorGenerativeEligible(result.response)) {
+      info = { ...base, mode: 'rule_fallback', fallbackReason: 'not_applicable' };
+    } else if (!generateTutorReply) {
+      info = { ...base, mode: 'rule_fallback', fallbackReason: 'not_configured' };
+    } else {
+      try {
+        const outcome = await generateTutorReply({
+          request: checkedInput,
+          response: result.response,
+          signal,
+        });
+        const attempted = outcome?.attempted === true;
+        const providerCalls = outcome?.providerCalls === 1 ? 1 : 0;
+        const model = typeof outcome?.model === 'string' && outcome.model.trim()
+          ? outcome.model.trim().slice(0, 120)
+          : TALKER_MODEL;
+        const parsed = outcome?.generated === true
+          ? parseTutorGenerativeReply(JSON.stringify({
+            responseText: outcome.responseText,
+            translation: outcome.translation,
+          }))
+          : null;
+        if (outcome?.generated === true && parsed) {
+          result.response.responseText = parsed.responseText;
+          result.response.translation = parsed.translation;
+          info = {
+            ...base,
+            mode: 'model',
+            model,
+            attempted,
+            generated: true,
+            fallbackUsed: false,
+            providerCalls,
+          };
+        } else {
+          const reason = outcome?.generated === true
+            ? 'invalid_output'
+            : GENERATION_FALLBACK_REASONS.has(outcome?.fallbackReason)
+              ? outcome.fallbackReason
+              : 'upstream_error';
+          info = {
+            ...base,
+            mode: 'rule_fallback',
+            model,
+            attempted,
+            generated: false,
+            fallbackUsed: true,
+            fallbackReason: reason,
+            providerCalls,
+          };
+        }
+      } catch {
+        info = {
+          ...base,
+          mode: 'rule_fallback',
+          fallbackReason: signal?.aborted ? 'cancelled' : 'upstream_error',
+        };
+      }
+    }
+    result.response.generationV2 = info;
+    result.response.decision = {
+      ...result.response.decision,
+      token: { ...result.response.decision.token, providerCalls: info.providerCalls },
+    };
   }
 
   function attachMemory(checkedInput, result) {
@@ -228,6 +322,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         };
       }
     }
+    await attachGeneration(checkedInput, result, signal);
     if (sessions.has(key)) sessions.delete(key);
     while (sessions.size >= MAX_SESSIONS) {
       const oldest = sessions.keys().next().value;

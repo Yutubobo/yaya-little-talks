@@ -403,3 +403,39 @@ test('Tutor V2 song suggestion shows original license metadata only, with no aud
   await expect(song).toContainText('不把普通 TTS 当唱歌');
   await expect(panel.locator('audio')).toHaveCount(0);
 });
+
+test('Tutor V2 panel labels Phase 1A generated text and its rule-decision boundary', async ({ page }) => {
+  await enableTutorV2Config(page, { tutorGenerative: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    const turn = mockTurn(body, 0);
+    turn.intent = 'teach';
+    turn.action = 'demonstrate';
+    turn.responseText = 'Look! This is an apple. Say apple!';
+    turn.translation = '看！这是苹果。说 apple！';
+    turn.decision.token.providerCalls = 1;
+    turn.generationV2 = {
+      policyVersion: 'yaya-tutor-generative-v2-v1',
+      promptVersion: 'yaya-tutor-generative-v2-prompt-v1',
+      mode: 'model',
+      model: 'qwen4-max',
+      attempted: true,
+      generated: true,
+      fallbackUsed: false,
+      providerCalls: 1,
+    };
+    await route.fulfill({ status: 200, json: turn });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await panel.getByTestId('tutor-v2-input').fill('教我 apple');
+  await panel.getByRole('button', { name: '发送演练' }).click();
+  const generation = panel.getByTestId('tutor-v2-generation');
+  await expect(generation).toContainText('Phase 1A 生成式文本（仅改写表达）');
+  await expect(generation).toContainText('模型 qwen4-max 已生成回应');
+  await expect(generation).toContainText('provider 调用 1');
+  await expect(generation).toContainText('不改变动作/难度/目标/证据提案');
+  await expect(generation).toContainText('不写 LearningEvidence/Mastery');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('Look! This is an apple. Say apple!');
+});

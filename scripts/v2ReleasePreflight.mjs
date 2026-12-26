@@ -10,6 +10,8 @@ import { evaluateV2ReleasePreflight } from '../shared/v2ReleasePreflight.mjs';
 const DEFAULT_REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REQUIRED_DOCS = [
   'docs/architecture/v2-execution-status.md',
+  'docs/architecture/v2.5-baseline-audit.md',
+  'docs/architecture/v2.5-phase1a-generative-tutor.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
   'docs/architecture/v2-tutor-adaptive.md',
@@ -57,6 +59,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0074-phase6-local-observability-persistence.md',
   'docs/adr/0075-phase6-admin-voice-provider-usage.md',
   'docs/adr/0076-phase6-realtime-client-usage-aggregation.md',
+  'docs/adr/0077-phase1a-tutor-generative-text-adapter.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

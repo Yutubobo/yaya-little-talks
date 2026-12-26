@@ -10,6 +10,7 @@
 |---|---|---|
 | 本地 Knowledge/RAG | `YAYA_KNOWLEDGE_V2_ENABLED` | 需本机 RAG；不阻塞 V1 语音 |
 | Tutor Orchestrator 2.0 | `YAYA_TUTOR_V2_ENABLED` | 影子/受控 `/api/teaching/turn` |
+| Tutor V2 生成式文本回应（仅受控回合） | `YAYA_TUTOR_GENERATIVE_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node `/api/teaching/turn` 的 `teach`/`demonstrate|explain` 回合最多一次 `TALKER_MODEL` 改写文本，严格 JSON/长度/超时/取消校验并回退规则文案；只改 `responseText/translation`，不改动作/难度/目标/证据/状态，不改 V1 `/api/talk`；禁用即回规则模板 |
 | 视觉选项活动（文字 + emoji + 7 张自绘本地 SVG） | `YAYA_ACTIVITY_V2_ENABLED` | 须同时开 Tutor；仅 word repeat 待答附三选一，`choice` 不按独立口语/掌握计；无音频/模型调用/外部素材 |
 | 原创故事/情景角色扮演 | `YAYA_NARRATIVE_V2_ENABLED` | 须同时开 Tutor；只提供内置原创分支脚本与 `narrative_choice`，不调用模型/不生成自由故事/不写掌握 |
 | 家长报告 2.0（跟读文字线索） | `YAYA_PARENT_REPORT_V2_ENABLED` | 只读复用既有报告/证据；不调用模型、不存原话/音频/转写，文字重合不是发音评分，不写 Mastery |
@@ -68,6 +69,7 @@ npm.cmd run rollback:drill
    ```powershell
    $env:YAYA_KNOWLEDGE_V2_ENABLED = '0'
    $env:YAYA_TUTOR_V2_ENABLED = '0'
+   $env:YAYA_TUTOR_GENERATIVE_V2_ENABLED = '0'
    $env:YAYA_ACTIVITY_V2_ENABLED = '0'
    $env:YAYA_NARRATIVE_V2_ENABLED = '0'
    $env:YAYA_PARENT_REPORT_V2_ENABLED = '0'
@@ -97,3 +99,4 @@ npm.cmd run rollback:drill
 - Phase 6 真实 Provider Usage 现在覆盖 Node 本地与 serverless 的四文本路由，以及识物 vision、TTS `/api/speak`、声音实验在上游确实返回真实 token `usage` 时；均只是每进程/isolate 的有界内存账本（冷启动/扩容清零，不跨实例；Node 的 Provider Usage/serverLatency 可另由默认关闭 SQLite 持久化）；管理员 overview 的 `serverLatency` 测本机 `knowledge_search`/`tutor_v2_turn` handler，且只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；Realtime 仅浏览器本地只读捕获（默认不上传），另有默认关闭的 Node 本地客户端上报汇聚（未核验自报、可能重复/遗漏/伪造，不是服务端核验/账单，不写 SQLite）；不含客户端/语音首响应、GPU 调度/显存或跨实例。服务端核验 Realtime/声音实验用量、跨实例持久化聚合、真实账单/价格、GPU/显存、真实用户延迟与全量远端 CI 仍待做，不能以默认关闭当作已完成。
 - 默认关闭的 `YAYA_OBSERVABILITY_STORE_V2_ENABLED` 仅让 Node 本地 Provider Usage/serverLatency 可选落到本机 SQLite（同机共享同一 DB 的进程、重启保留），仍不是跨主机/分布式/跨 isolate 聚合或账单；关闭后回内存账本，既有本地观测 DB 不自动删除。serverless 不启用该 store；相关边界与测试见 [本地可观测持久化](../architecture/v2-observability-persistence.md)。
 - 管理员声音实验的 Provider Usage 复用既有默认关闭的管理员观测面板与账本（无独立开关）：只有上游分析/创建/状态/试听响应确有合法 token usage 才记 `voice_analysis`/`voice_create`/`voice_status`/`voice_preview`，缺失、字符数、非法/估算不记不估算；不覆盖 Realtime WebRTC，不是账单。见 [声音实验 Provider Usage](../architecture/v2-voice-provider-usage.md)。
+- V2.5 Phase 1A 的 `YAYA_TUTOR_GENERATIVE_V2_ENABLED`（默认关闭，须 Tutor V2）只在受控 `/api/teaching/turn` 的合格 teach 回合允许一次 `TALKER_MODEL` 文本改写，严格校验/12s 超时/取消后回退规则文案；规则核心仍定动作/目标/难度/证据提案/状态，`generationV2` 明示尝试/回退/Provider 调用，真实 usage 只记 `tutor_v2_generative`，不存 prompt/原话。**不是 V1 实时主路径切换，未实现 Session 持久化/turnId 幂等/Evidence 自动闭环，未完成 V2.5 Phase 1**；关闭并重启即回规则模板，无需删除数据。见 [Phase 1A](v2.5-phase1a-generative-tutor.md) 与 [ADR 0077](../adr/0077-phase1a-tutor-generative-text-adapter.md)。

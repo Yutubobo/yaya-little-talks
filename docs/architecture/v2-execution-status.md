@@ -1,18 +1,28 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-26（Phase 4 收尾 + Phase 5 只读策略/歌曲授权/策略执行/视觉选项活动/原创故事角色扮演切片 + Phase 6 Provider Usage、发布预检/回滚、Realtime 客户端 usage 可选未核验汇聚切片完成后；真实 Key 最小 live 验证见下）
+> 更新：2026-12-26（Phase 4 收尾 + Phase 5 只读策略/歌曲授权/策略执行/视觉选项活动/原创故事角色扮演切片 + Phase 6 Provider Usage、发布预检/回滚、Realtime 客户端 usage 可选未核验汇聚切片 + V2.5 Phase 0 只读审计/Phase 1A 生成式 Tutor 前置切片完成后；真实 Key 最小 live 验证见下）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
 
 ## 当前结论
 
-V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji+项目自绘 SVG 图像的结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片、只对语音转写 repeat 做文字重合提示的跟读文字反馈切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本、识物 vision、TTS `/api/speak` 与管理员声音实验上游确有 token usage 时的可选记账、默认关闭的 Realtime `response.done.response.usage` 浏览器本地只读捕获、本机 RAG/Tutor V2 handler 延迟账本及本地 RAG 服务真实内部阶段耗时的可选只读账本、本地发布预检/回滚手册、临时进程回滚演练、默认关闭的管理员真实用量/服务端延迟展示面板、默认关闭且仅 Node 本地的可观测账本 SQLite 持久化（同机多进程共享/重启保留，非跨主机或账单），以及默认关闭、仅 Node 本地的 Realtime 客户端 usage 可选上报汇聚（客户端自报 token 计数，管理员单列为未核验，不并入 Provider Usage/账单，非服务端核验）。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像理解/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/跟读文字反馈/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余真实账单/价格、GPU 调度/显存、真实用户延迟/语音首响应、跨主机与分布式持久化聚合、服务端核验 Realtime 账单、真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。用户另提供 V2.5 实施方案；本轮已完成只读 Phase 0 基线审计（见下），尚未完成 Phase 1/P0 改造，不能把 V2 切片写成 V2.5 P0 进展。
+V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji+项目自绘 SVG 图像的结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片、只对语音转写 repeat 做文字重合提示的跟读文字反馈切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本、识物 vision、TTS `/api/speak` 与管理员声音实验上游确有 token usage 时的可选记账、默认关闭的 Realtime `response.done.response.usage` 浏览器本地只读捕获、本机 RAG/Tutor V2 handler 延迟账本及本地 RAG 服务真实内部阶段耗时的可选只读账本、本地发布预检/回滚手册、临时进程回滚演练、默认关闭的管理员真实用量/服务端延迟展示面板、默认关闭且仅 Node 本地的可观测账本 SQLite 持久化（同机多进程共享/重启保留，非跨主机或账单），以及默认关闭、仅 Node 本地的 Realtime 客户端 usage 可选上报汇聚（客户端自报 token 计数，管理员单列为未核验，不并入 Provider Usage/账单，非服务端核验）。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像理解/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/跟读文字反馈/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余真实账单/价格、GPU 调度/显存、真实用户延迟/语音首响应、跨主机与分布式持久化聚合、服务端核验 Realtime 账单、真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。用户另提供 V2.5 实施方案；本轮已完成只读 Phase 0 基线审计并实现 Phase 1A 生成式文本前置切片（见下），但**尚未完成 V2.5 Phase 1/P0 改造，不能把 V2 切片写成 V2.5 P0 进展**。
 
 ### V2.5 Phase 0 只读基线审计
 
 - 已按 V2.5 方案在 `cd19c60` 重新执行 Phase 0 只读审计：Node **629/629**、Playwright **174/174（6.2m）**、Python RAG **52/52**、RAG PDF 快照 **2/2**、TypeScript 通过、生产构建通过（1692 modules）、预检 104 checks/0 failed、回滚演练 21 checks；详见 [V2.5 Phase 0 基线审计](v2.5-baseline-audit.md)。
 - 审计结论：V2.5 Phase 1 的关键缺口仍未完成——`/api/talk` 默认 `chat` 仍走 V1 `runChatTurn` + Bailian，Tutor V2 仅规则核心/设置面板影子、`providerCalls:0`；无 `turnId`/幂等、Session 仅进程内 Map、V2 Evidence 提案未自动闭环；RAG/Obsidian 无真实教材/Vault 验收，Memory 无语义召回。不能把该审计当作 V2.5 Phase 1 或真实教学完成。
+
+### V2.5 Phase 1A：Tutor V2 默认关闭生成式文本回应层（仅受控回合）
+
+- 新增独立默认关闭开关 `YAYA_TUTOR_GENERATIVE_V2_ENABLED`（`V2_FEATURE_FLAGS.tutorGenerative`、`/api/config.v2Features.tutorGenerative`），**必须同时开启 `YAYA_TUTOR_V2_ENABLED`**；未开 Tutor 仍 503，单开生成 flag 不调用 Provider。仅 Node `/api/teaching/turn`；只对 `intent:'teach'` 且 `action:'demonstrate'|'explain'`、无叙事/视觉活动/歌曲元数据的回合生效，其他回合 `generationV2.fallbackReason:'not_applicable'` 并保留规则文案。无新增路由/依赖/数据库表/serverless 路由；V1 `/api/talk`、Realtime 实际回复、证据/FSRS/Mastery、长期记忆、知识库、歌曲/备份未改。
+- 规则 Planner/Evaluator 仍为权威：`shared/tutorGenerativeV2.ts` 只构造受限 Prompt 与校验模型 JSON，`server/tutorGenerativeV2.mjs#createTutorGenerativeV2` 最多 1 次 `TALKER_MODEL`（默认 `qwen4-max`）调用，12s 硬超时/调用方 AbortSignal 取消，无重试；超时/上游失败/非法输出/取消均回退规则 `responseText`/`translation`。生成层只改这两个文本字段，不改变 action/difficulty/target/expectedEvidence/sourceRefs/evidenceProposal/state/decision 核心；仍 `shadow:true`。Prompt 仅含当前输入、月龄/意图/动作/难度、目标概念/知识状态、规则文案与最多 3 条 excerpt（每条 ≤260 字符），不含历史/全部概念/Memory 全文/音频；严格 JSON 仅两键、≤420/220 字符、英文 ≤36 词、拒绝控制字符/URL/Markdown/内部 prompt/掌握类过度声称，译文需含中文。
+- 响应新增可选 `generationV2`（policy/prompt 版本、model、attempted/generated/fallbackUsed/可选 fallbackReason、providerCalls）；`decision.token.providerCalls` 如实显示 0/1 次尝试（默认/不适用/未配置为 0，实际发起为 1）。真实上游 usage（即便随后输出校验失败，只要收到 HTTP 成功 JSON）经既有 `extractProviderUsage` 记入 `providerUsage` 新路由 `tutor_v2_generative`，缺失不估算；Node 若同时开启 `observabilityStore`，随既有 Provider Usage 进入本机 SQLite；不存 prompt/原话/ID/音频。
+- `TutorV2Panel` 在收到 `generationV2` 时显示只读“Phase 1A 生成式文本（仅改写表达）”：模型/回退原因、provider 调用次数与“不改变动作/难度/目标/证据提案、不写 LearningEvidence/Mastery、不保存额外原话、失败/超时/取消自动回退规则文案”；标题说明默认零额外生成模型、仅显式开启的受控演练回合可能调用一次。API 未配置 Key 时 Node 真实 `/api/teaching/turn` 返回 200 规则文案并带 `fallbackReason:'not_configured'`、不发外部请求。
+- 回滚/文档：设 `YAYA_TUTOR_GENERATIVE_V2_ENABLED=0` 并重启即回规则模板，无需删数据；新 flag 纳入默认关闭检查/回滚 marker，三份 V2.5 文档/ADR 0077 纳入预检清单，`.env.example`/README/回滚手册/Provider Usage 文档同步。详见 [Phase 1A 生成式 Tutor](v2.5-phase1a-generative-tutor.md)、[ADR 0077](../adr/0077-phase1a-tutor-generative-text-adapter.md)。
+- 新增 `tests/tutorGenerativeV2.test.mjs` **5/5**（资格/受限 Prompt/严格输出；单次调用与真实 usage/缺 usage 不猜；上游/非法/超时/取消 fail-closed；Service 依赖 flag 且逐项保留规则核心；Node 无 Key 配置安全回退）；`tests/tutorV2Ui.spec.ts` **8/8**（新增生成元数据/边界用例，既有 7 例回归）；`tests/v2Contracts`、`v2ReleasePreflight`、`v2RollbackDrill` 更新并通过；全量数字见下。
+- **未完成/边界（不得写成 Phase 1/V2.5 完成）**：不是 V1 实时主入口切换，未实现 `turnId`/幂等、Session 持久化/恢复/并发、服务端 learner/session 强绑定、Context Builder 完整合约、Evaluator/Evidence/FSRS 自动闭环、流式输出或 20 条教学评测；生成仍有模型语义/事实误差，校验仅覆盖格式/明显违规/过度声称，不是完整安全分类器或真实儿童教学验收；**本切片没有用真实 Key 做 live 生成或账单验证**，全部 fake/无 Key 工程测试；不新增真实音频/发音/歌曲能力。
 
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
@@ -275,13 +285,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 
 ## 最新测试汇总（本轮实际执行）
 
-- **Python POC 本轮未改、未重跑**（上轮基线 52/52；本轮新增能力全部是 Node/SQLite/TypeScript，不依赖 Python RAG 服务）。
-- **全量 Node `node --test tests/*.test.mjs` 629/629 通过**（切片 O 新增 `realtimeUsageServerAggregation` **4/4**；定向回归 `realtimeUsageV2` **2/2**、`v2Contracts` **5/5**、`v2ReleasePreflight` **3/3**、`v2RollbackDrill` **1/1**、`adminOverviewFeatures` **1/1** 等也通过；无跳过/失败）。受限沙箱运行 Node runner 会 `spawn EPERM`，按既有基线放宽沙箱跑同一命令后 629/629；无代码失败。
-- **Playwright：本轮最终全量 `node node_modules/@playwright/test/cli.js test` 174/174 通过（6.2m）**；`tests/realtimeUsageV2Ui.spec.ts` **4/4**（新增上报成功/失败隔离）、`tests/adminObservabilityV2.spec.ts` **4/4**（新增未核验汇聚面板文案）；V1 备份/对话/退出确认/手机布局等既有全量回归通过；无跳过/重试掩盖。
-- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、104 checks、0 failed（15 个 V2 flag 默认关闭）**；切片 O 文档/ADR 0076 与 `YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED` 回滚 marker 纳入清单；它不替代真实远端 CI/发布批准。
-- `tsc --noEmit` 通过；生产构建 `npm.cmd run build` 通过（Vite **1692 modules**；index JS **837.56KB / gzip 262.58KB**，CSS 103.11KB；仍有 >500KB chunk 警告）。
-- 真实 Key 最小 live 验证摘要见上（切片 O 之前的记录：`/api/config`、V2 关键本机路由、`/api/talk` chat 与 `/api/identify` 真实 token usage；TTS 原始 usage 仅 `characters` 非 token 不入账）；**本轮切片 O 没有用真实 Key 重跑 live smoke**，其上报/账单/Realtime 数据仅 fake/本机测试，**不是**教学/账单/Realtime/GPU/生产验收。
-- **本地回滚演练 `node scripts/v2RollbackDrill.mjs` 退出 0**：**21 项 checks 全通过**、约 1.71s、`temporaryDataCleaned:true`、`scope` 明确非生产；临时全开→全关重启→仅重开 memory 后原候选仍可读，全关期间临时 memory/observability SQLite 哈希均不变、V2 路由（含 `/api/realtime/usage`）404、V1 `/api/talk` 仅以无配置 503 证明路由仍注册；新增 `realtime_usage_reporting_route_present_before_rollback`/`realtime_usage_route_absent_after_rollback`。测试 `tests/v2RollbackDrill.test.mjs` 实际执行三阶段并确认仓库 memory/observability 数据未新建/修改。**不是生产流量切换、真实 Provider 回复、远端 CI 或回滚 SLA。**
+- **Python POC**：V2.5 Phase 0 在本轮已重跑 **52/52**（约 3.1s）；Phase 1A 未改 Python（不重跑/不改断言），RAG PDF 快照 **2/2** 同轮通过。
+- **全量 Node `node --test tests/*.test.mjs` 634/634 通过**（本切片新增 `tutorGenerativeV2` **5/5**；前置 Phase 0 基线为 629/629，新增 5 项；`v2Contracts` **5/5**、`v2ReleasePreflight` **3/3**、`v2RollbackDrill` **1/1** 等定向回归通过；无跳过/失败）。受限沙箱 Node runner 会 `spawn EPERM`，按既有基线放宽沙箱跑同一命令后 634/634；无代码失败。
+- **Playwright：本轮最终全量 `node node_modules/@playwright/test/cli.js test` 175/175 通过（6.2m）**；`tests/tutorV2Ui.spec.ts` **8/8**（新增生成式元数据/边界用例、既有 7 项回归）；Phase 0 基线为 174/174，新增 1 项；V1 备份/对话/退出确认/手机布局等全量回归通过；无跳过/重试掩盖。
+- 本地预检 `node scripts/v2ReleasePreflight.mjs` **ok=true、110 checks、0 failed（16 个 V2 flag 默认关闭）**；新增 `v2.5-baseline-audit.md`/`v2.5-phase1a-generative-tutor.md`/ADR 0077 与 `YAYA_TUTOR_GENERATIVE_V2_ENABLED` 回滚 marker；它不替代真实远端 CI/发布批准。
+- `tsc --noEmit` 通过；生产构建 `npm.cmd run build` 通过（Vite **1692 modules**；index JS **838.89KB / gzip 262.99KB**，CSS 103.11KB；仍有 >500KB chunk 警告）。
+- **本轮没有用真实 Key 重跑 live smoke/V2.5 生成式链路**：Phase 1A 的生成/usage/回退全部是 fake fetch 或无 Key 的 Node 服务工程测试；真实 Key 最小 live 记录仍是 2026-12-26 早些时候的既有 V2 工程烟测，不是 V2.5 教学/账单/真实 Realtime/GPU/生产验收。
+- **本地回滚演练 `node scripts/v2RollbackDrill.mjs` 退出 0**：**21 项 checks 全通过**、约 1.66s、`temporaryDataCleaned:true`、`scope` 明确非生产；全开包含 `tutorGenerative`（无 Key 时不发 Provider 调用），全关重启后 V2 路由（含 `/api/realtime/usage`）404、临时 memory/observability SQLite 哈希不变、V1 `/api/talk` 无配置 503 证明路由仍注册。**不是生产流量切换、真实 Provider 回复、远端 CI 或回滚 SLA。**
 
 ## 环境事实
 
@@ -295,7 +305,7 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 1. **Phase 4 收尾已完成**：Mem0 隔离对照已完成且不采用；按 learner 明文备份/替换恢复、`secure_delete`/WAL checkpoint/VACUUM 在线清理与测试已完成；不再把这两项列为待做。备份加密/抗取证安全擦除/多用户强权限仍未做。
 2. **Phase 5 后续**：已落地只读策略建议、独立开关的 Tutor V2 策略执行/自适应难度、文字+emoji+项目自绘 SVG 的视觉选项活动、两个项目自编原创故事/情景角色扮演分支、只读家长报告 2.0/跟读文字线索、歌曲授权元数据台账与其 Tutor V2 只读面板（无音频/播放），以及只对实时转写 repeat 做文字重合提示的跟读文字反馈；下一步推进真实摄像头/儿童图像理解与音频多模态、经核验音频授权的播放 Provider/跟唱（若授权允许）与真实发音/声学跟读反馈；执行层与活动只在 Tutor V2 受控演练回合有效，不能假定普通 TTS 可唱歌或使用未授权歌词/录音，不把建议/台账/emoji 活动/固定原创脚本/文字线索/跟读文字反馈/自绘 SVG/面板写成自由生成、真实多模态、发音评分或演唱上线。
 3. **Phase 6 后续**：真实 Provider Usage 已覆盖 Node 本地与 serverless 的四个文本路由，以及识物 vision、TTS `/api/speak`、管理员声音实验的上游响应确有合法 token usage 时的可选记账（默认均为每进程/isolate 有界内存账本；另有默认关闭、仅 Node 本地的 SQLite 持久化，同机共享 DB 的进程累计/重启保留，非跨主机或账单）；Realtime `response.done.response.usage` 已做默认关闭的浏览器本地只读捕获（最多 100 条、去重、默认不上传、不是服务端账单），并新增默认关闭、需同时开 capture 的 Node 本地客户端上报汇聚（仅 token 计数、独立 `realtimeClientUsage`、明确未核验、可能重复/遗漏/伪造，不并入 Provider Usage、不是账单、不写 SQLite）；管理员 overview 已有本机 `knowledge_search`/`tutor_v2_turn` handler 的 `serverLatency` P50/P95 窗口，并只在本地 RAG 服务真实返回 `timing_ms` 时展示词面/embedding/vector SQL/rerank/total 阶段窗口（缺失不补零/不估算）；登录后调试台可在默认关闭开关下展示上述汇总与本机 Realtime 汇总；已有本地预检、回滚手册、临时进程开关/数据保留演练与真实 Key 最小 live 烟测（见上，切片 O 未重跑）。还需接服务端核验的 Realtime/尚未返回 token usage 的声音实验用量、跨主机/分布式持久化聚合、真实百炼账单与价格、GPU 调度/显存与 embedding worker 启动/rerank 子阶段、客户端/语音首响应、真实远端 CI 运行/小流量/监控告警/生产回滚演练；本地演练/烟测不能替代以上证据。是否把 V2 从影子/模板升级为权威实时回复需单独评估（流式集成、持久化、真实教材/用户验收），先保留 V1 回归边界。
-4. **V2.5 新方案（用户 2026-12-26 提供的外部实施文件）**：以 `c9be0f0` 为审计基线，先做 Phase 0 只读基线审计并产出 `docs/architecture/v2.5-baseline-audit.md`；**本轮已按 `cd19c60` 完成只读审计**（Node 629/629、Playwright 174/174、Python 52/52、构建、预检、回滚演练，详见审计文档），**尚未开始 Phase 1 P0 改造**。下一步按 Phase 1A 最小生成式 Tutor 切片推进，再做 turnId/幂等、Session 持久化与真实主入口切换；不把 Phase 6 观测切片当作 Tutor 真实主链路或 V2.5 完成。
+4. **V2.5 新方案（用户 2026-12-26 提供的外部实施文件）**：以 `cd19c60` 为 Phase 0 审计基线并产出 [v2.5-baseline-audit.md](v2.5-baseline-audit.md)；本轮已实现 **Phase 1A** 默认关闭生成式文本回应层（规则核心权威、仅改写文本、严格校验/超时/取消回退、真实 usage 账本、面板元数据，详见上节），**仍不是 V1 主入口切换或 Phase 1/V2.5 完成**。下一步从 **Phase 1B** 开始：`turnId`/requestHash 幂等与重放、Session 持久化/恢复/乐观锁/过期清理、服务端 learner/session 绑定、Context Builder 完整合约，再把 V2 生成式 Tutor 接入真实文本主入口并保留 V1 fallback；再补 Evaluator/Evidence/FSRS 自动闭环与 20 条固定教学评测。不要只继续堆 Phase 6 观测切片，不要把 Phase 1A/Phase 6 当成 V2.5 P0 完成。
 
 ## 继续实施硬约束
 

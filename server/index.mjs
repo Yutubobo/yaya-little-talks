@@ -16,6 +16,7 @@ import { attachExpressPerformance, recordGuideFallback } from '../functions/perf
 import { createProviderUsageLedger } from './providerUsageLedger.mjs';
 import { createLatencyLedger } from './latencyLedger.mjs';
 import { createRealtimeClientUsageLedger } from './realtimeClientUsageLedger.mjs';
+import { createTutorGenerativeV2 } from './tutorGenerativeV2.mjs';
 import { extractProviderUsage } from '../shared/providerUsage.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
@@ -61,6 +62,11 @@ const providerUsageLedger = observabilityStore?.providerUsage ?? createProviderU
 const realtimeUsageReportingEnabled = isV2FeatureEnabled('realtimeUsage', process.env)
   && isV2FeatureEnabled('realtimeUsageReporting', process.env);
 const realtimeClientUsageLedger = realtimeUsageReportingEnabled ? createRealtimeClientUsageLedger() : null;
+const tutorGenerativeAdapter = createTutorGenerativeV2({
+  config: { apiKey, workspaceId, region },
+  fetchImpl: fetch,
+  onProviderUsage: (usage) => providerUsageLedger.record({ route: 'tutor_v2_generative', usage }),
+});
 const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
 const knowledgeService = knowledgeEnabled
   ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchService((name) => process.env[name])
@@ -95,7 +101,12 @@ const tutorEnabled = isV2FeatureEnabled('tutor', process.env);
 const tutorService = tutorEnabled
   ? (await import('./tutorV2Service.mjs')).createTutorV2Service(
     (name) => process.env[name],
-    { knowledgeService, memoryService, songLibrary: songLibraryService },
+    {
+      knowledgeService,
+      memoryService,
+      songLibrary: songLibraryService,
+      generateTutorReply: (input) => tutorGenerativeAdapter.generate(input),
+    },
   )
   : null;
 const appPassphrase = readAppPassphrase(process.env.APP_PASSPHRASE);

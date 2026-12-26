@@ -46,3 +46,7 @@ TTS `/api/speak` 的 Node 与 serverless 路径也在音频 URL 校验成功且�
 ## 后续切片：管理员声音实验用量（已补可选捕获）
 
 管理员声音实验的既有 `functions/voice.mjs` handler 现可在分析/创建/状态/试听上游响应确有合法 token `usage` 时，经可选回调记入同一账本 `voice_analysis`/`voice_create`/`voice_status`/`voice_preview`；缺失、`characters` 等非 token 或非法字段不记，响应与错误边界不变。Node 与 serverless 接入、管理员 overview 与测试见 [声音实验 Provider Usage](v2-voice-provider-usage.md) 与 [ADR 0075](../adr/0075-phase6-admin-voice-provider-usage.md)。Realtime WebRTC 仍未覆盖，仍非账单/跨主机聚合或 Phase 6 完成。
+
+## 后续：V2.5 Phase 1A Tutor V2 生成式文本用量（默认关闭）
+
+新增默认关闭 `YAYA_TUTOR_GENERATIVE_V2_ENABLED` 后，仅 Node 受控 `/api/teaching/turn` 的 `teach`/`demonstrate|explain` 回合可发生一次生成式文本调用；上游成功响应确有合法 token `usage` 时记入同一 Provider Usage 账本新路由 `tutor_v2_generative`（含 Node 可观测 SQLite 持久化若同时开启），缺失/非法不估算，回调失败不影响教学回应，不存 prompt/原话/ID。未覆盖 V1 `/api/talk` 生成（仍记 `chat`/`talk`）。详见 [Phase 1A](v2.5-phase1a-generative-tutor.md) 与 [ADR 0077](../adr/0077-phase1a-tutor-generative-text-adapter.md)。

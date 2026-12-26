@@ -35,7 +35,7 @@ const memory = {
 };
 
 test('V2 feature flags default off and require explicit opt-in', () => {
-  assert.deepEqual(Object.keys(V2_FEATURE_FLAGS).sort(), ['activity', 'adminObservability', 'knowledge', 'memory', 'narrative', 'observabilityStore', 'obsidian', 'parentReport', 'readAloudFeedback', 'realtimeUsage', 'realtimeUsageReporting', 'songs', 'strategy', 'strategyExecution', 'tutor']);
+  assert.deepEqual(Object.keys(V2_FEATURE_FLAGS).sort(), ['activity', 'adminObservability', 'knowledge', 'memory', 'narrative', 'observabilityStore', 'obsidian', 'parentReport', 'readAloudFeedback', 'realtimeUsage', 'realtimeUsageReporting', 'songs', 'strategy', 'strategyExecution', 'tutor', 'tutorGenerative']);
   for (const feature of Object.keys(V2_FEATURE_FLAGS)) {
     assert.equal(isV2FeatureEnabled(feature, {}), false);
     assert.equal(isV2FeatureEnabled(feature, { [V2_FEATURE_FLAGS[feature]]: 'true' }), true);

@@ -95,6 +95,15 @@ const SONG_LANGUAGE_LABEL: Record<string, string> = {
   mixed: '中英混合',
 };
 
+const GENERATION_FALLBACK_LABEL: Record<string, string> = {
+  not_applicable: '本轮不是可改写的教学示范/讲解，保留规则文案',
+  not_configured: '未配置或未注入生成 Provider，保留规则文案',
+  cancelled: '请求已取消，保留规则文案',
+  timeout: '模型超时，保留规则文案',
+  upstream_error: '上游失败，保留规则文案',
+  invalid_output: '模型输出未通过校验，保留规则文案',
+};
+
 export function TutorV2Panel({
   sessionId,
   turn,
@@ -118,7 +127,7 @@ export function TutorV2Panel({
       <div className="setting-title-row">
         <div>
           <h3>Tutor Orchestrator 2.0（影子模式）</h3>
-          <p>规则优先、无额外生成模型调用。实时语音转写与本面板文字共用同一个 V2 会话状态，用来观察结构化 action 与下步理由；<strong>不替换 V1 实时回复，也不自动修改 LearningEvidence/Mastery</strong>。</p>
+          <p>规则优先；默认零额外生成模型。只有显式开启 Phase 1A 生成式回应开关的受控演练回合，才可能调用一次受预算/校验的文本生成，失败回退规则文案。实时语音转写与本面板文字共用同一个 V2 会话状态，用来观察结构化 action 与下步理由；<strong>不替换 V1 实时回复，也不自动修改 LearningEvidence/Mastery</strong>。</p>
         </div>
         <button type="button" className="preview-button tutor-v2-reset" onClick={onNewSession} disabled={busy}>新会话</button>
       </div>
@@ -139,6 +148,18 @@ export function TutorV2Panel({
           </div>
           <p className="tutor-v2-response">{turn.responseText}</p>
           {turn.translation && <p className="tutor-v2-translation">{turn.translation}</p>}
+          {turn.generationV2 && (
+            <div className="tutor-v2-generation" data-testid="tutor-v2-generation">
+              <strong>Phase 1A 生成式文本（仅改写表达）</strong>
+              <p>
+                {turn.generationV2.mode === 'model'
+                  ? `模型 ${turn.generationV2.model} 已生成回应；`
+                  : `规则模板回退：${GENERATION_FALLBACK_LABEL[turn.generationV2.fallbackReason || ''] || turn.generationV2.fallbackReason || '保留规则文案'}；`}
+                provider 调用 {turn.generationV2.providerCalls}
+              </p>
+              <small>规则 Planner 已决定动作/目标/难度/期望证据；生成层只改 responseText/translation，不改变动作/难度/目标/证据提案，不写 LearningEvidence/Mastery，不保存额外原话；失败、超时或取消自动回退规则文案。</small>
+            </div>
+          )}
           {turn.readAloudV2 && (
             <div className="tutor-v2-read-aloud" data-testid="tutor-v2-read-aloud">
               <strong>跟读文字反馈（不是发音评分）</strong>
@@ -304,7 +325,7 @@ export function TutorV2Panel({
           </button>
         </div>
       </form>
-      <p className="tutor-v2-note"><FlaskConical size={12} /> 这是 Phase 3 的受控影子入口；真实语音播放仍走既有 Realtime/V1 链路，V2 不发送或保存原始音频，也不保存每句转写。</p>
+      <p className="tutor-v2-note"><FlaskConical size={12} /> 这是 V2 受控演练入口（规则核心；生成式回应需显式开关）；真实语音播放仍走既有 Realtime/V1 链路，V2 不发送或保存原始音频，也不保存每句转写。</p>
     </section>
   );
 }

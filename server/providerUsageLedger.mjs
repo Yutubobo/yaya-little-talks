@@ -4,7 +4,7 @@
 import { normalizeProviderUsage } from '../shared/providerUsage.mjs';
 
 export const PROVIDER_USAGE_ROUTES = Object.freeze([
-  'plan', 'talk', 'chat', 'teaching_choice', 'vision', 'tts',
+  'plan', 'talk', 'chat', 'teaching_choice', 'tutor_v2_generative', 'vision', 'tts',
   'voice_analysis', 'voice_create', 'voice_status', 'voice_preview',
 ]);
 const ALLOWED_ROUTES = new Set(PROVIDER_USAGE_ROUTES);
@@ -76,7 +76,7 @@ export function createProviderUsageLedger(options = {}) {
     return {
       source: 'provider_usage',
       estimated: false,
-      note: 'Successful local/serverless text-tutor, vision, TTS or admin voice-lab provider responses that included token usage only; no prompts, utterances, images, audio, IDs or estimated tokens are stored. Fallback/error/no-usage calls are not counted.',
+      note: 'Successful local/serverless text-tutor (including optional Tutor V2 generative replies), vision, TTS or admin voice-lab provider responses that included token usage only; no prompts, utterances, images, audio, IDs or estimated tokens are stored. Fallback/error/no-usage calls are not counted.',
       total: { ...total },
       byRoute: Object.fromEntries([...byRoute.entries()].map(([route, value]) => [route, { ...value }])),
       window: { maxSamples, sampleCount: samples.length, droppedSamples, lastAt },

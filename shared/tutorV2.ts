@@ -25,6 +25,7 @@ import type { NarrativeV2Info, NarrativeV2State } from './narrativeV2.ts';
 import { deriveReadAloudFeedbackV2 } from './readAloudFeedbackV2.ts';
 import type { ReadAloudFeedbackV2Info } from './readAloudFeedbackV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
+import type { TutorGenerationV2Info } from './tutorGenerativeV2.ts';
 import type {
   ExpectedEvidence,
   TeachingPhase,
@@ -138,7 +139,7 @@ export interface TutorV2Decision {
   why: string[];
   retrieval: TutorV2RetrievalInfo;
   graph: { matchedConceptIds: string[]; selectedConceptId: string | null };
-  token: { providerCalls: 0; estimatedPromptTokens: number; sourceExcerptChars: number; remainingBudget: number };
+  token: { providerCalls: number; estimatedPromptTokens: number; sourceExcerptChars: number; remainingBudget: number };
 }
 
 export interface TutorV2TurnResponse extends TutorTurnResponse {
@@ -150,6 +151,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   inputType: TutorV2InputType;
   intent: TutorV2Intent;
   decision: TutorV2Decision;
+  /** Phase 1A default-off generative expression layer; optional and never changes the rule decision. */
+  generationV2?: TutorGenerationV2Info;
   evidenceProposal?: TutorV2EvidenceProposal;
   masteryBefore?: { conceptId: string; status: TutorV2KnowledgeStatus; masteryEstimate: number; evidenceCount: number };
   memoryV2?: TutorV2MemoryInfo;

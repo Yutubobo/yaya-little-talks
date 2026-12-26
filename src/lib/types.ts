@@ -201,6 +201,7 @@ export interface AppConfig {
   v2Features?: {
     knowledge: boolean;
     tutor: boolean;
+    tutorGenerative?: boolean;
     memory: boolean;
     obsidian: boolean;
     activity?: boolean;
