@@ -1,6 +1,6 @@
 # Yaya Little Talks 2.0 实施检查点
 
-> 更新：2026-12-26（Phase 4 收尾 + Phase 5 只读策略/歌曲授权/策略执行/视觉选项活动/原创故事角色扮演切片 + Phase 6 Provider Usage 与发布预检/回滚手册切片完成后）
+> 更新：2026-12-26（Phase 4 收尾 + Phase 5 只读策略/歌曲授权/策略执行/视觉选项活动/原创故事角色扮演切片 + Phase 6 Provider Usage 与发布预检/回滚手册切片完成后；真实 Key 最小 live 验证见下）
 > 用户方案：[`Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md`](file:///D:/Users/Downloads/Yaya_Little_Talks_2.0_AI_Teaching_Architecture.md)（仓库外，继续前先读）
 > 实施起点：`3b66c6f2b99b832172bb0678411cd840114d54bf`
 > 已落盘 main：`34571b4`（Phase 1）、`a2d7e13`（Phase 2 后端）、`31980b1`（Phase 2 UI/HTTP 收尾）、`7142de0`（Phase 3 规则核心/影子接入）、`1380572`（Phase 4 记忆核心/API/UI/影子接入）。远端：`Yutubobo/yaya-little-talks`
@@ -8,6 +8,14 @@
 ## 当前结论
 
 V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 的规则核心、受控 API、影子语音/文字演练与 LearningEvidence 提案适配已完成；Phase 4 的自研 SQLite 长期记忆 MVP 核心、Memory API、家长控制面板、Tutor V2 影子接入、Mem0 OSS 隔离对照、按 learner 备份恢复与在线删除清理均已完成；Phase 5 已落地只读教学策略建议、默认关闭且仅作用于 Tutor V2 受控回合的策略执行/自适应难度切片、文字+emoji+项目自绘 SVG 图像的结构化视觉选项活动切片、项目自编原创故事与情景角色扮演分支切片、只读家长报告 2.0/跟读文字线索切片、只对语音转写 repeat 做文字重合提示的跟读文字反馈切片，以及只读原创歌曲授权台账与元数据面板；Phase 6 完成 Node 本地与 serverless 四文本模型路由的真实 Provider Usage 内存账本、识物 vision 与 TTS `/api/speak` 上游确有 token usage 时的可选记账、默认关闭的 Realtime `response.done.response.usage` 浏览器本地只读捕获、本机 RAG/Tutor V2 handler 延迟账本及本地 RAG 服务真实内部阶段耗时的可选只读账本、本地发布预检/回滚手册、临时进程回滚演练与默认关闭的管理员真实用量/服务端延迟展示面板。** 所有 V2 开关默认关闭；V2 还不是实时回复主路径。**未完成：Phase 5 其余真实图像理解/音频多模态活动、歌曲音频播放与跟唱、真实发音跟读反馈等（策略执行/视觉选项/原创故事/家长文字摘要/跟读文字反馈/歌曲元数据面板不等于 Phase 5 完成），以及 Phase 6 其余成本/GPU 调度/显存/真实用户延迟/跨实例持久化聚合/服务端核验 Realtime 账单/真实远端 CI/真实流量发布回滚演练、备份加密/抗取证擦除、多用户强权限。** 合成演示/工程测试不是真实教学效果验收。
+
+### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
+
+- 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
+- 临时仅在该验签进程打开 13 个 V2 flag：`/api/config.v2Features` 全部 true；`GET /api/songs` 200（2 首已批准、无音频）；`GET /api/memory/summary` 200；`GET /api/knowledge/sources/obsidian/status` 200（未配置真实 Vault）；`POST /api/knowledge/search` 503 `knowledge_not_configured`（未启动本地 RAG 服务，故未验证真实 `timing_ms` 阶段）；`POST /api/teaching/turn` “教我 apple”→200 `demonstrate/teach`、`evidenceProposal` 存在、`providerCalls:0`；新会话“讲个故事”→200 `story`、`story:little-seed` 第 1 步、`audioAsset:null`、`providerCalls:0`；`POST /api/realtime/offer` 故意发送非法 SDP→400（只证明路由仍注册，不是 Realtime 媒体验收）。
+- 真实 Provider 最小链路：`POST /api/talk`（`conversation:true`，孩子说 `apple`）→200；管理员登录后的 `providerUsage` 中 `chat` 1 次、538 total tokens。`POST /api/identify`（脚本生成的 256×256 纯色 PNG）→200，`providerUsage` 中 `vision` 1 次。总计 2 条真实 token usage，`estimated:false`、`droppedSamples:0`、`lastAt:2026-12-26T06:15:40.317Z`。`POST /api/speak`（`apple`/`Serena`）→200 且返回可信 HTTPS 音频 URL，响应体只有 `audioUrl`；另只读查看上游原始响应：`usage` 仅有 `characters` 数值，没有合法 token 字段，所以**按设计不入账**，不能写成 TTS token usage 已通过 live 验证。
+- 管理员 `/api/admin/overview`（随机临时密码登录）只读取摘要：`v2Features.adminObservability:true`、`providerUsage`/`serverLatency` 存在、`serverLatency` 已见 `tutor_v2_turn`/`knowledge_search` 两路由样本；并确认 overview 原文不含真实 Key/Workspace 值。未把任何 Key、Workspace、管理员密码、Cookie 或原始音频 URL 写入仓库。
+- 本次仍是**最小工程 live 烟测**：未验证真实 RAG 内部阶段、serverless 部署、真实 Realtime/麦克风/摄像头/语音首响应、真实账单/价格对账、GPU/显存、真实设备/网络、真实儿童教学或家长验收；不能替代这些验收或宣称 Phase 5/6 完成。
 
 ### 环境更正（2026-12-26，重要，继续前先读）
 
