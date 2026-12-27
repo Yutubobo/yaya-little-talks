@@ -19,6 +19,7 @@ export type TutorStrategyV2ErrorType =
   | 'partial_response'
   | 'incorrect_response'
   | 'uncertain_transcript'
+  | 'uncertain_evaluation'
   | 'no_response'
   | 'repeated_incorrect';
 export type TutorStrategyV2Next =
@@ -59,6 +60,8 @@ export interface DeriveTutorStrategyV2Input {
   evidence?: TutorStrategyV2EvidenceSignal | null;
   attemptNumber?: number;
   noResponse?: boolean;
+  /** Distinguishes low-confidence ASR from an ambiguous model Evaluator verdict. */
+  uncertaintySource?: 'asr' | 'evaluator';
 }
 
 const DIFFICULTY_ORDER: readonly TutorDifficulty[] = ['easy', 'normal', 'challenge'];
@@ -96,10 +99,13 @@ export function deriveTutorStrategyV2(input: DeriveTutorStrategyV2Input): TutorS
     nextStrategy = 'exposure_continue';
     rationale.push('只有讲解/示范曝光，不算答对，也不提升建议难度。');
   } else if (evidence.outcome === 'uncertain') {
-    errorType = 'uncertain_transcript';
+    const evaluatorUncertain = input.uncertaintySource === 'evaluator';
+    errorType = evaluatorUncertain ? 'uncertain_evaluation' : 'uncertain_transcript';
     recommendedDifficulty = capped;
     nextStrategy = 'confirm_repeat';
-    rationale.push('转写置信度不足：建议请孩子再说一次或确认，不判知识错误，也不调整难度或掌握结论。');
+    rationale.push(evaluatorUncertain
+      ? '模型 Evaluator 无法确定当前回答含义：建议请孩子再补充说明，不判知识错误，也不调整难度或掌握结论。'
+      : '转写置信度不足：建议请孩子再说一次或确认，不判知识错误，也不调整难度或掌握结论。');
   } else if (evidence.outcome === 'correct' && evidence.independent) {
     errorType = 'correct_independent';
     recommendedDifficulty = capped;

@@ -202,6 +202,7 @@ export interface AppConfig {
     knowledge: boolean;
     tutor: boolean;
     tutorGenerative?: boolean;
+    tutorEvaluator?: boolean;
     tutorSession?: boolean;
     tutorMainline?: boolean;
     tutorEvidence?: boolean;

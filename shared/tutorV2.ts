@@ -26,6 +26,7 @@ import { deriveReadAloudFeedbackV2 } from './readAloudFeedbackV2.ts';
 import type { ReadAloudFeedbackV2Info } from './readAloudFeedbackV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type { TutorGenerationV2Info } from './tutorGenerativeV2.ts';
+import type { TutorEvaluatorV2Evaluate, TutorEvaluatorV2Info } from './tutorEvaluatorV2.ts';
 import type {
   ExpectedEvidence,
   TeachingPhase,
@@ -166,6 +167,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   decision: TutorV2Decision;
   /** Phase 1A default-off generative expression layer; optional and never changes the rule decision. */
   generationV2?: TutorGenerationV2Info;
+  /** Phase 4 default-off model fallback for open-ended answers; rules stay authoritative on failure. */
+  evaluationV2?: TutorEvaluatorV2Info;
   evidenceProposal?: TutorV2EvidenceProposal;
   masteryBefore?: { conceptId: string; status: TutorV2KnowledgeStatus; masteryEstimate: number; evidenceCount: number };
   memoryV2?: TutorV2MemoryInfo;
@@ -221,6 +224,8 @@ export interface RunTutorV2Options {
   /** Requires YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED; text-match feedback only. */
   readAloudFeedback?: boolean;
   songSuggestion?: SongSuggestionV2 | null;
+  /** Phase 4 default-off model fallback Evaluator, injected only when its flag/adapter are enabled. */
+  evaluateOpenAnswer?: TutorEvaluatorV2Evaluate;
 }
 
 export interface TutorV2RunResult {
@@ -833,6 +838,8 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
   let expectedEvidence: ExpectedEvidence | undefined;
   let difficulty: TutorDifficulty = 'easy';
   let evidenceProposal: TutorV2EvidenceProposal | undefined;
+  let evaluationV2: TutorEvaluatorV2Info | undefined;
+  let answerUncertaintySource: 'asr' | 'evaluator' | undefined;
   let retrievalInfo: TutorV2RetrievalInfo = { requested: false, attempted: false, used: false, reason: 'not_needed_chat', resultCount: 0 };
   let sourceRefs: SourceCitation[] = [];
   let newChunkIds: string[] = [];
@@ -902,15 +909,45 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     const title = conceptLabel(targetConceptId, concept);
     difficulty = statusToDifficulty(stateMap.get(targetConceptId));
     const lowConfidenceAsr = isLowConfidenceVoiceInput(request.input);
-    const outcome: TutorV2EvidenceProposal['outcome'] = lowConfidenceAsr ? 'uncertain' : evaluateAnswer(text, pending);
+    const ruleOutcome: TutorV2EvidenceProposal['outcome'] = lowConfidenceAsr ? 'uncertain' : evaluateAnswer(text, pending);
+    let outcome: TutorV2EvidenceProposal['outcome'] = ruleOutcome;
+    const openAnswerEligible = !lowConfidenceAsr
+      && (pending.expectedEvidenceType === 'recall' || pending.expectedEvidenceType === 'spoken_answer')
+      && (ruleOutcome === 'incorrect' || ruleOutcome === 'partial');
+    if (openAnswerEligible && options.evaluateOpenAnswer) {
+      try {
+        const evaluated = await options.evaluateOpenAnswer({
+          request,
+          pending: { ...pending, acceptedTerms: [...pending.acceptedTerms] },
+          targetConceptId,
+          targetTitle: title,
+          ruleOutcome,
+          signal,
+        });
+        if (evaluated?.info) evaluationV2 = evaluated.info;
+        if (
+          evaluated?.applied === true
+          && evaluated.outcome !== undefined
+          && ['correct', 'partial', 'incorrect', 'uncertain'].includes(evaluated.outcome)
+        ) {
+          outcome = evaluated.outcome;
+        }
+      } catch {
+        // Model evaluation is an optional fallback: any adapter failure keeps
+        // the deterministic rule result and never breaks the teaching turn.
+      }
+    }
+    const modelEvaluated = evaluationV2?.applied === true;
     const previousAttempts = pending.attempts;
     const correct = outcome === 'correct';
-    const independent = correct && previousAttempts === 0 && !isActivityChoice;
-    const supported = correct && (previousAttempts > 0 || isActivityChoice);
+    const independent = correct && previousAttempts === 0 && !isActivityChoice && !modelEvaluated;
+    const supported = correct && (previousAttempts > 0 || isActivityChoice || modelEvaluated);
     const spokenEvidence = pending.expectedEvidenceType === 'repeat' || pending.expectedEvidenceType === 'spoken_answer';
     const evidenceType: TutorEvidenceType = isActivityChoice ? 'choice' : pending.expectedEvidenceType;
     const confidence = outcome === 'uncertain'
-      ? Math.max(0, Math.min(1, request.input.confidence ?? 0))
+      ? (lowConfidenceAsr
+        ? Math.max(0, Math.min(1, request.input.confidence ?? 0))
+        : Math.max(0, Math.min(0.5, evaluationV2?.confidence ?? 0.3)))
       : correct
         ? (isActivityChoice ? 0.45 : spokenEvidence ? 0.55 : independent ? 0.72 : 0.5)
         : 0.3;
@@ -931,24 +968,44 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     if (isActivityChoice) {
       why.push('本轮来自视觉选项活动：证据类型记为 choice；即使点选命中也不按独立口语重复或掌握计，仍只是尝试提案。');
     }
+    if (evaluationV2) {
+      why.push(evaluationV2.applied
+        ? `模型 Evaluator 复核结论为 ${evaluationV2.verdict}（置信度 ${evaluationV2.confidence ?? 'n/a'}）；只细化本轮证据提案，模型正确不计为独立掌握，不直接写 mastery。`
+        : `模型 Evaluator 未应用结论（${evaluationV2.fallbackReason ?? evaluationV2.mode}），保留规则结果。`);
+    }
     if (outcome === 'uncertain') {
+      answerUncertaintySource = lowConfidenceAsr ? 'asr' : 'evaluator';
       action = 'ask';
-      strategyId = 'answer-asr-uncertain-confirm';
+      strategyId = lowConfidenceAsr ? 'answer-asr-uncertain-confirm' : 'answer-evaluator-uncertain-confirm';
       nextStep = 'ask';
-      responseText = `I didn't hear that clearly. Could you say "${title}" once more?`;
-      translation = `刚才没有听清楚。你能再说一遍“${title}”吗？`;
+      responseText = lowConfidenceAsr
+        ? `I didn't hear that clearly. Could you say "${title}" once more?`
+        : `I'm not sure I understood your answer. Could you tell me a little more about "${title}"?`;
+      translation = lowConfidenceAsr
+        ? `刚才没有听清楚。你能再说一遍“${title}”吗？`
+        : `我还不确定是否理解了你的回答。你能再多说一点关于“${title}”的内容吗？`;
       expectedEvidence = { evidenceType: pending.expectedEvidenceType, expectedConceptId: targetConceptId };
       pendingNext = { ...pending, acceptedTerms: [...pending.acceptedTerms] };
       phaseTrace.push('plan', 'teach');
-      why.push('语音转写置信度低：只生成 uncertain 提案，不计正确也不计错误，不增加尝试次数；保留待答目标并请孩子再说一次。');
+      why.push(lowConfidenceAsr
+        ? '语音转写置信度低：只生成 uncertain 提案，不计正确也不计错误，不增加尝试次数；保留待答目标并请孩子再说一次。'
+        : '模型 Evaluator 判断当前回答不确定：保留待答目标与尝试次数，不计正确也不计错误，请孩子补充说明。');
     } else if (correct) {
       action = 'encourage';
-      strategyId = independent ? 'answer-correct-independent' : 'answer-correct-supported';
+      strategyId = independent
+        ? 'answer-correct-independent'
+        : modelEvaluated ? 'answer-correct-model-evaluated' : 'answer-correct-supported';
       nextStep = 'review';
       responseText = independent
         ? `Yes! "${title}" — that's right. You tried it yourself.`
-        : `That's right! You got "${title}" with a little help. Let's try it again later.`;
-      translation = independent ? `答对了！“${title}”说得好，这是你自己想出来的。` : `答对了！刚才得到一点提示也说出了“${title}”，稍后再练一次。`;
+        : modelEvaluated
+          ? `Yes! That's a good way to explain "${title}". Let's come back to it later.`
+          : `That's right! You got "${title}" with a little help. Let's try it again later.`;
+      translation = independent
+        ? `答对了！“${title}”说得好，这是你自己想出来的。`
+        : modelEvaluated
+          ? `说得很好！你用自己的话表达了“${title}”的意思，我们稍后再来复习。`
+          : `答对了！刚才得到一点提示也说出了“${title}”，稍后再练一次。`;
       pendingNext = null;
       phaseTrace.push('plan', 'teach');
       why.push('回答与目标匹配：生成一条有来源标注的正确证据提案；是否计入掌握仍由既有 LearningEvidence 规则和置信度决定，本轮不直接写 mastery。');
@@ -1252,6 +1309,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       } : null,
       attemptNumber: intent === 'answer' && pending ? pending.attempts + 1 : undefined,
       noResponse,
+      uncertaintySource: evidenceProposal?.outcome === 'uncertain' ? answerUncertaintySource : undefined,
     });
     if (options.strategyExecution === true) {
       const targetTitle = targetConceptId ? conceptLabel(targetConceptId, conceptMap.get(targetConceptId)) : null;
@@ -1371,7 +1429,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       why,
       retrieval: retrievalInfo,
       graph: { matchedConceptIds: matches.map((match) => match.concept.conceptId), selectedConceptId: targetConceptId },
-      token: { providerCalls: 0, estimatedPromptTokens, sourceExcerptChars, remainingBudget },
+    token: { providerCalls: evaluationV2?.providerCalls ?? 0, estimatedPromptTokens, sourceExcerptChars, remainingBudget },
     },
     ...(evidenceProposal ? { evidenceProposal } : {}),
     ...(masteryBefore ? {
@@ -1387,6 +1445,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     ...(activityV2 ? { activityV2 } : {}),
     ...(narrativeV2 ? { narrativeV2 } : {}),
     ...(readAloudV2 ? { readAloudV2 } : {}),
+    ...(evaluationV2 ? { evaluationV2 } : {}),
     shadow: true,
   };
   if (options.songSuggestion && intent === 'chat' && SING_CUE.test(text) && !isLearnRefusal(text)) {

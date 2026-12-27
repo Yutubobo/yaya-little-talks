@@ -5,6 +5,7 @@ export const V2_FEATURE_FLAGS = Object.freeze({
   knowledge: 'YAYA_KNOWLEDGE_V2_ENABLED',
   tutor: 'YAYA_TUTOR_V2_ENABLED',
   tutorGenerative: 'YAYA_TUTOR_GENERATIVE_V2_ENABLED',
+  tutorEvaluator: 'YAYA_TUTOR_EVALUATOR_V2_ENABLED',
   tutorSession: 'YAYA_TUTOR_SESSION_V2_ENABLED',
   tutorMainline: 'YAYA_TUTOR_MAINLINE_V2_ENABLED',
   tutorEvidence: 'YAYA_TUTOR_EVIDENCE_V2_ENABLED',

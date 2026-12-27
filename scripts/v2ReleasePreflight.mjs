@@ -18,6 +18,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2.5-phase1e-session-binding.md',
   'docs/architecture/v2.5-phase4-rule-evaluation-baseline.md',
   'docs/architecture/v2.5-phase4-rule-adaptation-gaps.md',
+  'docs/architecture/v2.5-phase4-model-evaluator.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
   'docs/architecture/v2-tutor-adaptive.md',
@@ -72,6 +73,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0081-phase1e-tutor-session-binding.md',
   'docs/adr/0082-phase4-fixed-rule-engineering-evaluation-baseline.md',
   'docs/adr/0083-phase4-rule-adaptation-gap-remediation.md',
+  'docs/adr/0084-phase4-rule-first-model-fallback-evaluator.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

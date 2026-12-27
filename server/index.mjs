@@ -17,6 +17,7 @@ import { createProviderUsageLedger } from './providerUsageLedger.mjs';
 import { createLatencyLedger } from './latencyLedger.mjs';
 import { createRealtimeClientUsageLedger } from './realtimeClientUsageLedger.mjs';
 import { createTutorGenerativeV2 } from './tutorGenerativeV2.mjs';
+import { createTutorEvaluatorV2 } from './tutorEvaluatorV2.mjs';
 import { extractProviderUsage } from '../shared/providerUsage.mjs';
 import { EMBEDDING_MODEL, REALTIME_MODEL, REGIONS, TTS_MODEL, VISION_MODEL } from '../shared/models.mjs';
 import { createBailianEmbedder, createVectorGuideSearch, normalizeVectorTable } from '../shared/guideSearch.mjs';
@@ -67,6 +68,11 @@ const tutorGenerativeAdapter = createTutorGenerativeV2({
   fetchImpl: fetch,
   onProviderUsage: (usage) => providerUsageLedger.record({ route: 'tutor_v2_generative', usage }),
 });
+const tutorEvaluatorAdapter = createTutorEvaluatorV2({
+  config: { apiKey, workspaceId, region },
+  fetchImpl: fetch,
+  onProviderUsage: (usage) => providerUsageLedger.record({ route: 'tutor_v2_evaluator', usage }),
+});
 const knowledgeEnabled = isV2FeatureEnabled('knowledge', process.env);
 const knowledgeService = knowledgeEnabled
   ? (await import('./knowledgeProxy.mjs')).createKnowledgeSearchService((name) => process.env[name])
@@ -114,6 +120,7 @@ const tutorService = tutorEnabled
       songLibrary: songLibraryService,
       sessionStore: tutorSessionStore,
       generateTutorReply: (input) => tutorGenerativeAdapter.generate(input),
+      evaluateOpenAnswer: (input) => tutorEvaluatorAdapter.evaluate(input),
     },
   )
   : null;

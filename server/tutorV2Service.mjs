@@ -19,6 +19,14 @@ import {
   parseTutorGenerativeReply,
 } from '../shared/tutorGenerativeV2.ts';
 import {
+  TUTOR_EVALUATOR_V2_FALLBACK_REASONS,
+  TUTOR_EVALUATOR_V2_MIN_CONFIDENCE,
+  TUTOR_EVALUATOR_V2_POLICY_VERSION,
+  TUTOR_EVALUATOR_V2_PROMPT_VERSION,
+  TUTOR_EVALUATOR_VERDICTS,
+  mapTutorEvaluatorVerdict,
+} from '../shared/tutorEvaluatorV2.ts';
+import {
   MEMORY_V2_DEFAULT_MAX_CHARS,
   MEMORY_V2_DEFAULT_RECALL_LIMIT,
   extractTutorMemoryCandidates,
@@ -26,6 +34,7 @@ import {
 
 const MAX_SESSIONS = 200;
 const GENERATION_FALLBACK_REASONS = new Set(TUTOR_GENERATIVE_V2_FALLBACK_REASONS);
+const EVALUATOR_FALLBACK_REASONS = new Set(TUTOR_EVALUATOR_V2_FALLBACK_REASONS);
 
 function errorBody(code, message, details) {
   return { error: { code, message, ...(details ? { details } : {}) } };
@@ -45,6 +54,7 @@ export function createTutorV2Service(getEnv, options = {}) {
   const memoryService = options.memoryService || null;
   const songLibrary = options.songLibrary || null;
   const generateTutorReply = typeof options.generateTutorReply === 'function' ? options.generateTutorReply : null;
+  const evaluateOpenAnswerAdapter = typeof options.evaluateOpenAnswer === 'function' ? options.evaluateOpenAnswer : null;
   const sessionStore = options.sessionStore || null;
   const sessions = new Map();
   const inMemoryBindings = new Map();
@@ -94,6 +104,12 @@ export function createTutorV2Service(getEnv, options = {}) {
   function generativeEnabled() {
     return isV2FeatureEnabled('tutorGenerative', {
       YAYA_TUTOR_GENERATIVE_V2_ENABLED: getEnv('YAYA_TUTOR_GENERATIVE_V2_ENABLED'),
+    });
+  }
+
+  function evaluatorEnabled() {
+    return isV2FeatureEnabled('tutorEvaluator', {
+      YAYA_TUTOR_EVALUATOR_V2_ENABLED: getEnv('YAYA_TUTOR_EVALUATOR_V2_ENABLED'),
     });
   }
 
@@ -196,10 +212,81 @@ export function createTutorV2Service(getEnv, options = {}) {
       }
     }
     result.response.generationV2 = info;
+    const existingProviderCalls = Number.isInteger(result.response.decision?.token?.providerCalls)
+      ? result.response.decision.token.providerCalls
+      : 0;
     result.response.decision = {
       ...result.response.decision,
-      token: { ...result.response.decision.token, providerCalls: info.providerCalls },
+      token: { ...result.response.decision.token, providerCalls: existingProviderCalls + info.providerCalls },
     };
+  }
+
+  async function evaluateOpenAnswerForTurn(input, signal) {
+    const base = {
+      policyVersion: TUTOR_EVALUATOR_V2_POLICY_VERSION,
+      promptVersion: TUTOR_EVALUATOR_V2_PROMPT_VERSION,
+      model: TALKER_MODEL,
+      mode: 'rule_fallback',
+      ruleOutcome: input.ruleOutcome,
+      attempted: false,
+      generated: false,
+      fallbackUsed: true,
+      providerCalls: 0,
+      applied: false,
+    };
+    if (!evaluateOpenAnswerAdapter) {
+      return { info: { ...base, fallbackReason: 'not_configured' }, applied: false };
+    }
+    let outcome;
+    try {
+      outcome = await evaluateOpenAnswerAdapter({ ...input, signal });
+    } catch {
+      return {
+        info: { ...base, fallbackReason: signal?.aborted ? 'cancelled' : 'upstream_error' },
+        applied: false,
+      };
+    }
+    if (!outcome || typeof outcome !== 'object' || Array.isArray(outcome)) {
+      return { info: { ...base, fallbackReason: 'invalid_output' }, applied: false };
+    }
+    const attempted = outcome.attempted === true;
+    const providerCalls = outcome.providerCalls === 1 ? 1 : 0;
+    const model = typeof outcome.model === 'string' && outcome.model.trim()
+      ? outcome.model.trim().slice(0, 120)
+      : TALKER_MODEL;
+    const generated = outcome.generated === true;
+    const common = { ...base, model, attempted, generated, providerCalls };
+    if (
+      generated
+      && TUTOR_EVALUATOR_VERDICTS.includes(outcome.verdict)
+      && typeof outcome.confidence === 'number'
+      && Number.isFinite(outcome.confidence)
+    ) {
+      const mapped = mapTutorEvaluatorVerdict(outcome.verdict);
+      const details = {
+        verdict: mapped,
+        confidence: outcome.confidence,
+        ...(typeof outcome.errorType === 'string' ? { errorType: outcome.errorType } : {}),
+        ...(typeof outcome.feedbackAction === 'string' ? { feedbackAction: outcome.feedbackAction } : {}),
+      };
+      if (outcome.confidence < TUTOR_EVALUATOR_V2_MIN_CONFIDENCE) {
+        return {
+          info: { ...common, mode: 'rule_fallback', fallbackUsed: true, fallbackReason: 'low_confidence', ...details },
+          applied: false,
+        };
+      }
+      return {
+        info: { ...common, mode: 'model', fallbackUsed: false, applied: true, ...details },
+        applied: true,
+        outcome: mapped,
+      };
+    }
+    const reason = generated
+      ? 'invalid_output'
+      : EVALUATOR_FALLBACK_REASONS.has(outcome.fallbackReason)
+        ? outcome.fallbackReason
+        : 'upstream_error';
+    return { info: { ...common, mode: 'rule_fallback', fallbackUsed: true, fallbackReason: reason }, applied: false };
   }
 
   function attachMemory(checkedInput, result) {
@@ -316,6 +403,9 @@ export function createTutorV2Service(getEnv, options = {}) {
         narrative: narrativeEnabled(),
         readAloudFeedback: readAloudFeedbackEnabled(),
         songSuggestion,
+        ...(evaluatorEnabled()
+          ? { evaluateOpenAnswer: (input) => evaluateOpenAnswerForTurn(input, signal) }
+          : {}),
         ...(effectiveTurnId ? { turnId: effectiveTurnId } : {}),
       });
     } catch {

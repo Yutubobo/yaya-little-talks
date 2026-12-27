@@ -11,6 +11,7 @@
 | 本地 Knowledge/RAG | `YAYA_KNOWLEDGE_V2_ENABLED` | 需本机 RAG；不阻塞 V1 语音 |
 | Tutor Orchestrator 2.0 | `YAYA_TUTOR_V2_ENABLED` | 影子/受控 `/api/teaching/turn` |
 | Tutor V2 生成式文本回应（仅受控回合） | `YAYA_TUTOR_GENERATIVE_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node `/api/teaching/turn` 的 `teach`/`demonstrate|explain` 回合最多一次 `TALKER_MODEL` 改写文本，严格 JSON/长度/超时/取消校验并回退规则文案；只改 `responseText/translation`，不改动作/难度/目标/证据/状态，不改 V1 `/api/talk`；禁用即回规则模板 |
+| Tutor V2 规则优先模型兜底 Evaluator（默认关闭） | `YAYA_TUTOR_EVALUATOR_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅规则字面未匹配的开放题 recall/spoken_answer 最多一次 `TALKER_MODEL` 复核，严格枚举 JSON/8s 超时/取消/低置信回退规则；模型正确只作 supported 非独立证据，不写 mastery；真实 usage 只记 `tutor_v2_evaluator`；无新路由/表/UI；禁用并重启即回纯规则 |
 | Tutor V2 会话持久化与 `turnId` 幂等 | `YAYA_TUTOR_SESSION_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node `/api/teaching/turn`，本机 SQLite 保存结构化会话、请求哈希与已完成回合，相同 turnId 同请求重放不重跑模型；不存原话，默认关闭不建 DB；禁用回内存 Map、不删已有本机会话 DB，仍非 V1 主入口 |
 | Tutor V2 服务端会话能力绑定（默认关闭） | `YAYA_TUTOR_SESSION_BINDING_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；客户端每会话生成 `sessionBindingKey`，服务端只存 SHA-256（同开 TutorSession 时写 SQLite `binding_hash`，旧版 user_version=1 仍可打开），首次成功回合绑定，后续缺失/不匹配 403；能力型绑定不是账号/家庭强认证；无模型/路由变化 |
 | Tutor V2 文本主入口灰度（默认关闭） | `YAYA_TUTOR_MAINLINE_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 `liveMode=chat` 的实时文字回合走既有 `/api/teaching/turn`，缺文本/非 429 失败自动回退 V1 `/api/talk`，429 原限流重试；关闭/刷新即回 V1，cards/Realtime 音频/证据/Mastery 未改 |
@@ -84,6 +85,7 @@ npm.cmd run rollback:drill
    $env:YAYA_KNOWLEDGE_V2_ENABLED = '0'
    $env:YAYA_TUTOR_V2_ENABLED = '0'
    $env:YAYA_TUTOR_GENERATIVE_V2_ENABLED = '0'
+   $env:YAYA_TUTOR_EVALUATOR_V2_ENABLED = '0'
    $env:YAYA_TUTOR_SESSION_V2_ENABLED = '0'
    $env:YAYA_TUTOR_SESSION_BINDING_V2_ENABLED = '0'
    $env:YAYA_TUTOR_MAINLINE_V2_ENABLED = '0'
@@ -124,3 +126,4 @@ npm.cmd run rollback:drill
 - V2.5 Phase 1E 的 `YAYA_TUTOR_SESSION_BINDING_V2_ENABLED`（默认关闭，须 Tutor V2）是**每会话随机能力凭据**的服务端绑定：只有同时知道 learnerId/sessionId 与该凭据的客户端才能继续或重放同一会话；服务端仅存 SHA-256（内存 Map 或 TutorSession SQLite 的 nullable `binding_hash` 列，旧版代码仍可以 `user_version=1` 打开同一个 DB），客户端每会话/新会话生成并轮换，缺省 flag 时不发送、不校验。**不是账号/家庭/家长强认证，也不是端到端加密；凭据在请求体内经现有同源/APP_PASSPHRASE/HTTPS 边界传输，不写入 state/response/prompt；没有找回/撤销 UI、跨设备同步、20 条评测或 V2.5 Phase 1 完成**。关闭 flag 并重启/刷新即停校验（旧 `binding_hash` 列保留但被忽略，仍可重新启用）；无需删数据。见 [Phase 1E](../architecture/v2.5-phase1e-session-binding.md) 与 [ADR 0081](../adr/0081-phase1e-tutor-session-binding.md)。
 - V2.5 Phase 4 方向的固定 20 条规则/工程教学评测基线（2026-12-27）是**离线只读开发工具，无新运行时 flag/路由/schema/依赖**：`npm run eval:tutor-v2` 实际走本地规则核心、临时 SQLite 会话/证据/生成回退探针，T01–T15 按方案 §15 加 T16–T20 保护边界；首次 14 pass / 6 gap（39 检查 31 通过），**不是真实教学效果、人工标注、教学动作准确率或 V2.5 Phase 1/4 完成**。不运行/移除脚本即可，无数据迁移；现有 20 个 V2 flag 仍须全设 0 并重启，V1 `/api/talk` 保留。见 [固定评测基线](../architecture/v2.5-phase4-rule-evaluation-baseline.md) 与 [ADR 0082](../adr/0082-phase4-fixed-rule-engineering-evaluation-baseline.md)。
 - V2.5 Phase 4 方向规则教学缺口修复（2026-12-27）**无新运行时 flag/路由/schema/依赖/模型调用**：在既有默认关闭的 `YAYA_TUTOR_V2_ENABLED` 规则核心内修复固定集 6 个缺口（拒学清 pending/零证据；第二次错拆词/短语小步骤、小块 supported 非独立；`likely_mastered` 且 mastery>=0.85 未到期推进下一目标；单词分块/慢速文字提示；`input.confidence` 低置信 `voice_transcript`→`outcome:'uncertain'` 且不写账；无真实音频不进入 `sing`，歌曲元数据仅只读）。固定集改为 **20/20 pass、39/39 checks、`--strict` 退出 0**，仍只是合成规则/工程口径。回滚：关闭既有 `YAYA_TUTOR_V2_ENABLED` 并重启即回 V1；或回退本切片代码/测试/文档提交，无数据迁移/删除；V1 `/api/talk`、Realtime、Evidence/FSRS 派生、Memory、Knowledge/Obsidian、歌曲授权与备份边界保留。见 [规则缺口修复说明](../architecture/v2.5-phase4-rule-adaptation-gaps.md) 与 [ADR 0083](../adr/0083-phase4-rule-adaptation-gap-remediation.md)。
+- V2.5 Phase 4 方向规则优先模型兜底 Evaluator（2026-12-27，默认关闭）：新增 `YAYA_TUTOR_EVALUATOR_V2_ENABLED`（须 `YAYA_TUTOR_V2_ENABLED`），仅 Node `/api/teaching/turn` 中规则字面未匹配的开放题 `recall`/`spoken_answer` 允许最多一次 `TALKER_MODEL` 复核；严格枚举 JSON/8s 超时/取消/低置信回退规则；模型正确只产生 supported 非独立证据提案，不直接写 mastery；不覆盖 repeat/choice/低置信 ASR。真实 usage 只记 `tutor_v2_evaluator`；无新路由/表/依赖/UI；**未做真实 Key live 或模型质量验收，不是 V2.5 Phase 4 完成**。回滚设 `YAYA_TUTOR_EVALUATOR_V2_ENABLED=0` 并重启（或回退代码），无需删除/迁移数据；V1 `/api/talk` 保留。见 [模型 Evaluator 说明](../architecture/v2.5-phase4-model-evaluator.md) 与 [ADR 0084](../adr/0084-phase4-rule-first-model-fallback-evaluator.md)。
