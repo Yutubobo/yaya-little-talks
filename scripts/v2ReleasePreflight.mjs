@@ -23,6 +23,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2.5-phase4-evaluator-feedback-adaptation.md',
   'docs/architecture/v2.5-phase3-session-maintenance.md',
   'docs/architecture/v2.5-phase2-rag-concept-filter.md',
+  'docs/architecture/v2.5-phase6-tutor-trace-lineage.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
   'docs/architecture/v2-tutor-adaptive.md',
@@ -82,6 +83,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0086-phase4-evaluator-feedback-action-adaptation.md',
   'docs/adr/0087-phase3-session-stale-processing-and-expiry-cleanup.md',
   'docs/adr/0088-phase2-rag-concept-filter-and-schema-v4.md',
+  'docs/adr/0089-phase6-tutor-trace-lineage.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

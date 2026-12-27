@@ -27,6 +27,7 @@ import {
   mapTutorEvaluatorVerdict,
 } from '../shared/tutorEvaluatorV2.ts';
 import { buildTutorContextBundleV2 } from '../shared/tutorContextBundleV2.ts';
+import { buildTutorTraceV2 } from '../shared/tutorTraceV2.ts';
 import {
   MEMORY_V2_DEFAULT_MAX_CHARS,
   MEMORY_V2_DEFAULT_RECALL_LIMIT,
@@ -472,6 +473,7 @@ export function createTutorV2Service(getEnv, options = {}) {
       memory: result.response.memoryV2 ?? null,
     });
     await attachGeneration(checkedInput, result, signal);
+    result.response.traceV2 = buildTutorTraceV2(result.response);
     return { result };
   }
 

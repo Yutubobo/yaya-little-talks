@@ -28,6 +28,7 @@ import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type { TutorGenerationV2Info } from './tutorGenerativeV2.ts';
 import type { TutorEvaluatorV2Evaluate, TutorEvaluatorV2Info } from './tutorEvaluatorV2.ts';
 import type { TutorContextBundleV2 } from './tutorContextBundleV2.ts';
+import type { TutorTraceV2 } from './tutorTraceV2.ts';
 import type {
   ExpectedEvidence,
   TeachingPhase,
@@ -173,6 +174,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   evaluationV2?: TutorEvaluatorV2Info;
   /** Bounded, read-only context summary assembled by the service for this turn. */
   contextBundleV2?: TutorContextBundleV2;
+  /** Content-free request→plan→retrieval→model→evaluation→evidence lineage IDs. */
+  traceV2?: TutorTraceV2;
   evidenceProposal?: TutorV2EvidenceProposal;
   masteryBefore?: { conceptId: string; status: TutorV2KnowledgeStatus; masteryEstimate: number; evidenceCount: number };
   memoryV2?: TutorV2MemoryInfo;
