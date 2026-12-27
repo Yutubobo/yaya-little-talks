@@ -81,6 +81,8 @@ export interface TutorV2Request {
   sessionId: string;
   /** Optional client-supplied idempotency key for durable session persistence. */
   turnId?: string;
+  /** Optional per-session capability key checked by the default-off server binding flag. */
+  sessionBindingKey?: string;
   input: { type: TutorV2InputType; text: string };
   mode?: TutorV2RequestMode;
   context?: TutorV2Context;
@@ -226,6 +228,7 @@ const EVIDENCE_TYPES: readonly TutorEvidenceType[] = ['spoken_answer', 'choice',
 const CONTROL_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
 const COLLECTION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
 const TURN_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,159}$/;
+const SESSION_BINDING_KEY = /^[A-Za-z0-9_-]{16,128}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -247,6 +250,11 @@ export function validateTutorV2Request(input: unknown):
   if (!boundedString(input.sessionId, 120)) errors.push('sessionId_invalid');
   if (input.turnId !== undefined) {
     if (typeof input.turnId !== 'string' || !TURN_ID.test(input.turnId)) errors.push('turnId_invalid');
+  }
+  if (input.sessionBindingKey !== undefined) {
+    if (typeof input.sessionBindingKey !== 'string' || !SESSION_BINDING_KEY.test(input.sessionBindingKey)) {
+      errors.push('sessionBindingKey_invalid');
+    }
   }
   const rawInput = input.input;
   if (!isRecord(rawInput)) errors.push('input_invalid');
@@ -360,6 +368,7 @@ export function validateTutorV2Request(input: unknown):
       learnerId: input.learnerId as string,
       sessionId: input.sessionId as string,
       ...(input.turnId !== undefined ? { turnId: input.turnId as string } : {}),
+      ...(input.sessionBindingKey !== undefined ? { sessionBindingKey: input.sessionBindingKey as string } : {}),
       input: { type: rawInputChecked.type as TutorV2InputType, text: normalizeText(rawInputChecked.text as string) },
       ...(input.mode !== undefined ? { mode: input.mode as TutorV2RequestMode } : {}),
       ...(context ? { context } : {}),

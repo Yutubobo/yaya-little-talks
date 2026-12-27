@@ -8,6 +8,7 @@ export const V2_FEATURE_FLAGS = Object.freeze({
   tutorSession: 'YAYA_TUTOR_SESSION_V2_ENABLED',
   tutorMainline: 'YAYA_TUTOR_MAINLINE_V2_ENABLED',
   tutorEvidence: 'YAYA_TUTOR_EVIDENCE_V2_ENABLED',
+  tutorSessionBinding: 'YAYA_TUTOR_SESSION_BINDING_V2_ENABLED',
   memory: 'YAYA_MEMORY_V2_ENABLED',
   obsidian: 'YAYA_OBSIDIAN_V2_ENABLED',
   activity: 'YAYA_ACTIVITY_V2_ENABLED',

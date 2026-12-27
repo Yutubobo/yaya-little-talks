@@ -334,6 +334,7 @@ export default function App() {
   const [lastPlayedSentence, setLastPlayedSentence] = useState<{ id: string; en: string; zh: string } | null>(null);
   const tutorV2 = useTutorV2Shadow({
     enabled: config?.v2Features?.tutor === true,
+    sessionBindingEnabled: config?.v2Features?.tutorSessionBinding === true,
     conceptGraph,
     knowledgeStates,
     ageMonths,

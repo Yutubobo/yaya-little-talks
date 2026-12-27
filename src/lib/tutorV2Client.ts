@@ -22,6 +22,13 @@ export function createTutorV2TurnId(): string {
   return `turn-v2-${random}`;
 }
 
+export function createTutorV2SessionBindingKey(): string {
+  const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `tutor-bind-${random}`;
+}
+
 export class TutorV2ApiError extends Error {
   code: string;
   constructor(code: string, message: string) {
@@ -101,6 +108,7 @@ export async function requestTutorV2Turn(input: {
   sessionId: string;
   learnerId?: string;
   turnId?: string;
+  sessionBindingKey?: string;
   input: { type: TutorV2InputType; text: string };
   mode?: TutorV2RequestMode;
   context: TutorV2Context;
@@ -114,6 +122,7 @@ export async function requestTutorV2Turn(input: {
       learnerId: input.learnerId ?? TUTOR_V2_LOCAL_LEARNER_ID,
       sessionId: input.sessionId,
       ...(input.turnId ? { turnId: input.turnId } : {}),
+      ...(input.sessionBindingKey ? { sessionBindingKey: input.sessionBindingKey } : {}),
       input: input.input,
       mode: input.mode ?? 'interactive',
       context: input.context,

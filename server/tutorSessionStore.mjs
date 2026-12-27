@@ -1,12 +1,14 @@
 // Default-off, Node-local durable storage for Tutor V2 sessions and completed
 // turn replays. It stores bounded structured session state, hashes of requests
 // (never the raw request text), and validated response JSON for idempotency.
-import { createHash } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
 export const DEFAULT_TUTOR_SESSION_DB_PATH = 'tutor-sessions/.data/tutor-sessions.sqlite3';
+// `user_version` stays 1: Phase 1E only adds a nullable column so a previous
+// app build can still open the same DB after the binding flag is rolled back.
 export const TUTOR_SESSION_SCHEMA_VERSION = 1;
 export const TUTOR_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_STORED_JSON_BYTES = 256 * 1024;
@@ -26,6 +28,22 @@ function canonicalize(value) {
 /** Stable SHA-256 of the validated request; raw child text is never persisted. */
 export function hashTutorRequest(value) {
   return createHash('sha256').update(JSON.stringify(canonicalize(value))).digest('hex');
+}
+
+/** Hash a client-held session capability; only this digest is ever persisted. */
+export function hashTutorSessionBinding(bindingKey) {
+  if (typeof bindingKey !== 'string' || bindingKey.length === 0) {
+    throw new Error('invalid_tutor_session_binding_key');
+  }
+  return createHash('sha256').update(bindingKey, 'utf8').digest('hex');
+}
+
+export function tutorSessionBindingMatches(storedHash, bindingHash) {
+  if (typeof storedHash !== 'string' || typeof bindingHash !== 'string') return false;
+  if (!/^[a-f0-9]{64}$/.test(storedHash) || !/^[a-f0-9]{64}$/.test(bindingHash)) return false;
+  const stored = Buffer.from(storedHash, 'hex');
+  const provided = Buffer.from(bindingHash, 'hex');
+  return stored.length === provided.length && timingSafeEqual(stored, provided);
 }
 
 function toIso(value) {
@@ -81,6 +99,7 @@ export function createTutorSessionStore(options = {}) {
         turn_sequence INTEGER NOT NULL CHECK(turn_sequence >= 0),
         status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active', 'paused', 'completed', 'expired')),
         expires_at TEXT,
+        binding_hash TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         PRIMARY KEY (learner_id, session_id)
@@ -100,18 +119,39 @@ export function createTutorSessionStore(options = {}) {
       );
       CREATE INDEX IF NOT EXISTS idx_tutor_turns_session_updated
         ON tutor_turns(learner_id, session_id, updated_at);
-      PRAGMA user_version = 1;
     `);
+    const sessionColumns = db.prepare('PRAGMA table_info(tutor_sessions)').all();
+    if (!sessionColumns.some((column) => column.name === 'binding_hash')) {
+      db.exec('ALTER TABLE tutor_sessions ADD COLUMN binding_hash TEXT');
+    }
+    db.exec(`PRAGMA user_version = ${TUTOR_SESSION_SCHEMA_VERSION}`);
   } catch (error) {
     try { db.close(); } catch { /* best effort */ }
     throw error;
   }
 
-  function claimTurn({ learnerId, sessionId, turnId, requestHash, now = new Date() }) {
+  function claimTurn({
+    learnerId, sessionId, turnId, requestHash, now = new Date(),
+    requireBinding = false, bindingHash = null,
+  }) {
     if (!learnerId || !sessionId || !turnId || !requestHash) throw new Error('invalid_turn_identity');
     const at = toIso(now);
     db.exec('BEGIN IMMEDIATE');
     try {
+      if (requireBinding) {
+        const session = db.prepare(`
+          SELECT binding_hash FROM tutor_sessions
+          WHERE learner_id = ? AND session_id = ?
+        `).get(learnerId, sessionId);
+        if (session && session.binding_hash) {
+          // Keep enforcing the stored capability even after the state TTL:
+          // completed-turn replays of an expired session still return data.
+          if (!tutorSessionBindingMatches(String(session.binding_hash), bindingHash)) {
+            db.exec('ROLLBACK');
+            return { status: 'binding_conflict' };
+          }
+        }
+      }
       const row = db.prepare(`
         SELECT turn_id, request_hash, status, sequence, response_json, error_code
         FROM tutor_turns WHERE learner_id = ? AND session_id = ? AND turn_id = ?
@@ -136,7 +176,7 @@ export function createTutorSessionStore(options = {}) {
 
   function loadSession(learnerId, sessionId, at = new Date()) {
     const row = db.prepare(`
-      SELECT state_json, state_version, expires_at
+      SELECT state_json, state_version, expires_at, binding_hash
       FROM tutor_sessions WHERE learner_id = ? AND session_id = ?
     `).get(learnerId, sessionId);
     if (!row) return null;
@@ -151,12 +191,17 @@ export function createTutorSessionStore(options = {}) {
       || !Number.isInteger(state.turnCount) || state.turnCount < 1) {
       throw new Error('tutor_session_state_corrupt');
     }
-    return { state, stateVersion: Number(row.state_version), expiresAt };
+    return {
+      state,
+      stateVersion: Number(row.state_version),
+      expiresAt,
+      bindingHash: row.binding_hash ? String(row.binding_hash) : null,
+    };
   }
 
   function completeTurn({
     learnerId, sessionId, turnId, requestHash, state, response,
-    expectedStateVersion, expiresAt, now = new Date(),
+    expectedStateVersion, expiresAt, now = new Date(), bindingHash = null,
   }) {
     if (!state || state.learnerId !== learnerId || state.sessionId !== sessionId
       || !Number.isInteger(state.turnCount) || state.turnCount < 1) {
@@ -164,6 +209,9 @@ export function createTutorSessionStore(options = {}) {
     }
     const stateJson = assertStoredJson(state, 'state');
     const responseJson = assertStoredJson(response, 'response');
+    if (bindingHash !== null && !/^[a-f0-9]{64}$/.test(bindingHash)) {
+      throw new Error('invalid_tutor_session_binding_hash');
+    }
     const at = toIso(now);
     const nowMs = Date.parse(at);
     const expires = expiresAt ? String(expiresAt) : null;
@@ -197,18 +245,28 @@ export function createTutorSessionStore(options = {}) {
       }
       const nextVersion = expired ? 1 : expectedStateVersion + 1;
       if (session) {
-        db.prepare(`
-          UPDATE tutor_sessions
-          SET state_json = ?, state_version = ?, turn_sequence = ?, expires_at = ?, updated_at = ?
-          WHERE learner_id = ? AND session_id = ?
-        `).run(stateJson, nextVersion, state.turnCount, expires, at, learnerId, sessionId);
+        if (expired) {
+          db.prepare(`
+            UPDATE tutor_sessions
+            SET state_json = ?, state_version = ?, turn_sequence = ?, expires_at = ?, updated_at = ?,
+                binding_hash = ?
+            WHERE learner_id = ? AND session_id = ?
+          `).run(stateJson, nextVersion, state.turnCount, expires, at, bindingHash, learnerId, sessionId);
+        } else {
+          db.prepare(`
+            UPDATE tutor_sessions
+            SET state_json = ?, state_version = ?, turn_sequence = ?, expires_at = ?, updated_at = ?,
+                binding_hash = COALESCE(binding_hash, ?)
+            WHERE learner_id = ? AND session_id = ?
+          `).run(stateJson, nextVersion, state.turnCount, expires, at, bindingHash, learnerId, sessionId);
+        }
       } else {
         db.prepare(`
           INSERT INTO tutor_sessions (
             learner_id, session_id, state_json, state_version, turn_sequence,
-            status, expires_at, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?)
-        `).run(learnerId, sessionId, stateJson, nextVersion, state.turnCount, expires, at, at);
+            status, expires_at, binding_hash, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+        `).run(learnerId, sessionId, stateJson, nextVersion, state.turnCount, expires, bindingHash, at, at);
       }
       const updated = db.prepare(`
         UPDATE tutor_turns

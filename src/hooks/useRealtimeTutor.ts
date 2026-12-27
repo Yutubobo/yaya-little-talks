@@ -26,7 +26,7 @@ export interface TalkContext {
   scaffold: GuideScaffoldReport;
   courseContext?: CourseContext | null;
   /** Present only when the explicit Tutor V2 text-mainline pilot is enabled. */
-  tutorV2?: { learnerId: string; sessionId: string; context: TutorV2Context };
+  tutorV2?: { learnerId: string; sessionId: string; sessionBindingKey?: string; context: TutorV2Context };
 }
 
 interface AssistantPlayback {
@@ -623,6 +623,7 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
                         learnerId: mainline.learnerId,
                         sessionId: mainline.sessionId,
                         turnId: mainlineTurnId,
+                        ...(mainline.sessionBindingKey ? { sessionBindingKey: mainline.sessionBindingKey } : {}),
                         input: { type: 'text', text: childUtterance },
                         mode: 'interactive',
                         context: mainline.context,

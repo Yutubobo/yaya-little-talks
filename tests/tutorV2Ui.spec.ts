@@ -554,6 +554,7 @@ test('tutorMainline flag is off by default: realtime chat keeps V1 /api/talk as 
   expect(talkBodies[0]).toMatchObject({ conversation: true, childUtterance: 'cat' });
   expect(teachingBodies[0].input.type).toBe('voice_transcript');
   expect(talkBodies[0]).not.toHaveProperty('turnId');
+  expect(teachingBodies[0]).not.toHaveProperty('sessionBindingKey');
   await expectSpokenText(page, 'V1 stays primary.');
 });
 
@@ -680,4 +681,83 @@ test('V1 fallback after a failed mainline V2 request does not apply any V2 evide
   expect((await readEvidenceLedger(page)).events).toHaveLength(0);
   await page.getByRole('button', { name: '家长设置' }).click();
   await expect(page.getByTestId('tutor-v2-evidence-closure')).toHaveCount(0);
+});
+
+test('tutorSessionBinding sends one per-session key on mainline and text drills, and rotates it with a new session', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorMainline: true, tutorSessionBinding: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({
+      status: 200,
+      json: mockTurn({ ...body, input: { ...body.input, type: 'text' } }, teachingBodies.length - 1),
+    });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expectSpokenText(page, 'A mocked V2 explanation.');
+  expect(teachingBodies[0].sessionBindingKey).toMatch(/^tutor-bind-[A-Za-z0-9_-]{16,100}$/);
+  const firstKey = teachingBodies[0].sessionBindingKey;
+  const firstSession = teachingBodies[0].sessionId;
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await panel.getByTestId('tutor-v2-input').fill('教我 cat');
+  await panel.getByTestId('tutor-v2-submit').click();
+  await expect.poll(() => teachingBodies.length).toBe(2);
+  await expect(panel.getByTestId('tutor-v2-input')).toBeEnabled();
+  expect(teachingBodies[1].input.type).toBe('text');
+  expect(teachingBodies[1].sessionId).toBe(firstSession);
+  expect(teachingBodies[1].sessionBindingKey).toBe(firstKey);
+
+  await panel.getByRole('button', { name: '新会话' }).click();
+  await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(firstSession);
+  const nextSession = ((await panel.getByTestId('tutor-v2-session').textContent()) || '').trim();
+  expect(nextSession).not.toBe(firstSession);
+  await panel.getByTestId('tutor-v2-input').fill('教我 cat');
+  await expect(panel.getByTestId('tutor-v2-submit')).toBeEnabled();
+  await panel.getByTestId('tutor-v2-submit').click();
+  await expect.poll(() => teachingBodies.length).toBe(3);
+  await expect(panel.getByTestId('tutor-v2-input')).toBeEnabled();
+  expect(teachingBodies[2].sessionId).toBe(nextSession);
+  expect(teachingBodies[2].sessionBindingKey).toMatch(/^tutor-bind-/);
+  expect(teachingBodies[2].sessionBindingKey).not.toBe(firstKey);
+});
+
+test('tutorSessionBinding also covers the shadow voice transcript and text drill when tutorMainline is off', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const talkBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorSessionBinding: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn(body, teachingBodies.length - 1) });
+  });
+  await page.route('**/api/talk', async (route) => {
+    talkBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 200, json: { en: 'V1 stays primary.', zh: 'V1 仍是主路径。', state: 'model' } });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expect.poll(() => talkBodies.length).toBe(1);
+  expect(teachingBodies[0].input.type).toBe('voice_transcript');
+  expect(teachingBodies[0].sessionBindingKey).toMatch(/^tutor-bind-[A-Za-z0-9_-]{16,100}$/);
+  const firstKey = teachingBodies[0].sessionBindingKey;
+  const firstSession = teachingBodies[0].sessionId;
+  await expectSpokenText(page, 'V1 stays primary.');
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('This is "cat". Can you say "cat"?');
+  await panel.getByTestId('tutor-v2-input').fill('教我 cat');
+  await expect(panel.getByTestId('tutor-v2-submit')).toBeEnabled();
+  await panel.getByTestId('tutor-v2-submit').click();
+  await expect.poll(() => teachingBodies.length).toBe(2);
+  await expect(panel.getByTestId('tutor-v2-input')).toBeEnabled();
+  expect(teachingBodies[1].input.type).toBe('text');
+  expect(teachingBodies[1].sessionId).toBe(firstSession);
+  expect(teachingBodies[1].sessionBindingKey).toBe(firstKey);
 });

@@ -5,12 +5,14 @@ import type { TutorV2InputType, TutorV2TurnResponse } from '../../shared/tutorV2
 import {
   TUTOR_V2_LOCAL_LEARNER_ID,
   buildTutorV2Context,
+  createTutorV2SessionBindingKey,
   createTutorV2TurnId,
   requestTutorV2Turn,
 } from '../lib/tutorV2Client';
 
 export interface TutorV2ShadowOptions {
   enabled: boolean;
+  sessionBindingEnabled?: boolean;
   conceptGraph: ConceptGraph;
   knowledgeStates: readonly KnowledgeState[];
   ageMonths: number;
@@ -33,6 +35,8 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
   optionsRef.current = options;
   const [sessionId, setSessionId] = useState(newSessionId);
   const sessionIdRef = useRef(sessionId);
+  const bindingKeyRef = useRef('');
+  if (!bindingKeyRef.current) bindingKeyRef.current = createTutorV2SessionBindingKey();
   const sessionSeqRef = useRef(0);
   const busyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -53,6 +57,7 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
   const getSnapshot = useCallback(() => ({
     learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
     sessionId: sessionIdRef.current,
+    ...(optionsRef.current.sessionBindingEnabled === true ? { sessionBindingKey: bindingKeyRef.current } : {}),
     context: buildCurrentContext(),
   }), [buildCurrentContext]);
 
@@ -69,6 +74,7 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
     busyRef.current = false;
     const next = newSessionId();
     sessionIdRef.current = next;
+    bindingKeyRef.current = createTutorV2SessionBindingKey();
     setSessionId(next);
     setLastTurn(null);
     setBusy(false);
@@ -92,6 +98,7 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
         sessionId: session,
         learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
         turnId: createTutorV2TurnId(),
+        ...(current.sessionBindingEnabled === true ? { sessionBindingKey: bindingKeyRef.current } : {}),
         input: { type: input.type, text },
         mode: 'interactive',
         context,

@@ -4,7 +4,12 @@
 import { randomUUID } from 'node:crypto';
 import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import { TALKER_MODEL } from '../shared/models.mjs';
-import { TUTOR_SESSION_TTL_MS, hashTutorRequest } from './tutorSessionStore.mjs';
+import {
+  TUTOR_SESSION_TTL_MS,
+  hashTutorRequest,
+  hashTutorSessionBinding,
+  tutorSessionBindingMatches,
+} from './tutorSessionStore.mjs';
 import { runTutorV2Turn, validateTutorV2Request } from '../shared/tutorV2.ts';
 import {
   TUTOR_GENERATIVE_V2_FALLBACK_REASONS,
@@ -42,6 +47,7 @@ export function createTutorV2Service(getEnv, options = {}) {
   const generateTutorReply = typeof options.generateTutorReply === 'function' ? options.generateTutorReply : null;
   const sessionStore = options.sessionStore || null;
   const sessions = new Map();
+  const inMemoryBindings = new Map();
   const sessionLocks = new Map();
 
   function enabled() {
@@ -94,6 +100,12 @@ export function createTutorV2Service(getEnv, options = {}) {
   function sessionPersistenceEnabled() {
     return isV2FeatureEnabled('tutorSession', {
       YAYA_TUTOR_SESSION_V2_ENABLED: getEnv('YAYA_TUTOR_SESSION_V2_ENABLED'),
+    });
+  }
+
+  function sessionBindingEnabled() {
+    return isV2FeatureEnabled('tutorSessionBinding', {
+      YAYA_TUTOR_SESSION_BINDING_V2_ENABLED: getEnv('YAYA_TUTOR_SESSION_BINDING_V2_ENABLED'),
     });
   }
 
@@ -354,9 +366,23 @@ export function createTutorV2Service(getEnv, options = {}) {
     const checkedInput = checked.value;
     const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
     const turnNow = now();
+    const bindingOn = sessionBindingEnabled();
+    let bindingHash = null;
+    if (bindingOn) {
+      if (!checkedInput.sessionBindingKey) {
+        return response(403, errorBody('session_binding_required', '该 Tutor V2 会话需要绑定凭据。'));
+      }
+      bindingHash = hashTutorSessionBinding(checkedInput.sessionBindingKey);
+    }
 
     if (!sessionPersistenceEnabled()) {
       const previous = sessions.get(key) || null;
+      if (bindingOn) {
+        const stored = inMemoryBindings.get(key);
+        if (stored && !tutorSessionBindingMatches(stored, bindingHash)) {
+          return response(403, errorBody('session_binding_mismatch', '该 Tutor V2 会话绑定凭据不匹配。'));
+        }
+      }
       const outcome = await executeTurn(checkedInput, previous, turnNow, signal, checkedInput.turnId);
       if (outcome.failure) return outcome.failure;
       const result = outcome.result;
@@ -365,8 +391,10 @@ export function createTutorV2Service(getEnv, options = {}) {
         const oldest = sessions.keys().next().value;
         if (oldest === undefined) break;
         sessions.delete(oldest);
+        inMemoryBindings.delete(oldest);
       }
       sessions.set(key, result.state);
+      if (bindingOn && !inMemoryBindings.has(key)) inMemoryBindings.set(key, bindingHash);
       return response(200, result.response);
     }
 
@@ -376,7 +404,11 @@ export function createTutorV2Service(getEnv, options = {}) {
 
     return withSessionLock(key, async () => {
       const effectiveTurnId = checkedInput.turnId || `turn-v2-${randomUUID()}`;
-      const requestHash = hashTutorRequest({ ...checkedInput, turnId: effectiveTurnId });
+      // The capability key is checked separately and must not change the
+      // request idempotency hash (so replay stays stable across flag toggles).
+      const requestForHash = { ...checkedInput, turnId: effectiveTurnId };
+      delete requestForHash.sessionBindingKey;
+      const requestHash = hashTutorRequest(requestForHash);
       let claim;
       try {
         claim = sessionStore.claimTurn({
@@ -385,9 +417,14 @@ export function createTutorV2Service(getEnv, options = {}) {
           turnId: effectiveTurnId,
           requestHash,
           now: turnNow,
+          requireBinding: bindingOn,
+          bindingHash,
         });
       } catch {
         return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+      }
+      if (claim.status === 'binding_conflict') {
+        return response(403, errorBody('session_binding_mismatch', '该 Tutor V2 会话绑定凭据不匹配。'));
       }
       if (claim.status === 'existing') {
         const record = claim.record;
@@ -447,6 +484,7 @@ export function createTutorV2Service(getEnv, options = {}) {
           expectedStateVersion: snapshot?.stateVersion ?? 0,
           expiresAt: new Date(turnNow.getTime() + TUTOR_SESSION_TTL_MS).toISOString(),
           now: turnNow,
+          bindingHash: bindingOn ? bindingHash : null,
         });
       } catch {
         try {
