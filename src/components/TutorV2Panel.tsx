@@ -11,6 +11,8 @@ export interface TutorV2PanelProps {
   onSendActivityChoice?: (text: string) => void | Promise<void>;
   onSendNarrativeChoice?: (choiceId: string) => void | Promise<void>;
   onNewSession: () => void;
+  evidenceClosureEnabled?: boolean;
+  evidenceClosure?: { turnId: string; applied: boolean; reason: string } | null;
 }
 
 const INTENT_LABEL: Record<TutorV2Intent, string> = {
@@ -104,6 +106,16 @@ const GENERATION_FALLBACK_LABEL: Record<string, string> = {
   invalid_output: '模型输出未通过校验，保留规则文案',
 };
 
+const EVIDENCE_CLOSURE_REASON_LABEL: Record<string, string> = {
+  duplicate: '重复提案，已幂等跳过（不新增证据）',
+  unsupported_concept: '该概念没有对应的现有 Evidence 类型，未写入',
+  invalid_proposal: '证据提案不完整或不受支持，未写入',
+  session_mismatch: '回合与当前 learner/session 不匹配，未写入',
+  no_proposal: '本回合没有学习证据提案',
+  disabled: '规则证据闭环未开启',
+  error: '写入失败，已忽略，不影响本轮回复',
+};
+
 export function TutorV2Panel({
   sessionId,
   turn,
@@ -113,6 +125,8 @@ export function TutorV2Panel({
   onSendActivityChoice,
   onSendNarrativeChoice,
   onNewSession,
+  evidenceClosureEnabled = false,
+  evidenceClosure = null,
 }: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
@@ -127,7 +141,7 @@ export function TutorV2Panel({
       <div className="setting-title-row">
         <div>
           <h3>Tutor Orchestrator 2.0（影子模式）</h3>
-          <p>规则优先；默认零额外生成模型。只有显式开启 Phase 1A 生成式回应开关的受控演练回合，才可能调用一次受预算/校验的文本生成，失败回退规则文案。实时语音转写与本面板文字共用同一个 V2 会话状态，用来观察结构化 action 与下步理由；<strong>不替换 V1 实时回复，也不自动修改 LearningEvidence/Mastery</strong>。</p>
+          <p>规则优先；默认零额外生成模型。只有显式开启 Phase 1A 生成式回应开关的受控演练回合，才可能调用一次受预算/校验的文本生成，失败回退规则文案。实时语音转写与本面板文字共用同一个 V2 会话状态，用来观察结构化 action 与下步理由；实时文字主入口是否走 V2 由独立默认关闭的 Phase 1C 开关决定（失败自动回退 V1）。{evidenceClosureEnabled ? <strong>Phase 1D 已开启：仅真实主入口回合的规则证据提案会幂等写入本机 LearningEvidence，不直接写 Mastery/FSRS</strong> : <strong>不自动修改 LearningEvidence/Mastery</strong>}。</p>
         </div>
         <button type="button" className="preview-button tutor-v2-reset" onClick={onNewSession} disabled={busy}>新会话</button>
       </div>
@@ -148,6 +162,17 @@ export function TutorV2Panel({
           </div>
           <p className="tutor-v2-response">{turn.responseText}</p>
           {turn.translation && <p className="tutor-v2-translation">{turn.translation}</p>}
+          {evidenceClosureEnabled && evidenceClosure?.turnId === turn.turnId && (
+            <div className="tutor-v2-evidence-closure" data-testid="tutor-v2-evidence-closure">
+              <strong>Phase 1D 规则证据闭环（仅真实主入口回合）</strong>
+              <p>
+                {evidenceClosure.applied
+                  ? '已写入本机 LearningEvidence；Mastery/FSRS 仍由既有规则从证据账本重新派生。'
+                  : `未写入本机 LearningEvidence：${EVIDENCE_CLOSURE_REASON_LABEL[evidenceClosure.reason] || evidenceClosure.reason}`}
+              </p>
+              <small>只复用规则 Evaluator 的 evidenceProposal 与既有证据适配器：不直接写 mastery，不新增模型调用；曝光仍是曝光，提示后正确不追认为独立；同一提案 ID 的重复/重放不新增证据。本面板文字演练不自动落账。</small>
+            </div>
+          )}
           {turn.generationV2 && (
             <div className="tutor-v2-generation" data-testid="tutor-v2-generation">
               <strong>Phase 1A 生成式文本（仅改写表达）</strong>
@@ -301,7 +326,11 @@ export function TutorV2Panel({
               </ul>
             </div>
           )}
-          <p className="tutor-v2-note">证据提案只用于观察；影子模式不会落账。导入现有 LearningEvidence 的适配会保留“独立 / 提示后 / 尝试 / 曝光”的区别，Mastery 仍由既有规则派生。</p>
+          <p className="tutor-v2-note">
+            {evidenceClosureEnabled
+              ? '本切片不把本面板文字演练或影子回合落账；只有真实主入口回合（Phase 1D 开关同开）才把规则证据提案幂等写入本机 LearningEvidence。适配保留“独立 / 提示后 / 尝试 / 曝光”的区别；曝光不等于掌握，Mastery/FSRS 仍由既有规则派生。'
+              : '证据提案只用于观察；影子模式不会落账。导入现有 LearningEvidence 的适配会保留“独立 / 提示后 / 尝试 / 曝光”的区别，Mastery 仍由既有规则派生。'}
+          </p>
         </div>
       ) : (
         <p className="obsidian-muted">还没有 V2 回合。开始实时课堂后，孩子的语音转写会自动进入本会话；也可以先在下面用文字演练同一个会话。</p>

@@ -26,6 +26,7 @@ function proposal(overrides = {}) {
 
 test('V2 evidence adapter keeps exposure separate from correct evidence and mastery', () => {
   const exposure = applyTutorEvidenceProposal(emptyEvidenceLedger(), proposal({
+    id: 'turn:word:apple:exposure',
     kind: 'exposure', evidenceType: 'explanation', outcome: 'exposed', countsAsCorrectEvidence: false,
     independent: false, confidence: 0.9,
   }));
@@ -53,6 +54,7 @@ test('V2 evidence adapter keeps exposure separate from correct evidence and mast
 test('a supported retry is recorded as a selection hit but does not become strong independent comprehension', () => {
   const first = applyTutorEvidenceProposal(emptyEvidenceLedger(), proposal());
   const supported = applyTutorEvidenceProposal(first.ledger, proposal({
+    id: 'turn:word:apple:attempt-supported',
     independent: false, supported: true, confidence: 0.5,
   }));
   assert.equal(supported.applied, true);

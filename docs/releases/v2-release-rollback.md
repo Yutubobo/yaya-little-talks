@@ -13,6 +13,7 @@
 | Tutor V2 生成式文本回应（仅受控回合） | `YAYA_TUTOR_GENERATIVE_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node `/api/teaching/turn` 的 `teach`/`demonstrate|explain` 回合最多一次 `TALKER_MODEL` 改写文本，严格 JSON/长度/超时/取消校验并回退规则文案；只改 `responseText/translation`，不改动作/难度/目标/证据/状态，不改 V1 `/api/talk`；禁用即回规则模板 |
 | Tutor V2 会话持久化与 `turnId` 幂等 | `YAYA_TUTOR_SESSION_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node `/api/teaching/turn`，本机 SQLite 保存结构化会话、请求哈希与已完成回合，相同 turnId 同请求重放不重跑模型；不存原话，默认关闭不建 DB；禁用回内存 Map、不删已有本机会话 DB，仍非 V1 主入口 |
 | Tutor V2 文本主入口灰度（默认关闭） | `YAYA_TUTOR_MAINLINE_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 `liveMode=chat` 的实时文字回合走既有 `/api/teaching/turn`，缺文本/非 429 失败自动回退 V1 `/api/talk`，429 原限流重试；关闭/刷新即回 V1，cards/Realtime 音频/证据/Mastery 未改 |
+| Tutor V2 主入口规则证据自动闭环（默认关闭） | `YAYA_TUTOR_EVIDENCE_V2_ENABLED` | 须同时开 `YAYA_TUTOR_V2_ENABLED` + `YAYA_TUTOR_MAINLINE_V2_ENABLED`；仅真实主入口 V2 成功回合把既有规则 `evidenceProposal` 以确定性事件 ID 幂等写入本机 LearningEvidence，Mastery/FSRS 仍由既有规则派生；无模型/路由/表/服务端证据存储；关闭刷新即回“提案只展示”，不删已有证据 |
 | 视觉选项活动（文字 + emoji + 7 张自绘本地 SVG） | `YAYA_ACTIVITY_V2_ENABLED` | 须同时开 Tutor；仅 word repeat 待答附三选一，`choice` 不按独立口语/掌握计；无音频/模型调用/外部素材 |
 | 原创故事/情景角色扮演 | `YAYA_NARRATIVE_V2_ENABLED` | 须同时开 Tutor；只提供内置原创分支脚本与 `narrative_choice`，不调用模型/不生成自由故事/不写掌握 |
 | 家长报告 2.0（跟读文字线索） | `YAYA_PARENT_REPORT_V2_ENABLED` | 只读复用既有报告/证据；不调用模型、不存原话/音频/转写，文字重合不是发音评分，不写 Mastery |
@@ -74,6 +75,7 @@ npm.cmd run rollback:drill
    $env:YAYA_TUTOR_GENERATIVE_V2_ENABLED = '0'
    $env:YAYA_TUTOR_SESSION_V2_ENABLED = '0'
    $env:YAYA_TUTOR_MAINLINE_V2_ENABLED = '0'
+   $env:YAYA_TUTOR_EVIDENCE_V2_ENABLED = '0'
    $env:YAYA_ACTIVITY_V2_ENABLED = '0'
    $env:YAYA_NARRATIVE_V2_ENABLED = '0'
    $env:YAYA_PARENT_REPORT_V2_ENABLED = '0'
@@ -106,3 +108,4 @@ npm.cmd run rollback:drill
 - V2.5 Phase 1A 的 `YAYA_TUTOR_GENERATIVE_V2_ENABLED`（默认关闭，须 Tutor V2）只在受控 `/api/teaching/turn` 的合格 teach 回合允许一次 `TALKER_MODEL` 文本改写，严格校验/12s 超时/取消后回退规则文案；规则核心仍定动作/目标/难度/证据提案/状态，`generationV2` 明示尝试/回退/Provider 调用，真实 usage 只记 `tutor_v2_generative`，不存 prompt/原话。**不是 V1 实时主路径切换，未实现 Evidence 自动闭环，未完成 V2.5 Phase 1**；关闭并重启即回规则文案，无需删除数据。见 [Phase 1A](v2.5-phase1a-generative-tutor.md) 与 [ADR 0077](../adr/0077-phase1a-tutor-generative-text-adapter.md)。
 - V2.5 Phase 1B 的 `YAYA_TUTOR_SESSION_V2_ENABLED`（默认关闭，须 Tutor V2）仅 Node 本地 SQLite 保存结构化 Tutor V2 会话、请求哈希和已完成回合；客户端每个新回合带唯一 `turnId`，同哈希重放不重跑模型，同 id 不同内容 409，同 session 同进程串行+SQLite 乐观版本检查，重启恢复 pending；DB 默认 `tutor-sessions/.data/tutor-sessions.sqlite3`（`YAYA_TUTOR_SESSION_DB_PATH` 覆盖），不存原话/音频/完整历史。**仍不是 V1 主入口切换，未实现 Evaluator/Evidence/FSRS 自动闭环、完整 Context Builder、流式、生产身份权限/多实例高可用/过期清理/备份加密，未完成 V2.5 Phase 1**；禁用回内存 Map 并重启，不删除已有本机会话库。见 [Phase 1B](v2.5-phase1b-session-persistence.md) 与 [ADR 0078](../adr/0078-phase1b-durable-tutor-sessions-and-idempotency.md)。
 - V2.5 Phase 1C 的 `YAYA_TUTOR_MAINLINE_V2_ENABLED`（默认关闭，须 Tutor V2）只对 `liveMode:'chat'` 的实时文字回合生效：客户端用既有 `/api/teaching/turn` 与当前有界 context/`turnId` 生成 `responseText/translation`，映射为既有朗读/课堂流程；不再另发影子 turn，且 V2 非 429 错误/缺双语文本/网络问题在同一 25s 预算内回退原 V1 `/api/talk`，429 仍按原限流等待重试。**不是服务端身份/强 learner 绑定、完整 Context Builder、Evidence/FSRS 自动闭环、流式或 V2.5 Phase 1 完成；cards 模式/Realtime 音频播放/证据与 Mastery 未改**；关闭 flag 并刷新/重启即回 V1 主路径，不需要删除任何数据。见 [Phase 1C](v2.5-phase1c-tutor-mainline-pilot.md) 与 [ADR 0079](../adr/0079-phase1c-tutor-v2-text-mainline-pilot.md)。
+- V2.5 Phase 1D 的 `YAYA_TUTOR_EVIDENCE_V2_ENABLED`（默认关闭，须 Tutor V2 + Phase 1C 主入口）只对真实主入口 V2 成功回合把既有规则 `evidenceProposal` 幂等写入本机 `yaya-evidence-v1`，再由既有 LearningEvidence/FSRS 规则派生 Mastery/`nextReviewAt`；**不直接写 Mastery、不新增模型 Evaluator/模型调用/路由/表/服务端证据存储；不覆盖文字演练、影子或 V1 回退；仍非身份/learner 强绑定、完整 Context Builder、20 条固定教学评测或 V2.5 Phase 1/4 完成**。关闭 flag 并刷新即停写（已写入的是普通本机学习证据，不自动删除）。见 [Phase 1D](v2.5-phase1d-tutor-evidence-closure.md) 与 [ADR 0080](../adr/0080-phase1d-rule-evidence-closure.md)。

@@ -1,5 +1,11 @@
 import { test, expect, type Page } from './fixtures';
-import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
+import { completeResponse, emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
+import { migrateEvidenceLedger } from '../src/lib/evidence';
+import { deriveKnowledgeStates } from '../src/lib/learningEvidence';
+
+async function readEvidenceLedger(page: Page) {
+  return migrateEvidenceLedger(await page.evaluate(() => localStorage.getItem('yaya-evidence-v1')));
+}
 
 function mockTurn(body: Record<string, any>, index: number) {
   const isVoice = body.input.type === 'voice_transcript';
@@ -549,4 +555,129 @@ test('tutorMainline flag is off by default: realtime chat keeps V1 /api/talk as 
   expect(teachingBodies[0].input.type).toBe('voice_transcript');
   expect(talkBodies[0]).not.toHaveProperty('turnId');
   await expectSpokenText(page, 'V1 stays primary.');
+});
+
+test('tutorEvidence is off by default: mainline V2 proposals stay out of the local evidence ledger', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorMainline: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn({ ...body, input: { ...body.input, type: 'text' } }, 0) });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expectSpokenText(page, 'A mocked V2 explanation.');
+  await page.waitForTimeout(200);
+  expect((await readEvidenceLedger(page)).events.filter((event) => event.targetId === 'cat')).toHaveLength(0);
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await expect(panel.getByTestId('tutor-v2-evidence-closure')).toHaveCount(0);
+  await expect(panel).toContainText('不自动修改 LearningEvidence/Mastery');
+});
+
+test('tutorEvidence on writes one mainline attempt into the existing ledger, derives FSRS state and feeds the next V2 context', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorMainline: true, tutorEvidence: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn({ ...body, input: { ...body.input, type: 'text' } }, 0) });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expectSpokenText(page, 'A mocked V2 explanation.');
+  await expect.poll(async () => (await readEvidenceLedger(page)).events.filter((event) => event.targetId === 'cat').length).toBe(1);
+
+  const ledgerAfterFirst = await readEvidenceLedger(page);
+  const catEvents = ledgerAfterFirst.events.filter((event) => event.targetId === 'cat');
+  expect(catEvents).toHaveLength(1);
+  expect(catEvents[0].kind).toBe('selection');
+  expect(catEvents[0]).toMatchObject({ context: 'guided_words', outcome: 'hit', independent: true, supported: false });
+  expect(catEvents[0].id).toMatch(/^tutor-v2-[0-9a-f]{16}$/);
+  const derived = deriveKnowledgeStates(ledgerAfterFirst).find((state) => state.conceptId === 'word:cat');
+  expect(derived?.comprehensionEvidenceCount).toBe(1);
+  expect(derived?.status).toBe('developing');
+  expect(typeof derived?.nextReviewAt).toBe('string');
+  expect(Number.isFinite(Date.parse(derived?.nextReviewAt || ''))).toBe(true);
+
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  const closure = panel.getByTestId('tutor-v2-evidence-closure');
+  await expect(closure).toContainText('已写入本机 LearningEvidence');
+  await expect(closure).toContainText('不直接写 mastery');
+  await expect(closure).toContainText('FSRS');
+  await page.getByRole('button', { name: '关闭设置' }).click();
+
+  await completeResponse(page, 'chat-answer-1', ['A mocked V2 explanation.']);
+  await emitRealtime(page, { type: 'input_audio_buffer.speech_started' });
+  await emitRealtime(page, { type: 'input_audio_buffer.speech_stopped' });
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(2);
+
+  const nextKnowledgeState = teachingBodies[1].context.knowledgeStates.find((state: { conceptId: string }) => state.conceptId === 'word:cat');
+  expect(nextKnowledgeState).toMatchObject({ status: 'developing' });
+  expect(nextKnowledgeState.evidenceCount).toBeGreaterThanOrEqual(1);
+  expect(typeof nextKnowledgeState.nextReviewAt).toBe('string');
+  await expect.poll(async () => (await readEvidenceLedger(page)).events.filter((event) => event.targetId === 'cat').length).toBe(1);
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await expect(page.getByTestId('tutor-v2-evidence-closure')).toContainText('重复提案');
+  await expect(page.getByTestId('tutor-v2-evidence-closure')).toContainText('已幂等跳过');
+});
+
+test('tutorEvidence without tutorMainline leaves V1 chat in place and does not apply shadow or text-drill proposals', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const talkBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorEvidence: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn(body, 0) });
+  });
+  await page.route('**/api/talk', async (route) => {
+    talkBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 200, json: { en: 'V1 stays primary.', zh: 'V1 仍是主路径。', state: 'model' } });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => talkBodies.length).toBe(1);
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  expect(talkBodies[0]).toMatchObject({ conversation: true, childUtterance: 'cat' });
+  expect(teachingBodies[0].input.type).toBe('voice_transcript');
+  await expectSpokenText(page, 'V1 stays primary.');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  await expect(panel.getByTestId('tutor-v2-result')).toContainText('This is "cat". Can you say "cat"?');
+  await panel.getByTestId('tutor-v2-input').fill('教我 cat');
+  await expect(panel.getByTestId('tutor-v2-submit')).toBeEnabled();
+  await panel.getByTestId('tutor-v2-submit').click();
+  await expect.poll(() => teachingBodies.length).toBe(2);
+  await expect(panel.getByTestId('tutor-v2-evidence-closure')).toHaveCount(0);
+  await page.waitForTimeout(200);
+  expect((await readEvidenceLedger(page)).events.filter((event) => event.targetId === 'cat')).toHaveLength(0);
+});
+
+test('V1 fallback after a failed mainline V2 request does not apply any V2 evidence when tutorEvidence is on', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const talkBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorMainline: true, tutorEvidence: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    teachingBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 503, json: { error: { code: 'tutor_disabled', message: 'V2 不可用。' } } });
+  });
+  await page.route('**/api/talk', async (route) => {
+    talkBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 200, json: { en: 'V1 fallback reply.', zh: 'V1 备用回答。', state: 'model' } });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expect.poll(() => talkBodies.length).toBe(1);
+  await expectSpokenText(page, 'V1 fallback reply.');
+  await page.waitForTimeout(200);
+  expect((await readEvidenceLedger(page)).events).toHaveLength(0);
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await expect(page.getByTestId('tutor-v2-evidence-closure')).toHaveCount(0);
 });

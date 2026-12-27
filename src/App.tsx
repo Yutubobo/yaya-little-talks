@@ -13,6 +13,8 @@ import { useRealtimeTutor } from './hooks/useRealtimeTutor';
 import { useSpeech } from './hooks/useSpeech';
 import { useAudioSafetyAgent } from './hooks/useAudioSafetyAgent';
 import { useTutorV2Shadow } from './hooks/useTutorV2Shadow';
+import { applyTutorV2MainlineEvidence } from './lib/tutorEvidenceClosure';
+import type { TutorV2TurnResponse } from '../shared/tutorV2.ts';
 import { DEMO_OBJECTS, INITIAL_MESSAGE, type DemoObject } from './lib/data';
 import {
   calculateAgeMonths,
@@ -298,6 +300,7 @@ export default function App() {
   classroomRef.current = classroom;
   const [evidenceLedger, setEvidenceLedger] = useState(loadEvidenceLedger);
   const evidenceLedgerRef = useRef(evidenceLedger);
+  const [tutorEvidenceClosure, setTutorEvidenceClosure] = useState<{ turnId: string; applied: boolean; reason: string } | null>(null);
   const knowledgeStates = useMemo(() => deriveKnowledgeStates(evidenceLedger), [evidenceLedger]);
   const [safetyLog, setSafetyLog] = useState(loadSafetyLog);
   const safetyLogRef = useRef(safetyLog);
@@ -473,6 +476,30 @@ export default function App() {
   const recordActivityEvidence = useCallback((activityKey: string, draft: EvidenceDraft) => {
     return commitEvidence({ ...draft, activityKey });
   }, [commitEvidence]);
+
+  // Phase 1D (default off): only a successful V2 realtime-mainline reply reaches
+  // this callback. The rule proposal is applied once to the existing local
+  // Evidence ledger; Mastery/FSRS are re-derived from that ledger by existing rules.
+  const handleTutorV2MainlineTurn = useCallback((turn: TutorV2TurnResponse) => {
+    tutorV2.adoptTurn(turn);
+    const closureEnabled = config?.v2Features?.tutor === true
+      && config?.v2Features?.tutorMainline === true
+      && config?.v2Features?.tutorEvidence === true;
+    if (!closureEnabled) return;
+    const snapshot = tutorV2.getSnapshot();
+    const outcome = applyTutorV2MainlineEvidence({
+      enabled: true,
+      ledger: evidenceLedgerRef.current,
+      turn,
+      sessionId: snapshot.sessionId,
+      learnerId: snapshot.learnerId,
+    });
+    if (outcome.applied && outcome.event) {
+      evidenceLedgerRef.current = outcome.ledger;
+      setEvidenceLedger(outcome.ledger);
+    }
+    setTutorEvidenceClosure({ turnId: turn.turnId, applied: outcome.applied, reason: outcome.reason });
+  }, [config, tutorV2]);
 
   useEffect(() => {
     if (!saveSafetyLog(safetyLog)) reportStorageFailure('安全提醒');
@@ -893,7 +920,7 @@ export default function App() {
     onTalkSuccess: () => {
     setSessionSignals((prev) => (prev.talkFailures ? { ...prev, talkFailures: 0 } : prev));
     },
-    onTutorV2Turn: tutorV2.adoptTurn,
+    onTutorV2Turn: handleTutorV2MainlineTurn,
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: (sessionId) => {
       cancelPendingIdentification(sessionId);
@@ -2629,6 +2656,8 @@ export default function App() {
           onSendActivityChoice: (text) => { void tutorV2.sendTurn({ type: 'activity_choice', text }); },
           onSendNarrativeChoice: (choiceId) => { void tutorV2.sendTurn({ type: 'narrative_choice', text: choiceId }); },
           onNewSession: tutorV2.startNewSession,
+          evidenceClosureEnabled: config?.v2Features?.tutorMainline === true && config?.v2Features?.tutorEvidence === true,
+          evidenceClosure: tutorEvidenceClosure,
         } : null}
       />
 

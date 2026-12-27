@@ -14,6 +14,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2.5-phase1a-generative-tutor.md',
   'docs/architecture/v2.5-phase1b-session-persistence.md',
   'docs/architecture/v2.5-phase1c-tutor-mainline-pilot.md',
+  'docs/architecture/v2.5-phase1d-tutor-evidence-closure.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
   'docs/architecture/v2-tutor-adaptive.md',
@@ -64,6 +65,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0077-phase1a-tutor-generative-text-adapter.md',
   'docs/adr/0078-phase1b-durable-tutor-sessions-and-idempotency.md',
   'docs/adr/0079-phase1c-tutor-v2-text-mainline-pilot.md',
+  'docs/adr/0080-phase1d-rule-evidence-closure.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

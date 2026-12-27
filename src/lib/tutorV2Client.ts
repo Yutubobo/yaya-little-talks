@@ -137,6 +137,7 @@ export async function requestTutorV2Turn(input: {
 }
 
 function proposalDraft(proposal: TutorV2EvidenceProposal): EvidenceDraft | null {
+  if (typeof proposal.conceptId !== 'string') return null;
   const separator = proposal.conceptId.indexOf(':');
   if (separator < 0) return null;
   const prefix = proposal.conceptId.slice(0, separator);
@@ -164,19 +165,63 @@ function proposalDraft(proposal: TutorV2EvidenceProposal): EvidenceDraft | null 
   return { kind: 'selection', context, targetId: targetId.slice(0, 100), outcome: 'hit', independent: false, supported: true, revealed: false };
 }
 
+export interface TutorEvidenceApplyResult {
+  ledger: EvidenceLedger;
+  applied: boolean;
+  event?: EvidenceEvent;
+  reason?: string;
+}
+
+const TUTOR_V2_EVIDENCE_EVENT_PREFIX = 'tutor-v2-';
+
+// 64-bit-ish stable FNV-1a pair over the proposal id (<= 80 char persisted id).
+function tutorV2ProposalEventId(proposalId: string): string {
+  let first = 0x811c9dc5;
+  let second = 0x9e3779b9;
+  for (let index = 0; index < proposalId.length; index += 1) {
+    const code = proposalId.charCodeAt(index);
+    first = Math.imul(first ^ code, 0x01000193);
+    second = Math.imul(second ^ code, 0x85ebca6b);
+  }
+  return `${TUTOR_V2_EVIDENCE_EVENT_PREFIX}${(first >>> 0).toString(16).padStart(8, '0')}${(second >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+function isTutorEvidenceProposal(value: unknown): value is TutorV2EvidenceProposal {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proposal = value as Record<string, unknown>;
+  if (typeof proposal.id !== 'string' || !proposal.id.trim() || proposal.id.length > 400) return false;
+  if (typeof proposal.conceptId !== 'string' || !proposal.conceptId || proposal.conceptId.length > 200) return false;
+  if (proposal.kind !== 'exposure' && proposal.kind !== 'attempt') return false;
+  if (!['exposed', 'correct', 'partial', 'incorrect'].includes(String(proposal.outcome))) return false;
+  if (typeof proposal.countsAsCorrectEvidence !== 'boolean'
+    || typeof proposal.independent !== 'boolean'
+    || typeof proposal.supported !== 'boolean') return false;
+  if (typeof proposal.confidence !== 'number' || !Number.isFinite(proposal.confidence)
+    || proposal.confidence < 0 || proposal.confidence > 1) return false;
+  if (typeof proposal.at !== 'string' || !Number.isFinite(Date.parse(proposal.at))) return false;
+  return proposal.source === 'tutor_v2';
+}
+
 /**
  * Apply one V2 evidence proposal to the existing client-side LearningEvidence
  * ledger. Only word/sentence/reading IDs map to the existing V1 evidence model.
  * It never sets a mastery field: mastery remains derived by deriveKnowledgeStates.
+ * The evidence event id is deterministically derived from proposal.id, so
+ * repeating the same proposal (retry/replay/reload) is a duplicate, not a new
+ * evidence event or a new FSRS review.
  */
 export function applyTutorEvidenceProposal(
   ledger: EvidenceLedger,
   proposal: TutorV2EvidenceProposal,
-): { ledger: EvidenceLedger; applied: boolean; event?: EvidenceEvent; reason?: string } {
+): TutorEvidenceApplyResult {
+  if (!isTutorEvidenceProposal(proposal)) return { ledger, applied: false, reason: 'invalid_proposal' };
   const draft = proposalDraft(proposal);
   if (!draft) return { ledger, applied: false, reason: 'unsupported_concept' };
-  const at = new Date(proposal.at);
-  const result = appendEvidence(ledger, draft, Number.isNaN(at.getTime()) ? new Date() : at);
-  if (!result) return { ledger, applied: false, reason: 'invalid_timestamp' };
+  const eventId = tutorV2ProposalEventId(proposal.id);
+  if (ledger.events.some((event) => event.id === eventId)) {
+    return { ledger, applied: false, reason: 'duplicate' };
+  }
+  const result = appendEvidence(ledger, draft, new Date(proposal.at), eventId);
+  if (!result) return { ledger, applied: false, reason: 'duplicate' };
   return { ledger: result.ledger, applied: true, event: result.event };
 }

@@ -142,11 +142,23 @@ export function compactEvidenceEvents(events: EvidenceEvent[]): EvidenceEvent[] 
   return events.filter((event) => kept.has(event));
 }
 
-export function appendEvidence(ledger: EvidenceLedger, draft: EvidenceDraft, now = new Date()): { ledger: EvidenceLedger; event: EvidenceEvent } | null {
+/**
+ * Append one evidence event. A caller may pass an optional stable eventId
+ * (bounded to the same 80 characters as persisted ids) so a retried write is
+ * idempotent at the ledger level; an already-present eventId appends nothing.
+ */
+export function appendEvidence(
+  ledger: EvidenceLedger,
+  draft: EvidenceDraft,
+  now = new Date(),
+  eventId?: string,
+): { ledger: EvidenceLedger; event: EvidenceEvent } | null {
   if (Number.isNaN(now.getTime())) return null;
+  const stableId = typeof eventId === 'string' ? eventId.trim().slice(0, 80) : '';
+  if (stableId && ledger.events.some((event) => event.id === stableId)) return null;
   const seq = Math.max(1, Math.min(MAX_SEQ, Math.floor(ledger.nextSeq) || 1));
   const base: EvidenceBase = {
-    id: `evt-${now.getTime().toString(36)}-${seq.toString(36)}`,
+    id: stableId || `evt-${now.getTime().toString(36)}-${seq.toString(36)}`,
     at: now.toISOString(),
     kind: draft.kind,
     context: draft.context,
