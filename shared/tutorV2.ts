@@ -653,6 +653,90 @@ function buildScaffoldStep(input: {
   };
 }
 
+const EVALUATOR_ERROR_COPY: Record<string, { en: string; zh: string }> = {
+  misconception: { en: 'Let\'s check that idea with a small example.', zh: '我们用一个例子来检查这个想法。' },
+  recall_failure: { en: 'Let\'s recall it in smaller steps.', zh: '我们分小步再回忆一下。' },
+  procedure_error: { en: 'Let\'s do it one step at a time.', zh: '我们一步一步来做。' },
+  language_confusion: { en: 'Let\'s say it together in both languages.', zh: '我们用两种语言一起说一说。' },
+  pronunciation: { en: 'Let\'s say it slowly, part by part.', zh: '我们慢慢来，一部分一部分地说。' },
+  incomplete: { en: 'You have part of it. Let\'s add the missing part.', zh: '你已经说对了一部分，我们补上缺的部分。' },
+  off_topic: { en: 'Let\'s come back to our question.', zh: '我们回到刚才的问题吧。' },
+};
+
+function buildEvaluatorFeedbackPlan(input: {
+  feedbackAction: string;
+  errorType?: string;
+  title: string;
+  kind: TutorV2ConceptKind;
+  pending: TutorV2Pending;
+}): {
+  action: TutorAction;
+  strategyId: string;
+  difficulty: TutorDifficulty;
+  responseText: string;
+  translation: string;
+  nextStep?: TutorAction;
+  terms?: string[];
+} | null {
+  const { feedbackAction, errorType, title, kind, pending } = input;
+  const copy = (errorType && EVALUATOR_ERROR_COPY[errorType]) || {
+    en: 'Let\'s try a smaller step.', zh: '我们换小一点的一步。',
+  };
+  if (feedbackAction === 'demonstrate') {
+    return {
+      action: 'demonstrate',
+      strategyId: 'answer-evaluator-demonstrate',
+      difficulty: 'easy',
+      responseText: `Let's look at "${title}" again. ${copy.en} Listen carefully, then try once more.`,
+      translation: `我们再来看一遍“${title}”。${copy.zh}先仔细听，然后再试一次。`,
+      nextStep: 'ask',
+    };
+  }
+  if (feedbackAction === 'simplify') {
+    const scaffold = buildScaffoldStep({ title, kind, pending });
+    return {
+      action: 'hint',
+      strategyId: 'answer-evaluator-simplify',
+      difficulty: 'easy',
+      responseText: scaffold.responseText,
+      translation: scaffold.translation,
+      nextStep: 'ask',
+      terms: scaffold.terms,
+    };
+  }
+  if (feedbackAction === 'hint') {
+    return {
+      action: 'hint',
+      strategyId: 'answer-evaluator-hint',
+      difficulty: 'easy',
+      responseText: `${copy.en} Listen to "${title}" again, then try once more.`,
+      translation: `${copy.zh}再听一遍“${title}”，然后再试一次。`,
+      nextStep: 'ask',
+    };
+  }
+  if (feedbackAction === 'retry') {
+    return {
+      action: 'ask',
+      strategyId: 'answer-evaluator-retry',
+      difficulty: 'easy',
+      responseText: `Let's try that again. ${copy.en} Take your time, then tell me about "${title}".`,
+      translation: `我们再试一次。${copy.zh}慢慢来，再说说“${title}”。`,
+      nextStep: 'ask',
+    };
+  }
+  if (feedbackAction === 'review') {
+    return {
+      action: 'review',
+      strategyId: 'answer-evaluator-review',
+      difficulty: 'easy',
+      responseText: `Let's come back to "${title}" for a quick review later. ${copy.en}`,
+      translation: `我们稍后再来复习“${title}”。${copy.zh}`,
+      nextStep: 'review',
+    };
+  }
+  return null;
+}
+
 function chooseNextTargetAfterMastery(context: TutorV2Context, now: Date, excludeId: string): string | null {
   const concepts = context.concepts ?? [];
   const states = new Map((context.knowledgeStates ?? []).map((state) => [state.conceptId, state]));
@@ -1052,6 +1136,33 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       pendingNext = { ...pending, attempts: previousAttempts + 1, acceptedTerms: [...pending.acceptedTerms] };
       phaseTrace.push('plan', 'teach');
       why.push('首次尝试未匹配：生成尝试证据（不计正确证据），先给轻提示并给一次重试机会；仅失败本身不改变掌握估计。');
+    }
+    if (
+      modelEvaluated
+      && (outcome === 'incorrect' || outcome === 'partial')
+      && pendingNext
+      && evaluationV2?.feedbackAction
+    ) {
+      const feedbackPlan = buildEvaluatorFeedbackPlan({
+        feedbackAction: evaluationV2.feedbackAction,
+        errorType: evaluationV2.errorType,
+        title,
+        kind: conceptKind(targetConceptId, concept),
+        pending: pendingNext,
+      });
+      if (feedbackPlan) {
+        action = feedbackPlan.action;
+        strategyId = feedbackPlan.strategyId;
+        difficulty = feedbackPlan.difficulty;
+        responseText = feedbackPlan.responseText;
+        translation = feedbackPlan.translation;
+        nextStep = feedbackPlan.nextStep;
+        if (feedbackPlan.terms) {
+          pendingNext = { ...pendingNext, acceptedTerms: feedbackPlan.terms.slice(0, 12) };
+        }
+        expectedEvidence = { evidenceType: pending.expectedEvidenceType, expectedConceptId: targetConceptId };
+        why.push(`模型 Evaluator 反馈动作 ${evaluationV2.feedbackAction}（errorType=${evaluationV2.errorType ?? 'unspecified'}）已映射为 ${feedbackPlan.action}/${feedbackPlan.strategyId}；仍只保留本轮尝试证据，不增加模型调用，不直接写 mastery。`);
+      }
     }
   } else if (intent === 'teach') {
     const contextConcept = context.conceptId ? conceptMap.get(context.conceptId) : undefined;
