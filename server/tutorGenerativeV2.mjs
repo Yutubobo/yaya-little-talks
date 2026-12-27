@@ -31,7 +31,7 @@ export function createTutorGenerativeV2(options = {}) {
   const onProviderUsage = typeof options.onProviderUsage === 'function' ? options.onProviderUsage : null;
 
   async function generate(input = {}) {
-    const { request, response, signal } = input;
+    const { request, response, signal, contextBundle } = input;
     const base = {
       model,
       attempted: false,
@@ -68,7 +68,7 @@ export function createTutorGenerativeV2(options = {}) {
 
     let httpResponse;
     try {
-      const chatRequest = buildTutorGenerativeRequest({ request, response, model });
+      const chatRequest = buildTutorGenerativeRequest({ request, response, model, contextBundle });
       const fetchPromise = fetchImpl(chatUrl(config), {
         method: 'POST',
         headers: {

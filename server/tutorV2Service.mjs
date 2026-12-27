@@ -26,6 +26,7 @@ import {
   TUTOR_EVALUATOR_VERDICTS,
   mapTutorEvaluatorVerdict,
 } from '../shared/tutorEvaluatorV2.ts';
+import { buildTutorContextBundleV2 } from '../shared/tutorContextBundleV2.ts';
 import {
   MEMORY_V2_DEFAULT_MAX_CHARS,
   MEMORY_V2_DEFAULT_RECALL_LIMIT,
@@ -161,6 +162,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         const outcome = await generateTutorReply({
           request: checkedInput,
           response: result.response,
+          contextBundle: result.response.contextBundleV2 ?? null,
           signal,
         });
         const attempted = outcome?.attempted === true;
@@ -443,6 +445,11 @@ export function createTutorV2Service(getEnv, options = {}) {
         };
       }
     }
+    result.response.contextBundleV2 = buildTutorContextBundleV2({
+      request: checkedInput,
+      response: result.response,
+      memory: result.response.memoryV2 ?? null,
+    });
     await attachGeneration(checkedInput, result, signal);
     return { result };
   }
