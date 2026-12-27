@@ -52,6 +52,7 @@ class KnowledgeBackend:
             age_months=payload.get("age_months"),
             collection_ids=tuple(payload.get("collection_ids", ())),
             source_ids=tuple(payload.get("source_ids", ())),
+            concept_ids=tuple(payload.get("concept_ids", ())),
             rerank=bool(payload.get("rerank", False)),
         )
         return search_index(
@@ -80,7 +81,7 @@ class KnowledgeBackend:
 def validate_service_search(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict):
         raise ServiceRequestError("请求必须是 JSON 对象。")
-    allowed = {"query", "top_k", "language", "age_months", "source_ids", "collection_ids", "rerank"}
+    allowed = {"query", "top_k", "language", "age_months", "source_ids", "collection_ids", "concept_ids", "rerank"}
     if any(key not in allowed for key in raw):
         raise ServiceRequestError("请求包含不支持的字段。")
     query = raw.get("query")
@@ -125,6 +126,19 @@ def validate_service_search(raw: Any) -> dict[str, Any]:
     rerank = raw.get("rerank", False)
     if not isinstance(rerank, bool):
         raise ServiceRequestError("rerank 必须是布尔值。")
+    concept_ids = raw.get("concept_ids", [])
+    if (
+        not isinstance(concept_ids, list)
+        or len(concept_ids) > 20
+        or any(
+            not isinstance(item, str)
+            or not item.strip()
+            or len(item) > 120
+            or any(ord(char) < 32 or ord(char) == 127 for char in item)
+            for item in concept_ids
+        )
+    ):
+        raise ServiceRequestError("concept_ids 格式不正确。")
     return {
         "query": query,
         "top_k": top_k,
@@ -132,6 +146,7 @@ def validate_service_search(raw: Any) -> dict[str, Any]:
         "age_months": age_months,
         "source_ids": source_ids,
         "collection_ids": collection_ids,
+        "concept_ids": concept_ids,
         "rerank": rerank,
     }
 

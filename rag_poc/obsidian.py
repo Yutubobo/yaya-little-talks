@@ -291,6 +291,25 @@ def parse_obsidian_note(
         if item not in collection_ids:
             collection_ids.append(item)
 
+    raw_concepts = data.get("concept_ids", [])
+    if isinstance(raw_concepts, str):
+        raw_concepts = [raw_concepts]
+    if not isinstance(raw_concepts, list) or len(raw_concepts) > 20:
+        raise NoteSkipped("invalid_concepts")
+    concept_ids: list[str] = []
+    for item in raw_concepts:
+        if not isinstance(item, str):
+            raise NoteSkipped("invalid_concepts")
+        item = item.strip()
+        if (
+            not item
+            or len(item) > 120
+            or any(ord(char) < 32 or ord(char) == 127 for char in item)
+        ):
+            raise NoteSkipped("invalid_concepts")
+        if item not in concept_ids:
+            concept_ids.append(item)
+
     if not body.strip():
         raise NoteSkipped("empty_body")
     links = _extract_links(body)
@@ -311,6 +330,7 @@ def parse_obsidian_note(
         text=body,
         text_hash=sha256_text(body),
         collection_ids=tuple(collection_ids),
+        concept_ids=tuple(concept_ids),
     )
     stat_result = path.stat()
     return ParsedObsidianNote(

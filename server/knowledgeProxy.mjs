@@ -55,13 +55,6 @@ function configProblem(config) {
   return null;
 }
 
-function unsupportedRequest(input) {
-  if (Array.isArray(input.conceptIds) && input.conceptIds.length > 0) {
-    return errorBody('unsupported_filter', '知识点过滤尚未启用。');
-  }
-  return null;
-}
-
 function fallbackModeFor(poc) {
   const reasons = Array.isArray(poc.degradation_reasons) ? poc.degradation_reasons.map(String) : [];
   if (poc.status !== 'degraded' && !(poc.status === 'no_evidence' && reasons.length > 0)) return 'none';
@@ -114,12 +107,16 @@ function mapResult(item) {
     excerpt: item.quote,
   };
   if (Number.isInteger(item.page_start)) sourceCitation.page = item.page_start;
+  const conceptIds = Array.isArray(item.concept_ids)
+    ? item.concept_ids.filter((value) => typeof value === 'string' && value.length > 0 && value.length <= 120).slice(0, 20)
+    : [];
   return {
     chunkId: item.chunk_id,
     score: Number.isFinite(Number(item.rrf_score)) ? Number(item.rrf_score) : 0,
     text: item.quote,
     citation: sourceCitation,
     matchedBy,
+    ...(conceptIds.length > 0 ? { conceptIds } : {}),
   };
 }
 
@@ -160,9 +157,6 @@ export function createKnowledgeSearchService(getEnv, options = {}) {
     if (!checked.ok) {
       return response(400, { error: { code: 'invalid_request', message: '知识检索请求不正确。', details: checked.errors } });
     }
-    const unsupported = unsupportedRequest(input);
-    if (unsupported) return response(400, unsupported);
-
     const payload = {
       query: input.query.trim().split(/\s+/).join(' '),
       top_k: input.topK ?? 5,
@@ -172,6 +166,9 @@ export function createKnowledgeSearchService(getEnv, options = {}) {
     if (input.rerank === true) payload.rerank = true;
     if (Array.isArray(input.collectionIds) && input.collectionIds.length > 0) {
       payload.collection_ids = input.collectionIds;
+    }
+    if (Array.isArray(input.conceptIds) && input.conceptIds.length > 0) {
+      payload.concept_ids = input.conceptIds;
     }
 
     const controller = new AbortController();

@@ -164,10 +164,10 @@ class StoreBuildTest(unittest.TestCase):
         raw.close()
         connection = open_database(self.db_path)
         try:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 4)
             self.assertEqual(
                 connection.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0],
-                "3",
+                "4",
             )
             self.assertEqual(
                 connection.execute("SELECT collection_id FROM collections").fetchall()[0][0],

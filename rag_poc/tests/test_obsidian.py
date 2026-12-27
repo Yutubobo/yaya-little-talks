@@ -50,7 +50,7 @@ class ObsidianSyncTest(unittest.TestCase):
             note_id="concept-apple",
             title="Apple",
             body="# Apple\n\nAn apple is a fruit. It can be red or green. [[Food Words|food]] and [[Colors#Red]].",
-            extra="type: concept\nsource_id: curriculum-english-v1",
+            extra="type: concept\nsource_id: curriculum-english-v1\nconcept_ids: [vocabulary.fruit.apple]",
         )
         write_note(
             self.vault / "01-Curriculum" / "banana.md",
@@ -140,6 +140,21 @@ class ObsidianSyncTest(unittest.TestCase):
         self.assertEqual(search["results"][0]["title"], "Apple")
         self.assertEqual(search["results"][0]["source_type"], "obsidian")
         self.assertNotIn("source_license", search["results"][0]["quote"])
+        self.assertEqual(search["results"][0]["concept_ids"], ["vocabulary.fruit.apple"])
+        filtered = search_index(
+            self.db_path,
+            "apple",
+            options=SearchOptions(mode="lexical", concept_ids=("vocabulary.fruit.apple",)),
+        )
+        self.assertEqual(filtered["status"], "ok")
+        self.assertEqual(filtered["results"][0]["title"], "Apple")
+        missed = search_index(
+            self.db_path,
+            "apple",
+            options=SearchOptions(mode="lexical", concept_ids=("vocabulary.fruit.banana",)),
+        )
+        self.assertEqual(missed["status"], "no_evidence")
+        self.assertEqual(missed["results"], [])
         status = obsidian_status(self.db_path, vault_path=self.vault, include_absolute_path=False)
         self.assertEqual(status["vaults"][0]["last_status"], "ready")
         self.assertEqual(status["vaults"][0]["note_count"], 3)

@@ -59,6 +59,7 @@ class SourceSnapshot:
     text: str
     text_hash: str
     collection_ids: tuple[str, ...] = ()
+    concept_ids: tuple[str, ...] = ()
 
     @property
     def char_count(self) -> int:
@@ -179,6 +180,19 @@ def validate_snapshot(raw: Any) -> SourceSnapshot:
         if value not in collection_ids:
             collection_ids.append(value)
 
+    raw_concepts = raw.get("concept_ids", [])
+    if not isinstance(raw_concepts, list) or len(raw_concepts) > 20:
+        raise SnapshotError("concept_ids 必须是最多 20 项的字符串列表。")
+    concept_ids: list[str] = []
+    for value in raw_concepts:
+        if not isinstance(value, str):
+            raise SnapshotError("concept_ids 含有无效标识。")
+        value = value.strip()
+        if not value or len(value) > 120 or _CONTROL.search(value):
+            raise SnapshotError("concept_ids 含有无效标识。")
+        if value not in concept_ids:
+            concept_ids.append(value)
+
     return SourceSnapshot(
         schema_version=SCHEMA_VERSION,
         kind=kind,
@@ -196,6 +210,7 @@ def validate_snapshot(raw: Any) -> SourceSnapshot:
         text=text,
         text_hash=text_hash,
         collection_ids=tuple(collection_ids),
+        concept_ids=tuple(concept_ids),
     )
 
 

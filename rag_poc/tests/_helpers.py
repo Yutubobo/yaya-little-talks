@@ -19,6 +19,7 @@ def make_snapshot_dict(
     page_by_line: list[int] | None = None,
     language: str = "mixed",
     collection_ids: list[str] | None = None,
+    concept_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     if kind == "pdf":
         if pages is None:
@@ -63,6 +64,8 @@ def make_snapshot_dict(
     }
     if collection_ids is not None:
         snapshot["collection_ids"] = collection_ids
+    if concept_ids is not None:
+        snapshot["concept_ids"] = concept_ids
     return snapshot
 
 

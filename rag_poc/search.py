@@ -74,6 +74,7 @@ class SearchOptions:
     max_per_source: int = DEFAULT_MAX_PER_SOURCE
     collection_ids: tuple[str, ...] = ()
     source_ids: tuple[str, ...] = ()
+    concept_ids: tuple[str, ...] = ()
     language: str | None = None
     age_months: int | None = None
     mode: Literal["hybrid", "lexical", "vector"] = "hybrid"
@@ -113,6 +114,14 @@ class SearchOptions:
             for item in self.collection_ids
         ):
             raise ValueError("collection_ids 必须是最多 20 个非空字符串。")
+        if len(self.concept_ids) > 20 or any(
+            not isinstance(item, str)
+            or not item.strip()
+            or len(item) > 120
+            or any(ord(char) < 32 or ord(char) == 127 for char in item)
+            for item in self.concept_ids
+        ):
+            raise ValueError("concept_ids 必须是最多 20 个非空、无控制字符且不超过 120 字符的字符串。")
         if not isinstance(self.rerank, bool):
             raise ValueError("rerank 必须是布尔值。")
 
@@ -122,6 +131,7 @@ class SearchOptions:
             "top_k": self.top_k,
             "collection_ids": list(self.collection_ids),
             "source_ids": list(self.source_ids),
+            "concept_ids": list(self.concept_ids),
             "language": self.language,
             "age_months": self.age_months,
             "min_vector_similarity": self.min_vector_similarity,
@@ -192,6 +202,13 @@ def _filter_sql(options: SearchOptions, generation_id: str) -> tuple[str, list[A
             f"WHERE collection_id IN ({placeholders}))"
         )
         parameters.extend(options.collection_ids)
+    if options.concept_ids:
+        placeholders = ", ".join("?" for _ in options.concept_ids)
+        clauses.append(
+            "EXISTS (SELECT 1 FROM json_each(s.concept_ids) "
+            f"WHERE json_each.value IN ({placeholders}))"
+        )
+        parameters.extend(options.concept_ids)
     if options.language is not None:
         clauses.append("s.language = ?")
         parameters.append(options.language)
@@ -379,7 +396,7 @@ def _citation_result(
         """
         SELECT c.id, c.chunk_uid, c.source_id, c.page_start, c.page_end,
                c.char_start, c.char_end, c.text, c.text_hash, c.heading_path,
-               s.title, s.kind, r.text AS snapshot_text, r.page_by_line
+               s.title, s.kind, s.concept_ids, r.text AS snapshot_text, r.page_by_line
         FROM chunks c
         JOIN sources s ON s.source_id = c.source_id
         JOIN source_revisions r
@@ -414,6 +431,11 @@ def _citation_result(
         return None
     if not isinstance(heading_path, list) or any(not isinstance(item, str) for item in heading_path):
         return None
+    try:
+        raw_concept_ids = json.loads(row["concept_ids"]) if row["concept_ids"] else []
+    except (TypeError, json.JSONDecodeError):
+        raw_concept_ids = []
+    concept_ids = [item for item in raw_concept_ids if isinstance(item, str)]
     page_start = row["page_start"]
     page_end = row["page_end"]
     if row["kind"] == "pdf" and page_start is not None and page_start == page_end:
@@ -431,6 +453,7 @@ def _citation_result(
         "page_start": page_start,
         "page_end": page_end,
         "heading_path": heading_path,
+        "concept_ids": concept_ids,
         "quote": quote,
         "quote_hash": str(row["text_hash"]),
         "citation": {

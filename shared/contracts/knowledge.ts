@@ -38,6 +38,7 @@ export interface KnowledgeSearchResult {
   text: string;
   citation: SourceCitation;
   matchedBy: KnowledgeMatchedBy[];
+  conceptIds?: string[];
 }
 
 export interface KnowledgeSearchResponse {
@@ -75,6 +76,10 @@ export function validateKnowledgeSearchRequest(input: unknown): { ok: boolean; e
     && input.collectionIds.some((item) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/.test(String(item)))
   ) errors.push('collectionIds_invalid');
   if (!optionalStringArray(input.conceptIds, 20)) errors.push('conceptIds_invalid');
+  else if (
+    Array.isArray(input.conceptIds)
+    && input.conceptIds.some((item) => typeof item === 'string' && (!item.trim() || /[\u0000-\u001f\u007f]/.test(item)))
+  ) errors.push('conceptIds_invalid');
   if (input.language !== undefined && !['zh', 'en', 'mixed', 'unknown'].includes(String(input.language))) errors.push('language_invalid');
   if (input.ageMonths !== undefined && (!Number.isInteger(input.ageMonths) || (input.ageMonths as number) < 0 || (input.ageMonths as number) > 120)) errors.push('ageMonths_invalid');
   if (input.topK !== undefined && (!Number.isInteger(input.topK) || (input.topK as number) < 1 || (input.topK as number) > 10)) errors.push('topK_invalid');

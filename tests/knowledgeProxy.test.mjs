@@ -93,6 +93,21 @@ test('knowledge proxy maps validated request and citation into the V2 contract',
   });
 });
 
+test('knowledge proxy keeps valid conceptIds metadata from verified RAG results', async () => {
+  const calls = [];
+  const service = createKnowledgeSearchService(env(), {
+    fetchImpl: makeFetch(pocPayload({
+      results: [{ ...pocResult, concept_ids: ['math.fraction.intro', 'math.fraction.compare'] }],
+    }), calls),
+  });
+  const result = await service.search({ query: 'hello', conceptIds: ['math.fraction.intro'] });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body.results[0].conceptIds, ['math.fraction.intro', 'math.fraction.compare']);
+  assert.deepEqual(JSON.parse(calls[0].init.body).concept_ids, ['math.fraction.intro']);
+  const invalid = await service.search({ query: 'hello', conceptIds: ['bad\u0000id'] });
+  assert.equal(invalid.status, 400);
+});
+
 test('knowledge proxy copies only real local RAG stage timings and omits invalid or missing stages', async () => {
   assert.deepEqual(normalizeStageTimingsMs({ lexical_ms: 1.23456, embedding_ms: 2, vector_sql_ms: 3, rerank_ms: 4, total_ms: 10 }), {
     lexicalMs: 1.235, embeddingMs: 2, vectorSqlMs: 3, rerankMs: 4, totalMs: 10,
@@ -143,14 +158,18 @@ test('knowledge proxy reports feature/config failures without calling upstream',
   assert.equal(calls.length, 0);
 });
 
-test('knowledge proxy rejects invalid or not-yet-supported filters', async () => {
+test('knowledge proxy rejects invalid filters and forwards conceptIds to the local RAG service', async () => {
   const calls = [];
   const service = createKnowledgeSearchService(env(), { fetchImpl: makeFetch(pocPayload(), calls) });
   assert.equal((await service.search({ query: '' })).status, 400);
   assert.equal((await service.search({ query: 'hello', topK: 11 })).status, 400);
   assert.equal((await service.search({ query: 'hello', collectionIds: ['bad id'] })).status, 400);
-  assert.equal((await service.search({ query: 'hello', conceptIds: ['apple'] })).body.error.code, 'unsupported_filter');
   assert.equal(calls.length, 0);
+  const filtered = await service.search({ query: 'hello', conceptIds: ['math.fraction.intro'] });
+  assert.equal(filtered.status, 200);
+  assert.equal(calls.length, 1);
+  assert.deepEqual(JSON.parse(calls[0].init.body).concept_ids, ['math.fraction.intro']);
+  assert.equal('concept_ids' in JSON.parse(calls[0].init.body), true);
 });
 
 test('knowledge proxy forwards optional rerank and reports whether it was applied', async () => {

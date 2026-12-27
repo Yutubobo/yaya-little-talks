@@ -18,7 +18,7 @@ from .chunking import CHUNKER_VERSION, ChunkingConfig, TextChunk, chunk_source, 
 from .embedder import EmbeddingInfo
 from .snapshot import DEFAULT_COLLECTION_ID, SourceSnapshot
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 APPLICATION_ID = 0x59415250  # "YARP"
 EMBEDDING_TEXT_VERSION = "title-heading-text-v1"
 _TOKEN_RE = re.compile(r"[a-z0-9]+|[\u3400-\u4dbf\u4e00-\u9fff]+")
@@ -182,6 +182,7 @@ def _base_schema(connection: sqlite3.Connection) -> None:
             text_hash TEXT NOT NULL,
             char_count INTEGER NOT NULL,
             page_count INTEGER NOT NULL,
+            concept_ids TEXT NOT NULL DEFAULT '[]',
             created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS source_revisions (
@@ -320,7 +321,7 @@ def _migrate_schema_if_needed(connection: sqlite3.Connection) -> None:
     version = int(connection.execute("PRAGMA user_version").fetchone()[0])
     if version == 0 or version == SCHEMA_VERSION:
         return
-    if version not in (1, 2):
+    if version not in (1, 2, 3):
         raise StoreError("不支持的 POC 数据库 schema 版本。")
     _base_schema(connection)
     if version == 1:
@@ -376,10 +377,18 @@ def _migrate_schema_if_needed(connection: sqlite3.Connection) -> None:
                 )
                 connection.execute("DROP TABLE sources")
                 connection.execute("ALTER TABLE sources_v3 RENAME TO sources")
-                connection.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (str(SCHEMA_VERSION),))
-                connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+                connection.execute("UPDATE meta SET value = '3' WHERE key = 'schema_version'")
+                connection.execute("PRAGMA user_version = 3")
         finally:
             connection.execute("PRAGMA foreign_keys = ON")
+        version = 3
+    if version == 3:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(sources)").fetchall()}
+        with connection:
+            if "concept_ids" not in columns:
+                connection.execute("ALTER TABLE sources ADD COLUMN concept_ids TEXT NOT NULL DEFAULT '[]'")
+            connection.execute("UPDATE meta SET value = '4' WHERE key = 'schema_version'")
+            connection.execute("PRAGMA user_version = 4")
 
 
 def _initialize_schema(connection: sqlite3.Connection, info: EmbeddingInfo) -> None:
@@ -448,6 +457,7 @@ def _snapshot_rows(snapshot: SourceSnapshot) -> tuple[Any, ...]:
         snapshot.text_hash,
         snapshot.char_count,
         snapshot.page_count,
+        json.dumps(list(snapshot.concept_ids), ensure_ascii=False, separators=(",", ":")),
         _now(),
     )
 
@@ -461,15 +471,16 @@ def _prepare_source(
         INSERT INTO sources(
             source_id, kind, title, language, age_min_months, age_max_months,
             rights_confirmed, rights_note, original_file_name, source_hash,
-            text_hash, char_count, page_count, created_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            text_hash, char_count, page_count, concept_ids, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(source_id) DO UPDATE SET
             kind=excluded.kind, title=excluded.title, language=excluded.language,
             age_min_months=excluded.age_min_months, age_max_months=excluded.age_max_months,
             rights_confirmed=excluded.rights_confirmed, rights_note=excluded.rights_note,
             original_file_name=excluded.original_file_name, source_hash=excluded.source_hash,
             text_hash=excluded.text_hash, char_count=excluded.char_count,
-            page_count=excluded.page_count, created_at=excluded.created_at
+            page_count=excluded.page_count, concept_ids=excluded.concept_ids,
+            created_at=excluded.created_at
         """,
         _snapshot_rows(snapshot),
     )
@@ -580,7 +591,7 @@ def load_active_snapshots(connection: sqlite3.Connection) -> list[SourceSnapshot
         SELECT DISTINCT s.source_id, s.kind, s.title, s.language,
                s.age_min_months, s.age_max_months, s.rights_note,
                s.original_file_name, s.source_hash, s.page_count, s.text_hash,
-               r.text, r.page_by_line
+               s.concept_ids, r.text, r.page_by_line
         FROM sources s
         JOIN chunks c ON c.source_id = s.source_id
         JOIN source_revisions r
@@ -602,6 +613,11 @@ def load_active_snapshots(connection: sqlite3.Connection) -> list[SourceSnapshot
             for collection in collection_rows
             if str(collection["collection_id"]) != DEFAULT_COLLECTION_ID
         )
+        try:
+            raw_concepts = json.loads(row["concept_ids"]) if row["concept_ids"] else []
+        except (TypeError, json.JSONDecodeError):
+            raw_concepts = []
+        concept_ids = tuple(str(item) for item in raw_concepts if isinstance(item, str))
         snapshots.append(
             SourceSnapshot(
                 schema_version=1,
@@ -620,6 +636,7 @@ def load_active_snapshots(connection: sqlite3.Connection) -> list[SourceSnapshot
                 text=str(row["text"]),
                 text_hash=str(row["text_hash"]),
                 collection_ids=collections,
+                concept_ids=concept_ids,
             )
         )
     return snapshots
