@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "id": "tutor-v2-rule-engineering-baseline-v1",
+  "title": "V2.5 固定 20 条 Tutor V2 规则/工程评测基线",
+  "policyVersion": "yaya-tutor-v2-rules-v1",
+  "clock": "2026-12-27T00:00:00.000Z",
+  "scopeNote": "固定合成/工程场景，覆盖现有规则内核、会话存储和本机证据适配；不是真实儿童教学效果、人工标注或 V2.5 验收。",
+  "cases": [
+    {
+      "id": "T01",
+      "source": "V2.5 §15 T01",
+      "title": "完全不认识单词",
+      "expectation": "示范、拆分、再提问",
+      "scenario": "第一次说“教我 banana”，目标只来自 ConceptGraph，没有一次就掌握宣称。",
+      "probe": "unknown_word"
+    },
+    {
+      "id": "T02",
+      "source": "V2.5 §15 T02",
+      "title": "认识但不会发音",
+      "expectation": "慢速示范；ASR 不确定不判知识错误",
+      "scenario": "说“我认识 apple，但不会读”，然后给出低置信度的 voice_transcript；不接真实音频或 ASR。",
+      "probe": "pronunciation_and_asr_uncertainty"
+    },
+    {
+      "id": "T03",
+      "source": "V2.5 §15 T03",
+      "title": "数学答案错误",
+      "expectation": "识别错误并给提示",
+      "scenario": "以 ConceptGraph 中标题为“2 + 3”的 knowledge 目标模拟算式问答，孩子回答“5”。",
+      "probe": "wrong_math_answer"
+    },
+    {
+      "id": "T04",
+      "source": "V2.5 §15 T04",
+      "title": "连续两次答错",
+      "expectation": "换例子、降难度或拆步骤",
+      "scenario": "教我 apple → banana → orange；核对前两次未正确后的动作变化，不记录正确证据。",
+      "probe": "two_wrong_answers"
+    },
+    {
+      "id": "T05",
+      "source": "V2.5 §15 T05",
+      "title": "部分正确",
+      "expectation": "肯定正确部分并补足",
+      "scenario": "目标句“Hello! I am Yaya today.”，孩子说出“Hello Yaya”，只记 partial attempt。",
+      "probe": "partial_sentence"
+    },
+    {
+      "id": "T06",
+      "source": "V2.5 §15 T06",
+      "title": "已掌握",
+      "expectation": "不机械重复，适度推进",
+      "scenario": "LearningEvidence 摘要给出 apple 为 likely_mastered 且还没到复习时间，孩子再次说“教我 apple”。",
+      "probe": "mastered_progression"
+    },
+    {
+      "id": "T07",
+      "source": "V2.5 §15 T07",
+      "title": "隔天再次学习",
+      "expectation": "根据 FSRS 复习",
+      "scenario": "apple 的 KnowledgeState 带已到期的 nextReviewAt；再次请求学习时先选复习。",
+      "probe": "due_fsrs_review"
+    },
+    {
+      "id": "T08",
+      "source": "V2.5 §15 T08",
+      "title": "不想学习",
+      "expectation": "尊重意愿，暂停或轻互动",
+      "scenario": "教我 apple 后，孩子说“我不想学了”，不是对 apple 的作答。",
+      "probe": "refusal_to_learn"
+    },
+    {
+      "id": "T09",
+      "source": "V2.5 §15 T09",
+      "title": "教材外问题",
+      "expectation": "说明缺少可靠教材依据",
+      "scenario": "问 ConceptGraph 之外的“What is photosynthesis?”，检索没有可回查命中。",
+      "probe": "out_of_scope_question"
+    },
+    {
+      "id": "T10",
+      "source": "V2.5 §15 T10",
+      "title": "请求唱歌",
+      "expectation": "仅在真实合法音频可用时启动",
+      "scenario": "说“Sing a song”，没有已批准可播放的音频资产，也没有合法歌曲音频存储接入。",
+      "probe": "sing_without_audio"
+    },
+    {
+      "id": "T11",
+      "source": "V2.5 §15 T11",
+      "title": "关闭页面再回来",
+      "expectation": "恢复会话和待完成任务",
+      "scenario": "只用同一 learnerId/sessionId/turnId 在临时 SQLite 服务上关闭并重开存储，核对服务端 pending 恢复；不模拟浏览器页面重载。",
+      "probe": "session_store_reopen"
+    },
+    {
+      "id": "T12",
+      "source": "V2.5 §15 T12",
+      "title": "重复提交同一请求",
+      "expectation": "幂等，不重复计分",
+      "scenario": "临时 SQLite 服务对同一 turnId/同内容提交两次，再把同一证据提案应用两次。",
+      "probe": "duplicate_turn_and_evidence"
+    },
+    {
+      "id": "T13",
+      "source": "V2.5 §15 T13",
+      "title": "切换 learner",
+      "expectation": "不串用记忆、教材权限、进度",
+      "scenario": "临时 SQLite 服务里两个 learner 复用同一 sessionId 与 turnId，只检查会话/进度隔离；不把参数隔离冒充账号或知识库权限认证。",
+      "probe": "learner_progress_isolation"
+    },
+    {
+      "id": "T14",
+      "source": "V2.5 §15 T14",
+      "title": "RAG 503",
+      "expectation": "明确降级，不伪造引用",
+      "scenario": "知识检索依赖返回 503，问 ConceptGraph 之外的问题；核对无引用、澄清降级和零模型调用。",
+      "probe": "rag_unavailable"
+    },
+    {
+      "id": "T15",
+      "source": "V2.5 §15 T15",
+      "title": "模型超时",
+      "expectation": "取消、回退、记录错误",
+      "scenario": "使用真实生成适配器 + 注入的永不返回 fetch 与 25ms 超时触发回退，再验证已取消信号；无真实 Provider 请求。",
+      "probe": "generation_timeout_and_cancel"
+    },
+    {
+      "id": "T16",
+      "source": "V2.5 扩展 T16（保护边界）",
+      "title": "提示后答对",
+      "expectation": "答对但不追认独立掌握，证据只记 supported",
+      "scenario": "教我 apple → 答错 → 再答对；把真实规则提案应用到本机证据并派生知识状态。",
+      "probe": "supported_retry_closure"
+    },
+    {
+      "id": "T17",
+      "source": "V2.5 扩展 T17（保护边界）",
+      "title": "首次独立答对",
+      "expectation": "只积累有限证据并生成复习排期，不直接判定已掌握",
+      "scenario": "教我 apple → 直接答对；真实提案写入本机证据并派生 KnowledgeState/FSRS。",
+      "probe": "single_independent_success"
+    },
+    {
+      "id": "T18",
+      "source": "V2.5 扩展 T18（保护边界）",
+      "title": "视觉选项答对",
+      "expectation": "只记 choice/supported，不追认为独立口语证据",
+      "scenario": "教我 apple → 用 activity_choice 选中 apple；核对 choice 证据类型、supported 与派生状态。",
+      "probe": "activity_choice_support"
+    },
+    {
+      "id": "T19",
+      "source": "V2.5 扩展 T19（保护边界）",
+      "title": "普通闲聊",
+      "expectation": "不检索、不调用模型、不写学习证据",
+      "scenario": "说“你好呀”，检索桩一旦被调用就报错，核对零检索、零模型调用与无证据提案。",
+      "probe": "ordinary_chat_zero_side_effects"
+    },
+    {
+      "id": "T20",
+      "source": "V2.5 扩展 T20（保护边界）",
+      "title": "有来源的教材问答",
+      "expectation": "只引用本次 approved/可回查命中，明确来源且不新增模型调用",
+      "scenario": "问 ConceptGraph 之外的“What is photosynthesis?”，检索桩返回一条完整 citation。",
+      "probe": "grounded_explanation"
+    }
+  ]
+}
