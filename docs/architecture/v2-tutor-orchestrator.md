@@ -98,3 +98,14 @@
 - 外部知识 `explain` 之后没有稳定的可接受答案集，因此不设置 `pending`（不会假装已经评估理解）；真实用户 Vault/教材与多轮泛化验收未做。
 - 不存储儿童原话/转写/音频/图片；不带 `memoryWrites`（长期记忆留到 Phase 4）；无多用户权限隔离与生产多实例共享状态。
 - `conceptIds` 检索过滤仍未实现（Phase 1 既定边界）；V2 用 `collectionIds` 和本地概念图匹配，不会绕过已有 API 的 400 `unsupported_filter`。
+
+## V2.5 规则缺口修复更新（2026-12-27）
+
+依据 [固定评测基线](v2.5-phase4-rule-evaluation-baseline.md) 的 6 个缺口，[规则缺口修复切片](v2.5-phase4-rule-adaptation-gaps.md) 更新了默认关闭的 V2 规则核心；上文旧描述中冲突处以下列为准：
+
+- **T08 拒学**：pending 下及非 pending 的明确拒学先于 answer 判断，进入 `intent:'chat'`、`strategyId:'chat-refusal-pause'`、`action:'encourage'`，清 pending、`phase:'complete'`、无证据/无检索/无模型；`不知道/不会` 仍是 answer。
+- **T04 连续错误**：第一次错 hint；第二次及以后不再强制清 pending 暂停，而是保留同目标并拆成更小可接受步骤（word 小块/句子前短语/更短提示），仍只记 incorrect attempt；下一轮说对小块为 `correct/supported` 非独立。三层策略执行开关同开时仍可按既有 `gentle_pause` 保守暂停。
+- **T06 已掌握推进**：`likely_mastered` 且 `masteryEstimate>=0.85` 且未到期时，difficulty=challenge，优先选下一未掌握概念 `action:'ask'` + pending + 新目标 exposure 提案（不再重复示范 apple）；无下一目标则澄清。低于阈值仍按原示范/支架，不改 mastery。
+- **T01/T02 发音与拆分**：word 示范显式分块（如 `ap · ple`）；“不会读/怎么读/pronounce/slowly”线索给慢速分部分文字提示，但不是 TTS 慢速或发音评分。`input.confidence` 0–1 可选进入请求合约；`voice_transcript` 低置信（<0.5）→ `outcome:'uncertain'`、保留 pending 不增 attempts、请孩子再说一次，证据适配返回 `uncertain_not_recorded` 且不写账。
+- **T10 无音频不唱歌**：无真实合法可播放音频时不再输出 `action:'sing'`，歌曲请求为 `encourage` + `chat-song-unavailable` 诚实说明；歌曲库元数据可作只读 `songSuggestion` 附加（`audioPlayback:false`），不是播放能力。
+- **合约**：`TutorV2EvidenceProposal.outcome` 增 `uncertain`；策略增加 `uncertain_transcript/confirm_repeat`；`TutorV2Pending` 结构、数据库 schema、`TUTOR_V2_POLICY_VERSION`、V2 flag 数量都未变。固定集现为 20/20、39/39 checks（仍只是离线合成/工程口径）。

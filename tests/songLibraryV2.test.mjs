@@ -127,7 +127,7 @@ function songRequest(text, ageMonths = 23) {
   };
 }
 
-test('Tutor V2 sing attaches approved-song metadata only when songs flag/service is enabled, keeping the original template', async () => {
+test('Tutor V2 song requests keep honest no-audio guidance and attach approved metadata only when enabled', async () => {
   const env = {
     YAYA_TUTOR_V2_ENABLED: '1',
     YAYA_SONGS_V2_ENABLED: '1',
@@ -142,7 +142,9 @@ test('Tutor V2 sing attaches approved-song metadata only when songs flag/service
   const onTurn = await on.turn(songRequest('唱歌'));
   assert.equal(offTurn.status, 200);
   assert.equal(onTurn.status, 200);
-  assert.equal(onTurn.body.action, 'sing');
+  assert.equal(onTurn.body.action, 'encourage');
+  assert.equal(onTurn.body.decision.strategyId, 'chat-song-unavailable');
+  assert.match(onTurn.body.responseText, /can't play a song yet/i);
   assert.equal('songSuggestion' in offTurn.body, false);
   assert.equal(onTurn.body.responseText, offTurn.body.responseText);
   assert.equal(onTurn.body.difficulty, offTurn.body.difficulty);
@@ -159,7 +161,8 @@ test('Tutor V2 sing attaches approved-song metadata only when songs flag/service
   assert.equal(onTurn.body.decision.retrieval.requested, false);
 
   const bedtime = await on.turn(songRequest('sing a song goodnight', 36));
-  assert.equal(bedtime.body.action, 'sing');
+  assert.equal(bedtime.body.action, 'encourage');
+  assert.equal(bedtime.body.decision.strategyId, 'chat-song-unavailable');
   assert.equal(bedtime.body.songSuggestion.id, 'song:goodnight-little-window');
   const nonSong = await on.turn(songRequest('你好', 23));
   assert.equal(nonSong.body.action, 'encourage');

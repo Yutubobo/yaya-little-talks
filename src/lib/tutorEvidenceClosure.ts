@@ -9,6 +9,7 @@ export type TutorEvidenceClosureReason =
   | 'session_mismatch'
   | 'invalid_proposal'
   | 'unsupported_concept'
+  | 'uncertain_not_recorded'
   | 'duplicate'
   | 'error';
 
@@ -49,6 +50,7 @@ export function applyTutorV2MainlineEvidence(input: {
     const reason = applied.reason === 'duplicate'
       || applied.reason === 'invalid_proposal'
       || applied.reason === 'unsupported_concept'
+      || applied.reason === 'uncertain_not_recorded'
       ? applied.reason
       : 'invalid_proposal';
     return { ledger: applied.ledger, applied: false, reason };

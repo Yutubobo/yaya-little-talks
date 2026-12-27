@@ -110,6 +110,7 @@ const EVIDENCE_CLOSURE_REASON_LABEL: Record<string, string> = {
   duplicate: '重复提案，已幂等跳过（不新增证据）',
   unsupported_concept: '该概念没有对应的现有 Evidence 类型，未写入',
   invalid_proposal: '证据提案不完整或不受支持，未写入',
+  uncertain_not_recorded: '转写置信度低，未作为学习证据写入（请孩子再说一次）',
   session_mismatch: '回合与当前 learner/session 不匹配，未写入',
   no_proposal: '本回合没有学习证据提案',
   disabled: '规则证据闭环未开启',

@@ -201,7 +201,7 @@ function isTutorEvidenceProposal(value: unknown): value is TutorV2EvidencePropos
   if (typeof proposal.id !== 'string' || !proposal.id.trim() || proposal.id.length > 400) return false;
   if (typeof proposal.conceptId !== 'string' || !proposal.conceptId || proposal.conceptId.length > 200) return false;
   if (proposal.kind !== 'exposure' && proposal.kind !== 'attempt') return false;
-  if (!['exposed', 'correct', 'partial', 'incorrect'].includes(String(proposal.outcome))) return false;
+  if (!['exposed', 'correct', 'partial', 'incorrect', 'uncertain'].includes(String(proposal.outcome))) return false;
   if (typeof proposal.countsAsCorrectEvidence !== 'boolean'
     || typeof proposal.independent !== 'boolean'
     || typeof proposal.supported !== 'boolean') return false;
@@ -224,6 +224,9 @@ export function applyTutorEvidenceProposal(
   proposal: TutorV2EvidenceProposal,
 ): TutorEvidenceApplyResult {
   if (!isTutorEvidenceProposal(proposal)) return { ledger, applied: false, reason: 'invalid_proposal' };
+  if (proposal.outcome === 'uncertain') {
+    return { ledger, applied: false, reason: 'uncertain_not_recorded' };
+  }
   const draft = proposalDraft(proposal);
   if (!draft) return { ledger, applied: false, reason: 'unsupported_concept' };
   const eventId = tutorV2ProposalEventId(proposal.id);

@@ -145,6 +145,10 @@ export function planTutorStrategyExecutionV2(input: PlanTutorStrategyExecutionV2
       }
       break;
     }
+    case 'confirm_repeat': {
+      rationale.push('转写置信度不足：执行层保留“请再说一次/确认”的安全提示，不当作答错或答对，也不据此改写难度。');
+      break;
+    }
     case 'exposure_continue': {
       if (base.action === 'demonstrate' && title && difficulty === 'easy') {
         responseText = `Listen: "${title}". Now say "${title}".`;

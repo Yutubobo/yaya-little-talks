@@ -190,18 +190,29 @@ test('sentence practice accepts partial speech as an attempt, then evaluates a s
   assert.equal(full.response.evidenceProposal.independent, false);
 });
 
-test('two unsuccessful retries pause the target and only record attempts', async () => {
+test('two unsuccessful retries scaffold a smaller step and only record attempts', async () => {
   const first = await turn(makeRequest('教我 banana'));
   const second = await turn(makeRequest('apple'), first.state);
   const third = await turn(makeRequest('orange'), second.state);
-  assert.equal(third.response.action, 'encourage');
-  assert.equal(third.response.decision.strategyId, 'answer-pause-after-retries');
-  assert.equal(third.response.nextStep, 'review');
-  assert.equal(third.state.pending, null);
-  assert.equal(third.state.phase, 'complete');
+  assert.equal(third.response.action, 'hint');
+  assert.equal(third.response.decision.strategyId, 'answer-scaffold-after-retries');
+  assert.equal(third.response.nextStep, 'ask');
+  assert.equal(third.state.pending.conceptId, 'word:banana');
+  assert.equal(third.state.pending.attempts, 2);
+  assert.equal(third.state.phase, 'teach');
   assert.equal(third.response.evidenceProposal.outcome, 'incorrect');
   assert.equal(third.response.evidenceProposal.countsAsCorrectEvidence, false);
+  assert.equal(third.response.evidenceProposal.independent, false);
   assert.equal(third.response.decision.why.join(' ').includes('不把失败算作掌握'), true);
+  assert.match(third.response.responseText, /Break "Banana" into parts: ba · na · na/);
+  assert.equal(third.state.pending.acceptedTerms.includes('ba'), true);
+
+  const scaffolded = await turn(makeRequest('ba'), third.state);
+  assert.equal(scaffolded.response.intent, 'answer');
+  assert.equal(scaffolded.response.evidenceProposal.outcome, 'correct');
+  assert.equal(scaffolded.response.evidenceProposal.supported, true);
+  assert.equal(scaffolded.response.evidenceProposal.independent, false);
+  assert.equal(scaffolded.state.pending, null);
 });
 
 test('review selects a needs_review concept from LearningEvidence and never retrieves', async () => {

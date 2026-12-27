@@ -2,6 +2,8 @@
 
 > 2026-12-26。**不是唱歌/播放上线，不是 Phase 5 完成。** 本切片不新增 V2 开关：只有既有 `YAYA_SONGS_V2_ENABLED`（且 Tutor V2 同时开启并注入歌曲库）让 Tutor V2 `sing` 回合返回 `songSuggestion` 时，`TutorV2Panel` 才显示原创歌曲授权元数据；没有歌曲字段（默认关闭/未命中/非 sing）时界面不出现。
 
+> **V2.5 更新（2026-12-27）**：规则核心在无真实可播放音频时不再进入 `sing`；`songSuggestion` 只作为 chat 歌曲请求上的只读授权元数据附加，面板展示条件仍是收到该字段（`audioPlayback:false`）。见 [歌曲库文档](v2-song-library.md) 与 [规则缺口修复切片](v2.5-phase4-rule-adaptation-gaps.md)。
+
 ## 显示内容与边界
 
 - 新增列在 Tutor V2 面板响应区的 `data-testid="tutor-v2-song"` 只读块：歌曲标题与 id、语言/主题、授权类型（`project-owned-original`）、权利人、授权 id、来源引用、`audioPlayback:false`、`lyricsIncluded:false`、`providerCalls:0`、`notMastery:true` 与“仅原创授权台账/无音频或伴奏/不包含歌词/不把普通 TTS 当唱歌/授权登记不是法律审查”的说明。

@@ -2,6 +2,8 @@
 
 > 2026-12-25。**不是 Phase 5 完成，不是唱歌功能已上线。** 新增 `YAYA_SONGS_V2_ENABLED=1/true` 独立默认关闭开关；只有它是真时提供 `GET /api/songs`，并在 `YAYA_TUTOR_V2_ENABLED` 同时开启且注入服务时给 Tutor V2 的 `sing` 回应附加 `songSuggestion` 元数据。**不包含/不发送任何音频文件、伴奏或受版权保护的商业歌词；普通 TTS 不被当作唱歌。**
 
+> **V2.5 更新（2026-12-27，[规则缺口修复切片](v2.5-phase4-rule-adaptation-gaps.md)）**：没有真实可播放音频时，Tutor V2 规则核心不再进入 `sing` 活动；歌曲请求改为诚实的 `action:'encourage'` / `strategyId:'chat-song-unavailable'` 说明，不承诺播放。注入歌曲库时仍可在该 chat 歌曲请求上附加只读 `songSuggestion`（`audioPlayback:false`/无歌词/无音频）作授权元数据说明；元数据不是播放能力。下文为原 Phase 5 切片记录；凡与更新冲突处以更新及测试为准。
+
 ## 授权库（本轮实际内容）
 
 - `content/songLibraryV2.json` 为工程内原创歌词授权台账，schema/policy 固定为 `yaya-songs-v1` / `yaya-song-license-v1`。仅包含两条**项目自编原创英文短歌词**（`song:hello-little-hands` greeting、`song:goodnight-little-window` bedtime，23–36 月龄），每条引用同一条 `license:yaya-original-2026-001`（`project-owned-original`，权利人 `Yaya Little Talks project`，来源指向本文件的授权记录）。
@@ -16,11 +18,11 @@
 
 ## Tutor V2 的 `sing` 集成
 
-- 仅当 `tutorV2Service` 同时注入已开启的 `songLibrary` 时，`createTutorV2Service.turn` 在调用规则核心前由其按 `ageMonths` 与输入中的歌曲/晚安触发词取**一条已授权元数据建议**；`runTutorV2Turn` 仅在既有 `action === 'sing'` 时附加 `response.songSuggestion`。
-- `songSuggestion` 只含 `id/title/language/theme/license{id,type,rightsHolder,sourceRef}/audioPlayback:false/lyricsIncluded:false/providerCalls:0/notMastery:true`；不含歌词正文、音频地址/播放动作。**既有 `responseText`、`action`、`difficulty`、`evidenceProposal`、`decision`、`state`、`why` 均不变**（普通闲聊模板仍输出原文，不读取完整歌词）；不检索教材、不调用模型、不写 LearningEvidence/Mastery。
-- 无歌曲开关/服务/未命中适龄已批准条目或非 `sing` 回合时，响应形状与旧版一致。后续 [歌曲授权元数据面板](v2-song-ui.md) 已在 Tutor V2 面板只读展示 `songSuggestion` 的标题/授权/边界；仍无音频播放、跟唱/打分或家长授权编辑界面。
+- 仅当 `tutorV2Service` 同时注入已开启的 `songLibrary` 时，`createTutorV2Service.turn` 在调用规则核心前由其按 `ageMonths` 与输入中的歌曲/晚安触发词取**一条已授权元数据建议**；自 V2.5 规则门控起，`runTutorV2Turn` 仅在 chat 歌曲请求（`SING_CUE` 且不是拒学）时附加 `response.songSuggestion`，**不再输出 `action:'sing'`**。
+- `songSuggestion` 只含 `id/title/language/theme/license{id,type,rightsHolder,sourceRef}/audioPlayback:false/lyricsIncluded:false/providerCalls:0/notMastery:true`；不含歌词正文、音频地址/播放动作。附加元数据不改变同一请求在歌曲库关闭时的核心 `responseText/action/difficulty/evidenceProposal/decision/state/why`（核心文案是诚实的“暂不能放歌”提示，不读取完整歌词）；不检索教材、不调用模型、不写 LearningEvidence/Mastery。
+- 无歌曲开关/服务/未命中适龄已批准条目或非 chat 歌曲请求时，不附加元数据。后续 [歌曲授权元数据面板](v2-song-ui.md) 已在 Tutor V2 面板只读展示 `songSuggestion` 的标题/授权/边界；仍无音频播放、跟唱/打分或家长授权编辑界面。
 
 ## 测试与边界
 
-- `tests/songLibraryV2.test.mjs` **5/5**：提交目录合法、全为原创元数据且无音频授权；缺失授权、音频资产、授权声称可播放、未知授权类型、重复 ID、年龄倒置、歌词 markup/过多行、额外媒体字段、占位来源均拒绝；默认关闭 503/null；批准过滤/年龄选择/晚安主题/只读 HTTP；损坏目录 fail-closed；Tutor `sing` 默认不附加、开启时只附元数据且核心字段逐项不变、无歌词/音频泄漏。
+- `tests/songLibraryV2.test.mjs` **5/5**：提交目录合法、全为原创元数据且无音频授权；缺失授权、音频资产、授权声称可播放、未知授权类型、重复 ID、年龄倒置、歌词 markup/过多行、额外媒体字段、占位来源均拒绝；默认关闭 503/null；批准过滤/年龄选择/晚安主题/只读 HTTP；损坏目录 fail-closed；Tutor 歌曲请求不再进入 `sing`，开启歌曲库只附只读元数据且核心字段逐项不变、无歌词/音频泄漏。
 - 未验证/未做：真实商业/公有领域素材法务核验、真实录音/伴奏、音频版权到期/撤回、用户上传/编辑歌曲、TTS 演唱质量、跟唱评分、播放延迟/缓存、多语言/年龄外的歌曲；只读元数据 UI 已由 [歌曲授权元数据面板](v2-song-ui.md) 补齐，仍不能据此宣称“合法歌曲库全部/演唱功能 Phase 5 完成”。

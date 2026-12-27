@@ -39,7 +39,7 @@ test('the fixed teaching evaluation dataset covers T01-T15 plus five protective 
   }
 });
 
-test('baseline evaluates the real local rule core and reports honest passes and unresolved gaps without network', async () => {
+test('baseline evaluates the real local rule core and reports all fixed rule scenarios passing without network', async () => {
   const originalFetch = globalThis.fetch;
   let networkCalls = 0;
   globalThis.fetch = async () => {
@@ -70,33 +70,29 @@ test('baseline evaluates the real local rule core and reports honest passes and 
     assert.equal(result.status, result.checks.every((check) => check.ok) ? 'pass' : 'gap');
   }
 
-  assert.deepEqual(report.results.map((item) => item.status), [
-    'gap', 'gap', 'pass', 'gap', 'pass',
-    'gap', 'pass', 'gap', 'pass', 'gap',
-    'pass', 'pass', 'pass', 'pass', 'pass',
-    'pass', 'pass', 'pass', 'pass', 'pass',
-  ]);
+  assert.deepEqual(report.results.map((item) => item.status), Array(20).fill('pass'));
   assert.equal(report.summary.total, 20);
-  assert.equal(report.summary.pass, 14);
-  assert.equal(report.summary.gap, 6);
-  assert.equal(report.summary.passRate, 0.7);
-  assert.ok(report.summary.checksTotal >= 35);
+  assert.equal(report.summary.pass, 20);
+  assert.equal(report.summary.gap, 0);
+  assert.equal(report.summary.passRate, 1);
+  assert.equal(report.summary.checksTotal, 39);
+  assert.equal(report.summary.checksPassed, 39);
   assert.equal(report.summary.checksFailed, report.summary.checksTotal - report.summary.checksPassed);
   assert.match(report.limitations.join(' '), /不代表真实教学效果/);
   assert.match(report.limitations.join(' '), /未调用真实 Provider/);
 
   const byId = Object.fromEntries(report.results.map((item) => [item.id, item]));
   const check = (caseId, checkId) => byId[caseId].checks.find((item) => item.id === checkId);
-  assert.equal(check('T01', 'explicit_word_breakdown').ok, false);
-  assert.equal(check('T02', 'low_confidence_transcript_stays_uncertain').ok, false);
+  assert.equal(check('T01', 'explicit_word_breakdown').ok, true);
+  assert.equal(check('T02', 'low_confidence_transcript_stays_uncertain').ok, true);
   assert.equal(check('T03', 'wrong_math_answer_gets_hint').ok, true);
-  assert.match(check('T04', 'changes_example_or_lowers_difficulty_or_breaks_down').actual, /answer-pause-after-retries/);
+  assert.match(check('T04', 'changes_example_or_lowers_difficulty_or_breaks_down').actual, /answer-scaffold-after-retries/);
   assert.equal(check('T05', 'partial_answer_gets_retry_hint').ok, true);
-  assert.equal(check('T06', 'advances_instead_of_redemonstrating_mastered_target').ok, false);
+  assert.equal(check('T06', 'advances_instead_of_redemonstrating_mastered_target').ok, true);
   assert.equal(check('T07', 'due_review_is_selected_first').ok, true);
-  assert.equal(check('T08', 'refusal_is_not_scored_as_incorrect').ok, false);
+  assert.equal(check('T08', 'refusal_is_not_scored_as_incorrect').ok, true);
   assert.equal(check('T09', 'no_evidence_clarifies_without_citation').ok, true);
-  assert.equal(check('T10', 'does_not_start_singing_without_playable_audio').ok, false);
+  assert.equal(check('T10', 'does_not_start_singing_without_playable_audio').ok, true);
   assert.equal(check('T11', 'session_resumes_pending_after_store_reopen').ok, true);
   assert.equal(check('T12', 'replay_is_idempotent_for_turn_and_evidence').ok, true);
   assert.equal(check('T13', 'second_learner_does_not_inherit_progress').ok, true);
@@ -109,7 +105,7 @@ test('baseline evaluates the real local rule core and reports honest passes and 
   assert.equal(check('T20', 'approved_retrieval_is_cited_without_provider').ok, true);
 });
 
-test('baseline CLI exits zero for a completed report and strict mode surfaces known gaps', () => {
+test('baseline CLI exits zero for both report and strict modes when all fixed rule scenarios pass', () => {
   const script = resolve(repoRoot, 'scripts', 'v2TutorEvaluationBaseline.mjs');
   const runtimeDataDir = resolve(repoRoot, 'tutor-sessions', '.data');
   const runtimeDataExistedBefore = existsSync(runtimeDataDir);
@@ -117,13 +113,13 @@ test('baseline CLI exits zero for a completed report and strict mode surfaces kn
   assert.equal(normal.status, 0, normal.stderr);
   const report = JSON.parse(normal.stdout);
   assert.equal(report.summary.total, 20);
-  assert.equal(report.summary.pass, 14);
-  assert.equal(report.summary.gap, 6);
+  assert.equal(report.summary.pass, 20);
+  assert.equal(report.summary.gap, 0);
 
   const strict = spawnSync(process.execPath, [script, '--strict'], { cwd: repoRoot, encoding: 'utf8' });
-  assert.equal(strict.status, 1, strict.stderr);
+  assert.equal(strict.status, 0, strict.stderr);
   const strictReport = JSON.parse(strict.stdout);
-  assert.equal(strictReport.summary.gap, 6);
+  assert.equal(strictReport.summary.gap, 0);
   assert.equal(strictReport.exitMode, 'strict');
   assert.equal(existsSync(runtimeDataDir), runtimeDataExistedBefore, 'the offline baseline must not create or remove repository runtime data');
 });

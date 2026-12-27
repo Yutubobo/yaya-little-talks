@@ -330,7 +330,7 @@ test('adaptive execution walks wrong -> supported retry -> gentle pause without 
   assert.equal(secondWrong.body.strategyExecution.retryScheduled, false);
   assert.match(secondWrong.body.responseText, /Let's pause "Apple" for now/);
   assert.equal(secondWrong.body.state.lastDifficulty, 'easy');
-  assert.equal(secondWrong.body.decision.strategyId, 'answer-pause-after-retries');
+  assert.equal(secondWrong.body.decision.strategyId, 'answer-scaffold-after-retries');
 });
 
 test('supported retry is bounded to one and repeated prompted success never becomes independent', async () => {

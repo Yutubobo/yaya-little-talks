@@ -218,7 +218,7 @@ async function runBaseline(options = {}) {
       );
       return {
         checks,
-        limitations: ['没有真实音频/ASR；confidence=0.2 仅探测请求合约是否能表达 ASR 不确定性，不测发音。'],
+        limitations: ['没有真实音频/ASR；confidence=0.2 仅探测请求合约是否能表达 ASR 不确定性，不测发音；当前 Realtime 客户端尚未提供该字段。'],
       };
     },
 
@@ -290,7 +290,7 @@ async function runBaseline(options = {}) {
       );
       return {
         checks,
-        limitations: ['当前规则在第二次未正确后温和暂停并清空 pending；本场景把“未换例/未降难度/未拆步骤”保留为缺口。'],
+        limitations: ['第二次未正确后规则改为拆词小块并允许第一部分作为提示后支持；不测更多轮次、真实音频或学习效果。'],
       };
     },
 
@@ -356,7 +356,7 @@ async function runBaseline(options = {}) {
       );
       return {
         checks,
-        limitations: ['仅用合成 KnowledgeState 摘要触发；没有验证真实跨天掌握或下一步课程选择。'],
+        limitations: ['仅用合成 KnowledgeState 摘要触发（likely_mastered 且 masteryEstimate>=0.85）；没有验证真实跨天掌握或课程编排。'],
       };
     },
 
@@ -417,7 +417,7 @@ async function runBaseline(options = {}) {
       );
       return {
         checks,
-        limitations: ['缺口是当前拒学话语在 pending 下被当成 answer 并记 incorrect；不测真实儿童情绪/安全场景。'],
+        limitations: ['拒学仅由固定规则话语识别并暂停；不测真实儿童情绪/安全场景，也不覆盖所有表达方式。'],
       };
     },
 
@@ -480,7 +480,7 @@ async function runBaseline(options = {}) {
       );
       return {
         checks,
-        limitations: ['这是无歌曲库/无音频资产时的规则探针；当前未实现真实合法音频播放，不把文本唱歌模板当媒体能力。'],
+        limitations: ['无真实合法可播放音频时规则不进入 sing；当前未实现真实音频播放，带歌曲授权元数据也不代表可播放。'],
       };
     },
 
@@ -936,7 +936,7 @@ async function runBaseline(options = {}) {
     limitations: [
       '固定 20 条合成/工程场景，不代表真实教学效果、人工标注质量、儿童样本或 V2.5 验收。',
       '离线运行：未调用真实 Provider、外部网络、真实模型、ASR、音频、教材或 Vault；会话/生成探针仅用临时 SQLite 与注入 fetch。',
-      '通过只表示本场景列出的局部检查满足；缺口是后续 Phase 4/评测改进输入，不用于对外教学质量或生产发布宣称。',
+      '通过或缺口只表示本场景列出的局部规则检查是否满足，不代表整体教学质量、人工评估或生产发布验证。',
       '临时 SQLite 位于系统临时目录，结束后删除；不读取环境密钥、不写仓库运行数据。',
     ],
   };

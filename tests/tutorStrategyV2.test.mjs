@@ -190,7 +190,8 @@ test('Tutor V2 service preserves the authoritative hint/encourage choices while 
   assert.equal(firstSilence.body.strategyV2.errorType, 'no_response');
   assert.equal(firstSilence.body.strategyV2.nextStrategy, 'no_answer_wait');
   const secondSilence = await noAnswerSession.turn(request('不知道', 'no-answer-session'));
-  assert.equal(secondSilence.body.action, 'encourage');
+  assert.equal(secondSilence.body.action, 'hint', 'core rules now scaffold a smaller step; advisory strategy remains read-only');
+  assert.equal(secondSilence.body.decision.strategyId, 'answer-scaffold-after-retries');
   assert.equal(secondSilence.body.strategyV2.errorType, 'repeated_incorrect');
   assert.equal(secondSilence.body.strategyV2.nextStrategy, 'gentle_pause');
 

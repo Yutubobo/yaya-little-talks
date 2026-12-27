@@ -95,6 +95,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/architecture/v2.5-phase1d-tutor-evidence-closure.md',
       'docs/architecture/v2.5-phase1e-session-binding.md',
       'docs/architecture/v2.5-phase4-rule-evaluation-baseline.md',
+      'docs/architecture/v2.5-phase4-rule-adaptation-gaps.md',
       'docs/architecture/v2-tutor-strategy.md', 'docs/architecture/v2-tutor-adaptive.md',
       'docs/architecture/v2-visual-activity.md',
       'docs/architecture/v2-visual-activity-art.md',
@@ -145,6 +146,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/adr/0080-phase1d-rule-evidence-closure.md',
       'docs/adr/0081-phase1e-tutor-session-binding.md',
       'docs/adr/0082-phase4-fixed-rule-engineering-evaluation-baseline.md',
+      'docs/adr/0083-phase4-rule-adaptation-gap-remediation.md',
     ]) writeFileSync(join(root, relative), 'fixture');
     writeFileSync(join(root, 'docs/releases/v2-release-rollback.md'),
       '关闭 YAYA_MEMORY_V2_ENABLED YAYA_TUTOR_V2_ENABLED YAYA_TUTOR_GENERATIVE_V2_ENABLED YAYA_TUTOR_SESSION_V2_ENABLED YAYA_TUTOR_SESSION_BINDING_V2_ENABLED YAYA_TUTOR_MAINLINE_V2_ENABLED YAYA_TUTOR_EVIDENCE_V2_ENABLED YAYA_ACTIVITY_V2_ENABLED YAYA_NARRATIVE_V2_ENABLED YAYA_PARENT_REPORT_V2_ENABLED YAYA_READ_ALOUD_FEEDBACK_V2_ENABLED YAYA_ADMIN_OBSERVABILITY_V2_ENABLED YAYA_OBSERVABILITY_STORE_V2_ENABLED YAYA_REALTIME_USAGE_V2_ENABLED YAYA_REALTIME_USAGE_REPORTING_V2_ENABLED YAYA_TUTOR_STRATEGY_V2_ENABLED YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED YAYA_SONGS_V2_ENABLED 并重启；V1 `/api/talk` 保留。');

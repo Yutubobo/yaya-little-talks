@@ -42,6 +42,10 @@ export const TUTOR_V2_POLICY_VERSION = 'yaya-tutor-v2-rules-v1';
 export const TUTOR_V2_CONTEXT_BUDGET = 2400;
 export const TUTOR_V2_MAX_TEXT = 1000;
 export const TUTOR_V2_MAX_CONTEXT_CONCEPTS = 80;
+/** ASR confidence below this threshold is treated as "please confirm", never as a wrong answer. */
+export const TUTOR_V2_ASR_CONFIDENCE_THRESHOLD = 0.5;
+/** Only strong likely_mastered states advance to the next target; borderline states keep scaffolding. */
+export const TUTOR_V2_MASTERY_ADVANCE_MIN = 0.85;
 
 export type TutorV2Intent = 'chat' | 'teach' | 'practice' | 'review' | 'clarify' | 'answer';
 export type TutorV2InputType = 'text' | 'voice_transcript' | 'activity_choice' | 'narrative_choice';
@@ -83,7 +87,12 @@ export interface TutorV2Request {
   turnId?: string;
   /** Optional per-session capability key checked by the default-off server binding flag. */
   sessionBindingKey?: string;
-  input: { type: TutorV2InputType; text: string };
+  input: {
+    type: TutorV2InputType;
+    text: string;
+    /** Optional ASR confidence (0..1); only used for voice_transcript answers. */
+    confidence?: number;
+  };
   mode?: TutorV2RequestMode;
   context?: TutorV2Context;
 }
@@ -117,7 +126,7 @@ export interface TutorV2EvidenceProposal {
   conceptId: string;
   kind: 'exposure' | 'attempt';
   evidenceType: TutorEvidenceType | 'explanation';
-  outcome: 'exposed' | 'correct' | 'partial' | 'incorrect';
+  outcome: 'exposed' | 'correct' | 'partial' | 'incorrect' | 'uncertain';
   /** Advice for the caller; this core never writes mastery. */
   countsAsCorrectEvidence: boolean;
   independent: boolean;
@@ -265,6 +274,12 @@ export function validateTutorV2Request(input: unknown):
       const text = normalizeText(rawInput.text);
       if (!text || text.length > TUTOR_V2_MAX_TEXT || CONTROL_CHARS.test(rawInput.text)) errors.push('input.text_invalid');
     }
+    if (rawInput.confidence !== undefined && (
+      typeof rawInput.confidence !== 'number'
+      || !Number.isFinite(rawInput.confidence)
+      || rawInput.confidence < 0
+      || rawInput.confidence > 1
+    )) errors.push('input.confidence_invalid');
   }
   if (input.mode !== undefined && !REQUEST_MODES.includes(input.mode as TutorV2RequestMode)) errors.push('mode_invalid');
   const rawContext = input.context;
@@ -369,7 +384,11 @@ export function validateTutorV2Request(input: unknown):
       sessionId: input.sessionId as string,
       ...(input.turnId !== undefined ? { turnId: input.turnId as string } : {}),
       ...(input.sessionBindingKey !== undefined ? { sessionBindingKey: input.sessionBindingKey as string } : {}),
-      input: { type: rawInputChecked.type as TutorV2InputType, text: normalizeText(rawInputChecked.text as string) },
+      input: {
+        type: rawInputChecked.type as TutorV2InputType,
+        text: normalizeText(rawInputChecked.text as string),
+        ...(rawInputChecked.confidence !== undefined ? { confidence: rawInputChecked.confidence as number } : {}),
+      },
       ...(input.mode !== undefined ? { mode: input.mode as TutorV2RequestMode } : {}),
       ...(context ? { context } : {}),
     },
@@ -436,6 +455,8 @@ const SING_CUE = /唱(?:个)?歌|唱歌|sing a song|sing me/i;
 const STORY_CUE = /讲故事|讲(?:个)?故事|tell me a story|tell a story/i;
 const SAD_CUE = /难过|害怕|累了|好困|伤心|孤独|哭|sad|tired|sleepy|scared|cry/i;
 const NO_ANSWER_CUE = /不知道|不会|忘了|不记得|不懂|skip|pass|dunno|i don't know|i dont know|not sure/i;
+const LEARN_REFUSAL_CUE = /(?:不想|不要|不)(?:再)?(?:学|练|继续学|学下去|上课|听课)|不学了|不练了|别教了|先不学|暂停学习|停一下|休息一下|我想休息|想休息|累了|好困|\b(?:i\s+)?(?:don'?t|do not|dont)\s+(?:want|feel like)\s+to\s+(?:learn|study|practice|continue|do this)|\bi\s+want\s+to\s+(?:stop|quit|rest)\b|\bi(?:'m| am)\s+(?:done|tired|sleepy)\b|\bno\s+more\s+(?:learning|studying|practice)\b|\bstop\s+(?:learning|teaching|now)\b|\blet'?s\s+(?:stop|take a break)\b|\bnot\s+now\b/i;
+const SLOW_PRONUNCIATION_CUE = /不会(?:读|念|说|发音)|不知道怎么(?:读|念|说)|怎么读|怎么念|怎么发音|发音不准|发音不标准|read (?:it|this|that)\b|how (?:do|to) (?:i |you )?(?:say|pronounce)|pronounce|pronunciation|slow(?:ly)?\b/i;
 const ANSWER_STOP_WORDS = new Set([
   'the', 'a', 'an', 'is', 'are', 'am', 'to', 'of', 'in', 'on', 'and', 'it', 'this', 'that',
   'i', 'you', 'we', 'my', 'your', 'me', 'do', 'does', 'can', 'be', 'at', 'for', 'with',
@@ -443,6 +464,17 @@ const ANSWER_STOP_WORDS = new Set([
 
 function hasTeachCue(text: string): boolean {
   return TEACH_CUE_ZH.test(text) || TEACH_CUE_EN.test(text);
+}
+
+function isLearnRefusal(text: string): boolean {
+  return LEARN_REFUSAL_CUE.test(text);
+}
+
+function isLowConfidenceVoiceInput(input: TutorV2Request['input']): boolean {
+  return input.type === 'voice_transcript'
+    && typeof input.confidence === 'number'
+    && Number.isFinite(input.confidence)
+    && input.confidence < TUTOR_V2_ASR_CONFIDENCE_THRESHOLD;
 }
 
 function classifyIntent(input: {
@@ -456,6 +488,9 @@ function classifyIntent(input: {
   const teachCue = hasTeachCue(text);
   const questionCue = /[?？]/.test(text) || /^(?:what|why|how|where|when|who|which|is|are|can|do|does|请问|为什么|怎么|什么)/i.test(text);
   if (mode === 'chat') return 'chat';
+  // A refusal to continue is never an answer to the pending question. Check it
+  // before the pending-answer path so "我不想学了" is not scored as incorrect.
+  if (isLearnRefusal(text)) return 'chat';
   if (pending) {
     if (mode === 'review' && !teachCue && !chatCue) return 'answer';
     if (teachCue || (questionCue && (conceptMatched || /[?？]/.test(text))) || conceptMatched && /[?？]/.test(text)) return 'teach';
@@ -541,6 +576,104 @@ function choosePracticeTarget(context: TutorV2Context, now: Date, review: boolea
       || (stateA?.nextReviewAt ?? '').localeCompare(stateB?.nextReviewAt ?? '')
       || kindOrder(a) - kindOrder(b)
       || a.localeCompare(b);
+  })[0] ?? null;
+}
+
+/**
+ * Deterministic, display-only word parts. This is a teaching scaffold hint, not
+ * a linguistic syllable/phoneme claim; it deliberately stays small and bounded.
+ */
+function wordBreakdownParts(title: string): string[] {
+  const normalized = normalizeText(title);
+  if (!normalized) return [];
+  const words = normalized.split(' ').filter(Boolean);
+  if (words.length > 1) return words.slice(0, 5);
+  const letters = normalized.replace(/[^A-Za-z]/g, '');
+  if (!letters) {
+    const characters = [...normalized].filter((character) => /[\p{L}\p{N}]/u.test(character));
+    return characters.length > 1 && characters.length <= 8 ? characters : [];
+  }
+  if (letters.length <= 1) return [letters.toLowerCase()];
+  if (letters.length <= 3) return [...letters.toLowerCase()];
+  const parts: string[] = [];
+  for (let index = 0; index < letters.length; index += 2) {
+    parts.push(letters.slice(index, index + 2).toLowerCase());
+  }
+  if (parts.length > 1 && parts[parts.length - 1].length === 1) {
+    const last = parts.pop() as string;
+    const previous = parts.pop() as string;
+    parts.push(`${previous}${last}`);
+  }
+  return parts;
+}
+
+function buildScaffoldStep(input: {
+  title: string;
+  kind: TutorV2ConceptKind;
+  pending: TutorV2Pending;
+}): { terms: string[]; responseText: string; translation: string; rationale: string } {
+  const { title, kind, pending } = input;
+  if (kind === 'word') {
+    const parts = wordBreakdownParts(title);
+    if (parts.length > 1) {
+      const first = parts[0];
+      return {
+        terms: [...new Set([first, ...pending.acceptedTerms])],
+        responseText: `Let's make it smaller. Break "${title}" into parts: ${parts.join(' · ')}. Listen and say the first part: "${first}".`,
+        translation: `我们把它拆小一点：“${title}”可以分成 ${parts.join(' · ')}。先听并说出第一部分：“${first}”。`,
+        rationale: '连续未正确：保留同一目标并拆成更小的部分，下一轮先接受第一部分，仍只记尝试证据，不把失败算作掌握。',
+      };
+    }
+  }
+  if (kind === 'sentence') {
+    const words = title.split(/\s+/).filter(Boolean);
+    if (words.length > 2) {
+      const firstStep = words.slice(0, Math.max(1, Math.min(2, words.length - 1))).join(' ');
+      return {
+        terms: [...new Set([firstStep, ...pending.acceptedTerms])],
+        responseText: `Let's make it smaller. Say just the first part: "${firstStep}". Then we can build the whole sentence together.`,
+        translation: `我们把句子变短一点：先说第一部分“${firstStep}”，然后再一起把整句话说出来。`,
+        rationale: '连续未正确：保留同一句目标并缩短为先说第一个短语，下一轮先接受该部分，仍只记尝试证据。',
+      };
+    }
+  }
+  return {
+    terms: [...pending.acceptedTerms],
+    responseText: `Let's make it easier. Listen again: "${title}". We can take one small step at a time.`,
+    translation: `我们再把它变简单一点：再听一遍“${title}”，一小步一小步来。`,
+    rationale: '连续未正确：保留同一目标、缩短提示并继续提供小步骤，仍只记尝试证据。',
+  };
+}
+
+function chooseNextTargetAfterMastery(context: TutorV2Context, now: Date, excludeId: string): string | null {
+  const concepts = context.concepts ?? [];
+  const states = new Map((context.knowledgeStates ?? []).map((state) => [state.conceptId, state]));
+  const conceptMap = new Map(concepts.map((concept) => [concept.conceptId, concept]));
+  const conceptIds = new Set<string>([
+    ...concepts.map((concept) => concept.conceptId),
+    ...states.keys(),
+  ]);
+  conceptIds.delete(excludeId);
+  const feasible = [...conceptIds].filter((conceptId) => {
+    const state = states.get(conceptId);
+    return !(state?.status === 'likely_mastered' && !dueReview(state, now));
+  });
+  const stateRank = (state: TutorV2KnowledgeState | undefined): number => {
+    if (!state) return 0;
+    if (state.status === 'unknown') return 1;
+    if (state.status === 'introduced') return 2;
+    if (state.status === 'developing') return 3;
+    if (state.status === 'needs_review') return 4;
+    return 5;
+  };
+  return feasible.sort((left, right) => {
+    const stateLeft = states.get(left);
+    const stateRight = states.get(right);
+    return stateRank(stateLeft) - stateRank(stateRight)
+      || (stateLeft?.masteryEstimate ?? 0) - (stateRight?.masteryEstimate ?? 0)
+      || (stateLeft?.nextReviewAt ?? '').localeCompare(stateRight?.nextReviewAt ?? '')
+      || conceptKind(left, conceptMap.get(left)).localeCompare(conceptKind(right, conceptMap.get(right)))
+      || left.localeCompare(right);
   })[0] ?? null;
 }
 
@@ -767,16 +900,20 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     targetConceptId = pending.conceptId;
     const concept = conceptMap.get(targetConceptId);
     const title = conceptLabel(targetConceptId, concept);
-    const outcome = evaluateAnswer(text, pending);
+    difficulty = statusToDifficulty(stateMap.get(targetConceptId));
+    const lowConfidenceAsr = isLowConfidenceVoiceInput(request.input);
+    const outcome: TutorV2EvidenceProposal['outcome'] = lowConfidenceAsr ? 'uncertain' : evaluateAnswer(text, pending);
     const previousAttempts = pending.attempts;
     const correct = outcome === 'correct';
     const independent = correct && previousAttempts === 0 && !isActivityChoice;
     const supported = correct && (previousAttempts > 0 || isActivityChoice);
     const spokenEvidence = pending.expectedEvidenceType === 'repeat' || pending.expectedEvidenceType === 'spoken_answer';
     const evidenceType: TutorEvidenceType = isActivityChoice ? 'choice' : pending.expectedEvidenceType;
-    const confidence = correct
-      ? (isActivityChoice ? 0.45 : spokenEvidence ? 0.55 : independent ? 0.72 : 0.5)
-      : 0.3;
+    const confidence = outcome === 'uncertain'
+      ? Math.max(0, Math.min(1, request.input.confidence ?? 0))
+      : correct
+        ? (isActivityChoice ? 0.45 : spokenEvidence ? 0.55 : independent ? 0.72 : 0.5)
+        : 0.3;
     evidenceProposal = {
       id: `${turnId}:${targetConceptId}:attempt`,
       conceptId: targetConceptId,
@@ -794,7 +931,17 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     if (isActivityChoice) {
       why.push('本轮来自视觉选项活动：证据类型记为 choice；即使点选命中也不按独立口语重复或掌握计，仍只是尝试提案。');
     }
-    if (correct) {
+    if (outcome === 'uncertain') {
+      action = 'ask';
+      strategyId = 'answer-asr-uncertain-confirm';
+      nextStep = 'ask';
+      responseText = `I didn't hear that clearly. Could you say "${title}" once more?`;
+      translation = `刚才没有听清楚。你能再说一遍“${title}”吗？`;
+      expectedEvidence = { evidenceType: pending.expectedEvidenceType, expectedConceptId: targetConceptId };
+      pendingNext = { ...pending, acceptedTerms: [...pending.acceptedTerms] };
+      phaseTrace.push('plan', 'teach');
+      why.push('语音转写置信度低：只生成 uncertain 提案，不计正确也不计错误，不增加尝试次数；保留待答目标并请孩子再说一次。');
+    } else if (correct) {
       action = 'encourage';
       strategyId = independent ? 'answer-correct-independent' : 'answer-correct-supported';
       nextStep = 'review';
@@ -806,15 +953,25 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       phaseTrace.push('plan', 'teach');
       why.push('回答与目标匹配：生成一条有来源标注的正确证据提案；是否计入掌握仍由既有 LearningEvidence 规则和置信度决定，本轮不直接写 mastery。');
     } else if (previousAttempts + 1 >= 2) {
-      action = 'encourage';
-      strategyId = 'answer-pause-after-retries';
-      nextStep = 'review';
-      responseText = `Let's take a little break from "${title}". We can try it again later.`;
-      translation = `我们先休息一下“${title}”，以后再来试。`;
-      pendingNext = null;
-      finalPhase = 'complete';
-      phaseTrace.push('complete');
-      why.push('连续两轮未正确：温和暂停该目标，只记录尝试证据，不把失败算作掌握，也不强迫继续。');
+      const scaffold = buildScaffoldStep({
+        title,
+        kind: conceptKind(targetConceptId, concept),
+        pending,
+      });
+      action = 'hint';
+      strategyId = 'answer-scaffold-after-retries';
+      nextStep = 'ask';
+      difficulty = 'easy';
+      responseText = scaffold.responseText;
+      translation = scaffold.translation;
+      expectedEvidence = { evidenceType: pending.expectedEvidenceType, expectedConceptId: targetConceptId };
+      pendingNext = {
+        ...pending,
+        attempts: previousAttempts + 1,
+        acceptedTerms: scaffold.terms.slice(0, 12),
+      };
+      phaseTrace.push('plan', 'teach');
+      why.push(scaffold.rationale);
     } else if (outcome === 'partial') {
       action = 'hint';
       strategyId = 'answer-partial-hint';
@@ -836,7 +993,6 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       phaseTrace.push('plan', 'teach');
       why.push('首次尝试未匹配：生成尝试证据（不计正确证据），先给轻提示并给一次重试机会；仅失败本身不改变掌握估计。');
     }
-    difficulty = statusToDifficulty(stateMap.get(targetConceptId));
   } else if (intent === 'teach') {
     const contextConcept = context.conceptId ? conceptMap.get(context.conceptId) : undefined;
     const selectedTarget: string = matches[0]?.concept.conceptId
@@ -848,7 +1004,65 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     const title = conceptLabel(selectedTarget, concept);
     difficulty = statusToDifficulty(knowledgeState);
     const knownGraphTarget = Boolean(concept) || context.conceptId === selectedTarget;
-    if (knownGraphTarget && (knowledgeState?.status === 'needs_review' || dueReview(knowledgeState, now))) {
+    const masteredForProgression = knownGraphTarget
+      && knowledgeState?.status === 'likely_mastered'
+      && knowledgeState.masteryEstimate >= TUTOR_V2_MASTERY_ADVANCE_MIN
+      && !dueReview(knowledgeState, now);
+    if (masteredForProgression) {
+      // Mastered means "move on", not "repeat the same demonstration forever".
+      // Do not change any mastery here; the caller/LearningEvidence remains the
+      // source of truth. Prefer the next non-mastered ConceptGraph target.
+      difficulty = 'challenge';
+      const nextTarget = chooseNextTargetAfterMastery(context, now, selectedTarget);
+      retrievalInfo = { requested: false, attempted: false, used: false, reason: 'not_requested', resultCount: 0 };
+      phaseTrace.push('plan', 'teach');
+      if (nextTarget) {
+        const nextConcept = conceptMap.get(nextTarget);
+        const nextTitle = conceptLabel(nextTarget, nextConcept);
+        const nextKind = conceptKind(nextTarget, nextConcept);
+        const nextExpectedType: TutorEvidenceType = nextKind === 'reading' || nextKind === 'knowledge' ? 'recall' : 'repeat';
+        targetConceptId = nextTarget;
+        action = 'ask';
+        strategyId = 'teach-mastered-advance';
+        expectedEvidence = { evidenceType: nextExpectedType, expectedConceptId: nextTarget };
+        pendingNext = {
+          conceptId: nextTarget,
+          expectedEvidenceType: nextExpectedType,
+          action: 'ask',
+          attempts: 0,
+          acceptedTerms: termsForConcept(nextTarget, nextConcept),
+        };
+        nextStep = 'ask';
+        if (nextKind === 'word') {
+          const parts = wordBreakdownParts(nextTitle);
+          responseText = `You already know "${title}" well. Let's try the next word: "${nextTitle}".${parts.length > 1 ? ` It has these parts: ${parts.join(' · ')}.` : ''} Can you say "${nextTitle}"?`;
+          translation = `你已经很熟悉“${title}”了。我们试试下一个词：“${nextTitle}”。${parts.length > 1 ? `它可以分成 ${parts.join(' · ')}。` : ''}你能说一说“${nextTitle}”吗？`;
+        } else if (nextKind === 'sentence') {
+          responseText = `You already know "${title}" well. Let's try the next sentence: "${nextTitle}". Listen, then say it with me.`;
+          translation = `你已经很熟悉“${title}”了。我们试试下一句话：“${nextTitle}”。先听，再跟着说。`;
+        } else {
+          responseText = `You already know "${title}" well. Let's try the next question: "${nextTitle}". What can you tell me about it?`;
+          translation = `你已经很熟悉“${title}”了。我们试试下一个问题：“${nextTitle}”。你能说说它是什么吗？`;
+        }
+        evidenceProposal = proposalForExposure({
+          turnId,
+          conceptId: nextTarget,
+          at: now.toISOString(),
+          evidenceType: 'explanation',
+        });
+        why.push(`“${title}”已有较充分的学习证据且还未到复习时间：不再机械重复原示范，提升到 challenge 并推进到下一目标“${nextTitle}”；新目标只记曝光提案，不直接写掌握。`);
+      } else {
+        targetConceptId = null;
+        action = 'clarify';
+        strategyId = 'teach-mastered-no-next';
+        pendingNext = null;
+        expectedEvidence = undefined;
+        nextStep = undefined;
+        responseText = `You already know "${title}" well. What would you like to learn next?`;
+        translation = `你已经很熟悉“${title}”了。接下来你想学点什么呢？`;
+        why.push('当前目标已有较充分学习证据且未到复习时间，但没有可推进的下一目标：不重复机械示范，改为请孩子选择新目标。');
+      }
+    } else if (knownGraphTarget && (knowledgeState?.status === 'needs_review' || dueReview(knowledgeState, now))) {
       action = 'review';
       strategyId = 'teach-graph-review-first';
       expectedEvidence = { evidenceType: 'recall', expectedConceptId: selectedTarget };
@@ -875,8 +1089,16 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
         pendingNext = { conceptId: selectedTarget, expectedEvidenceType: expectedType, action: 'ask', attempts: 0, acceptedTerms: terms };
         nextStep = 'ask';
         if (kind === 'word') {
-          responseText = `This is "${title}". Can you say "${title}"?`;
-          translation = `这是“${title}”。你能跟着说一遍吗？`;
+          const parts = wordBreakdownParts(title);
+          const partsText = parts.length > 1 ? parts.join(' · ') : title;
+          if (SLOW_PRONUNCIATION_CUE.test(text)) {
+            responseText = `Let's say "${title}" slowly, part by part: ${partsText}. Listen, then say "${title}" when you're ready.`;
+            translation = `我们慢慢来读“${title}”，一部分一部分地读：${partsText}。先听，再跟着说“${title}”。`;
+            why.push('孩子表示认识但还不会读：提供慢速分段示范的文字提示，再等待跟读；这不是真实音频或发音评分。');
+          } else {
+            responseText = `This is "${title}". Let's break it into parts: ${partsText}. Listen, then say "${title}" with me.`;
+            translation = `这是“${title}”。我们把它拆成小段慢慢读：${partsText}。先听，再跟着说“${title}”。`;
+          }
         } else if (kind === 'sentence') {
           responseText = `Let's say this sentence: "${title}". Listen, then say it with me.`;
           translation = `我们来读这句话：“${title}”。先听，再跟着说。`;
@@ -938,31 +1160,51 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       why.push('没有可用的 ConceptGraph 目标或掌握摘要，先澄清，不编造内容。');
     }
   } else if (intent === 'chat') {
-    action = SING_CUE.test(text) ? 'sing' : STORY_CUE.test(text) ? 'story' : 'encourage';
-    strategyId = action === 'sing' ? 'chat-sing-template' : action === 'story' ? 'chat-story-template' : 'chat-small-talk';
     phaseTrace.push('plan', 'teach');
-    if (action === 'sing') {
-      responseText = 'Let\'s make up a short happy song together! La la la, hello to you!';
-      translation = '我们一起编一首短短的快乐歌吧！啦啦啦，你好呀！';
-    } else if (action === 'story') {
+    if (isLearnRefusal(text)) {
+      action = 'encourage';
+      strategyId = 'chat-refusal-pause';
+      pendingNext = null;
+      nextStep = undefined;
+      finalPhase = 'complete';
+      responseText = 'That\'s okay. Let\'s pause here and take a little break. We can learn again when you feel ready.';
+      translation = '没关系，我们先休息一下。等你准备好了，我们再一起学。';
+      phaseTrace.push('complete');
+      why.push('孩子表达不想继续学习：尊重意愿，暂停并清除待答目标；不写作答证据，不把拒学判成知识错误，不调用模型。');
+    } else if (SING_CUE.test(text)) {
+      action = 'encourage';
+      strategyId = 'chat-song-unavailable';
+      responseText = 'I can\'t play a song yet because there is no approved audio available. We can clap a little rhythm or make up a short rhyme together instead.';
+      translation = '现在还没有可以播放的合法歌曲音频，所以我先不放歌。我们可以一起拍拍节奏，或者编一段短短的小韵律，好吗？';
+      why.push('收到唱歌请求，但当前没有真实可访问且已获授权的音频资源：不进入 sing 活动，不承诺播放，也不编造音频资源；改为诚实的轻互动提议，不调用模型。');
+    } else if (STORY_CUE.test(text)) {
+      action = 'story';
+      strategyId = 'chat-story-template';
       responseText = 'Let\'s make up a tiny story. Once upon a time, a little seed woke up in the warm sun.';
       translation = '我们一起编一个小故事：很久很久以前，一颗小种子在暖洋洋的太阳下醒来了。';
     } else if (SAD_CUE.test(text)) {
       action = 'encourage';
+      strategyId = 'chat-small-talk';
       responseText = 'Thank you for telling me. Let\'s take a slow breath together. I am here with you.';
       translation = '谢谢你告诉我。我们一起慢慢深呼吸，我在这里陪着你。';
     } else if (/谢谢|thank/i.test(text)) {
+      action = 'encourage';
+      strategyId = 'chat-small-talk';
       responseText = 'You\'re welcome! I like learning and talking with you.';
       translation = '不客气！我喜欢和你一起学习和聊天。';
     } else if (/你是谁|who are you/i.test(text)) {
+      action = 'encourage';
+      strategyId = 'chat-small-talk';
       responseText = 'I\'m Yaya, your gentle learning buddy. What would you like to do together?';
       translation = '我是芽芽，你温和的学习伙伴。你想一起做什么呢？';
     } else {
+      action = 'encourage';
+      strategyId = 'chat-small-talk';
       responseText = 'Hi! I\'m happy to talk with you. Tell me a little more!';
       translation = '嗨！很高兴和你聊天。再多告诉我一点吧！';
     }
     why.push('普通闲聊/情绪/故事或歌曲请求：不触发教材检索，也不调用额外大模型，直接走轻量模板回应以控制 Token 与延迟。');
-    if (action === 'sing' || action === 'story') why.push('未提供任何受版权保护的歌词或音频资源；只给原创模板开场，正式歌曲/音频资产仍属后续阶段。');
+    if (action === 'story') why.push('未提供任何受版权保护的歌词或音频资源；只给项目自编原创故事开场，正式媒体能力仍属后续阶段。');
   } else {
     if (pending) {
       // Defensive fallback: classifyIntent routes pending non-chat/non-teach inputs to answer.
@@ -1046,6 +1288,13 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
           expectedConceptId: pending.conceptId,
         };
         nextStep = 'ask';
+      }
+      if (plan.execution.nextStrategy === 'gentle_pause') {
+        // Preserve the optional strategy-execution layer's conservative pause:
+        // without this flag the base rule now scaffolds instead of pausing.
+        pendingNext = null;
+        finalPhase = 'complete';
+        if (!phaseTrace.includes('complete')) phaseTrace.push('complete');
       }
       why.push(...strategyExecution.rationale);
     }
@@ -1140,7 +1389,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     ...(readAloudV2 ? { readAloudV2 } : {}),
     shadow: true,
   };
-  if (options.songSuggestion && action === 'sing') {
+  if (options.songSuggestion && intent === 'chat' && SING_CUE.test(text) && !isLearnRefusal(text)) {
     response.songSuggestion = options.songSuggestion;
   }
   return { state, response };

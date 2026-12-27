@@ -18,6 +18,7 @@ export type TutorStrategyV2ErrorType =
   | 'correct_supported'
   | 'partial_response'
   | 'incorrect_response'
+  | 'uncertain_transcript'
   | 'no_response'
   | 'repeated_incorrect';
 export type TutorStrategyV2Next =
@@ -26,12 +27,13 @@ export type TutorStrategyV2Next =
   | 'scaffold_down'
   | 'supported_retry'
   | 'no_answer_wait'
+  | 'confirm_repeat'
   | 'gentle_pause'
   | 'independent_extension';
 
 export interface TutorStrategyV2EvidenceSignal {
   kind: 'exposure' | 'attempt';
-  outcome: 'exposed' | 'correct' | 'partial' | 'incorrect';
+  outcome: 'exposed' | 'correct' | 'partial' | 'incorrect' | 'uncertain';
   independent: boolean;
   supported: boolean;
 }
@@ -93,6 +95,11 @@ export function deriveTutorStrategyV2(input: DeriveTutorStrategyV2Input): TutorS
     errorType = 'exposure_only';
     nextStrategy = 'exposure_continue';
     rationale.push('只有讲解/示范曝光，不算答对，也不提升建议难度。');
+  } else if (evidence.outcome === 'uncertain') {
+    errorType = 'uncertain_transcript';
+    recommendedDifficulty = capped;
+    nextStrategy = 'confirm_repeat';
+    rationale.push('转写置信度不足：建议请孩子再说一次或确认，不判知识错误，也不调整难度或掌握结论。');
   } else if (evidence.outcome === 'correct' && evidence.independent) {
     errorType = 'correct_independent';
     recommendedDifficulty = capped;
