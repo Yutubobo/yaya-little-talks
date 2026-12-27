@@ -26,3 +26,7 @@ V2.5 §5.2 要求 conceptIds 非空过滤必须只返回允许知识点或明确
 - conceptIds 过滤真实改变了 RAG 检索：正向只命中允许来源，反向/未知明确空，多知识点合并；迁移后旧来源默认无概念，必须重新构建/同步带标注内容才能命中。
 - 仍是 source-level、JSON1 依赖的本地 POC；无真实教材/100 题评测/真实 BGE/Reranker/Vault 验收，无 chunk 级概念、自动标注、引用准确率或生产 RAG 部署；不是 Phase 2/V2.5 完成。没有新增模型调用/flag。
 - 回滚：升级前备份 RAG DB；停服务后旧 v3 库自动迁移 v4；回退 v3 二进制需恢复备份或备份后手工降 schema metadata（旧代码忽略新列）。Node 侧关闭 knowledge flag/不传 conceptIds 即回旧过滤语义；不删除数据。
+
+## 补充（2026-12-27）：Tutor V2 检索接线
+
+在后续小切片中新增可选 `TutorV2Context.conceptIds`（≤20、trim/去重/非空白/≤120/无控制字符），validator 规范化；`performRetrieval` 只在非空时把 `conceptIds` 传给 `TutorV2Retrieve`/Knowledge Proxy（发送前 trim/去重）；客户端 `buildTutorV2Context` 增加可选输入并按相同边界透传。未提供/空时不带字段，旧请求/检索行为不变；无新 flag/迁移。新增 `tests/tutorV2ConceptRetrieval.test.mjs` 3/3 与全量 Node 673/673 验证；仍无真实教材/100 题/Vault/BGE 验收，不改变 Phase 2 未完成状态。

@@ -78,6 +78,7 @@ export interface TutorV2Context {
   concepts?: TutorV2Concept[];
   knowledgeStates?: TutorV2KnowledgeState[];
   collectionIds?: string[];
+  conceptIds?: string[];
   retrieval?: { enabled?: boolean; topK?: number; rerank?: boolean };
   memory?: { enabled?: boolean; limit?: number };
 }
@@ -203,6 +204,7 @@ export type TutorV2Retrieve = (
     language?: 'zh' | 'en' | 'mixed' | 'unknown';
     ageMonths?: number;
     collectionIds?: string[];
+    conceptIds?: string[];
     rerank?: boolean;
   },
   options: { signal?: AbortSignal },
@@ -303,6 +305,16 @@ export function validateTutorV2Request(input: unknown):
         || rawContext.collectionIds.length > 10
         || rawContext.collectionIds.some((item) => typeof item !== 'string' || !COLLECTION_ID.test(item))
       )) errors.push('context.collectionIds_invalid');
+      if (rawContext.conceptIds !== undefined && (
+        !Array.isArray(rawContext.conceptIds)
+        || rawContext.conceptIds.length > 20
+        || rawContext.conceptIds.some((item) => (
+          typeof item !== 'string'
+          || !item.trim()
+          || item.length > 120
+          || CONTROL_CHARS.test(item)
+        ))
+      )) errors.push('context.conceptIds_invalid');
       if (rawContext.retrieval !== undefined) {
         if (!isRecord(rawContext.retrieval)) errors.push('context.retrieval_invalid');
         else {
@@ -364,6 +376,9 @@ export function validateTutorV2Request(input: unknown):
     ...(rawCheckedContext.ageMonths !== undefined ? { ageMonths: rawCheckedContext.ageMonths as number } : {}),
     ...(rawCheckedContext.language !== undefined ? { language: rawCheckedContext.language as TutorV2Context['language'] } : {}),
     ...(rawCheckedContext.collectionIds !== undefined ? { collectionIds: [...(rawCheckedContext.collectionIds as string[])] } : {}),
+    ...(rawCheckedContext.conceptIds !== undefined ? {
+      conceptIds: [...new Set((rawCheckedContext.conceptIds as string[]).map((item) => item.trim()))],
+    } : {}),
     ...(rawCheckedContext.retrieval !== undefined ? { retrieval: { ...(rawCheckedContext.retrieval as Record<string, unknown>) } } : {}),
     ...(rawCheckedContext.memory !== undefined ? { memory: { ...(rawCheckedContext.memory as Record<string, unknown>) } } : {}),
     ...(rawCheckedContext.concepts !== undefined ? {
@@ -822,6 +837,7 @@ async function performRetrieval(args: {
       ...(context.language ? { language: context.language } : {}),
       ...(context.ageMonths !== undefined ? { ageMonths: context.ageMonths } : {}),
       ...(context.collectionIds?.length ? { collectionIds: context.collectionIds } : {}),
+      ...(context.conceptIds?.length ? { conceptIds: context.conceptIds } : {}),
       ...(context.retrieval?.rerank === true ? { rerank: true } : {}),
     }, { signal });
     if (result.status !== 200 || !isRecord(result.body) || !Array.isArray(result.body.results)) {

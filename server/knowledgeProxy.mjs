@@ -168,7 +168,7 @@ export function createKnowledgeSearchService(getEnv, options = {}) {
       payload.collection_ids = input.collectionIds;
     }
     if (Array.isArray(input.conceptIds) && input.conceptIds.length > 0) {
-      payload.concept_ids = input.conceptIds;
+      payload.concept_ids = [...new Set(input.conceptIds.map((item) => item.trim()))];
     }
 
     const controller = new AbortController();

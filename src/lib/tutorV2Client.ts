@@ -56,10 +56,15 @@ export function buildTutorV2Context(input: {
   knowledgeStates: readonly KnowledgeState[];
   ageMonths: number;
   activeConceptId?: string | null;
+  conceptIds?: readonly string[];
   limit?: number;
 }): TutorV2Context {
   const limit = Math.max(1, Math.min(60, Math.floor(input.limit ?? 48)));
   const byId = new Map(input.conceptGraph.concepts.map((concept) => [concept.conceptId, concept]));
+  const conceptIds = [...new Set((input.conceptIds ?? [])
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0 && item.length <= 120 && !/[\u0000-\u001f\u007f]/.test(item)))]
+    .slice(0, 20);
   const prioritized: string[] = [];
   const add = (conceptId: string | null | undefined) => {
     if (conceptId && byId.has(conceptId) && !prioritized.includes(conceptId)) prioritized.push(conceptId);
@@ -101,6 +106,7 @@ export function buildTutorV2Context(input: {
     ageMonths: Math.max(0, Math.min(120, Math.round(input.ageMonths))),
     concepts,
     knowledgeStates,
+    ...(conceptIds.length > 0 ? { conceptIds } : {}),
   };
 }
 
