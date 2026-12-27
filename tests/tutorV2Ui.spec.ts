@@ -1,5 +1,5 @@
 import { test, expect, type Page } from './fixtures';
-import { emitRealtime, installRealtimeHarness, startRealtime } from './realtimeHarness';
+import { emitRealtime, installRealtimeHarness, realtimeEvents, startRealtime } from './realtimeHarness';
 
 function mockTurn(body: Record<string, any>, index: number) {
   const isVoice = body.input.type === 'voice_transcript';
@@ -77,15 +77,42 @@ function mockTurn(body: Record<string, any>, index: number) {
   };
 }
 
-async function enableTutorV2Config(page: Page, extraFeatures: Record<string, boolean> = {}) {
+async function enableTutorV2Config(
+  page: Page,
+  extraFeatures: Record<string, boolean> = {},
+  extraConfig: Record<string, unknown> = {},
+) {
   await page.route('**/api/config', (route) => route.fulfill({
     contentType: 'application/json',
     body: JSON.stringify({
       configured: true, region: 'cn-beijing', realtimeModel: 'qwen3.8-omni-flash-realtime',
       visionModel: 'qwen3.8-omni-flash', ttsModel: 'qwen3-tts-flash',
       v2Features: { knowledge: false, tutor: true, memory: false, obsidian: false, strategy: true, ...extraFeatures },
+      ...extraConfig,
     }),
   }));
+}
+
+async function startTutorV2Chat(page: Page, extraFeatures: Record<string, boolean>) {
+  await installRealtimeHarness(page);
+  await enableTutorV2Config(page, extraFeatures, { liveMode: 'chat' });
+  await page.goto('/');
+  await page.getByRole('button', { name: '实时', exact: true }).click();
+  await page.getByRole('button', { name: '开始和芽芽对话' }).click();
+  await expect.poll(() => page.evaluate(() => Boolean((window as unknown as { fakeChannel?: unknown }).fakeChannel))).toBe(true);
+  await emitRealtime(page, { type: 'session.created' });
+  await expect.poll(async () => (await realtimeEvents(page)).some((event) => event.type === 'session.update')).toBe(true);
+  await emitRealtime(page, { type: 'session.updated' });
+  await expect(page.getByRole('button', { name: '我在听，直接说' })).toBeVisible();
+}
+
+async function expectSpokenText(page: Page, text: string) {
+  await expect.poll(async () => (await realtimeEvents(page)).filter((event) => {
+    const item = event.item as { content?: Array<{ type?: string; text?: string }> } | undefined;
+    return event.type === 'conversation.item.create'
+      && item?.content?.[0]?.type === 'input_text'
+      && item.content[0].text === text;
+  }).length).toBeGreaterThanOrEqual(1);
 }
 
 test('Tutor V2 panel is hidden by default when the tutor flag is off', async ({ page }) => {
@@ -441,4 +468,85 @@ test('Tutor V2 panel labels Phase 1A generated text and its rule-decision bounda
   await expect(generation).toContainText('不改变动作/难度/目标/证据提案');
   await expect(generation).toContainText('不写 LearningEvidence/Mastery');
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('Look! This is an apple. Say apple!');
+});
+
+test('Tutor V2 mainline pilot sends realtime chat turns to /api/teaching/turn without calling V1 /api/talk for that turn', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const talkBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorMainline: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    const turn = mockTurn({ ...body, input: { ...body.input, type: 'text' } }, 0);
+    await route.fulfill({ status: 200, json: turn });
+  });
+  await page.route('**/api/talk', async (route) => {
+    talkBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 200, json: { en: 'V1 answer.', zh: 'V1 回答。', state: 'model' } });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  expect(teachingBodies[0].learnerId).toBe('local-learner');
+  expect(teachingBodies[0].sessionId).toMatch(/^tutor-v2-/);
+  expect(teachingBodies[0].turnId).toMatch(/^turn-v2-/);
+  expect(teachingBodies[0].input).toEqual({ type: 'text', text: 'cat' });
+  expect(teachingBodies[0].mode).toBe('interactive');
+  expect(teachingBodies[0].context.concepts.some((concept: { conceptId: string }) => concept.conceptId === 'word:cat')).toBe(true);
+  expect(talkBodies).toHaveLength(0);
+  await expectSpokenText(page, 'A mocked V2 explanation.');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  await expect(page.getByTestId('tutor-v2-panel').getByTestId('tutor-v2-result')).toContainText('A mocked V2 explanation.');
+});
+
+test('Tutor V2 mainline pilot falls back to V1 /api/talk when the V2 endpoint is unavailable', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const talkBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, { tutorMainline: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    teachingBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({
+      status: 503,
+      json: { error: { code: 'tutor_disabled', message: 'V2 不可用。' } },
+    });
+  });
+  await page.route('**/api/talk', async (route) => {
+    talkBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({
+      status: 200,
+      json: { en: 'V1 fallback reply.', zh: 'V1 备用回答。', state: 'model' },
+    });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expect.poll(() => talkBodies.length).toBe(1);
+  expect(talkBodies[0]).toMatchObject({ conversation: true, childUtterance: 'cat', state: 'model' });
+  await expectSpokenText(page, 'V1 fallback reply.');
+});
+
+test('tutorMainline flag is off by default: realtime chat keeps V1 /api/talk as the response path', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const talkBodies: Array<Record<string, any>> = [];
+  await startTutorV2Chat(page, {});
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn(body, 0) });
+  });
+  await page.route('**/api/talk', async (route) => {
+    talkBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({
+      status: 200,
+      json: { en: 'V1 stays primary.', zh: 'V1 仍是主路径。', state: 'model' },
+    });
+  });
+
+  await emitRealtime(page, { type: 'conversation.item.input_audio_transcription.completed', transcript: 'cat' });
+  await expect.poll(() => talkBodies.length).toBe(1);
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  expect(talkBodies[0]).toMatchObject({ conversation: true, childUtterance: 'cat' });
+  expect(teachingBodies[0].input.type).toBe('voice_transcript');
+  expect(talkBodies[0]).not.toHaveProperty('turnId');
+  await expectSpokenText(page, 'V1 stays primary.');
 });

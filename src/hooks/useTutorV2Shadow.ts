@@ -5,6 +5,7 @@ import type { TutorV2InputType, TutorV2TurnResponse } from '../../shared/tutorV2
 import {
   TUTOR_V2_LOCAL_LEARNER_ID,
   buildTutorV2Context,
+  createTutorV2TurnId,
   requestTutorV2Turn,
 } from '../lib/tutorV2Client';
 
@@ -27,10 +28,6 @@ function newSessionId(): string {
   return `tutor-v2-${randomToken()}`;
 }
 
-function newTurnId(): string {
-  return `turn-v2-${randomToken()}`;
-}
-
 export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
   const optionsRef = useRef(options);
   optionsRef.current = options;
@@ -42,6 +39,28 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
   const [lastTurn, setLastTurn] = useState<TutorV2TurnResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const buildCurrentContext = useCallback(() => {
+    const current = optionsRef.current;
+    return buildTutorV2Context({
+      conceptGraph: current.conceptGraph,
+      knowledgeStates: current.knowledgeStates,
+      ageMonths: current.ageMonths,
+      activeConceptId: current.activeConceptId,
+    });
+  }, []);
+
+  const getSnapshot = useCallback(() => ({
+    learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
+    sessionId: sessionIdRef.current,
+    context: buildCurrentContext(),
+  }), [buildCurrentContext]);
+
+  const adoptTurn = useCallback((turn: TutorV2TurnResponse) => {
+    if (!turn || turn.state?.sessionId !== sessionIdRef.current) return;
+    setLastTurn(turn);
+    setError('');
+  }, []);
 
   const startNewSession = useCallback(() => {
     sessionSeqRef.current += 1;
@@ -68,16 +87,11 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
     setBusy(true);
     setError('');
     try {
-      const context = buildTutorV2Context({
-        conceptGraph: current.conceptGraph,
-        knowledgeStates: current.knowledgeStates,
-        ageMonths: current.ageMonths,
-        activeConceptId: current.activeConceptId,
-      });
+      const context = buildCurrentContext();
       const turn = await requestTutorV2Turn({
         sessionId: session,
         learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
-        turnId: newTurnId(),
+        turnId: createTutorV2TurnId(),
         input: { type: input.type, text },
         mode: 'interactive',
         context,
@@ -97,11 +111,11 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
       }
       if (abortRef.current === controller) abortRef.current = null;
     }
-  }, []);
+  }, [buildCurrentContext]);
 
   useEffect(() => () => {
     abortRef.current?.abort();
   }, []);
 
-  return { sessionId, lastTurn, busy, error, sendTurn, startNewSession };
+  return { sessionId, lastTurn, busy, error, sendTurn, startNewSession, getSnapshot, adoptTurn };
 }

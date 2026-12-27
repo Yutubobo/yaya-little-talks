@@ -828,7 +828,7 @@ export default function App() {
         participationRef.current = null;
         finishSentenceExposure(pending.sentence, new Date(pending.playedAt), true);
       }
-      if (config?.v2Features?.tutor) {
+      if (config?.v2Features?.tutor && !config?.v2Features?.tutorMainline) {
         // Phase 3 shadow only: observe the same voice transcript without blocking V1 /api/talk or speech.
         void tutorV2.sendTurn({ type: 'voice_transcript', text });
       }
@@ -893,6 +893,7 @@ export default function App() {
     onTalkSuccess: () => {
     setSessionSignals((prev) => (prev.talkFailures ? { ...prev, talkFailures: 0 } : prev));
     },
+    onTutorV2Turn: tutorV2.adoptTurn,
     onIdentifyRequest: (trigger, task) => identifyLiveObject(trigger, task),
     onVisionSessionEnd: (sessionId) => {
       cancelPendingIdentification(sessionId);
@@ -916,12 +917,17 @@ export default function App() {
     onPlaybackStarted: () => {
       realtimePlaybackBlockedRef.current = false;
     },
-  }, () => ({
-    objectLabel: lastObjectLabelRef.current,
-    ageMonths: sessionAgeMonths(),
-    scaffold: reportScaffold(dialogueScaffoldRef.current),
-    courseContext: activeCourseContextRef.current,
-  }));
+  }, () => {
+    const mainlineEnabled = config?.v2Features?.tutor === true && config?.v2Features?.tutorMainline === true;
+    const tutorV2Snapshot = mainlineEnabled ? tutorV2.getSnapshot() : null;
+    return {
+      objectLabel: lastObjectLabelRef.current,
+      ageMonths: sessionAgeMonths(),
+      scaffold: reportScaffold(dialogueScaffoldRef.current),
+      courseContext: activeCourseContextRef.current,
+      ...(tutorV2Snapshot ? { tutorV2: tutorV2Snapshot } : {}),
+    };
+  });
   useEffect(() => {
     if (realtime.active) {
       if (sessionStartedAtRef.current === null) sessionStartedAtRef.current = Date.now();

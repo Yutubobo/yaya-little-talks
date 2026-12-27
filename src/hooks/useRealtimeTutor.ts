@@ -4,6 +4,7 @@ import { getOrCreatePlan, markSentenceUsed, selectNextSentence, type DailyPlan }
 import { shouldAutoIdentifyAfterLoopFailures } from '../lib/teaching';
 import { retryAfterSeconds, waitForRetry } from '../lib/retry';
 import { runTutorTalkAgentTask, TutorRateLimitError } from '../lib/tutorAgent.ts';
+import { createTutorV2TurnId } from '../lib/tutorV2Client';
 import { appPassphraseHeaders, reportAppPassphraseRejected } from '../lib/access';
 import {
   createSessionLoopState,
@@ -17,12 +18,15 @@ import { createPerformanceRequestId, httpPerformanceErrorCode, performanceErrorC
 import type { GuideScaffoldReport } from '../lib/rag';
 import type { DailyPlanRequest, IdentificationToolResult, IdentificationTrigger, SessionPhase, TalkHistoryItem, TalkResult, TalkState, TutorSettings, VisionTaskIdentity } from '../lib/types';
 import type { CourseContext } from '../lib/coursePackage';
+import type { TutorV2Context, TutorV2TurnResponse } from '../../shared/tutorV2.ts';
 
 export interface TalkContext {
   objectLabel: string;
   ageMonths: number;
   scaffold: GuideScaffoldReport;
   courseContext?: CourseContext | null;
+  /** Present only when the explicit Tutor V2 text-mainline pilot is enabled. */
+  tutorV2?: { learnerId: string; sessionId: string; context: TutorV2Context };
 }
 
 interface AssistantPlayback {
@@ -51,6 +55,8 @@ interface RealtimeCallbacks {
   onChildSpeechStart: () => void;
   onTalkFailure?: (consecutiveFailures: number) => void;
   onTalkSuccess?: () => void;
+  /** Optional observation of a successful Tutor V2 mainline turn (no extra call). */
+  onTutorV2Turn?: (turn: TutorV2TurnResponse) => void;
   onNetworkError?: () => void;
   onNetworkRecovered?: () => void;
   onAssistantDelta: (responseId: string, text: string) => void;
@@ -577,6 +583,10 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
         const sequence = ++talkSequenceRef.current;
         talkAbortRef.current = talkController;
         const context = talkContextRef.current?.();
+        // Only chat/conversation mode participates in the Phase 1C pilot; cards
+        // mode remains on the untouched V1 /api/talk path.
+        const mainline = conversationMode ? context?.tutorV2 : undefined;
+        const mainlineTurnId = mainline ? createTutorV2TurnId() : null;
         const requestBody = JSON.stringify({
           plan,
           history: talkHistory,
@@ -604,6 +614,41 @@ export function useRealtimeTutor(callbacks: RealtimeCallbacks, getTalkContext?: 
               fallback: { en: 'Tell me more!', zh: '再多说一点吧！', state: 'model' },
               request: async (taskSignal) => {
                 const signal = mergeAbortSignals(talkController.signal, taskSignal);
+                if (mainline && mainlineTurnId) {
+                  try {
+                    const v2Response = await fetch(apiUrl('/teaching/turn'), {
+                      method: 'POST',
+                      headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
+                      body: JSON.stringify({
+                        learnerId: mainline.learnerId,
+                        sessionId: mainline.sessionId,
+                        turnId: mainlineTurnId,
+                        input: { type: 'text', text: childUtterance },
+                        mode: 'interactive',
+                        context: mainline.context,
+                      }),
+                      signal,
+                    });
+                    reportAppPassphraseRejected(v2Response);
+                    const v2Data = await v2Response.json().catch(() => ({})) as
+                      Partial<TutorV2TurnResponse> & { error?: unknown; retryAfter?: number };
+                    if (v2Response.status === 429) throw new TutorRateLimitError(retryAfterSeconds(v2Response, v2Data));
+                    if (v2Response.ok
+                      && typeof v2Data.responseText === 'string' && v2Data.responseText.trim()
+                      && typeof v2Data.translation === 'string' && v2Data.translation.trim()) {
+                      const responseText = v2Data.responseText.trim();
+                      const translation = v2Data.translation.trim();
+                      const v2Turn = v2Data as TutorV2TurnResponse;
+                      callbacksRef.current.onTutorV2Turn?.(v2Turn);
+                      return { en: responseText, zh: translation, state: 'model' };
+                    }
+                    // V2 4xx/5xx/缺少双语文本 → 在同一 25s 任务预算内回退 V1 /api/talk。
+                  } catch (error) {
+                    if (error instanceof TutorRateLimitError) throw error;
+                    if (signal.aborted) throw error;
+                    // 网络/解析异常也走 V1 回退；真正失败再由 AgentTask 的安全文案收尾。
+                  }
+                }
                 const response = await fetch(apiUrl('/talk'), {
                   method: 'POST',
                   headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),

@@ -39,6 +39,8 @@
 
 - V2.5 Phase 1B 会话持久化与 `turnId` 幂等（2026-12-26）：新增默认关闭 `YAYA_TUTOR_SESSION_V2_ENABLED`（须同时开 `YAYA_TUTOR_V2_ENABLED`），仅 Node `/api/teaching/turn`。开启后用 Node 内置 `node:sqlite` 的 `tutor-sessions/.data/tutor-sessions.sqlite3`（`YAYA_TUTOR_SESSION_DB_PATH` 可覆盖）保存结构化 Session state、请求哈希和已完成回合；客户端每个新回合发唯一 `turnId`，相同 `turnId` 同请求重放原响应且不重复调用模型/生成，不同请求内容 409，同 session 并发串行+`stateVersion` 乐观检查；重启后恢复 pending 状态。**只存哈希/结构化状态/校验响应，不存原话/音频；默认关闭不建 DB，开启但 store 缺失/故障 fail-closed；仍不是 V1 主入口切换，未做 Evaluator/Evidence/FSRS 自动闭环、Context Builder、流式、过期清理/备份/多实例或 V2.5 Phase 1 完成**；见 [Phase 1B 说明](docs/architecture/v2.5-phase1b-session-persistence.md) 与 [ADR 0078](docs/adr/0078-phase1b-durable-tutor-sessions-and-idempotency.md)。
 
+- V2.5 Phase 1C 文本主入口灰度（2026-12-27）：新增默认关闭 `YAYA_TUTOR_MAINLINE_V2_ENABLED`，须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 `liveMode:'chat'` 的实时文字对话回合。开启后客户端把当前有界 Tutor V2 快照、`turnId` 和转写文本 POST 到既有 `/api/teaching/turn`，将 `responseText/translation` 映射为 TalkResult 走既有朗读/课堂流程并同步到设置面板，不再重复发影子 turn；V2 非 429 错误/缺失文本/网络失败时同一 25s 任务预算内自动回退原 V1 `/api/talk`，429 仍走原限流重试。**默认关闭保留 V1；未实现服务端身份权限/完整 Context Builder/Evidence→FSRS 自动闭环/流式/20 条教学评测或 V2.5 Phase 1 完成，未做真实 Key/RealTime 真机 live**；见 [Phase 1C 说明](docs/architecture/v2.5-phase1c-tutor-mainline-pilot.md) 与 [ADR 0079](docs/adr/0079-phase1c-tutor-v2-text-mainline-pilot.md)。
+
 ## V1.0 使用说明（先读）
 
 > **状态：V1.0 单设备收尾候选版（RC），不是已通过真实验收的正式发布版。** 2026-12-23 用户本机 Key 的**真实模型 5 条标准端点探针已通过**；用户配置业务空间后 **exact 域名 5 链路均 200；Chromium(fake media)+授权后 realtime offer 200、约 4.95s 出现“实时对话中”（active）**（见 §58）；2026-12-23 晚–24 凌晨用户**两次口头确认有声音**（2026-12-23/24，未细分设备、无录音/延迟数据）、真实手机 ASR 已转写孩子话语；默认改为 **真对话模式**（`LIVE_MODE=chat`，ADR 0043）、识物约 0.7s 滚动锁定 + 失败自动重试一次（ADR 0044）、深层 JSON 64 层防护（ADR 0045）、实时 blocked 显式“没声音？点此重播”（ADR 0046）已实现并经自动/模拟自测；**平板没声音、真实手机摄像头与真实音频质量、新对话真实听感仍未确认，真实麦克风/扬声器/摄像头、手机/HTTPS、平台限流、法务/渗透未验收**；正式发布门禁见 [`docs/release/v1.0-release-checklist.md`](docs/release/v1.0-release-checklist.md)，未验收项与执行步骤见 [`v1.0-real-acceptance-record.md`](docs/release/v1.0-real-acceptance-record.md)，已知限制见 [`v1.0-known-limitations.md`](docs/release/v1.0-known-limitations.md)，变更见 [`CHANGELOG.md`](CHANGELOG.md)。
@@ -781,6 +783,7 @@ npm run dev:https
 | `HTTPS_CERT_FILE` | 可选 | 无 | 受信任 HTTPS 证书链文件路径，必须与 `HTTPS_KEY_FILE` 成对设置。 |
 | `YAYA_TUTOR_GENERATIVE_V2_ENABLED` | 可选 | 关闭 | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node 受控 Tutor V2 `/api/teaching/turn` 的 `teach`/`demonstrate|explain` 回合最多一次 `TALKER_MODEL` 改写文本，严格校验/超时/取消回退；不改变动作/难度/证据/状态，不改 V1 `/api/talk`，不是主链路切换。 |
 | `YAYA_TUTOR_SESSION_V2_ENABLED` | 可选 | 关闭 | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 Node `/api/teaching/turn`，启用本机 SQLite 会话/已完成回合幂等重放（默认 `tutor-sessions/.data`，可用 `YAYA_TUTOR_SESSION_DB_PATH` 覆盖）；不存原话，默认关闭不建 DB；不是 V1 主链路切换或完整 Phase 1。 |
+| `YAYA_TUTOR_MAINLINE_V2_ENABLED` | 可选 | 关闭 | 须同时开 `YAYA_TUTOR_V2_ENABLED`；仅 `liveMode=chat` 实时文字回合把 `/api/teaching/turn` 作为主回复并复用既有朗读；非 429 失败/缺文本自动回退 V1 `/api/talk`；默认关闭保留 V1，不是 Phase 1 完成。 |
 | `YAYA_ADMIN_OBSERVABILITY_V2_ENABLED` | 可选 | 关闭 | 仅登录后 `/admin` 调试台展示已有的 Provider Usage/serverLatency 与显式开启的 Realtime 客户端未核验汇总；不采集/不估算、不跨实例、不是账单。 |
 | `YAYA_OBSERVABILITY_STORE_V2_ENABLED` | 可选 | 关闭 | 仅 Node 本地：开启后把已有 Provider Usage/serverLatency 内容无关账本写入本机 SQLite；同机共享 DB 的进程累计、重启保留；不是跨主机聚合/账单，serverless 不使用；不含 Realtime 客户端上报账本。 |
 | `YAYA_REALTIME_USAGE_V2_ENABLED` | 可选 | 关闭 | 浏览器本地只读捕获 `response.done.response.usage`（≤100 条、去重、默认不上传）；不是账单/跨设备。 |

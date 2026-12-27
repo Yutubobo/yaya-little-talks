@@ -15,6 +15,13 @@ import { appPassphraseHeaders, reportAppPassphraseRejected } from './access.ts';
 
 export const TUTOR_V2_LOCAL_LEARNER_ID = 'local-learner';
 
+export function createTutorV2TurnId(): string {
+  const random = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+  return `turn-v2-${random}`;
+}
+
 export class TutorV2ApiError extends Error {
   code: string;
   constructor(code: string, message: string) {
