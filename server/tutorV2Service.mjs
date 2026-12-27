@@ -57,9 +57,13 @@ export function createTutorV2Service(getEnv, options = {}) {
   const generateTutorReply = typeof options.generateTutorReply === 'function' ? options.generateTutorReply : null;
   const evaluateOpenAnswerAdapter = typeof options.evaluateOpenAnswer === 'function' ? options.evaluateOpenAnswer : null;
   const sessionStore = options.sessionStore || null;
+  const maintenanceIntervalMs = Number.isFinite(options.maintenanceIntervalMs) && options.maintenanceIntervalMs >= 0
+    ? Math.min(Math.round(options.maintenanceIntervalMs), 24 * 60 * 60 * 1000)
+    : 60 * 60 * 1000;
   const sessions = new Map();
   const inMemoryBindings = new Map();
   const sessionLocks = new Map();
+  let lastMaintenanceMs = null;
 
   function enabled() {
     return isV2FeatureEnabled('tutor', { YAYA_TUTOR_V2_ENABLED: getEnv('YAYA_TUTOR_V2_ENABLED') });
@@ -124,6 +128,23 @@ export function createTutorV2Service(getEnv, options = {}) {
     return isV2FeatureEnabled('tutorSessionBinding', {
       YAYA_TUTOR_SESSION_BINDING_V2_ENABLED: getEnv('YAYA_TUTOR_SESSION_BINDING_V2_ENABLED'),
     });
+  }
+
+  function maybeMaintainSessions(turnNow) {
+    if (!sessionPersistenceEnabled() || !sessionStore) return;
+    const nowMs = turnNow.getTime();
+    if (lastMaintenanceMs !== null && nowMs >= lastMaintenanceMs && nowMs - lastMaintenanceMs < maintenanceIntervalMs) return;
+    lastMaintenanceMs = nowMs;
+    try {
+      if (typeof sessionStore.failStaleProcessing === 'function') {
+        sessionStore.failStaleProcessing({ now: turnNow });
+      }
+    } catch { /* maintenance must never break a teaching turn */ }
+    try {
+      if (typeof sessionStore.purgeExpired === 'function') {
+        sessionStore.purgeExpired({ now: turnNow });
+      }
+    } catch { /* maintenance must never break a teaching turn */ }
   }
 
   async function withSessionLock(key, task) {
@@ -463,6 +484,7 @@ export function createTutorV2Service(getEnv, options = {}) {
     const checkedInput = checked.value;
     const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
     const turnNow = now();
+    maybeMaintainSessions(turnNow);
     const bindingOn = sessionBindingEnabled();
     let bindingHash = null;
     if (bindingOn) {

@@ -11,6 +11,10 @@ export const DEFAULT_TUTOR_SESSION_DB_PATH = 'tutor-sessions/.data/tutor-session
 // app build can still open the same DB after the binding flag is rolled back.
 export const TUTOR_SESSION_SCHEMA_VERSION = 1;
 export const TUTOR_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+/** A processing row older than this is treated as an interrupted handler and failed on replay. */
+export const TUTOR_SESSION_PROCESSING_TIMEOUT_MS = 5 * 60 * 1000;
+/** Expired session rows and their turn rows are kept for replay for this long before cleanup. */
+export const TUTOR_SESSION_EXPIRED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_STORED_JSON_BYTES = 256 * 1024;
 
 function canonicalize(value) {
@@ -80,6 +84,12 @@ export function createTutorSessionStore(options = {}) {
   mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
   let closed = false;
+  const processingTimeoutMs = Number.isFinite(options.processingTimeoutMs) && options.processingTimeoutMs > 0
+    ? Math.min(Math.max(1, Math.round(options.processingTimeoutMs)), 24 * 60 * 60 * 1000)
+    : TUTOR_SESSION_PROCESSING_TIMEOUT_MS;
+  const expiredRetentionMs = Number.isFinite(options.expiredRetentionMs) && options.expiredRetentionMs >= 0
+    ? Math.min(Math.round(options.expiredRetentionMs), 30 * 24 * 60 * 60 * 1000)
+    : TUTOR_SESSION_EXPIRED_RETENTION_MS;
 
   try {
     const version = Number(db.prepare('PRAGMA user_version').get()?.user_version ?? 0);
@@ -153,12 +163,26 @@ export function createTutorSessionStore(options = {}) {
         }
       }
       const row = db.prepare(`
-        SELECT turn_id, request_hash, status, sequence, response_json, error_code
+        SELECT turn_id, request_hash, status, sequence, response_json, error_code, updated_at
         FROM tutor_turns WHERE learner_id = ? AND session_id = ? AND turn_id = ?
       `).get(learnerId, sessionId, turnId);
       if (row) {
+        let record = mapTurn(row);
+        let recoveredStale = false;
+        if (record.status === 'processing') {
+          const updatedMs = Date.parse(String(row.updated_at));
+          if (Number.isFinite(updatedMs) && Date.parse(at) - updatedMs >= processingTimeoutMs) {
+            db.prepare(`
+              UPDATE tutor_turns
+              SET status = 'failed', error_code = 'processing_timeout', updated_at = ?
+              WHERE learner_id = ? AND session_id = ? AND turn_id = ? AND status = 'processing'
+            `).run(at, learnerId, sessionId, turnId);
+            record = { ...record, status: 'failed', errorCode: 'processing_timeout' };
+            recoveredStale = true;
+          }
+        }
         db.exec('COMMIT');
-        return { status: 'existing', record: mapTurn(row) };
+        return { status: 'existing', record, ...(recoveredStale ? { recoveredStale: true } : {}) };
       }
       db.prepare(`
         INSERT INTO tutor_turns (
@@ -299,11 +323,66 @@ export function createTutorSessionStore(options = {}) {
     return Number(db.prepare('SELECT COUNT(*) AS count FROM tutor_sessions').get()?.count ?? 0);
   }
 
+  function failStaleProcessing({ now = new Date(), olderThanMs = processingTimeoutMs } = {}) {
+    const at = toIso(now);
+    const nowMs = Date.parse(at);
+    const threshold = Number.isFinite(olderThanMs) && olderThanMs >= 0
+      ? Math.min(Math.round(olderThanMs), 30 * 24 * 60 * 60 * 1000)
+      : processingTimeoutMs;
+    const cutoff = new Date(nowMs - threshold).toISOString();
+    const result = db.prepare(`
+      UPDATE tutor_turns
+      SET status = 'failed', error_code = 'processing_timeout', updated_at = ?
+      WHERE status = 'processing' AND updated_at <= ?
+    `).run(at, cutoff);
+    return { failed: Number(result.changes) };
+  }
+
+  function purgeExpired({ now = new Date(), retentionMs = expiredRetentionMs } = {}) {
+    const at = toIso(now);
+    const nowMs = Date.parse(at);
+    const retention = Number.isFinite(retentionMs) && retentionMs >= 0
+      ? Math.min(Math.round(retentionMs), 365 * 24 * 60 * 60 * 1000)
+      : expiredRetentionMs;
+    const cutoff = new Date(nowMs - retention).toISOString();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const expired = db.prepare(`
+        SELECT learner_id, session_id FROM tutor_sessions
+        WHERE expires_at IS NOT NULL AND expires_at <= ?
+      `).all(cutoff);
+      const deleteTurns = db.prepare('DELETE FROM tutor_turns WHERE learner_id = ? AND session_id = ?');
+      const deleteSession = db.prepare('DELETE FROM tutor_sessions WHERE learner_id = ? AND session_id = ?');
+      let turnsDeleted = 0;
+      for (const row of expired) {
+        turnsDeleted += Number(deleteTurns.run(String(row.learner_id), String(row.session_id)).changes);
+        deleteSession.run(String(row.learner_id), String(row.session_id));
+      }
+      const orphaned = db.prepare(`
+        DELETE FROM tutor_turns
+        WHERE updated_at <= ?
+          AND NOT EXISTS (
+            SELECT 1 FROM tutor_sessions s
+            WHERE s.learner_id = tutor_turns.learner_id AND s.session_id = tutor_turns.session_id
+          )
+      `).run(cutoff);
+      turnsDeleted += Number(orphaned.changes);
+      db.exec('COMMIT');
+      return { sessionsDeleted: expired.length, turnsDeleted, cutoff };
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      throw error;
+    }
+  }
+
   function close() {
     if (closed) return;
     closed = true;
     db.close();
   }
 
-  return { claimTurn, loadSession, completeTurn, failTurn, countSessions, close };
+  return {
+    claimTurn, loadSession, completeTurn, failTurn, countSessions,
+    failStaleProcessing, purgeExpired, close,
+  };
 }
