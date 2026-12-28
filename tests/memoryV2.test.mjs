@@ -553,12 +553,13 @@ function tutorRequest(text, sessionId = 'session-a', context = {}) {
   };
 }
 
-test('Tutor V2 controlled shadow path recalls confirmed memory across sessions, writes candidate-only memories, and never stores the child utterance', async () => {
+test('Tutor V2 with its generative layer enabled recalls confirmed memory on teach/explain turns, writes candidate-only memories, and never stores the child utterance', async () => {
   const harness = setup(test);
   const memory = harness.open();
   const env = (name) => ({
     YAYA_MEMORY_V2_ENABLED: '1',
     YAYA_TUTOR_V2_ENABLED: '1',
+    YAYA_TUTOR_GENERATIVE_V2_ENABLED: '1',
   }[name]);
   const tutor = createTutorV2Service(env, { memoryService: memory, now: harness.now });
 
@@ -640,8 +641,9 @@ test('Tutor V2 controlled shadow path recalls confirmed memory across sessions, 
   const unrelated = await tutor.turn(tutorRequest('你好', 'session-d'));
   assert.equal(unrelated.status, 200);
   assert.equal(unrelated.body.intent, 'chat');
+  assert.equal(unrelated.body.memoryV2.recall.requested, false);
   assert.equal(unrelated.body.memoryV2.recall.used, false);
-  assert.equal(unrelated.body.memoryV2.recall.reason, 'no_match');
+  assert.equal(unrelated.body.memoryV2.recall.reason, 'not_needed_turn');
   assert.deepEqual(unrelated.body.memoryV2.recall.items, []);
   assert.deepEqual(unrelated.body.state.memoryIds, []);
 

@@ -301,7 +301,7 @@ export interface MemoryV2ImportResponse {
 export interface TutorV2MemoryRecallInfo {
   requested: boolean;
   used: boolean;
-  reason: 'ok' | 'no_match' | 'memory_disabled' | 'disabled_by_context' | 'all_types_disabled' | 'upstream_error';
+  reason: 'ok' | 'no_match' | 'memory_disabled' | 'disabled_by_context' | 'all_types_disabled' | 'not_needed_turn' | 'upstream_error';
   resultCount: number;
   estimatedPromptTokens: number;
   maxChars: number;

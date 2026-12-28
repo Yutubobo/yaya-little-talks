@@ -315,10 +315,15 @@ export function createTutorV2Service(getEnv, options = {}) {
 
   async function attachMemory(checkedInput, result, signal) {
     const allowed = checkedInput.context?.memory?.enabled !== false;
+    // Memory is expression context for the generative layer only. Do not send
+    // a child's utterance to lexical/semantic recall on chat, answers, review
+    // or other turns that cannot consume it; candidate extraction below still
+    // captures structured learning events independently.
+    const recallNeeded = allowed && generativeEnabled() && isTutorGenerativeEligible(result.response);
     const recallInfo = {
-      requested: allowed,
+      requested: recallNeeded,
       used: false,
-      reason: allowed ? 'no_match' : 'disabled_by_context',
+      reason: recallNeeded ? 'no_match' : allowed ? 'not_needed_turn' : 'disabled_by_context',
       resultCount: 0,
       estimatedPromptTokens: 0,
       maxChars: MEMORY_V2_DEFAULT_MAX_CHARS,
@@ -341,34 +346,36 @@ export function createTutorV2Service(getEnv, options = {}) {
       return info;
     }
 
-    const limit = checkedInput.context?.memory?.limit ?? MEMORY_V2_DEFAULT_RECALL_LIMIT;
-    const query = `${checkedInput.input.text} ${result.response.targetConceptIds.join(' ')}`
-      .replace(/\s+/g, ' ').trim().slice(0, 500);
-    try {
-      const recallPayload = {
-        learnerId: checkedInput.learnerId,
-        sessionId: checkedInput.sessionId,
-        query,
-        limit,
-      };
-      const recalled = typeof memoryService.recallSemantic === 'function'
-        ? await memoryService.recallSemantic(recallPayload, { signal })
-        : memoryService.recall(recallPayload);
-      if (recalled.status === 200 && recalled.body && Array.isArray(recalled.body.items)) {
-        recallInfo.used = recalled.body.items.length > 0;
-        recallInfo.reason = recalled.body.reason || (recallInfo.used ? 'ok' : 'no_match');
-        recallInfo.resultCount = recalled.body.items.length;
-        recallInfo.estimatedPromptTokens = recalled.body.estimatedPromptTokens || 0;
-        recallInfo.maxChars = recalled.body.maxChars || MEMORY_V2_DEFAULT_MAX_CHARS;
-        recallInfo.items = recalled.body.items;
-        info.providerCalls = Number.isInteger(recalled.body.providerCalls) ? recalled.body.providerCalls : 0;
-      } else {
-        recallInfo.reason = recalled.body?.error?.code === 'memory_disabled' ? 'memory_disabled' : 'upstream_error';
+    if (recallNeeded) {
+      const limit = checkedInput.context?.memory?.limit ?? MEMORY_V2_DEFAULT_RECALL_LIMIT;
+      const query = `${checkedInput.input.text} ${result.response.targetConceptIds.join(' ')}`
+        .replace(/\s+/g, ' ').trim().slice(0, 500);
+      try {
+        const recallPayload = {
+          learnerId: checkedInput.learnerId,
+          sessionId: checkedInput.sessionId,
+          query,
+          limit,
+        };
+        const recalled = typeof memoryService.recallSemantic === 'function'
+          ? await memoryService.recallSemantic(recallPayload, { signal })
+          : memoryService.recall(recallPayload);
+        if (recalled.status === 200 && recalled.body && Array.isArray(recalled.body.items)) {
+          recallInfo.used = recalled.body.items.length > 0;
+          recallInfo.reason = recalled.body.reason || (recallInfo.used ? 'ok' : 'no_match');
+          recallInfo.resultCount = recalled.body.items.length;
+          recallInfo.estimatedPromptTokens = recalled.body.estimatedPromptTokens || 0;
+          recallInfo.maxChars = recalled.body.maxChars || MEMORY_V2_DEFAULT_MAX_CHARS;
+          recallInfo.items = recalled.body.items;
+          info.providerCalls = Number.isInteger(recalled.body.providerCalls) ? recalled.body.providerCalls : 0;
+        } else {
+          recallInfo.reason = recalled.body?.error?.code === 'memory_disabled' ? 'memory_disabled' : 'upstream_error';
+        }
+      } catch {
+        recallInfo.reason = 'upstream_error';
       }
-    } catch {
-      recallInfo.reason = 'upstream_error';
     }
-    result.state.memoryIds = recallInfo.items.map((item) => item.id).slice(0, 5);
+    result.state.memoryIds = recallNeeded ? recallInfo.items.map((item) => item.id).slice(0, 5) : [];
 
     const seeds = extractTutorMemoryCandidates({
       sessionId: checkedInput.sessionId,
@@ -445,20 +452,22 @@ export function createTutorV2Service(getEnv, options = {}) {
       try {
         result.response.memoryV2 = await attachMemory(checkedInput, result, signal);
       } catch {
+        const memoryAllowed = checkedInput.context?.memory?.enabled !== false;
+        const recallNeeded = memoryAllowed && generativeEnabled() && isTutorGenerativeEligible(result.response);
         result.response.memoryV2 = {
           recall: {
-            requested: checkedInput.context?.memory?.enabled !== false,
+            requested: recallNeeded,
             used: false,
-            reason: checkedInput.context?.memory?.enabled === false ? 'disabled_by_context' : 'upstream_error',
+            reason: recallNeeded ? 'upstream_error' : memoryAllowed ? 'not_needed_turn' : 'disabled_by_context',
             resultCount: 0,
             estimatedPromptTokens: 0,
             maxChars: MEMORY_V2_DEFAULT_MAX_CHARS,
             items: [],
           },
           extraction: {
-            requested: checkedInput.context?.memory?.enabled !== false,
+            requested: memoryAllowed,
             attempted: false,
-            reason: checkedInput.context?.memory?.enabled === false ? 'disabled_by_context' : 'upstream_error',
+            reason: memoryAllowed ? 'upstream_error' : 'disabled_by_context',
             accepted: 0,
             merged: 0,
             duplicate: 0,

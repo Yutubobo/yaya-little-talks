@@ -52,6 +52,7 @@ const MEMORY_REASON_LABEL: Record<string, string> = {
   no_match: '没有相关记忆，不注入',
   memory_disabled: '长期记忆未开启',
   disabled_by_context: '本轮显式关闭',
+  not_needed_turn: '本轮教学不需要注入',
   all_types_disabled: '所有记忆类型已关闭',
   no_evidence: '本轮没有学习证据提案',
   upstream_error: '长期记忆暂不可用，已降级',

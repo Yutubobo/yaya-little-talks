@@ -29,6 +29,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2.5-phase4-retry-ceiling.md',
   'docs/architecture/v2.5-phase2d-same-tab-session-recovery.md',
   'docs/architecture/v2.5-phase4-prerequisite-aware-mastery-progression.md',
+  'docs/architecture/v2.5-phase1-planner-gated-memory-recall.md',
   'docs/architecture/v2.5-acceptance-readiness.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
@@ -95,6 +96,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0092-phase4-bounded-retry-ceiling-in-rule-core.md',
   'docs/adr/0093-phase2d-same-tab-tutor-session-recovery.md',
   'docs/adr/0094-phase4-prerequisite-aware-mastery-progression.md',
+  'docs/adr/0095-phase1-planner-gated-memory-recall.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

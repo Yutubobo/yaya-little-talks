@@ -172,6 +172,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试与文档**：新增 `tests/tutorV2MasteryPrerequisitesV2.test.mjs` **3/3**（可选字段严格校验/去重/兼容；真实内置 ConceptGraph 经 builder 透传、请求仍通过校验并 <64KB；后继优先/缺失先修跳过/低掌握或到期不当满足/较弱先修先补/无候选澄清）。相邻 Tutor 规则与上下文回归通过，固定基线仍 20/20。新增 [先修推进说明](v2.5-phase4-prerequisite-aware-mastery-progression.md)、[ADR 0094](../adr/0094-phase4-prerequisite-aware-mastery-progression.md)，预检清单/fixture 同步。
 - **边界/回滚**：图先修边为课程派生的 `recommended` 关系、非研究验证，保守门槛可能过严/过松；仍非真实教学/人工验收。关闭既有 `YAYA_TUTOR_V2_ENABLED` 或回退本切片提交即可，无迁移/数据删除；旧客户端或旧服务均可安全忽略/缺省该可选字段。
 
+### V2.5 Phase 1：Memory 召回按 Planner/生成层需要门控（无新 flag，2026-12-28）
+
+- **复核与范围**：`attachMemory` 之前在 Memory 允许时对所有回合召回，而唯一使用召回内容的是默认关闭 `tutorGenerative` 的 `teach + demonstrate|explain` 回合；这会在闲聊/答题/生成关闭时也构造查询，语义试点开启时可能产生不必要的 embedding 调用。本次只在既有默认关闭 Tutor V2 服务层门控，无新 flag/env/API/DB/schema/模型调用逻辑变化，V1/Memory CRUD/语义索引/隔离/删除/RRF 未改。
+- **行为**：仅当 `context.memory.enabled !== false` 且既有 `YAYA_TUTOR_GENERATIVE_V2_ENABLED` 开启且 `isTutorGenerativeEligible(response)`（`teach` + `demonstrate|explain` 且无叙事/活动/歌曲）时调用 `recallSemantic`（优先）或 `recall`；否则 `recall.requested:false`、`reason:'not_needed_turn'`、items 空、`providerCalls:0`、`state.memoryIds:[]`、Bundle Memory 空且 `memoryCandidates:0`，不执行词面/语义查询。**候选提取仍独立运行**：只要 Memory 本轮未显式关闭，结构化 Evidence Proposal 继续产生待确认候选；`enabled:false` 仍同时关闭两者。新增可选 reason 枚举与面板中文标签。
+- **测试与文档**：新增 `tests/tutorV2MemoryPlannerGateV2.test.mjs` **2/2**（生成关闭时 teach 也零召回零外部计数但候选提取继续；生成开启时仅合格 teach 调用语义召回并注入/计量，错误答题与普通闲聊不再召回且清空 memoryIds，候选仍按证据提取）。更新 `memoryV2` 大场景显式开启既有生成 flag 保留合格回合召回断言，闲聊 reason 改为 `not_needed_turn`。相邻 context bundle/memory semantic/generative 回归；新增 [Memory 召回门控说明](v2.5-phase1-planner-gated-memory-recall.md)、[ADR 0095](../adr/0095-phase1-planner-gated-memory-recall.md)，预检清单/fixture 同步。
+- **边界/回滚**：仍无真实 DashScope embedding live、质量/成本/人工评估；该门控有意让只开 Memory+Tutor 的自动召回不再发生，手动 `/api/memory/recall` 保留。关闭既有生成 flag 即停自动召回，或回退提交；无迁移/删除。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
