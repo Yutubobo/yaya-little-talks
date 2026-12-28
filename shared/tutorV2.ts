@@ -49,6 +49,8 @@ export const TUTOR_V2_MAX_CONTEXT_CONCEPTS = 80;
 export const TUTOR_V2_ASR_CONFIDENCE_THRESHOLD = 0.5;
 /** Only strong likely_mastered states advance to the next target; borderline states keep scaffolding. */
 export const TUTOR_V2_MASTERY_ADVANCE_MIN = 0.85;
+/** Unsuccessful attempts (incorrect or partial) before the default core pauses and clears pending. */
+export const TUTOR_V2_MAX_UNSUCCESSFUL_ATTEMPTS = 3;
 
 export type TutorV2Intent = 'chat' | 'teach' | 'practice' | 'review' | 'clarify' | 'answer';
 export type TutorV2InputType = 'text' | 'voice_transcript' | 'activity_choice' | 'narrative_choice';
@@ -952,6 +954,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
   let evidenceProposal: TutorV2EvidenceProposal | undefined;
   let evaluationV2: TutorEvaluatorV2Info | undefined;
   let answerUncertaintySource: 'asr' | 'evaluator' | undefined;
+  let retryCeilingReached = false;
   let retrievalInfo: TutorV2RetrievalInfo = { requested: false, attempted: false, used: false, reason: 'not_needed_chat', resultCount: 0 };
   let sourceRefs: SourceCitation[] = [];
   let newChunkIds: string[] = [];
@@ -1121,6 +1124,23 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       pendingNext = null;
       phaseTrace.push('plan', 'teach');
       why.push('回答与目标匹配：生成一条有来源标注的正确证据提案；是否计入掌握仍由既有 LearningEvidence 规则和置信度决定，本轮不直接写 mastery。');
+    } else if (previousAttempts + 1 >= TUTOR_V2_MAX_UNSUCCESSFUL_ATTEMPTS) {
+      // The default rule core must not loop the same scaffold forever. Preserve
+      // this final real attempt proposal, but end the teaching loop gently and
+      // clear pending so a later turn never scores this target unless the child
+      // asks to learn it again.
+      retryCeilingReached = true;
+      action = 'encourage';
+      strategyId = 'answer-gentle-pause-after-retries';
+      difficulty = 'easy';
+      nextStep = 'review';
+      expectedEvidence = undefined;
+      pendingNext = null;
+      finalPhase = 'complete';
+      responseText = `Let's pause "${title}" for now. You tried several times, and we can try it again later.`;
+      translation = `我们先暂停“${title}”吧。你已经认真试了几次，我们以后再一起试。`;
+      phaseTrace.push('plan', 'teach', 'complete');
+      why.push(`连续未成功的尝试达到上限 ${TUTOR_V2_MAX_UNSUCCESSFUL_ATTEMPTS} 次：保留本轮尝试证据但不计正确、不认定掌握，温和暂停并清除待答目标，避免无限重复同一支架；孩子之后主动要求时可以重新开始。`);
     } else if (previousAttempts + 1 >= 2) {
       const scaffold = buildScaffoldStep({
         title,
@@ -1460,7 +1480,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
       noResponse,
       uncertaintySource: evidenceProposal?.outcome === 'uncertain' ? answerUncertaintySource : undefined,
     });
-    if (options.strategyExecution === true) {
+    if (options.strategyExecution === true && (!retryCeilingReached || strategyV2.nextStrategy === 'gentle_pause')) {
       const targetTitle = targetConceptId ? conceptLabel(targetConceptId, conceptMap.get(targetConceptId)) : null;
       const plan = planTutorStrategyExecutionV2({
         strategy: strategyV2,

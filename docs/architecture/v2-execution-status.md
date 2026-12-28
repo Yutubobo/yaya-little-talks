@@ -151,6 +151,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试与文档**：新增 `tests/tutorV2ControlIntentV2.test.mjs` **1/1**（有/无 pending 的换活动/暂停/拒学表达、零证据/零 attempts/零检索/零模型、状态不含原始 input、我不会仍评估、可重新开始）；相邻 tutorV2、规则缺口、策略执行回归通过。新增 [控制意图说明](v2.5-phase4-control-intent-coverage.md)、[ADR 0091](../adr/0091-phase4-control-intent-before-pending-answer.md)，预检文档清单 +2、fixture 同步。
 - **边界/回滚**：短语启发式未经真实儿童语料校准，可能误判/漏判；没有启动真实小游戏，不代表 T08 的真实教学验收。设 `YAYA_TUTOR_V2_ENABLED=0` 并重启/刷新即回 V1/关闭态，或回退本切片提交；无数据迁移/删除。
 
+### V2.5 Phase 4：T04 默认规则路径的尝试上限与温和暂停（无新 flag，2026-12-28）
+
+- **复核与范围**：上一轮 T04 只做到第二次错误换 scaffold；默认规则核心在 `attempts>=2` 后每次继续同一 scaffold，没有最大尝试次数，partial 也不一定被可选 strategyExecution 收束。本次只在既有默认关闭的 `YAYA_TUTOR_V2_ENABLED` 规则核心内增加 `TUTOR_V2_MAX_UNSUCCESSFUL_ATTEMPTS=3`；无新 flag/env/路由/DB/schema/API/依赖/模型调用，V1 `/api/talk`、Realtime、cards、Evidence/FSRS 派生、Memory、Knowledge/Obsidian 与备份边界未改。
+- **行为**：同一 pending 的第三次未成功（incorrect/partial，`uncertain` 不计数）返回 `answer-gentle-pause-after-retries`：仍保留最后一次真实 attempt 提案且 `countsAsCorrectEvidence/independent/supported=false`，但 `action:'encourage'`、`difficulty:'easy'`、`nextStep:'review'`、`pending:null`、`phase:'complete'`，温和暂停文案；不检索不调用模型，不直接写 mastery。前两次行为不变；达到上限时不会让可选层的 `scaffold_down` 建议覆盖暂停（若同样建议 `gentle_pause` 则保留既有执行元数据）。之后普通词是新教学，主动“教我 apple”重建 attempts=0 pending；既有证据不删。
+- **测试与文档**：新增 `tests/tutorV2RetryCeilingV2.test.mjs` **2/2**（默认路径第三次错误温和暂停+Evidence 仅 exposure/3 miss 无 hit+后续新目标/重新开始；默认三个 strategy flag 同开时第三次 partial 仍暂停且 scaffold_down 执行不覆盖）；同步更新 `tutorStrategyExecutionV2` 达到上限分支的 `strategyId` 断言。新增 [重试上限说明](v2.5-phase4-retry-ceiling.md)、[ADR 0092](../adr/0092-phase4-bounded-retry-ceiling-in-rule-core.md)，预检文档清单 +2、fixture 同步。
+- **边界/回滚**：3 次为未校准启发式；无自动定时复习/情绪识别/跨目标长期失败策略，不是真实教学效果验收。关闭既有 tutor flag 并重启或回退本切片提交即可；无迁移/删除。固定基线仍 20/20。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
