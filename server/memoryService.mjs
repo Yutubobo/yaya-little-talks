@@ -37,6 +37,45 @@ const MAX_BACKUP_VERSIONS = 5000;
 const MAX_BACKUP_LINKS = 5000;
 const MAX_BACKUP_ACCESS_EVENTS = 5000;
 const BACKUP_REF_TYPES = new Set(['session', 'evidence', 'turn', 'memory']);
+const MEMORY_SEMANTIC_MAX_CANDIDATES = 40;
+const MEMORY_SEMANTIC_MAX_NEW_EMBEDDINGS = 8;
+const MEMORY_SEMANTIC_DEFAULT_MIN_SIMILARITY = 0.55;
+const MEMORY_SEMANTIC_DEFAULT_MODEL = 'memory-semantic-v1';
+
+function validSemanticVector(vector) {
+  return Array.isArray(vector)
+    && vector.length >= 2
+    && vector.length <= 8192
+    && vector.every((item) => typeof item === 'number' && Number.isFinite(item));
+}
+
+function vectorBlob(vector) {
+  return Buffer.from(new Float32Array(vector).buffer);
+}
+
+function blobVector(blob) {
+  if (!(blob instanceof Uint8Array) || blob.byteLength === 0 || blob.byteLength % 4 !== 0) return null;
+  const copy = Buffer.from(blob);
+  const array = new Float32Array(copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength));
+  return Array.from(array);
+}
+
+function cosineSimilarity(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length || left.length === 0) return null;
+  let dot = 0;
+  let leftNorm = 0;
+  let rightNorm = 0;
+  for (let index = 0; index < left.length; index += 1) {
+    const a = left[index];
+    const b = right[index];
+    if (!Number.isFinite(a) || !Number.isFinite(b)) return null;
+    dot += a * b;
+    leftNorm += a * a;
+    rightNorm += b * b;
+  }
+  if (leftNorm === 0 || rightNorm === 0) return null;
+  return dot / Math.sqrt(leftNorm * rightNorm);
+}
 
 function errorBody(code, message, details) {
   return { error: { code, message, ...(details ? { details } : {}) } };
@@ -529,6 +568,15 @@ function initSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_memory_access_learner_at
       ON memory_access_events(learner_id, at);
+    CREATE TABLE IF NOT EXISTS memory_embeddings (
+      memory_id TEXT NOT NULL REFERENCES learner_memories(id) ON DELETE CASCADE,
+      model TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      dimension INTEGER NOT NULL,
+      vector BLOB NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY(memory_id, model)
+    );
   `);
   const existing = db.prepare('SELECT value FROM memory_meta WHERE key = ?').get('schema_version');
   if (existing && String(existing.value) !== MEMORY_V2_SCHEMA_VERSION) {
@@ -543,11 +591,24 @@ function initSchema(db) {
 export function createMemoryService(getEnv, options = {}) {
   const now = options.now || (() => new Date());
   const cwd = resolve(options.cwd || process.cwd());
+  const embedText = typeof options.embedText === 'function' ? options.embedText : null;
+  const semanticModel = typeof options.semanticModel === 'string' && options.semanticModel.trim()
+    ? options.semanticModel.trim().slice(0, 120)
+    : MEMORY_SEMANTIC_DEFAULT_MODEL;
+  const semanticMinSimilarity = Number.isFinite(options.semanticMinSimilarity)
+    ? Math.min(1, Math.max(-1, Number(options.semanticMinSimilarity)))
+    : MEMORY_SEMANTIC_DEFAULT_MIN_SIMILARITY;
   let db = null;
   let databaseUnavailable = false;
 
   function enabled() {
     return isV2FeatureEnabled('memory', { YAYA_MEMORY_V2_ENABLED: getEnv('YAYA_MEMORY_V2_ENABLED') });
+  }
+
+  function semanticEnabled() {
+    return isV2FeatureEnabled('memorySemantic', {
+      YAYA_MEMORY_SEMANTIC_V2_ENABLED: getEnv('YAYA_MEMORY_SEMANTIC_V2_ENABLED'),
+    });
   }
 
   function databasePath() {
@@ -1068,6 +1129,210 @@ export function createMemoryService(getEnv, options = {}) {
     }));
   }
 
+  async function recallSemantic(input, recallOptions = {}) {
+    const checked = validateMemoryRecallRequest(input);
+    if (!checked.ok) return response(400, errorBody('invalid_request', '记忆召回请求不正确。', checked.errors));
+    if (!semanticEnabled()) return recall(input);
+    if (!enabled()) return recall(input);
+    const fallback = (reason, extra = {}) => {
+      const result = recall(input);
+      if (result.status === 200) {
+        result.body = {
+          ...result.body,
+          providerCalls: extra.providerCalls ?? result.body.providerCalls ?? 0,
+          semantic: {
+            enabled: true,
+            used: false,
+            model: semanticModel,
+            candidateCount: extra.candidateCount ?? 0,
+            embeddedCount: extra.embeddedCount ?? 0,
+            matchedCount: 0,
+            reason,
+          },
+        };
+      }
+      return result;
+    };
+    if (!embedText) return fallback('no_embedder');
+    try {
+      const database = openDatabase();
+      const timestamp = nowDate().toISOString();
+      const settings = readSettings(database, checked.value.learnerId);
+      const disabled = new Set(settings.disabledTypes);
+      const wantedTypes = checked.value.types || LEARNER_MEMORY_TYPES;
+      const allowedTypes = wantedTypes.filter((type) => !disabled.has(type));
+      if (!allowedTypes.length) return fallback('below_threshold');
+      const limit = checked.value.limit ?? MEMORY_V2_DEFAULT_RECALL_LIMIT;
+      const maxChars = checked.value.maxChars ?? MEMORY_V2_DEFAULT_MAX_CHARS;
+      const placeholders = allowedTypes.map(() => '?').join(',');
+      const rows = database.prepare(`
+        SELECT * FROM learner_memories
+        WHERE learner_id = ? AND status = 'confirmed' AND type IN (${placeholders})
+          AND (expires_at IS NULL OR expires_at > ?)
+        ORDER BY updated_at DESC, id LIMIT ?
+      `).all(checked.value.learnerId, ...allowedTypes, timestamp, MEMORY_SEMANTIC_MAX_CANDIDATES);
+      const candidates = rows.map((row) => ({ row, memory: mappedMemory(row) }));
+      const lexical = [];
+      for (const candidate of candidates) {
+        const match = scoreMemoryMatch({
+          content: candidate.memory.content,
+          structuredData: candidate.memory.structuredData,
+          confidence: candidate.memory.confidence,
+          importance: candidate.memory.importance,
+          topicKey: candidate.row.topic_key || undefined,
+        }, checked.value.query);
+        if (match) lexical.push({ memory: candidate.memory, match });
+      }
+      lexical.sort((left, right) => right.match.score - left.match.score
+        || right.memory.importance - left.memory.importance
+        || right.memory.confidence - left.memory.confidence
+        || right.memory.updatedAt.localeCompare(left.memory.updatedAt)
+        || right.memory.id.localeCompare(left.memory.id));
+
+      let providerCalls = 0;
+      let queryVector;
+      try {
+        providerCalls += 1;
+        queryVector = await embedText(checked.value.query, recallOptions.signal);
+      } catch {
+        return fallback('embedding_unavailable', { providerCalls, candidateCount: candidates.length });
+      }
+      if (!validSemanticVector(queryVector)) {
+        return fallback('embedding_unavailable', { providerCalls, candidateCount: candidates.length });
+      }
+
+      let embeddedCount = 0;
+      const vectors = new Map();
+      for (const candidate of candidates) {
+        const { memory } = candidate;
+        const contentHash = createHash('sha256').update(memory.content, 'utf8').digest('hex');
+        const cached = database.prepare(
+          'SELECT content_hash, dimension, vector FROM memory_embeddings WHERE memory_id = ? AND model = ?',
+        ).get(memory.id, semanticModel);
+        let vector = null;
+        if (cached && String(cached.content_hash) === contentHash) {
+          const decoded = blobVector(cached.vector);
+          if (decoded && decoded.length === Number(cached.dimension)) vector = decoded;
+        }
+        if (!vector && embeddedCount < MEMORY_SEMANTIC_MAX_NEW_EMBEDDINGS) {
+          embeddedCount += 1;
+          providerCalls += 1;
+          try {
+            const next = await embedText(memory.content, recallOptions.signal);
+            if (validSemanticVector(next)) {
+              vector = next;
+              database.prepare(`
+                INSERT INTO memory_embeddings(memory_id, model, content_hash, dimension, vector, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(memory_id, model) DO UPDATE SET
+                  content_hash=excluded.content_hash, dimension=excluded.dimension,
+                  vector=excluded.vector, updated_at=excluded.updated_at
+              `).run(memory.id, semanticModel, contentHash, next.length, vectorBlob(next), timestamp);
+            }
+          } catch {
+            // One failed embedding must not discard other candidates or lexical matches.
+          }
+        }
+        if (vector) vectors.set(memory.id, vector);
+      }
+
+      const semanticMatches = [];
+      for (const candidate of candidates) {
+        const vector = vectors.get(candidate.memory.id);
+        if (!vector) continue;
+        const similarity = cosineSimilarity(queryVector, vector);
+        if (similarity === null || similarity < semanticMinSimilarity) continue;
+        semanticMatches.push({ memory: candidate.memory, similarity });
+      }
+      semanticMatches.sort((left, right) => right.similarity - left.similarity
+        || right.memory.importance - left.memory.importance
+        || right.memory.confidence - left.memory.confidence
+        || right.memory.updatedAt.localeCompare(left.memory.updatedAt)
+        || right.memory.id.localeCompare(left.memory.id));
+
+      const lexicalRank = new Map(lexical.map((entry, index) => [entry.memory.id, index + 1]));
+      const semanticRank = new Map(semanticMatches.map((entry, index) => [entry.memory.id, index + 1]));
+      const lexicalById = new Map(lexical.map((entry) => [entry.memory.id, entry]));
+      const semanticById = new Map(semanticMatches.map((entry) => [entry.memory.id, entry]));
+      const merged = [];
+      for (const id of new Set([...lexicalById.keys(), ...semanticById.keys()])) {
+        const memory = (lexicalById.get(id) || semanticById.get(id)).memory;
+        const leftRank = lexicalRank.get(id);
+        const rightRank = semanticRank.get(id);
+        const score = (leftRank ? 1 / (60 + leftRank) : 0) + (rightRank ? 1 / (60 + rightRank) : 0);
+        const matchedBy = [...new Set([
+          ...(lexicalById.get(id)?.match.matchedBy || []),
+          ...(rightRank ? ['semantic'] : []),
+        ])];
+        merged.push({ memory, match: { score, matchedBy: matchedBy.length ? matchedBy : ['semantic'] } });
+      }
+      merged.sort((left, right) => right.match.score - left.match.score
+        || right.memory.importance - left.memory.importance
+        || right.memory.confidence - left.memory.confidence
+        || right.memory.updatedAt.localeCompare(left.memory.updatedAt)
+        || right.memory.id.localeCompare(left.memory.id));
+
+      const items = [];
+      let usedChars = 0;
+      let truncatedByBudget = false;
+      for (const { memory, match } of merged) {
+        if (items.length >= limit) break;
+        if (usedChars + memory.content.length > maxChars) {
+          truncatedByBudget = true;
+          continue;
+        }
+        usedChars += memory.content.length;
+        items.push({
+          ...memory,
+          lastAccessedAt: timestamp,
+          score: match.score,
+          matchedBy: match.matchedBy,
+        });
+      }
+      const digest = queryDigest(checked.value.query);
+      transaction((tx) => {
+        for (const [rank, item] of items.entries()) {
+          tx.prepare('UPDATE learner_memories SET last_accessed_at = ? WHERE id = ?').run(timestamp, item.id);
+          tx.prepare(`
+            INSERT INTO memory_access_events(learner_id, memory_id, session_id, query_digest, rank, at)
+            VALUES (?, ?, ?, ?, ?, ?)
+          `).run(
+            checked.value.learnerId,
+            item.id,
+            checked.value.sessionId || null,
+            digest,
+            rank,
+            timestamp,
+          );
+        }
+      });
+      return response(200, {
+        learnerId: checked.value.learnerId,
+        limit,
+        maxChars,
+        disabledTypes: settings.disabledTypes,
+        providerCalls,
+        items,
+        count: items.length,
+        reason: items.length ? 'ok' : 'no_match',
+        usedChars,
+        estimatedPromptTokens: Math.ceil(usedChars / 4),
+        truncatedByBudget,
+        semantic: {
+          enabled: true,
+          used: semanticMatches.length > 0,
+          model: semanticModel,
+          candidateCount: candidates.length,
+          embeddedCount,
+          matchedCount: semanticMatches.length,
+          reason: semanticMatches.length > 0 ? 'ok' : 'below_threshold',
+        },
+      });
+    } catch {
+      return fallback('embedding_unavailable');
+    }
+  }
+
   function update(input) {
     const checked = validateMemoryPatchRequest(input);
     if (!checked.ok) return response(400, errorBody('invalid_request', '记忆修改请求不正确。', checked.errors));
@@ -1462,6 +1727,7 @@ export function createMemoryService(getEnv, options = {}) {
     get,
     submitCandidates,
     recall,
+    recallSemantic,
     update,
     remove,
     clearLearner,
@@ -1472,12 +1738,14 @@ export function createMemoryService(getEnv, options = {}) {
   };
 }
 
-function sendResult(res, operation) {
+async function sendResult(res, operation) {
   try {
-    const result = operation();
-    res.status(result.status).json(result.body);
+    const result = await operation();
+    if (!res.headersSent) res.status(result.status).json(result.body);
   } catch {
-    res.status(503).json(errorBody('memory_unavailable', '长期记忆暂时不可用；本轮不会注入或写入记忆。'));
+    if (!res.headersSent) {
+      res.status(503).json(errorBody('memory_unavailable', '长期记忆暂时不可用；本轮不会注入或写入记忆。'));
+    }
   }
 }
 
@@ -1501,7 +1769,7 @@ export function createMemoryHandlers(service) {
       sendResult(res, () => service.submitCandidates(req.body));
     },
     recall(req, res) {
-      sendResult(res, () => service.recall(req.body));
+      sendResult(res, () => service.recallSemantic(req.body));
     },
     update(req, res) {
       const body = isRecord(req.body) ? req.body : {};

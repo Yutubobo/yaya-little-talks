@@ -88,7 +88,7 @@ export interface MemoryRecallRequest {
   maxChars?: number;
 }
 
-export type MemoryMatchKind = 'lexical' | 'structured';
+export type MemoryMatchKind = 'lexical' | 'structured' | 'semantic';
 
 export interface MemoryRecallItem extends LearnerMemory {
   score: number;
@@ -104,9 +104,18 @@ export interface MemoryRecallResponse {
   maxChars: number;
   usedChars: number;
   estimatedPromptTokens: number;
-  providerCalls: 0;
+  providerCalls: number;
   disabledTypes: LearnerMemoryType[];
   truncatedByBudget: boolean;
+  semantic?: {
+    enabled: boolean;
+    used: boolean;
+    model?: string;
+    candidateCount: number;
+    embeddedCount: number;
+    matchedCount: number;
+    reason?: 'ok' | 'not_enabled' | 'no_embedder' | 'embedding_unavailable' | 'below_threshold';
+  };
 }
 
 export interface MemoryV2Summary {
@@ -314,7 +323,7 @@ export interface TutorV2MemoryExtractionInfo {
 export interface TutorV2MemoryInfo {
   recall: TutorV2MemoryRecallInfo;
   extraction: TutorV2MemoryExtractionInfo;
-  providerCalls: 0;
+  providerCalls: number;
   shadowOnly: true;
 }
 

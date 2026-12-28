@@ -313,7 +313,7 @@ export function createTutorV2Service(getEnv, options = {}) {
     return { info: { ...common, mode: 'rule_fallback', fallbackUsed: true, fallbackReason: reason }, applied: false };
   }
 
-  function attachMemory(checkedInput, result) {
+  async function attachMemory(checkedInput, result, signal) {
     const allowed = checkedInput.context?.memory?.enabled !== false;
     const recallInfo = {
       requested: allowed,
@@ -345,12 +345,15 @@ export function createTutorV2Service(getEnv, options = {}) {
     const query = `${checkedInput.input.text} ${result.response.targetConceptIds.join(' ')}`
       .replace(/\s+/g, ' ').trim().slice(0, 500);
     try {
-      const recalled = memoryService.recall({
+      const recallPayload = {
         learnerId: checkedInput.learnerId,
         sessionId: checkedInput.sessionId,
         query,
         limit,
-      });
+      };
+      const recalled = typeof memoryService.recallSemantic === 'function'
+        ? await memoryService.recallSemantic(recallPayload, { signal })
+        : memoryService.recall(recallPayload);
       if (recalled.status === 200 && recalled.body && Array.isArray(recalled.body.items)) {
         recallInfo.used = recalled.body.items.length > 0;
         recallInfo.reason = recalled.body.reason || (recallInfo.used ? 'ok' : 'no_match');
@@ -358,6 +361,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         recallInfo.estimatedPromptTokens = recalled.body.estimatedPromptTokens || 0;
         recallInfo.maxChars = recalled.body.maxChars || MEMORY_V2_DEFAULT_MAX_CHARS;
         recallInfo.items = recalled.body.items;
+        info.providerCalls = Number.isInteger(recalled.body.providerCalls) ? recalled.body.providerCalls : 0;
       } else {
         recallInfo.reason = recalled.body?.error?.code === 'memory_disabled' ? 'memory_disabled' : 'upstream_error';
       }
@@ -439,7 +443,7 @@ export function createTutorV2Service(getEnv, options = {}) {
     }
     if (memoryService) {
       try {
-        result.response.memoryV2 = attachMemory(checkedInput, result);
+        result.response.memoryV2 = await attachMemory(checkedInput, result, signal);
       } catch {
         result.response.memoryV2 = {
           recall: {

@@ -28,6 +28,7 @@
 | 教学策略执行（仅 V2 演练回合） | `YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED` | 须同时开 Tutor + strategy；仅在 V2 规则回合内下调难度/缩短提示/安排支持性重试，不改证据/Mastery/V1 |
 | 原创歌曲授权元数据 | `YAYA_SONGS_V2_ENABLED` | 仅只读元数据与 Tutor V2 面板展示；无音频播放/歌词，不是唱歌上线 |
 | 长期记忆 2.0 | `YAYA_MEMORY_V2_ENABLED` | 本机独立 SQLite；导出/恢复/在线清理；不是安全擦除或加密 |
+| Memory 语义召回（默认关闭） | `YAYA_MEMORY_SEMANTIC_V2_ENABLED` | 须同时开 Memory；开启且 configured 时用既有 DashScope embedding（非本地 GPU），按需缓存派生 `memory_embeddings`；embed 失败回退词面；关闭并重启即停调用/回原词面，可选表保留但忽略 |
 | Obsidian Vault 索引 | `YAYA_OBSIDIAN_V2_ENABLED` | 仅白名单、批准笔记、手动索引 |
 
 `shared/featureFlags.mjs` 的 `V2_FEATURE_FLAGS` 必须始终默认 false。`/api/config` 的 `v2Features` 只读展示当前值，不代替服务器环境配置。
@@ -102,6 +103,7 @@ npm.cmd run rollback:drill
    $env:YAYA_TUTOR_STRATEGY_EXECUTION_V2_ENABLED = '0'
    $env:YAYA_SONGS_V2_ENABLED = '0'
    $env:YAYA_MEMORY_V2_ENABLED = '0'
+   $env:YAYA_MEMORY_SEMANTIC_V2_ENABLED = '0'
    $env:YAYA_OBSIDIAN_V2_ENABLED = '0'
    # 重启实际运行的 Node/PaaS 进程（按部署平台操作）；关闭 flag 后需重启才生效。
    ```
@@ -132,3 +134,4 @@ npm.cmd run rollback:drill
 - V2.5 Phase 3 Session 僵死 processing 超时与过期清理（2026-12-27，**无新 flag/路由/schema 版本/依赖/模型调用**）：既有 `tutorSessionStore` 在 `claimTurn` 对超过 5 分钟的 processing 行标 `failed/processing_timeout`（不自动重跑，409 `turn_failed` 后用新 turnId），并新增请求触发的惰性 `purgeExpired`（仅删到期超过 7 天保留窗口的 session/turns）；不改 `user_version=1`。仍不是 Phase 3 完成；关闭既有 `YAYA_TUTOR_SESSION_V2_ENABLED` 并重启即回内存 Map（不删已有 DB，不再自动清理），或回退提交；已清理数据不可恢复（依赖已有备份）。见 [Session 维护说明](../architecture/v2.5-phase3-session-maintenance.md) 与 [ADR 0087](../adr/0087-phase3-session-stale-processing-and-expiry-cleanup.md)。
 - V2.5 Phase 2 RAG `conceptIds` 过滤/schema v4（2026-12-27，**无新 flag/路由/模型调用**）：RAG POC 本地 SQLite `SCHEMA_VERSION=4` 仅给 `sources` 追加 `concept_ids TEXT NOT NULL DEFAULT '[]'`（v1→v4 自动迁移，不改 chunks/vectors）；snapshot/Obsidian frontmatter 支持 `concept_ids`；SearchOptions/Service/Node Knowledge Proxy 透传并过滤（不再 `unsupported_filter`），无匹配 `no_evidence`。**升级前先备份 RAG DB；回退 v3 旧代码需恢复备份或停服备份后手工将 `meta.schema_version`/`PRAGMA user_version` 降为 3（旧代码忽略新列，未自动化）；不删除来源/切片/向量**。仍无真实教材/100题/Vault 验收，非 Phase 2 完成。见 [RAG 概念过滤说明](../architecture/v2.5-phase2-rag-concept-filter.md) 与 [ADR 0088](../adr/0088-phase2-rag-concept-filter-and-schema-v4.md)。
 - V2.5 Phase 6 Tutor V2 内容无关 Trace 关联（2026-12-27，**无新 flag/路由/schema/依赖/模型调用**）：仅 Tutor V2 服务响应新增只读 `traceV2`（request/turn/plan/retrieval/modelCallIds/evaluation/evidence ID 与 FNV learnerRef 伪名，无原话/密钥/敏感正文）；不是完整 Trace/Phase 6 完成；无 UI/导出/时序/告警。关闭既有 Tutor V2 并重启或回退提交即可，已有 `traceV2` 被旧代码忽略。见 [Trace 说明](../architecture/v2.5-phase6-tutor-trace-lineage.md) 与 [ADR 0089](../adr/0089-phase6-tutor-trace-lineage.md)。
+- V2.5 Phase 4 Memory 语义召回试点（2026-12-28，**默认关闭，新 flag**）：`YAYA_MEMORY_SEMANTIC_V2_ENABLED`（须 `YAYA_MEMORY_V2_ENABLED`；可选 env `YAYA_MEMORY_SEMANTIC_DIMENSION=1024`、`YAYA_MEMORY_SEMANTIC_MIN_SIMILARITY=0.55`）。Node 仅在 Memory+Semantic 同开且 configured 时注入既有 DashScope embedding；SQLite 仅新增派生 `memory_embeddings`（FK cascade，删记忆随删向量，向后兼容旧表）；新异步 `recallSemantic` 做词面+语义 RRF（最多40候选/每次最多8新嵌入，失败回退词面并标 semantic 元数据），HTTP recall/Tutor attachMemory await 该路径；原同步 `recall` 与 flag 关闭行为不变。**未用真实 Key live、未做真实语义质量/GPU/BGE验收、未接入 Provider Usage 账本，不是 Phase 4/V2.5 完成**。回滚设 `YAYA_MEMORY_SEMANTIC_V2_ENABLED=0` 并重启即回原词面/结构化召回（不删表/无需迁移，旧代码忽略附加表/可选字段）；关闭 Memory flag 回 Memory 未启用。见 [Memory 语义召回说明](../architecture/v2.5-phase4-memory-semantic-recall.md) 与 [ADR 0090](../adr/0090-phase4-memory-semantic-recall-with-rrf.md)。

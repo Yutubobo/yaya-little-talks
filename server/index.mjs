@@ -96,8 +96,30 @@ const obsidianService = obsidianEnabled
   ? (await import('./obsidianProxy.mjs')).createObsidianService((name) => process.env[name])
   : null;
 const memoryEnabled = isV2FeatureEnabled('memory', process.env);
+const memorySemanticEnabled = memoryEnabled && isV2FeatureEnabled('memorySemantic', process.env);
+const rawMemorySemanticDimension = Number(process.env.YAYA_MEMORY_SEMANTIC_DIMENSION || 1024);
+const memorySemanticDimension = Number.isInteger(rawMemorySemanticDimension) && rawMemorySemanticDimension >= 64 && rawMemorySemanticDimension <= 2048
+  ? rawMemorySemanticDimension
+  : 1024;
+const rawMemorySemanticMinSimilarity = Number(process.env.YAYA_MEMORY_SEMANTIC_MIN_SIMILARITY ?? 0.55);
+const memorySemanticMinSimilarity = Number.isFinite(rawMemorySemanticMinSimilarity)
+  ? Math.min(1, Math.max(-1, rawMemorySemanticMinSimilarity))
+  : 0.55;
+const memorySemanticEmbedder = memorySemanticEnabled && configured
+  ? createBailianEmbedder({
+    fetchImpl: fetch,
+    apiKey,
+    url: REGIONS[region].embeddings,
+    model: EMBEDDING_MODEL,
+    dimension: memorySemanticDimension,
+  })
+  : null;
 const memoryService = memoryEnabled
-  ? (await import('./memoryService.mjs')).createMemoryService((name) => process.env[name])
+  ? (await import('./memoryService.mjs')).createMemoryService((name) => process.env[name], {
+    embedText: memorySemanticEmbedder,
+    semanticModel: EMBEDDING_MODEL,
+    semanticMinSimilarity: memorySemanticMinSimilarity,
+  })
   : null;
 const songsEnabled = isV2FeatureEnabled('songs', process.env);
 const songLibraryService = songsEnabled
