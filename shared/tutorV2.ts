@@ -45,6 +45,8 @@ export const TUTOR_V2_POLICY_VERSION = 'yaya-tutor-v2-rules-v1';
 export const TUTOR_V2_CONTEXT_BUDGET = 2400;
 export const TUTOR_V2_MAX_TEXT = 1000;
 export const TUTOR_V2_MAX_CONTEXT_CONCEPTS = 80;
+/** Bounded direct prerequisite IDs a client may attach to each ConceptGraph snapshot entry. */
+export const TUTOR_V2_MAX_CONCEPT_PREREQUISITES = 8;
 /** ASR confidence below this threshold is treated as "please confirm", never as a wrong answer. */
 export const TUTOR_V2_ASR_CONFIDENCE_THRESHOLD = 0.5;
 /** Only strong likely_mastered states advance to the next target; borderline states keep scaffolding. */
@@ -63,6 +65,8 @@ export interface TutorV2Concept {
   title: string;
   kind?: TutorV2ConceptKind;
   labels?: { en?: string; zh?: string };
+  /** Direct prerequisite concept IDs from the client-provided ConceptGraph snapshot; optional additive hint. */
+  prerequisiteIds?: string[];
 }
 
 export interface TutorV2KnowledgeState {
@@ -344,6 +348,15 @@ export function validateTutorV2Request(input: unknown):
               continue;
             }
             if (item.kind !== undefined && !KINDS.includes(item.kind as TutorV2ConceptKind)) errors.push(`context.concepts[${index}].kind_invalid`);
+            if (item.prerequisiteIds !== undefined) {
+              if (
+                !Array.isArray(item.prerequisiteIds)
+                || item.prerequisiteIds.length > TUTOR_V2_MAX_CONCEPT_PREREQUISITES
+                || item.prerequisiteIds.some((conceptId) => (
+                  !boundedString(conceptId, 160) || conceptId === item.conceptId
+                ))
+              ) errors.push(`context.concepts[${index}].prerequisiteIds_invalid`);
+            }
             if (item.labels !== undefined) {
               if (!isRecord(item.labels)
                 || (item.labels.en !== undefined && !boundedString(item.labels.en, 240))
@@ -392,6 +405,9 @@ export function validateTutorV2Request(input: unknown):
         title: item.title as string,
         ...(item.kind !== undefined ? { kind: item.kind as TutorV2ConceptKind } : {}),
         ...(item.labels !== undefined ? { labels: { ...(item.labels as Record<string, unknown>) } } : {}),
+        ...(item.prerequisiteIds !== undefined ? {
+          prerequisiteIds: [...new Set(item.prerequisiteIds as string[])],
+        } : {}),
       })),
     } : {}),
     ...(rawCheckedContext.knowledgeStates !== undefined ? {
@@ -767,6 +783,15 @@ function chooseNextTargetAfterMastery(context: TutorV2Context, now: Date, exclud
   const concepts = context.concepts ?? [];
   const states = new Map((context.knowledgeStates ?? []).map((state) => [state.conceptId, state]));
   const conceptMap = new Map(concepts.map((concept) => [concept.conceptId, concept]));
+  const prerequisitesSatisfied = (conceptId: string): boolean => {
+    const prerequisiteIds = conceptMap.get(conceptId)?.prerequisiteIds ?? [];
+    return prerequisiteIds.every((prerequisiteId) => {
+      const prerequisiteState = states.get(prerequisiteId);
+      return prerequisiteState?.status === 'likely_mastered'
+        && prerequisiteState.masteryEstimate >= TUTOR_V2_MASTERY_ADVANCE_MIN
+        && !dueReview(prerequisiteState, now);
+    });
+  };
   const conceptIds = new Set<string>([
     ...concepts.map((concept) => concept.conceptId),
     ...states.keys(),
@@ -774,8 +799,12 @@ function chooseNextTargetAfterMastery(context: TutorV2Context, now: Date, exclud
   conceptIds.delete(excludeId);
   const feasible = [...conceptIds].filter((conceptId) => {
     const state = states.get(conceptId);
-    return !(state?.status === 'likely_mastered' && !dueReview(state, now));
+    return !(state?.status === 'likely_mastered' && !dueReview(state, now))
+      && prerequisitesSatisfied(conceptId);
   });
+  const successorRank = (conceptId: string): number => (
+    conceptMap.get(conceptId)?.prerequisiteIds?.includes(excludeId) ? 0 : 1
+  );
   const stateRank = (state: TutorV2KnowledgeState | undefined): number => {
     if (!state) return 0;
     if (state.status === 'unknown') return 1;
@@ -787,7 +816,8 @@ function chooseNextTargetAfterMastery(context: TutorV2Context, now: Date, exclud
   return feasible.sort((left, right) => {
     const stateLeft = states.get(left);
     const stateRight = states.get(right);
-    return stateRank(stateLeft) - stateRank(stateRight)
+    return successorRank(left) - successorRank(right)
+      || stateRank(stateLeft) - stateRank(stateRight)
       || (stateLeft?.masteryEstimate ?? 0) - (stateRight?.masteryEstimate ?? 0)
       || (stateLeft?.nextReviewAt ?? '').localeCompare(stateRight?.nextReviewAt ?? '')
       || conceptKind(left, conceptMap.get(left)).localeCompare(conceptKind(right, conceptMap.get(right)))

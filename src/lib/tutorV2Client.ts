@@ -1,7 +1,8 @@
-import type { ConceptGraph } from './conceptGraph';
+import { directPrerequisiteIds, type ConceptGraph } from './conceptGraph.ts';
 import type { EvidenceDraft, EvidenceEvent, EvidenceLedger } from './evidence.ts';
 import { appendEvidence } from './evidence.ts';
 import type { KnowledgeState } from './learningEvidence.ts';
+import { TUTOR_V2_MAX_CONCEPT_PREREQUISITES } from '../../shared/tutorV2.ts';
 import type {
   TutorV2Concept,
   TutorV2Context,
@@ -78,10 +79,14 @@ export function buildTutorV2Context(input: {
   const concepts: TutorV2Concept[] = prioritized.slice(0, limit).flatMap((conceptId) => {
     const concept = byId.get(conceptId);
     if (!concept) return [];
+    const prerequisiteIds = directPrerequisiteIds(input.conceptGraph, concept.conceptId)
+      .filter((prerequisiteId) => prerequisiteId !== concept.conceptId)
+      .slice(0, TUTOR_V2_MAX_CONCEPT_PREREQUISITES);
     return [{
       conceptId: concept.conceptId,
       title: concept.title.slice(0, 240),
       kind: concept.kind,
+      ...(prerequisiteIds.length > 0 ? { prerequisiteIds } : {}),
       ...(concept.labels.en || concept.labels.zh ? {
         labels: {
           ...(concept.labels.en ? { en: concept.labels.en.slice(0, 240) } : {}),

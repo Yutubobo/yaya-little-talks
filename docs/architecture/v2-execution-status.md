@@ -165,6 +165,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试与文档**：新增 `tests/tutorV2SessionRecovery.test.mjs` **2/2**（信封往返/轮换/清除；损坏、异版本、非法格式、异常存储 fail-closed）；`tests/tutorV2Ui.spec.ts` 新增 2 例定向通过（同标签页刷新恢复同 sessionId+key、新会话轮换后再刷新恢复新身份；未开两个相关 flag 时无 storage 记录且刷新生成新会话）。新增 [同标签页恢复说明](v2.5-phase2d-same-tab-session-recovery.md)、[ADR 0093](../adr/0093-phase2d-same-tab-tutor-session-recovery.md)，预检文档清单 +2、fixture 同步。
 - **回滚**：关闭既有 `tutorSession`、`tutorSessionBinding` 或 Tutor 后刷新/重启，或不启用提交即可；不删 SQLite/证据；标签页旧记录会随关闭标签页清除。边界仍是 UI mock 验证身份恢复，服务端 pending/幂等/绑定由既有 Node 测试覆盖；不是生产多实例/账号验收。
 
+### V2.5 Phase 4：掌握后推进按 ConceptGraph 直接先修过滤（无新 flag，2026-12-28）
+
+- **复核与范围**：上一轮 T06 的 `chooseNextTargetAfterMastery` 只看扁平 concepts/states，没有使用 ConceptGraph 已存在的先修边，可能跳到尚未具备基础的目标。本次给 `TutorV2Concept` 增可选有界 `prerequisiteIds`（直接先修、≤8 个/概念），客户端 `buildTutorV2Context` 从 `directPrerequisiteIds(graph, conceptId)` 透传；服务端可选校验/去重，旧客户端缺省仍走旧行为。无新 flag/env/路由/DB/schema/模型调用；V1/Realtime/Evidence/FSRS/Memory/Knowledge/备份边界未改。
+- **行为**：只在既有掌握推进分支（`likely_mastered + mastery>=0.85 + 未到期`）中过滤：每个直接先修须 `likely_mastered`、掌握≥0.85 且未到期；缺失/developing/低掌握/到期均不满足，候选跳过；较弱/到期的先修自身仍可作为下一步候选。满足条件的候选中优先直接依赖当前已掌握目标的后继，再沿用旧排序；无候选沿用 `teach-mastered-no-next` 澄清。到期复习优先、单次正确不判 mastered、新目标仅 exposure 均不变。**先修元数据是客户端提示启发式，不是认证/防伪；无 concept 级年龄边界新增。**
+- **测试与文档**：新增 `tests/tutorV2MasteryPrerequisitesV2.test.mjs` **3/3**（可选字段严格校验/去重/兼容；真实内置 ConceptGraph 经 builder 透传、请求仍通过校验并 <64KB；后继优先/缺失先修跳过/低掌握或到期不当满足/较弱先修先补/无候选澄清）。相邻 Tutor 规则与上下文回归通过，固定基线仍 20/20。新增 [先修推进说明](v2.5-phase4-prerequisite-aware-mastery-progression.md)、[ADR 0094](../adr/0094-phase4-prerequisite-aware-mastery-progression.md)，预检清单/fixture 同步。
+- **边界/回滚**：图先修边为课程派生的 `recommended` 关系、非研究验证，保守门槛可能过严/过松；仍非真实教学/人工验收。关闭既有 `YAYA_TUTOR_V2_ENABLED` 或回退本切片提交即可，无迁移/数据删除；旧客户端或旧服务均可安全忽略/缺省该可选字段。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
