@@ -481,7 +481,8 @@ const SING_CUE = /唱(?:个)?歌|唱歌|sing a song|sing me/i;
 const STORY_CUE = /讲故事|讲(?:个)?故事|tell me a story|tell a story/i;
 const SAD_CUE = /难过|害怕|累了|好困|伤心|孤独|哭|sad|tired|sleepy|scared|cry/i;
 const NO_ANSWER_CUE = /不知道|不会|忘了|不记得|不懂|skip|pass|dunno|i don't know|i dont know|not sure/i;
-const LEARN_REFUSAL_CUE = /(?:不想|不要|不)(?:再)?(?:学|练|继续学|学下去|上课|听课)|不学了|不练了|别教了|先不学|暂停学习|停一下|休息一下|我想休息|想休息|累了|好困|\b(?:i\s+)?(?:don'?t|do not|dont)\s+(?:want|feel like)\s+to\s+(?:learn|study|practice|continue|do this)|\bi\s+want\s+to\s+(?:stop|quit|rest)\b|\bi(?:'m| am)\s+(?:done|tired|sleepy)\b|\bno\s+more\s+(?:learning|studying|practice)\b|\bstop\s+(?:learning|teaching|now)\b|\blet'?s\s+(?:stop|take a break)\b|\bnot\s+now\b/i;
+const SWITCH_ACTIVITY_CUE = /换个(?:游戏|活动|玩法)|换一个(?:游戏|活动|玩法)|换种(?:游戏|玩法)|换别的|玩点别的|玩别的|不想玩(?:这个|了)|别玩这个|不想做这个|\b(?:switch|change)\s+(?:to\s+)?(?:a\s+|another\s+|the\s+)?(?:game|activity)\b|\bswitch\s+(?:games|activities)\b|\b(?:play|do)\s+(?:something|a different activity|another game|a different game)\b|\blet'?s\s+play\s+something\s+else\b/i;
+const LEARN_REFUSAL_CUE = /(?:不想|不要|不)(?:再)?(?:学|练|继续|继续学|学下去|上课|听课)|不学了|不练了|别教了|先不学|暂停(?:学习|一下|吧)?|停一下|停一停|停下来|先停一下|休息(?:一下|一会|一会儿)|我想休息|想休息|累了|好困|\b(?:i\s+)?(?:don'?t|do not|dont)\s+(?:want|feel like)\s+to\s+(?:learn|study|practice|continue|do this)|\bi\s+want\s+to\s+(?:stop|quit|rest)\b|\bi(?:'m| am)\s+(?:done|tired|sleepy)\b|\bno\s+more\s+(?:learning|studying|practice)\b|\bstop\s+(?:learning|teaching|now)\b|\blet'?s\s+(?:stop|pause|take a break)\b|\btake\s+a\s+break\b|\bnot\s+now\b/i;
 const SLOW_PRONUNCIATION_CUE = /不会(?:读|念|说|发音)|不知道怎么(?:读|念|说)|怎么读|怎么念|怎么发音|发音不准|发音不标准|read (?:it|this|that)\b|how (?:do|to) (?:i |you )?(?:say|pronounce)|pronounce|pronunciation|slow(?:ly)?\b/i;
 const ANSWER_STOP_WORDS = new Set([
   'the', 'a', 'an', 'is', 'are', 'am', 'to', 'of', 'in', 'on', 'and', 'it', 'this', 'that',
@@ -494,6 +495,10 @@ function hasTeachCue(text: string): boolean {
 
 function isLearnRefusal(text: string): boolean {
   return LEARN_REFUSAL_CUE.test(text);
+}
+
+function isSwitchActivityRequest(text: string): boolean {
+  return SWITCH_ACTIVITY_CUE.test(text);
 }
 
 function isLowConfidenceVoiceInput(input: TutorV2Request['input']): boolean {
@@ -514,9 +519,10 @@ function classifyIntent(input: {
   const teachCue = hasTeachCue(text);
   const questionCue = /[?？]/.test(text) || /^(?:what|why|how|where|when|who|which|is|are|can|do|does|请问|为什么|怎么|什么)/i.test(text);
   if (mode === 'chat') return 'chat';
-  // A refusal to continue is never an answer to the pending question. Check it
-  // before the pending-answer path so "我不想学了" is not scored as incorrect.
-  if (isLearnRefusal(text)) return 'chat';
+  // Refusal, pause and switching-activity requests are control intent, never an
+  // answer to the pending question. Check them before the pending-answer path
+  // so "我不想学了", "不要继续" and "换个游戏" are not scored as incorrect.
+  if (isLearnRefusal(text) || isSwitchActivityRequest(text)) return 'chat';
   if (pending) {
     if (mode === 'review' && !teachCue && !chatCue) return 'answer';
     if (teachCue || (questionCue && (conceptMatched || /[?？]/.test(text))) || conceptMatched && /[?？]/.test(text)) return 'teach';
@@ -1351,7 +1357,17 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     }
   } else if (intent === 'chat') {
     phaseTrace.push('plan', 'teach');
-    if (isLearnRefusal(text)) {
+    if (isSwitchActivityRequest(text)) {
+      action = 'encourage';
+      strategyId = 'chat-switch-activity-unavailable';
+      pendingNext = null;
+      nextStep = undefined;
+      finalPhase = 'complete';
+      responseText = 'Okay, let\'s try something different. There isn\'t a quick game I can open right now. We can pause and take a little break instead.';
+      translation = '好呀，我们换一换。现在还没有能马上打开的小游戏，我们可以先暂停、休息一下。';
+      phaseTrace.push('complete');
+      why.push('识别到“换个游戏/活动”的控制意图：优先于待答评估，清除待答目标，不生成任何错误或正确证据；当前没有可直接启动的独立小游戏，明确说明并提供暂停选择，不伪装活动已经启动。');
+    } else if (isLearnRefusal(text)) {
       action = 'encourage';
       strategyId = 'chat-refusal-pause';
       pendingNext = null;

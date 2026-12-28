@@ -144,6 +144,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试与文档**：新增 `tests/memorySemanticV2.test.mjs` **3/3**（独立 flag 默认关闭且需 Memory；语义近邻命中/低相似过滤/缓存二次只 embed 查询/HTTP 同结果/跨 learner 隔离/删除后 `memory_embeddings` 级联=0 且 no_match；embedder 失败回退词面并标 `embedding_unavailable`、flag off 不调用 embedder 且无 semantic 元数据）。全量 Node **678/678 通过**（新增3、既有675回归；`v2Contracts` 22 flags 列表与 `v2ReleasePreflight` 新 marker 更新）；`tsc --noEmit` 通过；固定20条基线 20/20、39/39、strict 0；构建/预检（docs+2、flag+2、marker+1 → 154）/回滚/Playwright 结果见下。新增 [Memory 语义召回说明](v2.5-phase4-memory-semantic-recall.md) 与 [ADR 0090](../adr/0090-phase4-memory-semantic-recall-with-rrf.md)，README/`.env.example`/回滚手册同步。
 - **未完成/边界**：未用真实 DashScope Key 调真实 embedding（维度/模型可用性未 live 验证）、未做真实儿童/语义同义集质量、误召回率、成本/价格或 GPU/本地 BGE 评测；未把 embedding 调用写入 Provider Usage 账本（只有 providerCalls 计数）；每次最多40候选/8新嵌入+阈值/维度为工程默认，不是 ANN/全库召回；仍无跨设备/多用户强权限/备份加密/完整 Memory 评测，**不是 Phase 4/V2.5 完成**。回滚设 `YAYA_MEMORY_SEMANTIC_V2_ENABLED=0` 并重启即停调用/回原词面（表保留但忽略，无需删除/迁移；旧代码忽略附加表/可选字段）；关闭 Memory flag 回 Memory 未启用。
 
+### V2.5 Phase 4：控制意图优先与换活动/拒学表达补齐（无新 flag，2026-12-28）
+
+- **复核与范围**：上一轮 T08 只覆盖“我不想学了”等样例，方案 §2.2 明列的“换个游戏”“不要继续”等在 pending 存在时仍可能被当成答案。本次在既有默认关闭的 `YAYA_TUTOR_V2_ENABLED` 规则核心内补齐表达与控制意图优先级；无新 flag/env/路由/DB/schema/依赖/模型调用，V1 `/api/talk`、Realtime、cards、Evidence/FSRS 派生、Memory、Knowledge/Obsidian 与备份边界未改。
+- **行为**：`classifyIntent` 在 pending answer 之前同时检查拒学/暂停与换活动，命中均为 `chat`，不生成 Evidence Proposal、不增加 attempts、不检索、不调用模型。扩展拒学/暂停表达覆盖“不要继续/暂停一下/先休息一下”等；新 `chat-switch-activity-unavailable` 清空 pending、`phase:'complete'`、`action:'encourage'`，明确说明暂无可马上打开的小游戏并提议暂停，不设置 `activityV2/narrativeV2`/播放字段、不声称活动已启动;“我不会”仍是求助/教学信号并照常尝试评估。
+- **测试与文档**：新增 `tests/tutorV2ControlIntentV2.test.mjs` **1/1**（有/无 pending 的换活动/暂停/拒学表达、零证据/零 attempts/零检索/零模型、状态不含原始 input、我不会仍评估、可重新开始）；相邻 tutorV2、规则缺口、策略执行回归通过。新增 [控制意图说明](v2.5-phase4-control-intent-coverage.md)、[ADR 0091](../adr/0091-phase4-control-intent-before-pending-answer.md)，预检文档清单 +2、fixture 同步。
+- **边界/回滚**：短语启发式未经真实儿童语料校准，可能误判/漏判；没有启动真实小游戏，不代表 T08 的真实教学验收。设 `YAYA_TUTOR_V2_ENABLED=0` 并重启/刷新即回 V1/关闭态，或回退本切片提交；无数据迁移/删除。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
