@@ -103,6 +103,7 @@ test('preflight collector reads a minimal temporary repo without network or muta
       'docs/architecture/v2.5-phase2-rag-concept-filter.md',
       'docs/architecture/v2.5-phase6-tutor-trace-lineage.md',
       'docs/architecture/v2.5-phase4-memory-semantic-recall.md',
+      'docs/architecture/v2.5-acceptance-readiness.md',
       'docs/architecture/v2-tutor-strategy.md', 'docs/architecture/v2-tutor-adaptive.md',
       'docs/architecture/v2-visual-activity.md',
       'docs/architecture/v2-visual-activity-art.md',
