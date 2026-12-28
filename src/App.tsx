@@ -335,6 +335,8 @@ export default function App() {
   const tutorV2 = useTutorV2Shadow({
     enabled: config?.v2Features?.tutor === true,
     sessionBindingEnabled: config?.v2Features?.tutorSessionBinding === true,
+    sessionRecoveryEnabled: config?.v2Features?.tutor === true
+      && (config?.v2Features?.tutorSession === true || config?.v2Features?.tutorSessionBinding === true),
     conceptGraph,
     knowledgeStates,
     ageMonths,

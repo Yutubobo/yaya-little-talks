@@ -158,6 +158,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试与文档**：新增 `tests/tutorV2RetryCeilingV2.test.mjs` **2/2**（默认路径第三次错误温和暂停+Evidence 仅 exposure/3 miss 无 hit+后续新目标/重新开始；默认三个 strategy flag 同开时第三次 partial 仍暂停且 scaffold_down 执行不覆盖）；同步更新 `tutorStrategyExecutionV2` 达到上限分支的 `strategyId` 断言。新增 [重试上限说明](v2.5-phase4-retry-ceiling.md)、[ADR 0092](../adr/0092-phase4-bounded-retry-ceiling-in-rule-core.md)，预检文档清单 +2、fixture 同步。
 - **边界/回滚**：3 次为未校准启发式；无自动定时复习/情绪识别/跨目标长期失败策略，不是真实教学效果验收。关闭既有 tutor flag 并重启或回退本切片提交即可；无迁移/删除。固定基线仍 20/20。
 
+### V2.5 Phase 2D：Tutor V2 同标签页刷新会话能力恢复（复用既有 flag，2026-12-28）
+
+- **复核与范围**：`useTutorV2Shadow` 的 sessionId/binding key 只在 React state/ref，刷新后换新身份，无法续接服务端已有 pending（审计已列为浏览器恢复缺口）。本次新增 `src/lib/tutorV2SessionRecovery.ts` 与 `useTutorV2Shadow.sessionRecoveryEnabled`；只有 `tutor` 为真且既有 `tutorSession` 或 `tutorSessionBinding` 至少一个为真时，在当前标签页 `sessionStorage` 保存/恢复 `{version:1,sessionId,bindingKey,savedAt}`。默认关闭不读写；无新 flag/env/API/schema/依赖/模型调用，V1/Realtime/cards/Evidence/Memory/Knowledge 边界未改。
+- **行为/边界**：信封仅含能力字段、≤1024 字符，格式/版本非法或存储不可用 fail-closed，不存原话/转写/证据/音频；恢复出的 key 仍由服务端哈希绑定/403/TTL 校验，没有绕过安全或新增撤销/旋转 API。“新会话”轮换 sessionId+key 并覆盖记录，再次刷新恢复新身份；关闭标签页由浏览器清除 sessionStorage，不找回旧 key。**仍是每会话 bearer 能力、非账号/家庭认证，不做跨标签页/跨设备恢复。**
+- **测试与文档**：新增 `tests/tutorV2SessionRecovery.test.mjs` **2/2**（信封往返/轮换/清除；损坏、异版本、非法格式、异常存储 fail-closed）；`tests/tutorV2Ui.spec.ts` 新增 2 例定向通过（同标签页刷新恢复同 sessionId+key、新会话轮换后再刷新恢复新身份；未开两个相关 flag 时无 storage 记录且刷新生成新会话）。新增 [同标签页恢复说明](v2.5-phase2d-same-tab-session-recovery.md)、[ADR 0093](../adr/0093-phase2d-same-tab-tutor-session-recovery.md)，预检文档清单 +2、fixture 同步。
+- **回滚**：关闭既有 `tutorSession`、`tutorSessionBinding` 或 Tutor 后刷新/重启，或不启用提交即可；不删 SQLite/证据；标签页旧记录会随关闭标签页清除。边界仍是 UI mock 验证身份恢复，服务端 pending/幂等/绑定由既有 Node 测试覆盖；不是生产多实例/账号验收。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。

@@ -9,10 +9,17 @@ import {
   createTutorV2TurnId,
   requestTutorV2Turn,
 } from '../lib/tutorV2Client';
+import {
+  getBrowserTutorV2SessionStorage,
+  readTutorV2SessionRecovery,
+  writeTutorV2SessionRecovery,
+} from '../lib/tutorV2SessionRecovery';
 
 export interface TutorV2ShadowOptions {
   enabled: boolean;
   sessionBindingEnabled?: boolean;
+  /** Existing tutorSession/tutorSessionBinding flag gate for same-tab refresh recovery. */
+  sessionRecoveryEnabled?: boolean;
   conceptGraph: ConceptGraph;
   knowledgeStates: readonly KnowledgeState[];
   ageMonths: number;
@@ -37,12 +44,45 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
   const sessionIdRef = useRef(sessionId);
   const bindingKeyRef = useRef('');
   if (!bindingKeyRef.current) bindingKeyRef.current = createTutorV2SessionBindingKey();
+  const recoveryHandledRef = useRef(false);
+  const sessionActivityRef = useRef(false);
   const sessionSeqRef = useRef(0);
   const busyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
   const [lastTurn, setLastTurn] = useState<TutorV2TurnResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+
+  const persistCurrentSession = useCallback(() => {
+    if (optionsRef.current.sessionRecoveryEnabled !== true) return;
+    const storage = getBrowserTutorV2SessionStorage();
+    if (storage) {
+      writeTutorV2SessionRecovery(storage, sessionIdRef.current, bindingKeyRef.current);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (options.sessionRecoveryEnabled !== true || recoveryHandledRef.current) return;
+    recoveryHandledRef.current = true;
+    if (sessionActivityRef.current) {
+      persistCurrentSession();
+      return;
+    }
+    const storage = getBrowserTutorV2SessionStorage();
+    if (!storage) return;
+    const saved = readTutorV2SessionRecovery(storage);
+    if (saved) {
+      sessionIdRef.current = saved.sessionId;
+      bindingKeyRef.current = saved.bindingKey;
+      setSessionId(saved.sessionId);
+    } else {
+      writeTutorV2SessionRecovery(storage, sessionIdRef.current, bindingKeyRef.current);
+    }
+  }, [options.sessionRecoveryEnabled, persistCurrentSession]);
+
+  useEffect(() => {
+    if (options.sessionRecoveryEnabled === true) persistCurrentSession();
+  }, [options.sessionRecoveryEnabled, sessionId, persistCurrentSession]);
 
   const buildCurrentContext = useCallback(() => {
     const current = optionsRef.current;
@@ -63,28 +103,33 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
 
   const adoptTurn = useCallback((turn: TutorV2TurnResponse) => {
     if (!turn || turn.state?.sessionId !== sessionIdRef.current) return;
+    sessionActivityRef.current = true;
     setLastTurn(turn);
     setError('');
-  }, []);
+    persistCurrentSession();
+  }, [persistCurrentSession]);
 
   const startNewSession = useCallback(() => {
     sessionSeqRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
     busyRef.current = false;
+    sessionActivityRef.current = true;
     const next = newSessionId();
     sessionIdRef.current = next;
     bindingKeyRef.current = createTutorV2SessionBindingKey();
+    persistCurrentSession();
     setSessionId(next);
     setLastTurn(null);
     setBusy(false);
     setError('');
-  }, []);
+  }, [persistCurrentSession]);
 
   const sendTurn = useCallback(async (input: { type: TutorV2InputType; text: string }): Promise<TutorV2TurnResponse | null> => {
     const current = optionsRef.current;
     const text = input.text.trim();
     if (!current.enabled || !text || busyRef.current) return null;
+    sessionActivityRef.current = true;
     const session = sessionIdRef.current;
     const sequence = sessionSeqRef.current;
     const controller = new AbortController();
