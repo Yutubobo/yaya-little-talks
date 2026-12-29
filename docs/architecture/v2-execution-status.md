@@ -186,6 +186,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **验证/测试后置**：按用户新优先级，本轮只运行 `tsc --noEmit` 通过 + 真实 `runTutorV2Turn` 定点冒烟（teach 无评估、correct、incorrect、低置信 ASR uncertain、换活动 opt_out）。**未新增/未运行全量 Node、Playwright、构建、预检、回滚测试**；正式断言（模型复核应用/失败、支持性重试、上限暂停等）待后续测试阶段补。新增 [AnswerEvaluation 说明](v2.5-phase2c-answer-evaluation-contract.md)、[ADR 0096](../adr/0096-phase2c-independent-answer-evaluation-contract.md) 并纳入预检文档清单/fixture（清单改动未测试）。
 - **回滚**：关闭既有 Tutor flag 或回退本切片，无迁移/删除；旧客户端忽略可选字段。仍非真实教学效果/人工验收。
 
+### V2.5 Phase 1：Context Bundle 知识不可用标记与统一字符预算（无新 flag，开发优先、测试后置，2026-12-29）
+
+- **范围**：`TutorContextBundleV2` 增 `knowledgeUnavailable`（仅 retrieval `upstream_error`/`knowledge_disabled` 为 true）与 `budget.maxTotalChars/totalIncludedChars/truncatedByTotalBudget`；默认统一内容字符预算 `TUTOR_CONTEXT_BUNDLE_V2_MAX_TOTAL_CHARS=1260`（等价既有 3×260+3×160，默认兼容），上限 4096，`buildTutorContextBundleV2` 可选 `maxTotalChars`、`createTutorV2Service` options `contextBundleMaxTotalChars` 可调。Knowledge/引用优先于 Memory，最后一条可按剩余字符截短但保留完整 source/chunk/heading/page 元数据；单项/分类上限不变。无新 flag/env/路由/DB/schema/依赖/模型调用，V1/Memory/Knowledge 服务边界未改。
+- **接线**：生成层 `contextBundle` 摘要和系统提示新增 `knowledgeUnavailable`/`retrievalReason` 限制（不可用不得声称来自教材/编造引用）；`traceV2.knowledgeUnavailable` 只读布尔；TutorV2Panel 检索行标注安全降级。
+- **验证/测试后置**：本轮运行 `tsc --noEmit` 通过、既有 `tutorContextBundleV2` 3/3 与 `tutorTraceV2` 2/2 定向回归通过，并做真实 builder 定点冒烟（默认 1260 保留全部；300 上限时 Knowledge 优先、第二条截到剩 40、Memory 不注入且标记总预算截断；`upstream_error` 标不可用；生成摘要/提示与 trace 收到布尔）。**未运行/未补全量 Node、Playwright、构建、预检或 UI 测试，也未新增正式断言**；后续需补默认兼容、0/小值/非法预算、各 retrieval reason、引用完整性、生成提示、service options、trace 断言。新增 [Context 可用与预算说明](v2.5-phase1-context-availability-budget.md)、[ADR 0097](../adr/0097-phase1-context-knowledge-unavailable-and-char-budget.md)，预检清单/fixture 已更新（未执行）。
+- **边界/回滚**：仍是事后汇总器+字符/4 估算，不是完整 Context Builder/真实 token 校准；无真实教材/Vault/Provider 验收。关闭 Tutor flag 或回退提交，无迁移。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。

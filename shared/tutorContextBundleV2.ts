@@ -19,6 +19,9 @@ export const TUTOR_CONTEXT_BUNDLE_V2_MAX_MEMORY_CHARS = 160;
 export const TUTOR_CONTEXT_BUNDLE_V2_MAX_SOURCE_REFS = 3;
 export const TUTOR_CONTEXT_BUNDLE_V2_MAX_SOURCE_CHARS = 260;
 export const TUTOR_CONTEXT_BUNDLE_V2_MAX_TARGETS = 4;
+/** Default content budget equals the existing 3×260 knowledge + 3×160 memory per-item caps. */
+export const TUTOR_CONTEXT_BUNDLE_V2_MAX_TOTAL_CHARS = 1260;
+export const TUTOR_CONTEXT_BUNDLE_V2_MAX_TOTAL_CHARS_CAP = 4096;
 
 export interface TutorContextBundleV2Memory {
   id: string;
@@ -65,9 +68,14 @@ export interface TutorContextBundleV2 {
     knowledgeIncluded: number;
     knowledgeTruncated: number;
   };
+  /** True when the knowledge service was disabled or the retrieval call failed; never a citation. */
+  knowledgeUnavailable: boolean;
   budget: {
     estimatedContextTokens: number;
     remainingTokenBudget: number;
+    maxTotalChars: number;
+    totalIncludedChars: number;
+    truncatedByTotalBudget: boolean;
   };
   includesLearnerInput: false;
   writesMastery: false;
@@ -87,6 +95,8 @@ export function buildTutorContextBundleV2(input: {
   request: TutorV2Request;
   response: Pick<TutorV2TurnResponse, 'targetConceptIds' | 'sourceRefs' | 'decision'>;
   memory?: Pick<TutorV2MemoryInfo, 'recall'> | null;
+  /** Optional unified content-character budget; defaults to the existing 1260 caps. */
+  maxTotalChars?: number;
 }): TutorContextBundleV2 {
   const { request, response } = input;
   const context = request.context ?? {};
@@ -104,7 +114,7 @@ export function buildTutorContextBundleV2(input: {
   } : null;
 
   const allRefs = response.sourceRefs ?? [];
-  const knowledge = allRefs.slice(0, TUTOR_CONTEXT_BUNDLE_V2_MAX_SOURCE_REFS).map((ref) => ({
+  const normalizedKnowledge = allRefs.slice(0, TUTOR_CONTEXT_BUNDLE_V2_MAX_SOURCE_REFS).map((ref) => ({
     sourceId: ref.sourceId,
     sourceTitle: singleLine(ref.sourceTitle, 120),
     sourceType: ref.sourceType,
@@ -115,7 +125,7 @@ export function buildTutorContextBundleV2(input: {
   }));
 
   const allMemory = Array.isArray(input.memory?.recall?.items) ? input.memory.recall.items : [];
-  const memory = allMemory
+  const normalizedMemory = allMemory
     .slice(0, TUTOR_CONTEXT_BUNDLE_V2_MAX_MEMORY_ITEMS)
     .map((item: MemoryRecallItem) => ({
       id: singleLine(item.id, 80),
@@ -128,8 +138,41 @@ export function buildTutorContextBundleV2(input: {
     }))
     .filter((item) => item.id.length > 0 && item.content.length > 0);
 
-  const memoryChars = memory.reduce((sum, item) => sum + item.content.length, 0);
-  const knowledgeChars = knowledge.reduce((sum, item) => sum + item.excerpt.length, 0);
+  const maxTotalChars = typeof input.maxTotalChars === 'number' && Number.isFinite(input.maxTotalChars)
+    ? Math.max(0, Math.min(TUTOR_CONTEXT_BUNDLE_V2_MAX_TOTAL_CHARS_CAP, Math.floor(input.maxTotalChars)))
+    : TUTOR_CONTEXT_BUNDLE_V2_MAX_TOTAL_CHARS;
+  let remainingChars = maxTotalChars;
+  let truncatedByTotalBudget = false;
+  // Knowledge/citations are higher priority than optional memory. Items keep
+  // full source/chunk IDs even when the last selected excerpt is shortened.
+  const knowledge: TutorContextBundleV2Knowledge[] = [];
+  for (const item of normalizedKnowledge) {
+    if (remainingChars <= 0) {
+      truncatedByTotalBudget = true;
+      break;
+    }
+    const excerpt = item.excerpt.slice(0, remainingChars);
+    if (excerpt.length < item.excerpt.length) truncatedByTotalBudget = true;
+    knowledge.push({ ...item, excerpt });
+    remainingChars -= excerpt.length;
+  }
+  if (knowledge.length < normalizedKnowledge.length) truncatedByTotalBudget = true;
+  const memory: TutorContextBundleV2Memory[] = [];
+  for (const item of normalizedMemory) {
+    if (remainingChars <= 0) {
+      truncatedByTotalBudget = true;
+      break;
+    }
+    const content = item.content.slice(0, remainingChars);
+    if (content.length < item.content.length) truncatedByTotalBudget = true;
+    memory.push({ ...item, content });
+    remainingChars -= content.length;
+  }
+  if (memory.length < normalizedMemory.length) truncatedByTotalBudget = true;
+
+  const totalIncludedChars = maxTotalChars - remainingChars;
+  const knowledgeUnavailable = response.decision.retrieval.reason === 'upstream_error'
+    || response.decision.retrieval.reason === 'knowledge_disabled';
   return {
     policyVersion: TUTOR_CONTEXT_BUNDLE_V2_POLICY_VERSION,
     targetConceptIds,
@@ -151,9 +194,13 @@ export function buildTutorContextBundleV2(input: {
       knowledgeIncluded: knowledge.length,
       knowledgeTruncated: Math.max(0, allRefs.length - knowledge.length),
     },
+    knowledgeUnavailable,
     budget: {
-      estimatedContextTokens: Math.ceil((memoryChars + knowledgeChars) / 4),
+      estimatedContextTokens: Math.ceil(totalIncludedChars / 4),
       remainingTokenBudget: response.decision.token.remainingBudget,
+      maxTotalChars,
+      totalIncludedChars,
+      truncatedByTotalBudget,
     },
     includesLearnerInput: false,
     writesMastery: false,

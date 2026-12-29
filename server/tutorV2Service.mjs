@@ -58,6 +58,10 @@ export function createTutorV2Service(getEnv, options = {}) {
   const generateTutorReply = typeof options.generateTutorReply === 'function' ? options.generateTutorReply : null;
   const evaluateOpenAnswerAdapter = typeof options.evaluateOpenAnswer === 'function' ? options.evaluateOpenAnswer : null;
   const sessionStore = options.sessionStore || null;
+  const contextBundleMaxTotalChars = typeof options.contextBundleMaxTotalChars === 'number'
+    && Number.isFinite(options.contextBundleMaxTotalChars)
+    ? options.contextBundleMaxTotalChars
+    : undefined;
   const maintenanceIntervalMs = Number.isFinite(options.maintenanceIntervalMs) && options.maintenanceIntervalMs >= 0
     ? Math.min(Math.round(options.maintenanceIntervalMs), 24 * 60 * 60 * 1000)
     : 60 * 60 * 1000;
@@ -484,6 +488,7 @@ export function createTutorV2Service(getEnv, options = {}) {
       request: checkedInput,
       response: result.response,
       memory: result.response.memoryV2 ?? null,
+      ...(contextBundleMaxTotalChars !== undefined ? { maxTotalChars: contextBundleMaxTotalChars } : {}),
     });
     await attachGeneration(checkedInput, result, signal);
     result.response.traceV2 = buildTutorTraceV2(result.response);

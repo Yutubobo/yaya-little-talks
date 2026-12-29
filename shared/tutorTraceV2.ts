@@ -21,6 +21,7 @@ export interface TutorTraceV2 {
   evaluationId: string | null;
   evidenceId: string | null;
   contextBundlePolicyVersion: string | null;
+  knowledgeUnavailable: boolean;
   providerCalls: number;
   containsRawInput: false;
 }
@@ -59,6 +60,7 @@ export function buildTutorTraceV2(
     evaluationId: response.evaluationV2 ? `${turnId}:evaluation` : null,
     evidenceId: response.evidenceProposal?.id ?? null,
     contextBundlePolicyVersion: response.contextBundleV2?.policyVersion ?? null,
+    knowledgeUnavailable: response.contextBundleV2?.knowledgeUnavailable ?? false,
     providerCalls: (response.generationV2?.providerCalls ?? 0) + (response.evaluationV2?.providerCalls ?? 0),
     containsRawInput: false,
   };
