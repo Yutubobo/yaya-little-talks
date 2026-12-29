@@ -50,3 +50,40 @@ export function extractProviderUsage(payload) {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
   return normalizeProviderUsage(payload.usage);
 }
+
+/**
+ * Embedding endpoints report only input usage (`total_tokens`, and on some
+ * models an equal `input_tokens`/`prompt_tokens`). Completion is therefore
+ * factually zero for these responses, not an estimate. Missing/invalid totals
+ * return null; no character-based estimation is performed.
+ */
+export function normalizeEmbeddingProviderUsage(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const totalTokens = tokenCount(value.total_tokens) ?? tokenCount(value.totalTokens);
+  if (totalTokens === null) return null;
+  const promptTokens = tokenCount(value.input_tokens)
+    ?? tokenCount(value.prompt_tokens)
+    ?? tokenCount(value.inputTokens)
+    ?? tokenCount(value.promptTokens)
+    ?? totalTokens;
+  if (promptTokens === null || promptTokens > totalTokens) return null;
+  const completionTokens = tokenCount(value.output_tokens)
+    ?? tokenCount(value.completion_tokens)
+    ?? tokenCount(value.outputTokens)
+    ?? tokenCount(value.completionTokens)
+    ?? (totalTokens - promptTokens);
+  if (completionTokens === null || promptTokens + completionTokens > totalTokens) return null;
+  return Object.freeze({
+    source: 'provider_usage',
+    promptTokens,
+    completionTokens,
+    totalTokens,
+    cachedPromptTokens: 0,
+    reasoningTokens: 0,
+  });
+}
+
+export function extractEmbeddingProviderUsage(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return null;
+  return normalizeEmbeddingProviderUsage(payload.usage);
+}

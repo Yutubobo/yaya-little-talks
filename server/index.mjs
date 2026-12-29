@@ -112,6 +112,7 @@ const memorySemanticEmbedder = memorySemanticEnabled && configured
     url: REGIONS[region].embeddings,
     model: EMBEDDING_MODEL,
     dimension: memorySemanticDimension,
+    onUsage: (usage) => providerUsageLedger.record({ route: 'memory_semantic', usage }),
   })
   : null;
 const memoryService = memoryEnabled

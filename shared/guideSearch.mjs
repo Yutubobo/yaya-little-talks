@@ -1,6 +1,7 @@
 // 引导句向量兜底检索：关键词未命中时，对物体标签现算向量再做暴力余弦。
 // 本模块保持纯 JS（不引 node:fs），向量表和向量接口都由入口注入，Cloudflare Worker 也能直接用。
 import { COURSE_OBJECTS, GUIDE_LIBRARY, guideSearch } from './guideLibrary.mjs';
+import { extractEmbeddingProviderUsage } from './providerUsage.mjs';
 
 export const VECTOR_TOP_K = 3;
 export const VECTOR_SCORE_THRESHOLD = 0.45;
@@ -103,7 +104,7 @@ export function createVectorGuideSearch({ table = null, embed = null, timeoutMs 
   };
 }
 
-export function createBailianEmbedder({ fetchImpl = fetch, apiKey, url, model, dimension }) {
+export function createBailianEmbedder({ fetchImpl = fetch, apiKey, url, model, dimension, onUsage = null }) {
   return async function embed(text, signal) {
     const response = await fetchImpl(url, {
       method: 'POST',
@@ -113,6 +114,12 @@ export function createBailianEmbedder({ fetchImpl = fetch, apiKey, url, model, d
     });
     if (!response.ok) throw new Error('引导句向量接口返回错误。');
     const data = await response.json();
+    if (typeof onUsage === 'function') {
+      const usage = extractEmbeddingProviderUsage(data);
+      if (usage) {
+        try { onUsage(usage); } catch { /* usage accounting must never affect the vector */ }
+      }
+    }
     const vector = data?.output?.embeddings?.[0]?.embedding;
     if (!Array.isArray(vector) || vector.length === 0 || !vector.every(Number.isFinite)) {
       throw new Error('引导句向量接口没有返回向量。');

@@ -50,3 +50,7 @@ TTS `/api/speak` 的 Node 与 serverless 路径也在音频 URL 校验成功且�
 ## 后续：V2.5 Phase 1A Tutor V2 生成式文本用量（默认关闭）
 
 新增默认关闭 `YAYA_TUTOR_GENERATIVE_V2_ENABLED` 后，仅 Node 受控 `/api/teaching/turn` 的 `teach`/`demonstrate|explain` 回合可发生一次生成式文本调用；上游成功响应确有合法 token `usage` 时记入同一 Provider Usage 账本新路由 `tutor_v2_generative`（含 Node 可观测 SQLite 持久化若同时开启），缺失/非法不估算，回调失败不影响教学回应，不存 prompt/原话/ID。未覆盖 V1 `/api/talk` 生成（仍记 `chat`/`talk`）。详见 [Phase 1A](v2.5-phase1a-generative-tutor.md) 与 [ADR 0077](../adr/0077-phase1a-tutor-generative-text-adapter.md)。
+
+## 后续：Memory 语义召回 embedding 用量（2026-12-29，默认关闭）
+
+既有 `YAYA_MEMORY_SEMANTIC_V2_ENABLED` 试点在 configured 时使用百炼 embedding；`createBailianEmbedder` 现可把上游成功响应中的合法嵌入 usage（`total_tokens` 及可选 `input_tokens/prompt_tokens`，无输出 token）规范化为 `source:'provider_usage'`，经可选 `onUsage` 回调记入同一 Provider Usage 账本新路由 `memory_semantic`（Node 本地；随既有可选 SQLite 持久化一起聚合）。缺失/非法/越界不记不估算，回调隔离，向量结果与错误边界未改；不存文本/向量/原话/ID。详见 [Memory 语义 usage 记账](v2.5-phase4-memory-semantic-usage-accounting.md) 与 [ADR 0100](../adr/0100-phase4-memory-semantic-provider-usage-accounting.md)。仍非真实账单/价格、未接 serverless/跨实例，也未用真实 Key live。

@@ -207,6 +207,12 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **验证/测试后置**：本轮运行 `tsc --noEmit` 通过、既有 `tutorTraceV2` 2/2 定向回归通过，并以真实 `runTutorV2Turn`/`buildTutorTraceV2` 冒烟（citation 检索返回 `gen-approved-42`/12.5ms，Trace 收到真实代/耗时，零模型调用/无原话）。**未新增/未运行正式断言、全量 Node、Playwright、构建、预检、回滚**；后续需补 generation/latency 合法/非法边界、失败/无命中不伪造、bundle/trace 兼容与 UI 断言。新增 [检索来源代与 Trace 说明](v2.5-phase6-retrieval-provenance-trace.md)、[ADR 0099](../adr/0099-phase6-real-retrieval-generation-latency-and-answer-verdict-in-trace.md)，预检清单/fixture 已更新未执行。
 - **边界/回滚**：字段是服务自报可观测性，不是跨主机 Trace/账单/内容正确性证明；无新 flag/API/DB/schema/模型调用。关闭 Tutor flag 或回退提交，无迁移。
 
+### V2.5 Phase 4：Memory 语义召回真实 Provider Usage 记账（无新 flag，开发优先、测试后置，2026-12-29）
+
+- **范围**：新增 `normalizeEmbeddingProviderUsage`/`extractEmbeddingProviderUsage`，接受嵌入接口 `usage.total_tokens` 与可选一致 input/prompt tokens（输出数缺省为 total-prompt，通常 0；不按字符估算/非法返回 null）。`createBailianEmbedder` 增可选 `onUsage`，成功 JSON 响应的合法 usage 回调且错误隔离；Node 只在既有 Memory Semantic configured 的 embedder 接线到 Provider Usage 新 route `memory_semantic`，随既有内存/SQLite 账本聚合。无新 flag/env/API/DB schema/模型调用，不改向量返回/检索结果/V1；不存文本/向量/原话/ID。
+- **验证/测试后置**：本轮 `node --check` 相关文件通过、既有 `providerUsage` 3/3 与 `memorySemanticV2` 3/3 定向回归通过，并做真实模块内联冒烟（total/prompt 27 规范化正确；非法值 null；fake fetch 向量正常、usage 回调 1 次、账本 `memory_semantic` total 27）。**未新增正式断言，未运行 tsc、全量 Node、Playwright、构建、预检或回滚**；测试阶段需补 usage 字段缺失/非法/别名、回调错误隔离、Node/配置接线、SQLite/管理员汇总与无内容泄漏。新增 [Memory 语义 usage 记账说明](v2.5-phase4-memory-semantic-usage-accounting.md)、[ADR 0100](../adr/0100-phase4-memory-semantic-provider-usage-accounting.md)；预检清单/fixture 更新未执行。
+- **边界/回滚**：嵌入 usage 为接口自报、非账单/价格/真实 live；未接 serverless/跨实例。关闭既有 Memory Semantic flag 或回退提交即不记该 route，无迁移/删除。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。

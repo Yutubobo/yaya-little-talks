@@ -4,7 +4,7 @@
 import { normalizeProviderUsage } from '../shared/providerUsage.mjs';
 
 export const PROVIDER_USAGE_ROUTES = Object.freeze([
-  'plan', 'talk', 'chat', 'teaching_choice', 'tutor_v2_generative', 'tutor_v2_evaluator', 'vision', 'tts',
+  'plan', 'talk', 'chat', 'teaching_choice', 'tutor_v2_generative', 'tutor_v2_evaluator', 'memory_semantic', 'vision', 'tts',
   'voice_analysis', 'voice_create', 'voice_status', 'voice_preview',
 ]);
 const ALLOWED_ROUTES = new Set(PROVIDER_USAGE_ROUTES);
