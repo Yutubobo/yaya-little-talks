@@ -67,6 +67,7 @@
 - V2.5 Trace 真实检索来源代/服务耗时（2026-12-29，开发优先/测试后置，无新 flag/DB/路由/模型调用）：`decision.retrieval` 保留知识服务本次返回的 `generationId` 与 `serviceLatencyMs`（缺失/非法不填不猜），`traceV2` 增 `retrievalGenerationId`/`retrievalServiceLatencyMs`/`answerEvaluationVerdict`，面板显示来源代与服务耗时。`tsc --noEmit`、既有 `tutorTraceV2` 2/2 与真实核心冒烟通过，**正式新断言待补**。见 [检索来源代与 Trace 说明](docs/architecture/v2.5-phase6-retrieval-provenance-trace.md) 与 [ADR 0099](docs/adr/0099-phase6-real-retrieval-generation-latency-and-answer-verdict-in-trace.md)。
 - V2.5 Memory 语义召回 Provider Usage 记账（2026-12-29，开发优先/测试后置，无新 flag/DB/路由/模型调用）：新增 embedding usage 规范化（`total_tokens`、可选一致 input/prompt tokens，不估算），`createBailianEmbedder` 可选 `onUsage` 回调隔离错误；Node 在 Memory Semantic configured 时把真实用量记入既有账本 route `memory_semantic`，随内存/SQLite 汇总。`node --check`、既有 `providerUsage` 3/3 与 `memorySemanticV2` 3/3、真实模块冒烟通过，**正式新断言待补**。见 [Memory 语义 usage 记账](docs/architecture/v2.5-phase4-memory-semantic-usage-accounting.md) 与 [ADR 0100](docs/adr/0100-phase4-memory-semantic-provider-usage-accounting.md)。
 - V2.5 验收就绪审计（2026-12-28）：对照方案 §20 最终验收清单逐项审计，**V2.5 仍不能标记完成**；当前本地自动化通过但真实教材/许可、100 题人工标注集、授权 Obsidian Vault（本机个人 Vault 不适用）、真实 Provider 新链路 live/预算授权、真实教学/人工验收与生产发布环境仍未提供。阻塞条件与解除顺序见 [V2.5 验收就绪审计](docs/architecture/v2.5-acceptance-readiness.md)。
+- **开发收尾与晚间测试交接（2026-12-29）**：最新开发提交/功能清单、上次全量与当前仅定向验证的区别、晚间测试命令、优先补测清单与回滚指引见 [测试交接](docs/handoff/v2.5.1-2026-12-29-test-handoff.md)。当前代码只做了 tsc/build、预检 175/0 与定向测试/冒烟；**全量 Node/Playwright/固定评测/回滚演练待晚间运行**，真实数据验收仍未完成。
 
 ## V1.0 使用说明（先读）
 
