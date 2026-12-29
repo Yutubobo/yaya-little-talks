@@ -35,6 +35,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2.5-phase2d-session-binding-lifecycle.md',
   'docs/architecture/v2.5-phase6-retrieval-provenance-trace.md',
   'docs/architecture/v2.5-phase4-memory-semantic-usage-accounting.md',
+  'docs/architecture/v2.5-phase2g-generative-feedback-and-asking.md',
   'docs/architecture/v2.5-acceptance-readiness.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
@@ -107,6 +108,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0098-phase2d-tutor-session-binding-rotate-and-revoke.md',
   'docs/adr/0099-phase6-real-retrieval-generation-latency-and-answer-verdict-in-trace.md',
   'docs/adr/0100-phase4-memory-semantic-provider-usage-accounting.md',
+  'docs/adr/0101-phase2g-generative-feedback-and-ask-rewrite.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

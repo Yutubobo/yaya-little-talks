@@ -110,7 +110,9 @@ export function createTutorGenerativeV2(options = {}) {
     } catch {
       return fallback(base, 'invalid_output', { attempted: true, providerCalls: 1 });
     }
-    const parsed = parseTutorGenerativeReply(content);
+    const parsed = parseTutorGenerativeReply(content, {
+      expectedVerdict: response.answerEvaluationV2?.verdict ?? null,
+    });
     if (!parsed) return fallback(base, 'invalid_output', { attempted: true, providerCalls: 1 });
     return {
       ...base,

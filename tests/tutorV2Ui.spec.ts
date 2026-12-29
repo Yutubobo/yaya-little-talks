@@ -452,8 +452,8 @@ test('Tutor V2 panel labels Phase 1A generated text and its rule-decision bounda
     turn.translation = '看！这是苹果。说 apple！';
     turn.decision.token.providerCalls = 1;
     turn.generationV2 = {
-      policyVersion: 'yaya-tutor-generative-v2-v1',
-      promptVersion: 'yaya-tutor-generative-v2-prompt-v1',
+      policyVersion: 'yaya-tutor-generative-v2-v2',
+      promptVersion: 'yaya-tutor-generative-v2-prompt-v2',
       mode: 'model',
       model: 'qwen4-max',
       attempted: true,

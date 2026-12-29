@@ -213,6 +213,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **验证/测试后置**：本轮 `node --check` 相关文件通过、既有 `providerUsage` 3/3 与 `memorySemanticV2` 3/3 定向回归通过，并做真实模块内联冒烟（total/prompt 27 规范化正确；非法值 null；fake fetch 向量正常、usage 回调 1 次、账本 `memory_semantic` total 27）。**未新增正式断言，未运行 tsc、全量 Node、Playwright、构建、预检或回滚**；测试阶段需补 usage 字段缺失/非法/别名、回调错误隔离、Node/配置接线、SQLite/管理员汇总与无内容泄漏。新增 [Memory 语义 usage 记账说明](v2.5-phase4-memory-semantic-usage-accounting.md)、[ADR 0100](../adr/0100-phase4-memory-semantic-provider-usage-accounting.md)；预检清单/fixture 更新未执行。
 - **边界/回滚**：嵌入 usage 为接口自报、非账单/价格/真实 live；未接 serverless/跨实例。关闭既有 Memory Semantic flag 或回退提交即不记该 route，无迁移/删除。
 
+### V2.5 Phase 2G：生成式表达层接入 AnswerEvaluation、提问与纠错反馈（复用既有 flag，开发优先、测试后置，2026-12-29）
+
+- **范围**：复用既有 `YAYA_TUTOR_GENERATIVE_V2_ENABLED`（无新 flag/API/DB/schema/依赖/额外模型调用）；生成资格扩展为 teach 的 demonstrate/explain/ask 与 answer 且 verdict=incorrect/partially_correct 且 action=hint/demonstrate/ask；correct/uncertain/opt_out/review/clarify/narrative/activity/song 仍不生成。Memory 召回独立用新 `isTutorMemoryRecallEligible` 维持仅 teach demonstrate/explain，不扩大记忆查询面。Policy/prompt 版本升 v2。
+- **行为**：payload 新增只读 `answerEvaluation` 摘要（verdict/errorType?/feedbackAction/evidenceEligible/confidence），系统提示要求保留 verdict/反馈极性；`parseTutorGenerativeReply(content,{expectedVerdict})` 对 incorrect/partially_correct 拒绝英文/中文相反极性或过度表扬（如 that's right/答对了/太棒了），adapter 与服务校验均传 expectedVerdict，失败回退规则文案。仍只改 responseText/translation，不改 action/target/difficulty/evidence/state；最多一次调用和 usage 记账沿用。
+- **验证/测试后置**：本轮 `tsc --noEmit` 通过 + 真实 service/fake generator 冒烟（教示范仍生成；错误答 banana 生成且 payload answerEvaluation=incorrect/hint/evidenceEligible；随后答对 apple 仍 not_applicable；反极性输出 expectedVerdict=incorrect 返回 null，合法提示通过）。既有 `tutorGenerativeV2`+`tutorV2MemoryPlannerGateV2` 定向回归 **7/7** 通过；**未新增正式断言、未运行全量/构建/回滚**。测试阶段需补新资格/排除项、payload 摘要、极性/过度表扬、Memory 不随纠错触发、回退与证据/state 不变等。新增 [生成式提问与反馈说明](v2.5-phase2g-generative-feedback-and-asking.md)、[ADR 0101](../adr/0101-phase2g-generative-feedback-and-ask-rewrite.md)，preflight 清单/fixture 更新。
+- **边界/回滚**：仍为受限表达改写，非全权教师/真实效果验收；极性正则是保守门非完整语义分类器。关闭既有 generative flag 或回退提交，无迁移。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。

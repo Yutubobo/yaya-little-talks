@@ -17,6 +17,7 @@ import {
   TUTOR_GENERATIVE_V2_POLICY_VERSION,
   TUTOR_GENERATIVE_V2_PROMPT_VERSION,
   isTutorGenerativeEligible,
+  isTutorMemoryRecallEligible,
   parseTutorGenerativeReply,
 } from '../shared/tutorGenerativeV2.ts';
 import {
@@ -229,7 +230,7 @@ export function createTutorV2Service(getEnv, options = {}) {
           ? parseTutorGenerativeReply(JSON.stringify({
             responseText: outcome.responseText,
             translation: outcome.translation,
-          }))
+          }), { expectedVerdict: result.response.answerEvaluationV2?.verdict ?? null })
           : null;
         if (outcome?.generated === true && parsed) {
           result.response.responseText = parsed.responseText;
@@ -352,7 +353,7 @@ export function createTutorV2Service(getEnv, options = {}) {
     // a child's utterance to lexical/semantic recall on chat, answers, review
     // or other turns that cannot consume it; candidate extraction below still
     // captures structured learning events independently.
-    const recallNeeded = allowed && generativeEnabled() && isTutorGenerativeEligible(result.response);
+    const recallNeeded = allowed && generativeEnabled() && isTutorMemoryRecallEligible(result.response);
     const recallInfo = {
       requested: recallNeeded,
       used: false,
@@ -486,7 +487,7 @@ export function createTutorV2Service(getEnv, options = {}) {
         result.response.memoryV2 = await attachMemory(checkedInput, result, signal);
       } catch {
         const memoryAllowed = checkedInput.context?.memory?.enabled !== false;
-        const recallNeeded = memoryAllowed && generativeEnabled() && isTutorGenerativeEligible(result.response);
+        const recallNeeded = memoryAllowed && generativeEnabled() && isTutorMemoryRecallEligible(result.response);
         result.response.memoryV2 = {
           recall: {
             requested: recallNeeded,
