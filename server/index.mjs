@@ -203,6 +203,7 @@ const knowledgeLimiter = aiLimiter(30);
 const obsidianStatusLimiter = aiLimiter(120);
 const obsidianIndexLimiter = aiLimiter(6);
 const teachingV2Limiter = aiLimiter(30);
+const teachingBindingLimiter = aiLimiter(20);
 const memoryLimiter = aiLimiter(60);
 const songLimiter = aiLimiter(60);
 const planLimiter = aiLimiter(6);
@@ -250,6 +251,9 @@ if (obsidianEnabled) {
   app.use('/api/knowledge/sources/obsidian/index', obsidianIndexLimiter);
 }
 if (tutorEnabled) app.use('/api/teaching/turn', teachingV2Limiter);
+if (tutorEnabled && isV2FeatureEnabled('tutorSessionBinding', process.env)) {
+  app.use('/api/teaching/session/bindings', teachingBindingLimiter);
+}
 if (memoryEnabled) app.use('/api/memory', memoryLimiter);
 if (songsEnabled) app.use('/api/songs', songLimiter);
 app.use('/api/course-catalog', guideLimiter);
@@ -295,6 +299,9 @@ if (realtimeClientUsageLedger) app.use('/api/realtime/usage', express.json({ lim
 if (knowledgeEnabled) app.use('/api/knowledge/search', express.json({ limit: '32kb' }));
 if (obsidianEnabled) app.use('/api/knowledge/sources/obsidian/index', express.json({ limit: '4kb' }));
 if (tutorEnabled) app.use('/api/teaching/turn', express.json({ limit: '64kb' }));
+if (tutorEnabled && isV2FeatureEnabled('tutorSessionBinding', process.env)) {
+  app.use('/api/teaching/session/bindings', express.json({ limit: '4kb' }));
+}
 if (memoryEnabled) {
   app.use('/api/memory/candidates', express.json({ limit: '32kb' }));
   app.use('/api/memory/recall', express.json({ limit: '8kb' }));
@@ -358,7 +365,7 @@ if (obsidianEnabled) {
   app.post('/api/knowledge/sources/obsidian/index', createObsidianIndexHandler(obsidianService));
 }
 if (tutorEnabled) {
-  const { createTutorV2Handler } = await import('./tutorV2Service.mjs');
+  const { createTutorV2Handler, createTutorBindingLifecycleHandler } = await import('./tutorV2Service.mjs');
   app.post('/api/teaching/turn', createTutorV2Handler(tutorService, {
     onResult: (sample) => latencyLedger.record({
       route: 'tutor_v2_turn',
@@ -366,6 +373,10 @@ if (tutorEnabled) {
       durationMs: sample.durationMs,
     }),
   }));
+  if (isV2FeatureEnabled('tutorSessionBinding', process.env)) {
+    app.post('/api/teaching/session/bindings/rotate', createTutorBindingLifecycleHandler(tutorService, 'rotate'));
+    app.post('/api/teaching/session/bindings/revoke', createTutorBindingLifecycleHandler(tutorService, 'revoke'));
+  }
 }
 if (memoryEnabled) {
   const { createMemoryHandlers } = await import('./memoryService.mjs');

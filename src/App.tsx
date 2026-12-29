@@ -2661,6 +2661,11 @@ export default function App() {
           onNewSession: tutorV2.startNewSession,
           evidenceClosureEnabled: config?.v2Features?.tutorMainline === true && config?.v2Features?.tutorEvidence === true,
           evidenceClosure: tutorEvidenceClosure,
+          bindingNotice: tutorV2.bindingNotice,
+          ...(config?.v2Features?.tutorSessionBinding === true ? {
+            onRotateBinding: () => { void tutorV2.rotateBinding(); },
+            onRevokeBinding: () => { void tutorV2.revokeBinding(); },
+          } : {}),
         } : null}
       />
 

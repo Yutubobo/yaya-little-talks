@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { isV2FeatureEnabled } from '../shared/featureFlags.mjs';
 import { TALKER_MODEL } from '../shared/models.mjs';
 import {
+  TUTOR_SESSION_REVOKED_BINDING_HASH,
   TUTOR_SESSION_TTL_MS,
   hashTutorRequest,
   hashTutorSessionBinding,
@@ -48,6 +49,34 @@ function response(status, body) {
 
 function sessionKey(learnerId, sessionId) {
   return `${learnerId}\u0000${sessionId}`;
+}
+
+function validateBindingLifecycleInput(input, requireNewKey) {
+  const errors = [];
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return { ok: false, errors: ['request_not_object'] };
+  const controlChars = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+  const bounded = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max && !controlChars.test(value);
+  const keyPattern = /^[A-Za-z0-9_-]{16,128}$/;
+  if (!bounded(input.learnerId, 80)) errors.push('learnerId_invalid');
+  if (!bounded(input.sessionId, 120)) errors.push('sessionId_invalid');
+  if (typeof input.sessionBindingKey !== 'string' || !keyPattern.test(input.sessionBindingKey)) errors.push('sessionBindingKey_invalid');
+  if (requireNewKey) {
+    if (typeof input.newSessionBindingKey !== 'string' || !keyPattern.test(input.newSessionBindingKey)) {
+      errors.push('newSessionBindingKey_invalid');
+    } else if (input.newSessionBindingKey === input.sessionBindingKey) {
+      errors.push('newSessionBindingKey_must_differ');
+    }
+  }
+  if (errors.length) return { ok: false, errors };
+  return {
+    ok: true,
+    value: {
+      learnerId: input.learnerId,
+      sessionId: input.sessionId,
+      sessionBindingKey: input.sessionBindingKey,
+      ...(requireNewKey ? { newSessionBindingKey: input.newSessionBindingKey } : {}),
+    },
+  };
 }
 
 export function createTutorV2Service(getEnv, options = {}) {
@@ -518,6 +547,9 @@ export function createTutorV2Service(getEnv, options = {}) {
       const previous = sessions.get(key) || null;
       if (bindingOn) {
         const stored = inMemoryBindings.get(key);
+        if (stored === TUTOR_SESSION_REVOKED_BINDING_HASH) {
+          return response(403, errorBody('session_binding_revoked', '该 Tutor V2 会话绑定凭据已撤销，请开始新会话。'));
+        }
         if (stored && !tutorSessionBindingMatches(stored, bindingHash)) {
           return response(403, errorBody('session_binding_mismatch', '该 Tutor V2 会话绑定凭据不匹配。'));
         }
@@ -564,6 +596,9 @@ export function createTutorV2Service(getEnv, options = {}) {
       }
       if (claim.status === 'binding_conflict') {
         return response(403, errorBody('session_binding_mismatch', '该 Tutor V2 会话绑定凭据不匹配。'));
+      }
+      if (claim.status === 'binding_revoked') {
+        return response(403, errorBody('session_binding_revoked', '该 Tutor V2 会话绑定凭据已撤销，请开始新会话。'));
       }
       if (claim.status === 'existing') {
         const record = claim.record;
@@ -649,8 +684,109 @@ export function createTutorV2Service(getEnv, options = {}) {
     });
   }
 
+  function bindingFailure(reason) {
+    if (reason === 'binding_not_found' || reason === 'binding_not_bound') {
+      return response(404, errorBody('session_binding_not_found', '没有找到可管理绑定凭据的 Tutor V2 会话。'));
+    }
+    if (reason === 'binding_revoked') {
+      return response(403, errorBody('session_binding_revoked', '该 Tutor V2 会话绑定凭据已撤销，请开始新会话。'));
+    }
+    if (reason === 'binding_conflict') {
+      return response(403, errorBody('session_binding_mismatch', '该 Tutor V2 会话绑定凭据不匹配。'));
+    }
+    return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话绑定管理暂不可用。'));
+  }
+
+  async function rotateBinding(input) {
+    if (!enabled()) return response(503, errorBody('tutor_disabled', 'Tutor Orchestrator 2.0 尚未开启。'));
+    if (!sessionBindingEnabled()) return response(403, errorBody('session_binding_disabled', 'Tutor V2 会话绑定能力未开启。'));
+    const checked = validateBindingLifecycleInput(input, true);
+    if (!checked.ok) return response(400, errorBody('invalid_request', '会话绑定轮换请求不正确。', checked.errors));
+    const checkedInput = checked.value;
+    const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
+    const currentHash = hashTutorSessionBinding(checkedInput.sessionBindingKey);
+    const newHash = hashTutorSessionBinding(checkedInput.newSessionBindingKey);
+    if (!sessionPersistenceEnabled()) {
+      return withSessionLock(key, async () => {
+        const stored = inMemoryBindings.get(key);
+        if (!stored) return bindingFailure('binding_not_found');
+        if (stored === TUTOR_SESSION_REVOKED_BINDING_HASH) return bindingFailure('binding_revoked');
+        if (!tutorSessionBindingMatches(stored, currentHash)) return bindingFailure('binding_conflict');
+        inMemoryBindings.set(key, newHash);
+        return response(200, { ok: true, rotated: true, changed: true });
+      });
+    }
+    if (!sessionStore) return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+    if (typeof sessionStore.rotateBinding !== 'function') {
+      return response(503, errorBody('tutor_session_unavailable', '当前会话存储不支持密钥轮换。'));
+    }
+    return withSessionLock(key, async () => {
+      try {
+        const rotated = sessionStore.rotateBinding({
+          learnerId: checkedInput.learnerId,
+          sessionId: checkedInput.sessionId,
+          currentHash,
+          newHash,
+          now: now(),
+        });
+        if (!rotated?.ok) return bindingFailure(rotated?.reason);
+        return response(200, { ok: true, rotated: true, changed: rotated.changed !== false });
+      } catch {
+        return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话绑定轮换暂不可用。'));
+      }
+    });
+  }
+
+  async function revokeBinding(input) {
+    if (!enabled()) return response(503, errorBody('tutor_disabled', 'Tutor Orchestrator 2.0 尚未开启。'));
+    if (!sessionBindingEnabled()) return response(403, errorBody('session_binding_disabled', 'Tutor V2 会话绑定能力未开启。'));
+    const checked = validateBindingLifecycleInput(input, false);
+    if (!checked.ok) return response(400, errorBody('invalid_request', '会话绑定撤销请求不正确。', checked.errors));
+    const checkedInput = checked.value;
+    const key = sessionKey(checkedInput.learnerId, checkedInput.sessionId);
+    const currentHash = hashTutorSessionBinding(checkedInput.sessionBindingKey);
+    if (!sessionPersistenceEnabled()) {
+      return withSessionLock(key, async () => {
+        const stored = inMemoryBindings.get(key);
+        if (!stored) return bindingFailure('binding_not_found');
+        if (stored === TUTOR_SESSION_REVOKED_BINDING_HASH) {
+          return response(200, { ok: true, revoked: true, changed: false, alreadyRevoked: true });
+        }
+        if (!tutorSessionBindingMatches(stored, currentHash)) return bindingFailure('binding_conflict');
+        inMemoryBindings.set(key, TUTOR_SESSION_REVOKED_BINDING_HASH);
+        sessions.delete(key);
+        return response(200, { ok: true, revoked: true, changed: true });
+      });
+    }
+    if (!sessionStore) return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话持久化暂不可用。'));
+    if (typeof sessionStore.revokeBinding !== 'function') {
+      return response(503, errorBody('tutor_session_unavailable', '当前会话存储不支持密钥撤销。'));
+    }
+    return withSessionLock(key, async () => {
+      try {
+        const revoked = sessionStore.revokeBinding({
+          learnerId: checkedInput.learnerId,
+          sessionId: checkedInput.sessionId,
+          currentHash,
+          now: now(),
+        });
+        if (!revoked?.ok) return bindingFailure(revoked?.reason);
+        return response(200, {
+          ok: true,
+          revoked: true,
+          changed: revoked.changed !== false,
+          ...(revoked.alreadyRevoked ? { alreadyRevoked: true } : {}),
+        });
+      } catch {
+        return response(503, errorBody('tutor_session_unavailable', 'Tutor V2 会话绑定撤销暂不可用。'));
+      }
+    });
+  }
+
   return {
     turn,
+    rotateBinding,
+    revokeBinding,
     sessionCount: () => (sessionPersistenceEnabled() && sessionStore ? sessionStore.countSessions() : sessions.size),
   };
 }
@@ -681,6 +817,22 @@ export function createTutorV2Handler(service, options = {}) {
           // Observability must never affect the tutor response.
         }
       }
+    }
+  };
+}
+
+export function createTutorBindingLifecycleHandler(service, action) {
+  return async function tutorBindingLifecycleHandler(req, res) {
+    try {
+      const method = action === 'rotate' ? service.rotateBinding : action === 'revoke' ? service.revokeBinding : null;
+      if (typeof method !== 'function') {
+        if (!res.headersSent) res.status(404).json(errorBody('tutor_binding_action_unsupported', '不支持的会话绑定操作。'));
+        return;
+      }
+      const result = await method.call(service, req.body);
+      if (!res.headersSent) res.status(result.status).json(result.body);
+    } catch {
+      if (!res.headersSent) res.status(500).json(errorBody('tutor_binding_failed', '会话绑定操作暂时无法处理。'));
     }
   };
 }

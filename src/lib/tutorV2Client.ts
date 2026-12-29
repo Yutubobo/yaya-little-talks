@@ -156,6 +156,67 @@ export async function requestTutorV2Turn(input: {
   return body;
 }
 
+async function postTutorSessionBindingAction(
+  path: '/teaching/session/bindings/rotate' | '/teaching/session/bindings/revoke',
+  input: {
+    sessionId: string;
+    learnerId?: string;
+    sessionBindingKey: string;
+    newSessionBindingKey?: string;
+    signal?: AbortSignal;
+  },
+): Promise<Record<string, unknown>> {
+  const response = await fetch(apiUrl(path), {
+    method: 'POST',
+    headers: appPassphraseHeaders({ 'Content-Type': 'application/json' }),
+    signal: input.signal,
+    body: JSON.stringify({
+      learnerId: input.learnerId ?? TUTOR_V2_LOCAL_LEARNER_ID,
+      sessionId: input.sessionId,
+      sessionBindingKey: input.sessionBindingKey,
+      ...(input.newSessionBindingKey ? { newSessionBindingKey: input.newSessionBindingKey } : {}),
+    }),
+  });
+  reportAppPassphraseRejected(response);
+  const body = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (!response.ok) {
+    const raw = body?.error;
+    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+      const error = raw as { code?: unknown; message?: unknown };
+      throw new TutorV2ApiError(
+        typeof error.code === 'string' ? error.code : `http_${response.status}`,
+        typeof error.message === 'string' && error.message ? error.message : 'Tutor V2 会话绑定操作失败。',
+      );
+    }
+    throw new TutorV2ApiError(`http_${response.status}`, 'Tutor V2 会话绑定操作失败。');
+  }
+  if (!body || body.ok !== true) throw new TutorV2ApiError('bad_response', 'Tutor V2 会话绑定操作返回了无法识别的结果。');
+  return body;
+}
+
+export async function rotateTutorV2SessionBinding(input: {
+  sessionId: string;
+  learnerId?: string;
+  sessionBindingKey: string;
+  newSessionBindingKey: string;
+  signal?: AbortSignal;
+}): Promise<{ changed: boolean }> {
+  const body = await postTutorSessionBindingAction('/teaching/session/bindings/rotate', input);
+  if (body.rotated !== true) throw new TutorV2ApiError('bad_response', 'Tutor V2 会话绑定轮换返回了无法识别的结果。');
+  return { changed: body.changed !== false };
+}
+
+export async function revokeTutorV2SessionBinding(input: {
+  sessionId: string;
+  learnerId?: string;
+  sessionBindingKey: string;
+  signal?: AbortSignal;
+}): Promise<{ changed: boolean; alreadyRevoked: boolean }> {
+  const body = await postTutorSessionBindingAction('/teaching/session/bindings/revoke', input);
+  if (body.revoked !== true) throw new TutorV2ApiError('bad_response', 'Tutor V2 会话绑定撤销返回了无法识别的结果。');
+  return { changed: body.changed !== false, alreadyRevoked: body.alreadyRevoked === true };
+}
+
 function proposalDraft(proposal: TutorV2EvidenceProposal): EvidenceDraft | null {
   if (typeof proposal.conceptId !== 'string') return null;
   const separator = proposal.conceptId.indexOf(':');

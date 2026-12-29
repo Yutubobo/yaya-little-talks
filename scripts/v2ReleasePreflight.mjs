@@ -32,6 +32,7 @@ const REQUIRED_DOCS = [
   'docs/architecture/v2.5-phase1-planner-gated-memory-recall.md',
   'docs/architecture/v2.5-phase2c-answer-evaluation-contract.md',
   'docs/architecture/v2.5-phase1-context-availability-budget.md',
+  'docs/architecture/v2.5-phase2d-session-binding-lifecycle.md',
   'docs/architecture/v2.5-acceptance-readiness.md',
   'docs/architecture/v2-memory-backup-privacy.md',
   'docs/architecture/v2-tutor-strategy.md',
@@ -101,6 +102,7 @@ const REQUIRED_DOCS = [
   'docs/adr/0095-phase1-planner-gated-memory-recall.md',
   'docs/adr/0096-phase2c-independent-answer-evaluation-contract.md',
   'docs/adr/0097-phase1-context-knowledge-unavailable-and-char-budget.md',
+  'docs/adr/0098-phase2d-tutor-session-binding-rotate-and-revoke.md',
 ];
 
 export function collectV2ReleaseEvidence(repoRoot = DEFAULT_REPO_ROOT) {

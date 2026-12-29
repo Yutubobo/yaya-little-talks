@@ -15,6 +15,8 @@ export const TUTOR_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 export const TUTOR_SESSION_PROCESSING_TIMEOUT_MS = 5 * 60 * 1000;
 /** Expired session rows and their turn rows are kept for replay for this long before cleanup. */
 export const TUTOR_SESSION_EXPIRED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+/** Stored sentinel: no client capability can match it, so revoked sessions stay closed until purge. */
+export const TUTOR_SESSION_REVOKED_BINDING_HASH = '0'.repeat(64);
 const MAX_STORED_JSON_BYTES = 256 * 1024;
 
 function canonicalize(value) {
@@ -154,9 +156,14 @@ export function createTutorSessionStore(options = {}) {
           WHERE learner_id = ? AND session_id = ?
         `).get(learnerId, sessionId);
         if (session && session.binding_hash) {
+          const storedHash = String(session.binding_hash);
+          if (storedHash === TUTOR_SESSION_REVOKED_BINDING_HASH) {
+            db.exec('ROLLBACK');
+            return { status: 'binding_revoked' };
+          }
           // Keep enforcing the stored capability even after the state TTL:
           // completed-turn replays of an expired session still return data.
-          if (!tutorSessionBindingMatches(String(session.binding_hash), bindingHash)) {
+          if (!tutorSessionBindingMatches(storedHash, bindingHash)) {
             db.exec('ROLLBACK');
             return { status: 'binding_conflict' };
           }
@@ -319,6 +326,96 @@ export function createTutorSessionStore(options = {}) {
     return Number(result.changes) === 1;
   }
 
+  function rotateBinding({ learnerId, sessionId, currentHash, newHash, now = new Date() }) {
+    if (typeof currentHash !== 'string' || !/^[a-f0-9]{64}$/.test(currentHash)
+      || typeof newHash !== 'string' || !/^[a-f0-9]{64}$/.test(newHash)
+      || newHash === TUTOR_SESSION_REVOKED_BINDING_HASH) {
+      throw new Error('invalid_tutor_session_binding_hash');
+    }
+    const at = toIso(now);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const session = db.prepare(`
+        SELECT binding_hash FROM tutor_sessions WHERE learner_id = ? AND session_id = ?
+      `).get(learnerId, sessionId);
+      if (!session) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_not_found' };
+      }
+      const storedHash = session.binding_hash ? String(session.binding_hash) : null;
+      if (!storedHash) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_not_bound' };
+      }
+      if (storedHash === TUTOR_SESSION_REVOKED_BINDING_HASH) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_revoked' };
+      }
+      // Retrying with the same new key after a lost response is idempotent.
+      if (tutorSessionBindingMatches(storedHash, newHash)) {
+        db.exec('COMMIT');
+        return { ok: true, changed: false, idempotent: true };
+      }
+      if (!tutorSessionBindingMatches(storedHash, currentHash)) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_conflict' };
+      }
+      const updated = db.prepare(`
+        UPDATE tutor_sessions
+        SET binding_hash = ?, updated_at = ?
+        WHERE learner_id = ? AND session_id = ? AND binding_hash = ?
+      `).run(newHash, at, learnerId, sessionId, storedHash);
+      if (Number(updated.changes) !== 1) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_conflict' };
+      }
+      db.exec('COMMIT');
+      return { ok: true, changed: true };
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      throw error;
+    }
+  }
+
+  function revokeBinding({ learnerId, sessionId, currentHash, now = new Date() }) {
+    if (typeof currentHash !== 'string' || !/^[a-f0-9]{64}$/.test(currentHash)) {
+      throw new Error('invalid_tutor_session_binding_hash');
+    }
+    const at = toIso(now);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const session = db.prepare(`
+        SELECT binding_hash FROM tutor_sessions WHERE learner_id = ? AND session_id = ?
+      `).get(learnerId, sessionId);
+      if (!session) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_not_found' };
+      }
+      const storedHash = session.binding_hash ? String(session.binding_hash) : null;
+      if (!storedHash) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_not_bound' };
+      }
+      if (storedHash === TUTOR_SESSION_REVOKED_BINDING_HASH) {
+        db.exec('COMMIT');
+        return { ok: true, changed: false, alreadyRevoked: true };
+      }
+      if (!tutorSessionBindingMatches(storedHash, currentHash)) {
+        db.exec('ROLLBACK');
+        return { ok: false, reason: 'binding_conflict' };
+      }
+      db.prepare(`
+        UPDATE tutor_sessions SET binding_hash = ?, updated_at = ?
+        WHERE learner_id = ? AND session_id = ?
+      `).run(TUTOR_SESSION_REVOKED_BINDING_HASH, at, learnerId, sessionId);
+      db.exec('COMMIT');
+      return { ok: true, changed: true };
+    } catch (error) {
+      try { db.exec('ROLLBACK'); } catch { /* already rolled back */ }
+      throw error;
+    }
+  }
+
   function countSessions() {
     return Number(db.prepare('SELECT COUNT(*) AS count FROM tutor_sessions').get()?.count ?? 0);
   }
@@ -383,6 +480,6 @@ export function createTutorSessionStore(options = {}) {
 
   return {
     claimTurn, loadSession, completeTurn, failTurn, countSessions,
-    failStaleProcessing, purgeExpired, close,
+    failStaleProcessing, purgeExpired, rotateBinding, revokeBinding, close,
   };
 }

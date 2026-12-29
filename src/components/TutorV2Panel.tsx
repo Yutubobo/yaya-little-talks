@@ -13,6 +13,9 @@ export interface TutorV2PanelProps {
   onNewSession: () => void;
   evidenceClosureEnabled?: boolean;
   evidenceClosure?: { turnId: string; applied: boolean; reason: string } | null;
+  bindingNotice?: string;
+  onRotateBinding?: () => void | Promise<void>;
+  onRevokeBinding?: () => void | Promise<void>;
 }
 
 const INTENT_LABEL: Record<TutorV2Intent, string> = {
@@ -153,6 +156,9 @@ export function TutorV2Panel({
   onNewSession,
   evidenceClosureEnabled = false,
   evidenceClosure = null,
+  bindingNotice = '',
+  onRotateBinding,
+  onRevokeBinding,
 }: TutorV2PanelProps) {
   const [text, setText] = useState('');
   const submit = (event: FormEvent) => {
@@ -169,7 +175,19 @@ export function TutorV2Panel({
           <h3>Tutor Orchestrator 2.0（影子模式）</h3>
           <p>规则优先；默认零额外生成模型。只有显式开启 Phase 1A 生成式回应开关的受控演练回合，才可能调用一次受预算/校验的文本生成，失败回退规则文案。实时语音转写与本面板文字共用同一个 V2 会话状态，用来观察结构化 action 与下步理由；实时文字主入口是否走 V2 由独立默认关闭的 Phase 1C 开关决定（失败自动回退 V1）。{evidenceClosureEnabled ? <strong>Phase 1D 已开启：仅真实主入口回合的规则证据提案会幂等写入本机 LearningEvidence，不直接写 Mastery/FSRS</strong> : <strong>不自动修改 LearningEvidence/Mastery</strong>}。</p>
         </div>
-        <button type="button" className="preview-button tutor-v2-reset" onClick={onNewSession} disabled={busy}>新会话</button>
+        <div className="tutor-v2-session-actions">
+          {onRotateBinding && (
+            <button type="button" className="preview-button" onClick={() => { void onRotateBinding(); }} disabled={busy}>
+              轮换密钥
+            </button>
+          )}
+          {onRevokeBinding && (
+            <button type="button" className="preview-button" onClick={() => { void onRevokeBinding(); }} disabled={busy}>
+              撤销并新会话
+            </button>
+          )}
+          <button type="button" className="preview-button tutor-v2-reset" onClick={onNewSession} disabled={busy}>新会话</button>
+        </div>
       </div>
 
       <div className="tutor-v2-session-row">
@@ -179,6 +197,7 @@ export function TutorV2Panel({
       </div>
 
       {error && <div className="obsidian-error" role="alert">{error}</div>}
+      {bindingNotice && <div className="tutor-v2-binding-notice" role="status">{bindingNotice}</div>}
 
       {turn ? (
         <div className="tutor-v2-result" data-testid="tutor-v2-result">

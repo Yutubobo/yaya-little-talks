@@ -8,6 +8,8 @@ import {
   createTutorV2SessionBindingKey,
   createTutorV2TurnId,
   requestTutorV2Turn,
+  revokeTutorV2SessionBinding,
+  rotateTutorV2SessionBinding,
 } from '../lib/tutorV2Client';
 import {
   getBrowserTutorV2SessionStorage,
@@ -48,9 +50,13 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
   const sessionActivityRef = useRef(false);
   const sessionSeqRef = useRef(0);
   const busyRef = useRef(false);
+  const bindingBusyRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
+  const bindingAbortRef = useRef<AbortController | null>(null);
   const [lastTurn, setLastTurn] = useState<TutorV2TurnResponse | null>(null);
   const [busy, setBusy] = useState(false);
+  const [bindingBusy, setBindingBusy] = useState(false);
+  const [bindingNotice, setBindingNotice] = useState('');
   const [error, setError] = useState('');
 
   const persistCurrentSession = useCallback(() => {
@@ -113,7 +119,10 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
     sessionSeqRef.current += 1;
     abortRef.current?.abort();
     abortRef.current = null;
+    bindingAbortRef.current?.abort();
+    bindingAbortRef.current = null;
     busyRef.current = false;
+    bindingBusyRef.current = false;
     sessionActivityRef.current = true;
     const next = newSessionId();
     sessionIdRef.current = next;
@@ -122,13 +131,15 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
     setSessionId(next);
     setLastTurn(null);
     setBusy(false);
+    setBindingBusy(false);
+    setBindingNotice('');
     setError('');
   }, [persistCurrentSession]);
 
   const sendTurn = useCallback(async (input: { type: TutorV2InputType; text: string }): Promise<TutorV2TurnResponse | null> => {
     const current = optionsRef.current;
     const text = input.text.trim();
-    if (!current.enabled || !text || busyRef.current) return null;
+    if (!current.enabled || !text || busyRef.current || bindingBusyRef.current) return null;
     sessionActivityRef.current = true;
     const session = sessionIdRef.current;
     const sequence = sessionSeqRef.current;
@@ -165,9 +176,93 @@ export function useTutorV2Shadow(options: TutorV2ShadowOptions) {
     }
   }, [buildCurrentContext]);
 
+  const rotateBinding = useCallback(async (): Promise<boolean> => {
+    const current = optionsRef.current;
+    if (!current.enabled || current.sessionBindingEnabled !== true || busyRef.current || bindingBusyRef.current) return false;
+    const session = sessionIdRef.current;
+    const sequence = sessionSeqRef.current;
+    const oldKey = bindingKeyRef.current;
+    const newKey = createTutorV2SessionBindingKey();
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    bindingAbortRef.current = controller;
+    bindingBusyRef.current = true;
+    setBindingBusy(true);
+    setBindingNotice('');
+    setError('');
+    try {
+      await rotateTutorV2SessionBinding({
+        sessionId: session,
+        learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
+        sessionBindingKey: oldKey,
+        newSessionBindingKey: newKey,
+        signal: controller.signal,
+      });
+      if (sequence !== sessionSeqRef.current) return false;
+      bindingKeyRef.current = newKey;
+      persistCurrentSession();
+      setBindingNotice('会话绑定密钥已轮换；旧密钥已失效，后续回合使用新密钥。');
+      return true;
+    } catch (requestError) {
+      if (sequence === sessionSeqRef.current) {
+        setError(controller.signal.aborted
+          ? '会话绑定密钥轮换超时；如果服务器未完成，请重试。'
+          : requestError instanceof Error ? requestError.message : '会话绑定密钥轮换失败。');
+      }
+      return false;
+    } finally {
+      clearTimeout(timer);
+      if (bindingAbortRef.current === controller) bindingAbortRef.current = null;
+      bindingBusyRef.current = false;
+      setBindingBusy(false);
+    }
+  }, [persistCurrentSession]);
+
+  const revokeBinding = useCallback(async (): Promise<boolean> => {
+    const current = optionsRef.current;
+    if (!current.enabled || current.sessionBindingEnabled !== true || busyRef.current || bindingBusyRef.current) return false;
+    const session = sessionIdRef.current;
+    const sequence = sessionSeqRef.current;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    bindingAbortRef.current = controller;
+    bindingBusyRef.current = true;
+    setBindingBusy(true);
+    setBindingNotice('');
+    setError('');
+    try {
+      await revokeTutorV2SessionBinding({
+        sessionId: session,
+        learnerId: TUTOR_V2_LOCAL_LEARNER_ID,
+        sessionBindingKey: bindingKeyRef.current,
+        signal: controller.signal,
+      });
+      if (sequence !== sessionSeqRef.current) return false;
+      startNewSession();
+      setBindingNotice('当前会话绑定已撤销并已开始新会话；旧会话不能再用旧密钥访问。');
+      return true;
+    } catch (requestError) {
+      if (sequence === sessionSeqRef.current) {
+        setError(controller.signal.aborted
+          ? '会话绑定撤销超时；请重试，若响应丢失可手动开始新会话。'
+          : requestError instanceof Error ? requestError.message : '会话绑定撤销失败。');
+      }
+      return false;
+    } finally {
+      clearTimeout(timer);
+      if (bindingAbortRef.current === controller) bindingAbortRef.current = null;
+      bindingBusyRef.current = false;
+      setBindingBusy(false);
+    }
+  }, [persistCurrentSession, startNewSession]);
+
   useEffect(() => () => {
     abortRef.current?.abort();
+    bindingAbortRef.current?.abort();
   }, []);
 
-  return { sessionId, lastTurn, busy, error, sendTurn, startNewSession, getSnapshot, adoptTurn };
+  return {
+    sessionId, lastTurn, busy: busy || bindingBusy, error, bindingNotice,
+    sendTurn, startNewSession, getSnapshot, adoptTurn, rotateBinding, revokeBinding,
+  };
 }

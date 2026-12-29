@@ -193,6 +193,14 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **验证/测试后置**：本轮运行 `tsc --noEmit` 通过、既有 `tutorContextBundleV2` 3/3 与 `tutorTraceV2` 2/2 定向回归通过，并做真实 builder 定点冒烟（默认 1260 保留全部；300 上限时 Knowledge 优先、第二条截到剩 40、Memory 不注入且标记总预算截断；`upstream_error` 标不可用；生成摘要/提示与 trace 收到布尔）。**未运行/未补全量 Node、Playwright、构建、预检或 UI 测试，也未新增正式断言**；后续需补默认兼容、0/小值/非法预算、各 retrieval reason、引用完整性、生成提示、service options、trace 断言。新增 [Context 可用与预算说明](v2.5-phase1-context-availability-budget.md)、[ADR 0097](../adr/0097-phase1-context-knowledge-unavailable-and-char-budget.md)，预检清单/fixture 已更新（未执行）。
 - **边界/回滚**：仍是事后汇总器+字符/4 估算，不是完整 Context Builder/真实 token 校准；无真实教材/Vault/Provider 验收。关闭 Tutor flag 或回退提交，无迁移。
 
+### V2.5 Phase 2D：会话绑定能力轮换与撤销（复用既有 flag，开发优先、测试后置，2026-12-29）
+
+- **范围**：新增 Node-only `POST /api/teaching/session/bindings/rotate`、`/revoke`，仅在既有 `tutor`+`tutorSessionBinding` 同开时注册；body 限 4kb、20/min 限流、沿用同源/口令。请求需携带当前有效 `sessionBindingKey`；轮换由客户端提交新的随机 `newSessionBindingKey`，服务端不返回/存明文。无新 flag/env/schema/模型调用；V1/其他链路未改。
+- **存储/语义**：SQLite `binding_hash` 列复用（`user_version` 仍 1）：`rotateBinding` 事务内 CAS 替换 hash，响应丢失后同新 key 重试幂等 `changed:false`；`revokeBinding` 写 `TUTOR_SESSION_REVOKED_BINDING_HASH` 全零 sentinel，`claimTurn` 返回 `binding_revoked`，任何 key 的后续回合/重放 403。内存路径同语义（撤销同时删状态）。错误码：400 invalid_request、403 binding_disabled/mismatch/revoked、404 not_found、503 unavailable。轮换/撤销与回合共用进程内 session lock（非多实例一致）。
+- **客户端/UI**：`tutorV2Client` 增 rotate/revoke 辅助；`useTutorV2Shadow.rotateBinding/revokeBinding` 8s AbortController，轮换成功才替换 key 并更新 sessionStorage 恢复信封，撤销成功自动新会话，失败保留旧状态并显示错误；绑定开关开启时 TutorV2Panel 增“轮换密钥/撤销并新会话”按钮和只读提示，普通新会话和默认关闭行为不变。
+- **验证/测试后置**：本轮运行 `node --check`（index/service/store）、`tsc --noEmit` 通过 + 真实服务与临时 SQLite 内联冒烟（rotate 200、旧 key 403 mismatch、新 key 200、错误 key 轮换 403、revoke 200、后续 403 revoked、重复撤销幂等 200）。**未新增/未运行正式自动化、全量 Node、Playwright、构建、预检或回滚**；测试清单见说明文档。新增 [绑定生命周期说明](v2.5-phase2d-session-binding-lifecycle.md)、[ADR 0098](../adr/0098-phase2d-tutor-session-binding-rotate-and-revoke.md)；预检清单/fixture 已更新未执行。
+- **边界/回滚**：仍是每会话 bearer capability，不是账号/家庭强认证；无丢失 key 找回、跨设备、多实例/KMS/加密；撤销不可逆直到过期清理。关闭既有 `tutorSessionBinding` 或 Tutor 后重启/刷新即不注册路由/不显示按钮；或回退提交，无迁移/删除。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
