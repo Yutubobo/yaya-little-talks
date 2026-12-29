@@ -58,6 +58,30 @@ const MEMORY_REASON_LABEL: Record<string, string> = {
   upstream_error: '长期记忆暂不可用，已降级',
 };
 
+const ANSWER_VERDICT_LABEL: Record<string, string> = {
+  correct: '正确',
+  partially_correct: '部分正确',
+  incorrect: '不正确',
+  uncertain: '不确定（再确认）',
+  opt_out: '暂停/换活动意愿（不是答案）',
+};
+
+const ANSWER_SOURCE_LABEL: Record<string, string> = {
+  deterministic_rule: '确定性规则',
+  model_fallback: '模型兜底复核',
+};
+
+const ANSWER_FEEDBACK_LABEL: Record<string, string> = {
+  praise: '肯定',
+  hint: '提示',
+  demonstrate: '示范',
+  simplify: '简化',
+  change_example: '换例子',
+  retry: '再试一次',
+  pause: '温和暂停',
+  review: '后续复习',
+};
+
 const DIFFICULTY_LABEL: Record<string, string> = {
   easy: '简单',
   normal: '适中',
@@ -265,6 +289,23 @@ export function TutorV2Panel({
             <div><dt>检索</dt><dd>{!turn.decision.retrieval.requested ? '未请求（闲聊/规则不检索）' : `${turn.decision.retrieval.attempted ? `已尝试 ${turn.decision.retrieval.resultCount} 条` : '未发起'} · ${turn.decision.retrieval.reason}`}</dd></div>
             <div><dt>链路 / 成本</dt><dd>{turn.phaseTrace.join(' → ')} · provider 调用 {turn.decision.token.providerCalls} · 估算剩余预算 {turn.decision.token.remainingBudget}</dd></div>
           </dl>
+          {turn.answerEvaluationV2 && (
+            <div className="tutor-v2-answer-evaluation" data-testid="tutor-v2-answer-evaluation">
+              <strong>规则优先 AnswerEvaluation（只读判定）</strong>
+              <p>
+                判定：{ANSWER_VERDICT_LABEL[turn.answerEvaluationV2.verdict] || turn.answerEvaluationV2.verdict}
+                {' · '}来源：{ANSWER_SOURCE_LABEL[turn.answerEvaluationV2.source] || turn.answerEvaluationV2.source}
+                {' · '}反馈动作：{ANSWER_FEEDBACK_LABEL[turn.answerEvaluationV2.feedbackAction] || turn.answerEvaluationV2.feedbackAction}
+                {' · '}可进入证据提案：{turn.answerEvaluationV2.evidenceEligible ? '是' : '否'}
+                {' · '}评估置信度：{turn.answerEvaluationV2.confidence === null ? '无（不使用 ASR 置信度）' : turn.answerEvaluationV2.confidence.toFixed(2)}
+              </p>
+              <small>
+                原因码：{turn.answerEvaluationV2.reasonCode}
+                {turn.answerEvaluationV2.errorType ? ` · 错因/不确定类型：${turn.answerEvaluationV2.errorType}` : ''}
+                {' · '}这只是只读评估，不直接写 LearningEvidence/Mastery；opt_out 与 uncertain 不可入证据。
+              </small>
+            </div>
+          )}
           {turn.strategyV2 && (
             <div className="tutor-v2-strategy" data-testid="tutor-v2-strategy">
               <strong>{turn.strategyExecution ? 'Phase 5 教学策略执行（仅本 V2 演练回合）' : 'Phase 5 教学策略建议（只读影子）'}</strong>

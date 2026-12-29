@@ -27,6 +27,8 @@ import type { ReadAloudFeedbackV2Info } from './readAloudFeedbackV2.ts';
 import type { SongSuggestionV2 } from './songLibraryV2.ts';
 import type { TutorGenerationV2Info } from './tutorGenerativeV2.ts';
 import type { TutorEvaluatorV2Evaluate, TutorEvaluatorV2Info } from './tutorEvaluatorV2.ts';
+import { buildTutorAnswerEvaluationV2 } from './tutorAnswerEvaluationV2.ts';
+import type { TutorAnswerEvaluationV2 } from './tutorAnswerEvaluationV2.ts';
 import type { TutorContextBundleV2 } from './tutorContextBundleV2.ts';
 import type { TutorTraceV2 } from './tutorTraceV2.ts';
 import type {
@@ -178,6 +180,8 @@ export interface TutorV2TurnResponse extends TutorTurnResponse {
   generationV2?: TutorGenerationV2Info;
   /** Phase 4 default-off model fallback for open-ended answers; rules stay authoritative on failure. */
   evaluationV2?: TutorEvaluatorV2Info;
+  /** Independent rule-first answer/control verdict; never writes evidence or mastery itself. */
+  answerEvaluationV2?: TutorAnswerEvaluationV2;
   /** Bounded, read-only context summary assembled by the service for this turn. */
   contextBundleV2?: TutorContextBundleV2;
   /** Content-free request→plan→retrieval→model→evaluation→evidence lineage IDs. */
@@ -1608,6 +1612,17 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     ...(narrativeNext ? { narrative: narrativeNext } : {}),
   };
   const masteryBefore = targetConceptId ? stateMap.get(targetConceptId) : undefined;
+  const controlOutcome = intent === 'chat'
+    && (strategyId === 'chat-refusal-pause' || strategyId === 'chat-switch-activity-unavailable');
+  const answerEvaluationV2 = buildTutorAnswerEvaluationV2({
+    intent,
+    action,
+    strategyId,
+    controlIntent: controlOutcome,
+    uncertaintySource: answerUncertaintySource,
+    evidenceProposal,
+    evaluation: evaluationV2,
+  }) ?? undefined;
   const response: TutorV2TurnResponse = {
     turnId,
     action,
@@ -1645,6 +1660,7 @@ export async function runTutorV2Turn(options: RunTutorV2Options): Promise<TutorV
     ...(narrativeV2 ? { narrativeV2 } : {}),
     ...(readAloudV2 ? { readAloudV2 } : {}),
     ...(evaluationV2 ? { evaluationV2 } : {}),
+    ...(answerEvaluationV2 ? { answerEvaluationV2 } : {}),
     shadow: true,
   };
   if (options.songSuggestion && intent === 'chat' && SING_CUE.test(text) && !isLearnRefusal(text)) {

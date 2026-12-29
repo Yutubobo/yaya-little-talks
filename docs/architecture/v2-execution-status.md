@@ -179,6 +179,13 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **测试与文档**：新增 `tests/tutorV2MemoryPlannerGateV2.test.mjs` **2/2**（生成关闭时 teach 也零召回零外部计数但候选提取继续；生成开启时仅合格 teach 调用语义召回并注入/计量，错误答题与普通闲聊不再召回且清空 memoryIds，候选仍按证据提取）。更新 `memoryV2` 大场景显式开启既有生成 flag 保留合格回合召回断言，闲聊 reason 改为 `not_needed_turn`。相邻 context bundle/memory semantic/generative 回归；新增 [Memory 召回门控说明](v2.5-phase1-planner-gated-memory-recall.md)、[ADR 0095](../adr/0095-phase1-planner-gated-memory-recall.md)，预检清单/fixture 同步。
 - **边界/回滚**：仍无真实 DashScope embedding live、质量/成本/人工评估；该门控有意让只开 Memory+Tutor 的自动召回不再发生，手动 `/api/memory/recall` 保留。关闭既有生成 flag 即停自动召回，或回退提交；无迁移/删除。
 
+### V2.5 Phase 2C：独立规则优先 AnswerEvaluation 合约（无新 flag，开发优先、测试后置，2026-12-29）
+
+- **范围**：新增 `shared/tutorAnswerEvaluationV2.ts`（`policyVersion:'yaya-tutor-answer-evaluation-v2-v1'`）统一输出 `verdict/errorType/confidence/source/feedbackAction/evidenceEligible/reasonCode`。`runTutorV2Turn` 在最终规则/策略/可选模型复核后派生只读 `answerEvaluationV2`，仅挂在真实 attempt 与显式 opt-out（拒学/换活动）回合；不改 evidenceProposal/attempts/mastery/action/providerCalls，无新 flag/路由/DB/schema/依赖/模型调用，V1 未改。
+- **语义**：correct/partially_correct/incorrect/uncertain/opt_out 统一；`confidence` 确定性规则为 null、仅模型复核实际应用时用其评估置信度，不复制 ASR confidence；`source` 为 deterministic_rule 或 model_fallback；`feedbackAction` 从最终权威 action/strategyId 映射；`evidenceEligible` 仅非 uncertain 的真实 attempt 为 true，opt_out/uncertain 为 false；`reasonCode` 为最终 strategyId。TutorV2Panel 增加只读展示区。
+- **验证/测试后置**：按用户新优先级，本轮只运行 `tsc --noEmit` 通过 + 真实 `runTutorV2Turn` 定点冒烟（teach 无评估、correct、incorrect、低置信 ASR uncertain、换活动 opt_out）。**未新增/未运行全量 Node、Playwright、构建、预检、回滚测试**；正式断言（模型复核应用/失败、支持性重试、上限暂停等）待后续测试阶段补。新增 [AnswerEvaluation 说明](v2.5-phase2c-answer-evaluation-contract.md)、[ADR 0096](../adr/0096-phase2c-independent-answer-evaluation-contract.md) 并纳入预检文档清单/fixture（清单改动未测试）。
+- **回滚**：关闭既有 Tutor flag 或回退本切片，无迁移/删除；旧客户端忽略可选字段。仍非真实教学效果/人工验收。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
