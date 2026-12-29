@@ -155,6 +155,10 @@ export interface TutorV2RetrievalInfo {
   reason: 'not_needed_chat' | 'not_requested' | 'knowledge_disabled' | 'disabled_by_context' | 'ok' | 'no_evidence' | 'upstream_error';
   resultCount: number;
   latencyMs?: number;
+  /** Actual approved Knowledge generation reported by the service, when present. */
+  generationId?: string;
+  /** Service-reported retrieval latency (not the local wrapper wall time). */
+  serviceLatencyMs?: number;
   fallbackMode?: string;
   rerankApplied?: boolean;
 }
@@ -908,6 +912,18 @@ async function performRetrieval(args: {
         reason: refs.length ? 'ok' : 'no_evidence',
         resultCount: refs.length,
         latencyMs: Math.max(0, Date.now() - started),
+        ...(typeof result.body.generationId === 'string'
+          && result.body.generationId.length > 0
+          && result.body.generationId.length <= 160
+          && !/[\u0000-\u001f\u007f]/.test(result.body.generationId)
+          ? { generationId: result.body.generationId }
+          : {}),
+        ...(typeof result.body.latencyMs === 'number'
+          && Number.isFinite(result.body.latencyMs)
+          && result.body.latencyMs >= 0
+          && result.body.latencyMs <= 600_000
+          ? { serviceLatencyMs: result.body.latencyMs }
+          : {}),
         ...(typeof result.body.fallbackMode === 'string' ? { fallbackMode: result.body.fallbackMode } : {}),
         ...(typeof result.body.rerankApplied === 'boolean' ? { rerankApplied: result.body.rerankApplied } : {}),
       },

@@ -305,7 +305,7 @@ export function TutorV2Panel({
           <dl className="tutor-v2-facts">
             <div><dt>目标概念</dt><dd>{turn.targetConceptIds.length ? turn.targetConceptIds.join('、') : '无（闲聊/澄清不绑定概念）'}</dd></div>
             <div><dt>证据提案</dt><dd>{evidenceLabel(turn)}</dd></div>
-            <div><dt>检索</dt><dd>{!turn.decision.retrieval.requested ? '未请求（闲聊/规则不检索）' : `${turn.decision.retrieval.attempted ? `已尝试 ${turn.decision.retrieval.resultCount} 条` : '未发起'} · ${turn.decision.retrieval.reason}`}{turn.contextBundleV2?.knowledgeUnavailable ? ' · 教材知识服务不可用（已安全降级）' : ''}</dd></div>
+            <div><dt>检索</dt><dd>{!turn.decision.retrieval.requested ? '未请求（闲聊/规则不检索）' : `${turn.decision.retrieval.attempted ? `已尝试 ${turn.decision.retrieval.resultCount} 条` : '未发起'} · ${turn.decision.retrieval.reason}`}{turn.decision.retrieval.generationId ? ` · 来源代 ${turn.decision.retrieval.generationId}` : ''}{typeof turn.decision.retrieval.serviceLatencyMs === 'number' ? ` · 服务耗时 ${turn.decision.retrieval.serviceLatencyMs}ms` : ''}{turn.contextBundleV2?.knowledgeUnavailable ? ' · 教材知识服务不可用（已安全降级）' : ''}</dd></div>
             <div><dt>链路 / 成本</dt><dd>{turn.phaseTrace.join(' → ')} · provider 调用 {turn.decision.token.providerCalls} · 估算剩余预算 {turn.decision.token.remainingBudget}</dd></div>
           </dl>
           {turn.answerEvaluationV2 && (

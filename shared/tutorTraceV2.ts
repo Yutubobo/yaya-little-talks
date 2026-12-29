@@ -17,8 +17,14 @@ export interface TutorTraceV2 {
   learnerRef: string;
   planId: string;
   retrievalId: string | null;
+  /** Real approved Knowledge generation ID returned for this turn, or null. */
+  retrievalGenerationId: string | null;
+  /** Service-reported retrieval latency in milliseconds, or null when unavailable. */
+  retrievalServiceLatencyMs: number | null;
   modelCallIds: string[];
   evaluationId: string | null;
+  /** Read-only independent verdict when an answer/control evaluation was produced. */
+  answerEvaluationVerdict: string | null;
   evidenceId: string | null;
   contextBundlePolicyVersion: string | null;
   knowledgeUnavailable: boolean;
@@ -40,7 +46,7 @@ function learnerPseudonym(learnerId: string): string {
 export function buildTutorTraceV2(
   response: Pick<
     TutorV2TurnResponse,
-    'turnId' | 'state' | 'decision' | 'evidenceProposal' | 'generationV2' | 'evaluationV2' | 'contextBundleV2'
+    'turnId' | 'state' | 'decision' | 'evidenceProposal' | 'generationV2' | 'evaluationV2' | 'contextBundleV2' | 'answerEvaluationV2'
   >,
   options: { requestId?: string } = {},
 ): TutorTraceV2 {
@@ -56,8 +62,16 @@ export function buildTutorTraceV2(
     learnerRef: learnerPseudonym(response.state.learnerId),
     planId: `${turnId}:plan:${response.decision.strategyId}`,
     retrievalId: response.decision.retrieval.attempted ? `${turnId}:retrieval` : null,
+    retrievalGenerationId: typeof response.decision.retrieval.generationId === 'string'
+      ? response.decision.retrieval.generationId
+      : null,
+    retrievalServiceLatencyMs: typeof response.decision.retrieval.serviceLatencyMs === 'number'
+      && Number.isFinite(response.decision.retrieval.serviceLatencyMs)
+      ? response.decision.retrieval.serviceLatencyMs
+      : null,
     modelCallIds,
     evaluationId: response.evaluationV2 ? `${turnId}:evaluation` : null,
+    answerEvaluationVerdict: response.answerEvaluationV2?.verdict ?? null,
     evidenceId: response.evidenceProposal?.id ?? null,
     contextBundlePolicyVersion: response.contextBundleV2?.policyVersion ?? null,
     knowledgeUnavailable: response.contextBundleV2?.knowledgeUnavailable ?? false,

@@ -201,6 +201,12 @@ V1.0 教学核心未改动。**Phase 0、Phase 1、Phase 2 已完成；Phase 3 �
 - **验证/测试后置**：本轮运行 `node --check`（index/service/store）、`tsc --noEmit` 通过 + 真实服务与临时 SQLite 内联冒烟（rotate 200、旧 key 403 mismatch、新 key 200、错误 key 轮换 403、revoke 200、后续 403 revoked、重复撤销幂等 200）。**未新增/未运行正式自动化、全量 Node、Playwright、构建、预检或回滚**；测试清单见说明文档。新增 [绑定生命周期说明](v2.5-phase2d-session-binding-lifecycle.md)、[ADR 0098](../adr/0098-phase2d-tutor-session-binding-rotate-and-revoke.md)；预检清单/fixture 已更新未执行。
 - **边界/回滚**：仍是每会话 bearer capability，不是账号/家庭强认证；无丢失 key 找回、跨设备、多实例/KMS/加密；撤销不可逆直到过期清理。关闭既有 `tutorSessionBinding` 或 Tutor 后重启/刷新即不注册路由/不显示按钮；或回退提交，无迁移/删除。
 
+### V2.5 Phase 6：真实检索 generation/服务耗时与 AnswerEvaluation verdict 进入只读 Trace（无新 flag，开发优先、测试后置，2026-12-29）
+
+- **范围**：`TutorV2RetrievalInfo` 增可选 `generationId`（来自当次成功检索 `body.generationId`，非空≤160且无控制字符）与 `serviceLatencyMs`（服务自报有限 0–600000；不推断/不估算），随 `contextBundleV2.retrieval` 只读透传；`TutorTraceV2` 增 `retrievalGenerationId`、`retrievalServiceLatencyMs`、`answerEvaluationVerdict`，原 `retrievalId`/`evaluationId`/providerCalls 语义不变。面板检索行在字段存在时显示来源代/服务耗时。
+- **验证/测试后置**：本轮运行 `tsc --noEmit` 通过、既有 `tutorTraceV2` 2/2 定向回归通过，并以真实 `runTutorV2Turn`/`buildTutorTraceV2` 冒烟（citation 检索返回 `gen-approved-42`/12.5ms，Trace 收到真实代/耗时，零模型调用/无原话）。**未新增/未运行正式断言、全量 Node、Playwright、构建、预检、回滚**；后续需补 generation/latency 合法/非法边界、失败/无命中不伪造、bundle/trace 兼容与 UI 断言。新增 [检索来源代与 Trace 说明](v2.5-phase6-retrieval-provenance-trace.md)、[ADR 0099](../adr/0099-phase6-real-retrieval-generation-latency-and-answer-verdict-in-trace.md)，预检清单/fixture 已更新未执行。
+- **边界/回滚**：字段是服务自报可观测性，不是跨主机 Trace/账单/内容正确性证明；无新 flag/API/DB/schema/模型调用。关闭 Tutor flag 或回退提交，无迁移。
+
 ### 真实 Key 最小 live 验证（2026-12-26，工程烟测，非教学/账单验收）
 
 - 按上面环境更正，只在当前进程从 Windows User 环境加载 `DASHSCOPE_API_KEY`/`DASHSCOPE_WORKSPACE_ID`（不打印、不写仓库、无 `.env`），以随机本机回环端口和 OS 临时记忆/可观测数据目录启动临时服务；临时数据与进程已清理。真实 `/api/config`：`configured:true`、`configurationIssue:null`、`liveMode:'chat'`，**13 个 V2 flag 默认全部 false**；此时 `/api/teaching/turn` 与 `/api/songs` 均为 404。
