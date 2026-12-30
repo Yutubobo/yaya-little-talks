@@ -192,7 +192,7 @@ test('voice transcript shadow and text exercise share the same V2 session from t
   await expect(panel.getByTestId('tutor-v2-result')).toContainText('文字');
   await expect(panel.getByTestId('tutor-v2-read-aloud')).toHaveCount(0);
 
-  await panel.getByRole('button', { name: '新会话' }).click();
+  await panel.getByRole('button', { name: '新会话', exact: true }).click();
   await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(sessionId || '');
   await expect(panel.getByTestId('tutor-v2-result')).toHaveCount(0);
 });
@@ -713,7 +713,7 @@ test('tutorSessionBinding sends one per-session key on mainline and text drills,
   expect(teachingBodies[1].sessionId).toBe(firstSession);
   expect(teachingBodies[1].sessionBindingKey).toBe(firstKey);
 
-  await panel.getByRole('button', { name: '新会话' }).click();
+  await panel.getByRole('button', { name: '新会话', exact: true }).click();
   await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(firstSession);
   const nextSession = ((await panel.getByTestId('tutor-v2-session').textContent()) || '').trim();
   expect(nextSession).not.toBe(firstSession);
@@ -803,7 +803,7 @@ test('tutorSession recovers the same tab sessionId and binding key across reload
   expect(teachingBodies[1].sessionBindingKey).toBe(firstKey);
   expect(teachingBodies[1].turnId).not.toBe(teachingBodies[0].turnId);
 
-  await panel.getByRole('button', { name: '新会话' }).click();
+  await panel.getByRole('button', { name: '新会话', exact: true }).click();
   await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(firstSession);
   const secondSession = ((await panel.getByTestId('tutor-v2-session').textContent()) || '').trim();
   const storedAfterRotate = JSON.parse(await page.evaluate(
@@ -854,4 +854,65 @@ test('same-tab session recovery stays off without tutorSession or tutorSessionBi
     (key) => sessionStorage.getItem(key),
     TUTOR_V2_SESSION_RECOVERY_STORAGE_KEY,
   )).toBeNull();
+});
+
+test('tutor binding lifecycle buttons rotate the stored key and revoke into a new session through the real client calls', async ({ page }) => {
+  const teachingBodies: Array<Record<string, any>> = [];
+  const rotateBodies: Array<Record<string, any>> = [];
+  const revokeBodies: Array<Record<string, any>> = [];
+  await enableTutorV2Config(page, { tutorSession: true, tutorSessionBinding: true });
+  await page.route('**/api/teaching/turn', async (route) => {
+    const body = route.request().postDataJSON() as Record<string, any>;
+    teachingBodies.push(body);
+    await route.fulfill({ status: 200, json: mockTurn(body, teachingBodies.length - 1) });
+  });
+  await page.route('**/api/teaching/session/bindings/rotate', async (route) => {
+    rotateBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 200, json: { ok: true, rotated: true, changed: true } });
+  });
+  await page.route('**/api/teaching/session/bindings/revoke', async (route) => {
+    revokeBodies.push(route.request().postDataJSON() as Record<string, any>);
+    await route.fulfill({ status: 200, json: { ok: true, revoked: true, changed: true } });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: '家长设置' }).click();
+  const panel = page.getByTestId('tutor-v2-panel');
+  const firstSession = ((await panel.getByTestId('tutor-v2-session').textContent()) || '').trim();
+  await panel.getByTestId('tutor-v2-input').fill('教我 cat');
+  await panel.getByTestId('tutor-v2-submit').click();
+  await expect.poll(() => teachingBodies.length).toBe(1);
+  await expect(panel.getByTestId('tutor-v2-input')).toBeEnabled();
+  const firstKey = teachingBodies[0].sessionBindingKey;
+  expect(firstKey).toMatch(/^tutor-bind-/);
+
+  await panel.getByRole('button', { name: '轮换密钥', exact: true }).click();
+  await expect(panel.locator('.tutor-v2-binding-notice')).toContainText('会话绑定密钥已轮换');
+  expect(rotateBodies).toHaveLength(1);
+  expect(rotateBodies[0].sessionId).toBe(firstSession);
+  expect(rotateBodies[0].sessionBindingKey).toBe(firstKey);
+  const secondKey = rotateBodies[0].newSessionBindingKey;
+  expect(secondKey).toMatch(/^tutor-bind-/);
+  expect(secondKey).not.toBe(firstKey);
+  const recoveryAfterRotate = JSON.parse(await page.evaluate(
+    (key) => sessionStorage.getItem(key) ?? '',
+    TUTOR_V2_SESSION_RECOVERY_STORAGE_KEY,
+  ));
+  expect(recoveryAfterRotate).toMatchObject({ sessionId: firstSession, bindingKey: secondKey });
+
+  await panel.getByTestId('tutor-v2-input').fill('教我 cat');
+  await panel.getByTestId('tutor-v2-submit').click();
+  await expect.poll(() => teachingBodies.length).toBe(2);
+  await expect(panel.getByTestId('tutor-v2-input')).toBeEnabled();
+  expect(teachingBodies[1].sessionId).toBe(firstSession);
+  expect(teachingBodies[1].sessionBindingKey).toBe(secondKey);
+
+  await panel.getByRole('button', { name: '撤销并新会话', exact: true }).click();
+  await expect.poll(() => revokeBodies.length).toBe(1);
+  await expect(panel.locator('.tutor-v2-binding-notice')).toContainText('当前会话绑定已撤销并已开始新会话');
+  expect(revokeBodies[0]).toMatchObject({ sessionId: firstSession, sessionBindingKey: secondKey });
+  await expect(panel.getByTestId('tutor-v2-session')).not.toHaveText(firstSession);
+  const nextSession = ((await panel.getByTestId('tutor-v2-session').textContent()) || '').trim();
+  expect(nextSession).toMatch(/^tutor-v2-/);
+  expect(nextSession).not.toBe(firstSession);
 });
